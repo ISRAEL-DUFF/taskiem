@@ -542,12 +542,14 @@ class ChatsData extends ChangeNotifier {
 
   /// links.ts groups: the businesses we asked, waiting (or not accepted).
   List<BusinessLink> get waitingLinks => links.where((l) => l.state == 'requested' || l.state == 'not_accepted').toList();
-  int get unreadCount => conversations.where((c) => !c.archived && c.unread > 0).length;
+
+  /// The count on Unread: businesses and customers, as it lists them.
+  int get unreadCount => conversations.where((c) => !c.archived && c.unread > 0).length + customers.where((c) => !c.archived && c.unread > 0).length;
   int get archivedCount => conversations.where((c) => c.archived).length + archivedCustomers;
 
   /// The count on the Chats tab (App.tsx ChatTabCount): conversations and
   /// customers with something unread, and Taskiem when it said something.
-  int get tabCount => unreadCount + customers.where((c) => !c.archived && c.unread > 0).length + (taskiemUnread > 0 ? 1 : 0);
+  int get tabCount => unreadCount + (taskiemUnread > 0 ? 1 : 0);
 }
 
 enum ChatFilter { all, unread, starred, archived }
@@ -970,12 +972,13 @@ class _ChatsScreenState extends State<_Chats> {
   /// pages), and with chat tools the sound for new orders and payments.
   void _menu(ChatsData d, Rect at) {
     final p = d.prefs;
+    final links = d.auth.me?.areas?['links'] != false;
     showHeadMenu(
       context,
       at: at,
       items: [
-        if (_w.onLinks != null) ('Linked businesses', _w.onLinks!),
-        if (_w.onProfile != null) ('Your business in Explore', _w.onProfile!),
+        if (links && _w.onLinks != null) ('Linked businesses', _w.onLinks!),
+        if (links && _w.onProfile != null) ('Your business in Explore', _w.onProfile!),
         if (_w.onSwitch != null) ('Switch to You or a business', _w.onSwitch!),
         if (_w.onMenu != null) ('Settings', _w.onMenu!),
         if (d.chatTools && p != null) ('Sound for new orders and payments: ${p.sound ? 'on' : 'off'}', () => p.setSound(!p.sound)),
@@ -1882,7 +1885,10 @@ class _Results extends StatelessWidget {
         if (!d.links.any((l) => l.business == c.business)) ('', c),
     ];
     final blind = found?.blind;
-    final others = (found?.results ?? const <LinkCard>[]).where((c) => !d.conversations.any((l) => l.business == c.business)).toList();
+    final others = (found?.results ?? const <LinkCard>[])
+        // One whose link ended has its chat above, and is asked again here.
+        .where((c) => c.state == 'ended' || !d.conversations.any((l) => l.business == c.business))
+        .toList();
     var top = first ? 16.0 : 32.0;
     double next() {
       final v = top;
@@ -2571,7 +2577,7 @@ String findableLine(LinkSettings s) {
   }
   return s.findable == true
       ? 'On: businesses find you by your name, what you sell and your area, and customers find you in Discover.'
-      : 'Off: only someone who has your phone number or page address can ask.';
+      : 'Off: only someone who has your phone number or your link, or types your page address in chat, can ask.';
 }
 
 /// Offline, with what was kept showing: said quietly, as WhatsApp's

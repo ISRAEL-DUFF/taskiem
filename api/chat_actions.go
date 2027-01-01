@@ -277,7 +277,7 @@ var chatActions = []chatAction{
 	{ID: "stock.low", Topic: "stock", Title: "See what's low", Line: "Items about to run out", Icon: "stock", Does: doesShow, Opens: opensShow,
 		Shortcut: "stock", may: both(permIn(PermTableRead, areas.Stock), stockOn)},
 	{ID: "stock.add", Topic: "stock", Title: "Add stock that came in", Line: "What came, how many, at what cost", Icon: "stock", Does: doesChanges, Opens: opensForm,
-		Shortcut: "add 50 cartons of Indomie at 8,500", Tool: "stock", Add: true,
+		Shortcut: "add 50 cartons of Indomie at 8,500", Tool: "stock",
 		Fields: []chatField{f("what", "What came in? Say how many, like 50 cartons of Indomie.", "text"), opt(f("cost", "What did each cost? Send skip if you'd rather not say.", "money"))},
 		Make:   fill("add {what}[ at {cost}]"), may: both(permIn(PermTableEdit, areas.Stock), stockOn)},
 	// Something new to count (what-a-business-buys §4.5): its words ask Do
@@ -357,7 +357,7 @@ var chatActions = []chatAction{
 		Shortcut: "riders", may: ridersMay(PermStorefrontManage, false)},
 	{ID: "riders.add", Topic: "riders", Title: "Add a rider", Line: "Name, phone, and the areas they cover", Icon: "rider", Does: doesChanges, Opens: opensQuestions,
 		Shortcut: "add rider Musa 0803 123 4567 Ikeja",
-		Fields: []chatField{f("name", "What's the rider's name?", "text"), f("phone", "What's {name}'s phone number?", "phone"),
+		Fields: []chatField{f("name", "What's the rider's name?", "text"), f("phone", "What's {name}'s phone number? They get a message with a link when you add them.", "phone"),
 			opt(f("areas", "Which areas does {name} cover? Send skip for anywhere.", "zone"))},
 		Make: fill("add rider {name} {phone}[ {areas}]"), may: ridersMay(PermStorefrontManage, false)},
 	{ID: "riders.give", Topic: "riders", Title: "Give an order to a rider", Line: "Pick the order, then the rider", Icon: "rider", Does: doesChanges, Opens: opensQuestions,
@@ -400,7 +400,7 @@ var chatActions = []chatAction{
 		Fields:   []chatField{f("who", "Which supplier?", "text"), f("amount", "How much?", "money"), choice("how", "How did you pay?", "cash", "transfer")},
 		Make:     fill("paid {who} {amount} {how}"), may: both(perm(PermStorefrontManage), purchasesOn)},
 	{ID: "buying.add", Topic: "buying", Title: "Add a supplier", Line: "Name, phone, what they sell", Icon: "purchases", Does: doesChanges, Opens: opensQuestions,
-		Shortcut: "add supplier Dangote Depot 0803 123 4567 for rice",
+		Shortcut: "add supplier Dangote Depot 0803 123 4567",
 		Fields: []chatField{f("name", "What's the supplier called?", "text"), f("phone", "What's their phone number?", "phone"),
 			opt(f("for", "What do you buy from them? Send skip if many things.", "text"))},
 		Make: fill("add supplier {name} {phone}[ for {for}]"), may: both(perm(PermStorefrontManage), purchasesOn)},
@@ -757,14 +757,28 @@ func (s *Server) choicesFor(ctx context.Context, c *chat, fl chatField) []string
 			return nil
 		}
 		var list []riders.Rider
+		var set []storefront.Zone
 		if err := chatTx(ctx, s, c, func(tx pgx.Tx) error {
 			var err error
+			if fl.Kind == "zone" {
+				if set, err = storefront.Zones(ctx, tx, c.tenant.ID); err != nil {
+					return err
+				}
+			}
 			list, err = s.Riders.ListTx(ctx, tx, c.tenant.ID, riders.Filter{ActiveOnly: true})
 			return err
 		}); err != nil {
 			return nil
 		}
 		var out []string
+		if len(set) > 0 {
+			// The order form's own delivery areas: no other is taken
+			// (riders.CleanZones).
+			for _, z := range set {
+				out = append(out, z.Name)
+			}
+			return out[:min(len(out), 5)]
+		}
 		seen := map[string]bool{}
 		for _, r := range list {
 			names := []string{r.Name}

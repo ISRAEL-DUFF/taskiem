@@ -149,7 +149,7 @@ If things are saved of this kind already, removing a field deletes what each of 
 
 **On the web**
 
-1. Open **Saved** and find it. Its fields are in the line under its name.
+1. Open **Saved** and find it. Its fields are in the line under its name. Press the name of a photo or document to open it.
 2. To see hidden fields, press **Show hidden** and confirm with your passkey.
 3. To change it, press **Change**. A hidden field is empty: type in it only to change it. Press **Save**.
 
@@ -277,7 +277,6 @@ Making, changing or removing a kind sends nothing. A thing you save of it goes t
 | "You have 40 kinds of your own, the most you can make." | Remove a kind you do not use. |
 | "That kind is gone. Choose another." | Somebody removed the kind while you were filling in the form. |
 | "Add a passkey first: changing a saved account, or seeing its number in full, needs one." | On the web, add a passkey on your **Account** page, then try again. |
-| A long code shows where the photo or document should be | On the web and in chat, the file shows as a code, not its name. Open it on the phone. |
 | You cannot see **Make a kind** for the business | You are not an owner or admin, or the business has 40 kinds already. |
 
 ## What it does not do
@@ -285,7 +284,6 @@ Making, changing or removing a kind sends nothing. A thing you save of it goes t
 - A business can have up to 40 kinds, and you can have up to 40 of your own.
 - A kind has up to 30 fields. A field's label has up to 60 letters.
 - You cannot make or change a kind, or save a thing of it, by typing to Taskiem.
-- The web cannot open a photo or document kept in a field. The phone can.
 - You cannot bring in things of your own kind from a spreadsheet.
 - You cannot move a kind from your own list to the business's. Make it again there.
 

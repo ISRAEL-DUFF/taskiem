@@ -446,8 +446,13 @@ func (s *Server) scimCreateUser(w http.ResponseWriter, r *http.Request) {
 	email := strings.ToLower(strings.TrimSpace(in.email()))
 	active := in.Active == nil || bool(*in.Active)
 	var u *scimUser
+	// Told by email that they are in, and how to sign in.
+	mail := inviteMail{to: email, added: "the way your business tells you"}
 	err := s.tx(r, func(tx pgx.Tx) error {
 		ctx := r.Context()
+		if err := tx.QueryRow(ctx, `SELECT name FROM tenants WHERE id = $1`, p.TenantID).Scan(&mail.tenant); err != nil {
+			return err
+		}
 		var taken bool
 		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM scim_users WHERE lower(user_name) = lower($1) OR lower(email) = $2)`, in.UserName, email).Scan(&taken); err != nil {
 			return err
@@ -467,10 +472,12 @@ func (s *Server) scimCreateUser(w http.ResponseWriter, r *http.Request) {
 			return err
 		} else if member, sso, err := joinsDirectly(ctx, tx, user, email); err != nil {
 			return err
-		} else if !member && !sso {
+		} else if member {
+			mail.to = "" // in already
+		} else if !sso {
 			// Someone with an account of their own, off the tenant's verified
 			// domains: provisioned, but holding nothing until they accept.
-			invited = true
+			invited, mail.added = true, ""
 			if _, err := tx.Exec(ctx, `INSERT INTO member_invitations (tenant_id, user_id, source, invited_by) VALUES ($1, $2, 'scim', $3)
 				ON CONFLICT (tenant_id, user_id) DO UPDATE SET source = 'scim'`, p.TenantID, user, p.Actor()); err != nil {
 				return err
@@ -485,6 +492,14 @@ func (s *Server) scimCreateUser(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return err
 		}
+		mail.roles = ch.granted
+		if mail.added != "" {
+			if _, sso, err := joinsDirectly(ctx, tx, user, email); err != nil {
+				return err
+			} else if sso {
+				mail.added = "with your work account"
+			}
+		}
 		if err := auditTx(r, tx, "scim.user.create", user.String(), map[string]any{"user_name": in.UserName, "active": active, "granted": ch.granted, "invited": invited}); err != nil {
 			return err
 		}
@@ -494,6 +509,9 @@ func (s *Server) scimCreateUser(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		s.scimFail(w, r, err)
 		return
+	}
+	if active && mail.to != "" && s.mailOn() && s.mayInvite(p.TenantID, mail.to) {
+		s.background(r.Context(), "someone added by provisioning, told", func(ctx context.Context) { s.deliverInvite(ctx, mail) })
 	}
 	w.Header().Set("Location", s.scimLocation("Users", u.ID))
 	writeSCIM(w, http.StatusCreated, s.scimUserJSON(u))

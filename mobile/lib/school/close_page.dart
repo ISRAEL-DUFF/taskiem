@@ -1,7 +1,8 @@
 // One day's close (docs/schools.md §13.2; web SchoolOverview.tsx
 // CloseReport): whether the day reconciles, money in by where it came
 // from and how it was matched, then each item that needs someone, with
-// Fix it to its page. Close yesterday again, for a manager.
+// Fix it to its page. Close yesterday now, for a
+// manager, unless yesterday's is the close shown.
 
 import 'package:flutter/widgets.dart';
 
@@ -120,17 +121,16 @@ class _CloseDayPageState extends State<_CloseDayPageOpen> {
     final c = _close;
     final manage = _auth.schoolManage;
     final day = str(c?['day']);
-    // The server closes yesterday, whatever day is open: said by its name
-    // when that is the day shown.
+    // The server closes yesterday, whatever day is open, and a day is closed
+    // once: with yesterday's close shown there is nothing to press.
     final yesterday = dayKey(DateTime.now().toUtc().add(const Duration(hours: 1)).subtract(const Duration(days: 1)));
-    final again = day == yesterday ? _weekdays[DateTime.parse(day).weekday - 1] : 'yesterday';
     return TkPageScreen(
       title: c == null ? 'The day’s close' : dayWords(day),
       backLabel: 'Back to School',
       description: 'Each night after midnight Taskiem checks the day’s school money: what came in, how it was matched, and anything that does not add up.',
       onRefresh: _load,
       hero: _none || (c == null && _error != null) ? null : _green(c),
-      foot: manage ? TkCta(label: _busy ? 'Closing…' : (c == null ? 'Close yesterday now' : 'Close $again again'), onTap: _busy ? null : _closeNow) : null,
+      foot: manage && day != yesterday ? TkCta(label: _busy ? 'Closing…' : 'Close yesterday now', onTap: _busy ? null : _closeNow) : null,
       children: [
         if (_error != null) TkErrorBox(_error!),
         if (c == null && !_none && _error == null) const TkLoading(rows: 3, label: 'Loading the close…'),
@@ -212,8 +212,6 @@ class _CloseDayPageState extends State<_CloseDayPageOpen> {
     ];
   }
 }
-
-const _weekdays = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 
 /// What needs someone in a day's close (engine/schools/close.go), as a
 /// row's name and its line, from the server's one sentence. [money]: the

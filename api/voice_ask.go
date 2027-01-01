@@ -127,6 +127,8 @@ func (s *Server) voiceAskFor(ctx context.Context, j voiceJob, e voiceEnd, rd voi
 	case "held":
 		who, much := strings.TrimSpace(v["who"]), amount()
 		switch {
+		case e.action == "auto.run":
+			return voiceQuestion{ask: "confirm", text: "Run this?"}
 		case rd.a.ID == "money.invoice" && who != "" && much != "":
 			return voiceQuestion{ask: "confirm", text: "Send " + who + " the invoice for " + much + "?"}
 		case e.reminder != nil && e.reminder.Families <= 1 && e.reminder.Guardian != nil && e.reminder.Guardian.Name != "":
@@ -257,6 +259,9 @@ func (s *Server) voiceCreditWho(ctx context.Context, j voiceJob, name string, fo
 	q.choices = append(q.choices, VoiceChoice{Label: "Someone new", Value: voiceSomeoneNew})
 	return q
 }
+
+// voiceTellSomeone is a task given to nobody by name yet.
+var voiceTellSomeone = regexp.MustCompile(`(?i)^(\s*(?:(?:please|abeg)[\s,]+)?(?:tell|ask|remind|get)\s+)(?:someone|somebody|anyone|anybody)(\s+(?:to|say|make)\b.*)$`)
 
 // voicePaidFirst is "paid Tunde 5,000" with no one said before "paid":
 // Tunde paid you, or you paid Tunde.
@@ -509,6 +514,13 @@ func (s *Server) voiceAnswered(ctx context.Context, j voiceJob, ask, value, word
 	if ask == "confirm" && (strings.EqualFold(answer, "yes") || value == "" && voiceYesWords.MatchString(answer)) {
 		return j.words, true, nil
 	}
+	if m := voiceTellSomeone.FindStringSubmatch(j.words); m != nil && value == "" && (ask == "words" || ask == "customer") {
+		// "Tell someone to call the caterer", asked who: who it is takes
+		// the place of "someone".
+		if who, ok := officeWho(answer); ok {
+			return m[1] + who + m[2], false, nil
+		}
+	}
 	if (ask == "words" || ask == "pick") && value == "" {
 		if said, ok := voiceNamedAnswer(j.words, answer); ok {
 			return said, false, nil // whose order, rider or booking (VT5)
@@ -726,6 +738,16 @@ func (s *Server) voiceAnswer(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	// A choice typed as it is shown is that choice, as tapped: those a chat
+	// has no button for are listed to be answered so.
+	if in.Value == "" && heard == nil && ask != "again" && ask != "confirm" {
+		for _, c := range offered {
+			if c.Value != voiceContinue && strings.EqualFold(strings.Trim(in.Words, " ."), c.Label) {
+				in.Value, in.Words = c.Value, ""
+				break
+			}
+		}
+	}
 	// Which of several things said to undo or change (VT4).
 	if ask == "follow" && j.follow != nil {
 		id, all, ok := voiceFollowPick(offered, in.Value, in.Words)
@@ -865,7 +887,7 @@ func (s *Server) voiceAnswer(w http.ResponseWriter, r *http.Request) {
 		got, ok := s.payAskAnswered(r.Context(), p.TenantID, *pay, cmp.Or(in.Value, in.Words))
 		if !ok {
 			why := map[string]string{payNeedAmount: "say or type an amount, like 500", payNeedBank: "that is not a bank Taskiem knows: choose it from the list",
-				payNeedChoice: "tap one of the choices"}[pay.Need]
+				payNeedChoice: "tap one of the choices, or say its whole name"}[pay.Need]
 			if pay.Need == payNeedNumber {
 				why = "say or type the 10 digits of the account number"
 				if pay.Category != "" {
@@ -888,6 +910,9 @@ func (s *Server) voiceAnswer(w http.ResponseWriter, r *http.Request) {
 		if rest, phrase, _ := voiceDay(voiceToRead(j.words), j.saidAt); phrase != "" {
 			j.words, day = rest, " "+phrase
 		}
+	}
+	if ask == "delivery" || ask == "cash" {
+		r = r.WithContext(context.WithValue(r.Context(), riderHeardKey{}, j.words))
 	}
 	words, yes, err := s.voiceAnswered(r.Context(), j, ask, in.Value, in.Words)
 	if err != nil {

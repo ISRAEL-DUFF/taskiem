@@ -88,7 +88,7 @@ func (s *Server) secondProofEmailStart(w http.ResponseWriter, r *http.Request) {
 	}
 	body := fmt.Sprintf("Someone signing in to your Taskiem account on %s asked to prove it is you.\n\n"+
 		"If that is you, open this link on that device within 15 minutes:\n\n%s\n\n"+
-		"If it is not you, do nothing: without this link they cannot %s. Consider changing your phone number in Settings.", device, link, reach)
+		"If it is not you, do nothing: without this link they cannot %s. Think about changing your phone number: on the web in Settings or Account, in the app in Settings.", device, link, reach)
 	if err := s.sendMail(ctx, email, "Confirm it is you signing in to Taskiem", body); err != nil {
 		s.Logger.Warn("second proof: the email not sent", "err", err)
 		writeErr(w, http.StatusBadGateway, "The email could not be sent just now. Try again in a moment.")

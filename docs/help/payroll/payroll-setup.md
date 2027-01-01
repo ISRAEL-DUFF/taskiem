@@ -50,9 +50,9 @@ The owner, and people with a payroll permission in their role. Such a role is on
 | --- | --- | --- | --- |
 | "See the payroll" | Yes | Yes | Yes |
 | only "Approve and pay the payroll" | Yes | Yes | Yes |
-| only "Prepare payroll" | No | No | Yes |
+| only "Prepare payroll" | Yes | Yes | Yes |
 
-Where it is not open to somebody on the web, they read "You do not have access to this. An owner can give it to you, under Team." On the phone, somebody who may only approve opens **Payroll** from the app's **Settings**, under **Your account**. In chat, somebody with no payroll permission is answered that Taskiem did not understand.
+Somebody with only "Prepare payroll" sees the setup, and not how Payrolla is connected or who can approve. Anybody with no payroll permission reads "You do not have access to this. An owner can give it to you, under Team." On the phone, somebody who may only prepare or approve opens **Payroll** from the app's **Settings**, under **Your account**. In chat, somebody with no payroll permission reads "You can't do that to the payroll here. Ask the owner."
 
 It shows only when Payrolla is connected, and connecting may not be on yet for every business.
 
@@ -199,9 +199,9 @@ None. Nobody is told when the setup changes in Payrolla.
 | "Payrolla has no deductions set up yet. Set them up in Payrolla." (on the phone, "No deductions yet") | Tax, pension and the rest were never set up there | Set them up in Payrolla |
 | "Not on file yet. Payrolla needs it to file your tax: add it in Payrolla" | Payrolla does not have your PAYE tax number | Add it in Payrolla |
 | "Not set in Payrolla" | Payrolla has no answer for that line | Set it in Payrolla |
-| "Payrolla didn't take that. Try again in a minute." | Payrolla could not give the setup just then | Wait a minute and open the page again |
+| "Payrolla couldn't show this just now. Try again in a minute." | Payrolla could not give the setup just then | Wait a minute and open the page again |
 | "Payrolla did not answer just now; try again in a minute." | Payrolla is not answering | Wait a minute and open the page again |
-| "You do not have access to this. An owner can give it to you, under Team." | Your role may not open **Payroll settings** | If you prepare payroll, type `payroll settings` in the Taskiem chat. Otherwise ask an owner |
+| "You do not have access to this. An owner can give it to you, under Team." | Your role has no payroll permission | Ask an owner |
 | "Payrolla is no longer connected." | The connection to Payrolla ended | An owner presses **Reconnect Payrolla** |
 | "Payroll isn't connected right now. The owner has been told." | The connection ended, and you are not the owner | Tell the owner yourself too |
 | You changed something in Payrolla and the old answer shows | The page was open already | Open the page again |

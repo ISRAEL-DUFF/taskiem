@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Background, ReactFlow } from "@xyflow/react";
 import type { WorkflowDefinition } from "@sdk/wd";
 import { ApiError, get, post, type MergeConflict, type Problem } from "../api";
@@ -8,6 +8,7 @@ import { Badge, ErrorBox, Field, Modal, useAction } from "../ui";
 import { useAuth } from "../auth";
 import {
   COLUMN_TYPES,
+  retitle,
   tableProblem,
   tablesToSave,
   tableTroubles,
@@ -15,6 +16,7 @@ import {
   type ReviewedTable,
   type TableResult,
 } from "../lib/aitables";
+import { TYPE_WORDS } from "../lib/tables";
 import type { ReadyNeed, Readiness } from "../lib/readiness";
 import { NeedsList } from "./Readiness";
 import { MergeDialog } from "./MergeDialog";
@@ -144,7 +146,7 @@ export function AIBuilder({
   // The proposal's tables, to review: all ticked to be made.
   const proposal = build?.status === "proposed" ? build.proposal : null;
   useEffect(() => {
-    setTables((proposal?.tables ?? []).map((t) => ({ ...t, create: true })));
+    setTables((proposal?.tables ?? []).map((t) => ({ ...t, columns: t.columns.map((c) => ({ ...c, title: c.title || c.name })), create: true })));
   }, [proposal]);
 
   useEffect(() => {
@@ -152,6 +154,14 @@ export function AIBuilder({
       setStatus({ enabled: false }),
     );
   }, []);
+
+  // What was typed on the Workflows page is drafted at once: Draft it was pressed there.
+  const began = useRef(false);
+  useEffect(() => {
+    if (began.current || workflow || !typed.trim() || !status?.enabled) return;
+    began.current = true;
+    void start();
+  }, [status]);
 
   // Poll a running build.
   useEffect(() => {
@@ -634,7 +644,7 @@ function TablesReview({
                   disabled={!canMake}
                   onChange={(e) => set(i, { ...t, create: e.target.checked })}
                 />{" "}
-                Make the table <code>{t.name}</code>
+                Make the table {t.title || t.name}
               </label>
             </legend>
             <table>
@@ -662,16 +672,10 @@ function TablesReview({
                       <td>
                         <input
                           aria-label={`Column ${k + 1} name`}
-                          value={c.name}
+                          value={c.title}
                           disabled={!t.create}
                           onChange={(e) =>
-                            setCol({
-                              name: e.target.value,
-                              title:
-                                !c.title || c.title === c.name
-                                  ? e.target.value
-                                  : c.title,
-                            })
+                            set(i, { ...t, columns: retitle(t, k, e.target.value) })
                           }
                         />
                       </td>
@@ -684,7 +688,7 @@ function TablesReview({
                         >
                           {COLUMN_TYPES.map((ty) => (
                             <option key={ty} value={ty}>
-                              {ty}
+                              {TYPE_WORDS[ty]}
                             </option>
                           ))}
                         </select>
@@ -712,7 +716,7 @@ function TablesReview({
                           }
                         >
                           Remove
-                          <span className="sr-only"> column {c.name}</span>
+                          <span className="sr-only"> column {c.title || c.name}</span>
                         </button>
                       </td>
                     </tr>
@@ -729,7 +733,7 @@ function TablesReview({
                     ...t,
                     columns: [
                       ...t.columns,
-                      { name: "", title: "", type: "text", required: false },
+                      { name: "", title: "", type: "text", required: false, added: true },
                     ],
                   })
                 }

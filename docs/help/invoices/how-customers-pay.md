@@ -259,7 +259,7 @@ This works only in the Taskiem app and on Taskiem's website, for someone whose w
 **On the phone**
 
 1. Open your chat with the business and find the invoice's card.
-2. Tap **Pay from wallet**.
+2. Tap **Pay from my wallet**.
 3. Check who you are paying and how much, then confirm.
 
 **In chat**

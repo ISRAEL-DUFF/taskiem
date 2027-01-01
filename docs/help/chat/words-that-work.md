@@ -85,7 +85,7 @@ These are the topic words. Type `help` in front to be sure of the menu, or the w
 | Your account | `account`, `settings` |
 | School (in a school) | `school`, `students`, `fees` |
 
-Some of these words alone give an answer first. `stock` tells what is low, `orders` lists open orders, `sales` gives the last 7 days, `invoices` lists the unpaid ones, `my shop` gives your page's address. `pay` alone talks about paying for Taskiem: for the menu, type `help pay`.
+Some of these words alone give an answer first. `stock` tells what is low, `orders` lists open orders, `sales` gives the last 7 days, `invoices` lists the unpaid ones, `my shop` gives your page's address. `pay` opens the menu to pay people; while there is something to pay for your Taskiem plan, it talks about that, and `help pay` gives the menu.
 
 **On the web**
 
@@ -111,12 +111,12 @@ Send `menu`. On WhatsApp, Telegram and Slack the topics come as buttons or as a 
 | --- | --- | --- |
 | `yes` | `y`, `confirm`, `go`, `run it` | Agrees. Taskiem does what it read back. |
 | `no` | `n` | Refuses. Nothing is saved. |
-| `cancel` | `stop` | Drops the question Taskiem is asking. For the card of money you spent, type `no` instead. |
+| `cancel` | `stop` | Drops the question Taskiem is asking, or the card of money you spent. |
 | `skip` | | Leaves out an answer, where Taskiem says "Send skip" |
 | `same` | | Keeps the answer you gave before, after you pressed **Change** on WhatsApp, Telegram or Slack |
 | A number, such as `2` | | Chooses that line of a list |
 
-`ok` works for some questions, such as a task, but not for a sale or cash. For these, Taskiem only asks again. `yes` always works. "yeah", "sure", "nope" and a thumbs-up do not.
+`ok` works for some questions, such as a task, but not for a sale or cash. For these, Taskiem only asks again. `yes` always works, and so do `yes please` and `yeah` for a sale and cash. "sure", "nope" and a thumbs-up do not.
 
 For the card of money you spent, `yes please`, `save`, `save it`, `record` and `record it` work too.
 
@@ -316,12 +316,12 @@ No customer is told about any word on this page.
 | "I left what I asked you before. Nothing was done for it." | You typed something new while a question waited. Type the first thing again if you still want it. |
 | "Nothing to cancel." | Nothing is going on. |
 | `yes` is not understood | No question waits, or it waited too long. Type what you want again. |
-| "You cannot see runs in" your business "(it takes run.read)" | Your role may not use `status`. |
+| "You cannot see runs in" your business. "An owner can give it to you, under Team." | Your role may not use `status`. |
 | "You can't open Approvals in" your business. "Ask the owner." | Your role does not approve things. |
 | "Only those who run the business see who is in." | `who is in` is not for your role. |
 | `tools` or `/products` is not understood, or shows a menu | **Chat tools** is off, or that tool is not for your role. An owner or an admin turns Chat tools on in **Settings**. |
 | "Your role does not include this. Ask an owner or an admin." | You typed a word for a part your role may not open. |
-| "You are sending messages too quickly. Wait a minute, then try again." after `sign in` | You asked for a link a few times. Wait a minute. |
+| "I have sent you several sign-in links in the last hour. …" after `sign in` | You asked for 3 links in an hour. Open the newest one, or wait an hour. |
 | "You have no tasks open." | You typed `done` or `can't`, but no task is on you. |
 | "You clocked in at 07:58. Send out when you finish." | You are in already. Your first time stays. |
 
@@ -340,7 +340,7 @@ No customer is told about any word on this page.
 
 **It will not stop asking me. What do I type?** `cancel`.
 
-**I typed ok and it asked again. Why?** For a sale and for cash, only `yes`, `y`, `confirm`, `go` or the button works.
+**I typed ok and it asked again. Why?** For a sale and for cash, only `yes`, `yes please`, `yeah`, `y`, `confirm`, `go` or the button works.
 
 **How do I see all my commands?** Type `help all`. The list is long, and shows only what your role may do.
 

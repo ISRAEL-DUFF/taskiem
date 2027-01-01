@@ -49,11 +49,11 @@ A workflow is work your business set up in Taskiem to run by itself, step by ste
 ## Who can use it
 
 - **From Taskiem's icon:** an owner, an admin, a builder or an operator can start what a code starts. A workflow can be kept to some roles only. Then only they, and the owner, see it in the list.
-- **Everyone else** in the business has **Scan a code** on the icon too, but after the scan they see "You do not have access to this. An owner can give it to you, under Team."
+- **Everyone else** in the business does not have **Scan a code** on the icon.
 - **In a form or a tool:** whoever can fill in the form can scan.
 - **Counting the shelf:** whoever may count your stock. The Counting the shelf page says who.
 
-The icon shows **Scan a code** only while you are signed in and working in a business. On your You side it is not there.
+The icon shows it only while you are signed in and working in a business. On your You side it is not there.
 
 ## How to
 
@@ -137,7 +137,7 @@ Scanning sends nothing. Only what you start or send after it can tell someone.
 | "Nothing takes this code yet" | None of your business's tools or workflows that you may start takes this kind of code. Ask the person who sets up your workflows. |
 | "This could not be read" | The words under it say why. If you are offline, get a network and tap **Try again**. If it says you have no access, ask an owner. |
 | "That shortcut was for another business. Use the shortcuts on the icon again: they are this one’s now." | You changed to another business. Hold the icon again and choose **Scan a code**. |
-| **Scan a code** is not on the icon | Open Taskiem, sign in and open your business. Some phones do not show lines on an icon. |
+| **Scan a code** is not on the icon | Open Taskiem, sign in and open your business. It shows only for an owner, an admin, a builder and an operator. Some phones do not show lines on an icon. |
 | Nothing happens when you point the camera | Hold the phone still, bring it closer or move it back, and find more light. Or type the code. |
 
 ## What it does not do

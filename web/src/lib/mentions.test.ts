@@ -11,6 +11,7 @@ import {
   stillNamed,
   suggest,
   type Suggestion,
+  saysItself,
 } from "./mentions";
 
 const list: Suggestion[] = [
@@ -178,5 +179,23 @@ describe("businesses found in Explore (chat tools phase 6)", () => {
     expect(g).toHaveLength(1);
     expect(g[0]?.items.map((s) => s.name)).toEqual(["Kola Foods", "Kola's Bakery", "Kolawole Mills", "Kola Stores"]);
     expect(g[0]?.items[0]?.explore).toBeUndefined();
+  });
+});
+
+describe("Enter after a name typed by hand, in the chat with Taskiem", () => {
+  const enter = (text: string, first: { kind: "saved" | "business"; name: string; body?: string }) => {
+    const q = mentionQuery(text, text.length);
+    return !!q && saysItself(text, q, first);
+  };
+  it("sends a name typed whole, and a new name being given", () => {
+    expect(enter("pay @mum", { kind: "saved", name: "mum" })).toBe(true);
+    expect(enter("group @a and @b as @tb", { kind: "saved", name: "tunde-bello-gtb" })).toBe(true);
+    expect(enter("rename @a to @tb", { kind: "saved", name: "tb-shop" })).toBe(true);
+  });
+  it("still takes a name half typed, a saved text's words and another's tag", () => {
+    expect(enter("pay @mu", { kind: "saved", name: "mum" })).toBe(false);
+    expect(enter("@price-list", { kind: "saved", name: "price-list", body: "Rice 45k" })).toBe(false);
+    expect(enter("order rice from @kola", { kind: "business", name: "Kola" })).toBe(false);
+    expect(enter("pay 45k to @mu", { kind: "saved", name: "mum" })).toBe(false);
   });
 });

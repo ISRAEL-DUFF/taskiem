@@ -72,7 +72,7 @@ There is no button to take a form off the desk again. Add a sales person first, 
 
 ### Offer an extra product
 
-This works only on a form that sells in packages, such as "1 for ₦1,000, 2 for ₦1,800". On an ordinary form with a list of products, you can save it, but buyers do not see it.
+This works only on a form that sells in packages, such as "1 for ₦1,000, 2 for ₦1,800". On an ordinary form with a list of products, there is nothing to choose. You read "This is for a form that sells in packages, and this one has none, so buyers would never see it."
 
 **On the web**
 
@@ -197,6 +197,7 @@ Putting a form on the desk or changing these things tells nobody. A buyer whose 
 | "You have no order form yet. Turn on orders for your shop or a page first." | Make an order form in **Storefront** first. |
 | "Nobody works the desk yet. Add a member with the Sales person role, or orders wait here for you." | Add a sales person: in the menu, under Team, choose **Staff**. |
 | "Enter what the extra costs, in naira." | Type the price. **Save** does not work without it. |
+| "the extra shows under a form's packages, and this form has none, so buyers would not see it. Use it on a form that sells in packages" | Choose another form, or clear the extra with **No extra**. |
 | "an extra's words are up to 60 letters, with no link" | Make the words shorter, and take out any link. |
 | "Enter an amount in naira, or leave it empty for none." | Type only the amount, such as 1000. |
 | "This is for a form whose buyers may pay at the door. Turn that on in the form's settings first." | In **Storefront**, under **Forms**, tick **Customers may pay at the door** and save. Then come back. |
@@ -208,7 +209,7 @@ Putting a form on the desk or changing these things tells nobody. A buyer whose 
 | The customer reads "Not enough Parfait in stock to add it. Please send your order without it." | The same. |
 | The customer reads "Sorry, … cannot go ahead: we cannot take payment online yet. Contact us directly to pay." | Your form asks for the fee but cannot take money. Connect a way to be paid, or clear the fee. Ask the customer to order again. |
 
-**Buyers do not see the extra.** The form does not sell in packages. Make a form that does.
+**Buyers do not see the extra.** The form does not sell in packages now. Make a form that does.
 
 **Orders with a fee do not come to the desk.** They are not paid yet. See them on **Orders**. If the buyer does not pay in time, the order ends.
 

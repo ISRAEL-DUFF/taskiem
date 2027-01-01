@@ -19,6 +19,7 @@ import {
   alreadyPicked,
   mentionQuery,
   ranPast,
+  saysItself,
   stillNamed,
   suggest,
   unlinkedSuggestion,
@@ -353,6 +354,7 @@ export function useMentions(
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>): boolean => {
     if (hidden || shown.length === 0) return false;
     const first = enterPick;
+    if (e.key === "Enter" && sources.onSmarto && q && first && saysItself(text, q, first)) return false;
     if ((e.key === "Enter" || e.key === "Tab") && !e.shiftKey && first) {
       e.preventDefault();
       pick(first);

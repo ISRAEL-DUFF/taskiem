@@ -20,6 +20,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/israel-duff/taskiem/engine/access"
 	"github.com/israel-duff/taskiem/engine/ai/understand"
 	"github.com/israel-duff/taskiem/engine/areas"
 	"github.com/israel-duff/taskiem/engine/channelwatch"
@@ -1134,6 +1135,9 @@ func (s *Server) waCommand(ctx context.Context, c *chat) (err error) {
 	// is (chat_everyday.go). When no command of theirs is one, the model is
 	// given what they typed, not that.
 	typed := text
+	if w := s.saleInFigures(ctx, c, text); w != text {
+		c.in.Text, text = w, w
+	}
 	if n, ok, err := s.namedTyped(ctx, c); err != nil {
 		return err
 	} else if ok && n.Cmd == "" && n.More && n.Values != nil {
@@ -1207,6 +1211,9 @@ func (s *Server) waCommand(ctx context.Context, c *chat) (err error) {
 			cmd = "no"
 		}
 	}
+	if c.state == stateConfirming && (c.data.Shop != nil || c.data.Money != nil) && plainYes[cmd] {
+		cmd = "yes" // a sale's, or money's: nothing else it can mean
+	}
 	// This month's payroll: its words, its card's buttons, and a code
 	// typed while one waits (payroll_runs_chat.go), before anything else
 	// reads the message.
@@ -1226,6 +1233,10 @@ func (s *Server) waCommand(ctx context.Context, c *chat) (err error) {
 		// Cancelled: the conversation starts afresh for the model too.
 		s.clearWindow(ctx, c)
 		if c.state == stateIdle {
+			// An expense card not saved yet waits too: cancel is its no.
+			if done, err := s.waExpenseCardReply(ctx, c, "no"); done || err != nil {
+				return err
+			}
 			return c.say(ctx, s, c.t("wa.nothing_to_cancel"))
 		}
 		// An order shown before it is sent is written already: not sending
@@ -1786,6 +1797,9 @@ func (s *Server) waCommand(ctx context.Context, c *chat) (err error) {
 			matched = false
 		}
 		// A way into the web app for someone with no password (N6).
+		if strings.HasPrefix(cmd, switchPrefix) {
+			return s.waSwitch(ctx, c, cmd)
+		}
 		switch cmd {
 		case "sign in", "signin", "log in", "login", "web link", "sign in link", "web app":
 			// A link that opens the web app signed in (chat_signin.go).
@@ -1801,7 +1815,14 @@ func (s *Server) waCommand(ctx context.Context, c *chat) (err error) {
 		case "plan", "my plan", "subscription", "trial":
 			// The plan and paying for it (chat_doors.go).
 			return s.waPlan(ctx, c)
-		case "pay", "plan:pay", "pay now", "pay for taskiem":
+		case "pay":
+			// Typed alone where the plan has nothing to pay: paying people,
+			// as the menu's Pay.
+			if c.in.Reply == "" && !s.planToPay(ctx, c) && len(s.actionsOf(ctx, c, "pay")) > 0 {
+				return s.topicMenu(ctx, c, "pay")
+			}
+			return s.waPay(ctx, c, "")
+		case "plan:pay", "pay now", "pay for taskiem":
 			return s.waPay(ctx, c, "")
 		case "email", "my email", "add email", "add my email":
 			return s.waEmail(ctx, c, "")
@@ -1819,6 +1840,10 @@ func (s *Server) waCommand(ctx context.Context, c *chat) (err error) {
 		if strings.HasPrefix(cmd, "invite ") ||
 			(strings.HasPrefix(cmd, "add ") && strings.Contains(cmd, " as ") && phoneInRe.MatchString(cmd)) {
 			return s.waInvite(ctx, c, text)
+		}
+		// "add Kemi as cashier": somebody for the team, with no number yet.
+		if m := inviteRe.FindStringSubmatch(strings.TrimSpace(text)); m != nil && c.p.Can(PermMemberManage) && access.Roles[staffRole(m[2])] != nil {
+			return c.say(ctx, s, c.t("wa.office.invite_phone", "name", whatsapp.SafeText(m[1]))+" "+c.t("invite.how"))
 		}
 		// Other businesses on Taskiem (chat_links.go).
 		if on.On(areas.Links) {
@@ -1960,6 +1985,15 @@ func (s *Server) waCommand(ctx context.Context, c *chat) (err error) {
 			return err
 		}
 	}
+	// The words for changing language, in a language the chat is not in
+	// ("èdè yoruba" once English was chosen).
+	if c.state == stateIdle && !c.understood && c.modelCannot == "" {
+		if m, ok := lang.MatchIntent(text, c.lang.On); ok && m.Intent == lang.IntentLanguage && strings.TrimSpace(m.Arg) != "" {
+			if i, ok := lang.Find(m.Arg); ok && slices.Contains(c.lang.On, i.Tag) {
+				return s.waLanguage(ctx, c, m.Arg)
+			}
+		}
+	}
 	// No model could read it: a topic its words point to, as its menu
 	// (chat-menus.md §8.3).
 	if c.state == stateIdle && !c.understood && c.modelCannot == "" {
@@ -1980,12 +2014,24 @@ func (s *Server) waCommand(ctx context.Context, c *chat) (err error) {
 		return c.say(ctx, s, whatsapp.SafeText(c.modelCannot)+"\n\n"+c.t("wa.not_understood_help"))
 	}
 	if c.cards() && c.state == stateIdle {
-		if err := c.say(ctx, s, c.t("wa.not_understood"), supportButton(c)); err != nil {
+		if err := c.say(ctx, s, c.t("wa.not_understood")+otherLanguage(c, text), supportButton(c)); err != nil {
 			return err
 		}
 		return s.sayMenu(ctx, c, chatMenuMsg{Line: c.t("menu.say_another")})
 	}
-	return c.say(ctx, s, notUnderstood(c), supportButton(c))
+	return c.say(ctx, s, notUnderstood(c)+otherLanguage(c, text), supportButton(c))
+}
+
+// otherLanguage is how to change the chat's language, when a message
+// nothing could read is in another one than the person chose; said in
+// that language, for whoever wrote it. "" otherwise.
+func otherLanguage(c *chat, text string) string {
+	t, ok := lang.Detect(text, c.lang.On)
+	if !ok || t == c.lang.Tag {
+		return ""
+	}
+	i, _ := lang.Lookup(t)
+	return "\n\n" + tr(t, "lang.offer", "language", i.Native, "name", i.Names[1])
 }
 
 // waIntent does what a recognised command asks; false when it is not one
@@ -2183,6 +2229,16 @@ func (s *Server) waHelp(c *chat) string {
 
 // waSwitch changes the tenant the number speaks to.
 func (s *Server) waSwitch(ctx context.Context, c *chat, name string) error {
+	// A business tapped under "Which business?": one of the person's own,
+	// looked for in their list as a typed name is.
+	if id, ok := strings.CutPrefix(name, switchPrefix); ok {
+		name = ""
+		for _, t := range c.tenants {
+			if t.ID.String() == id {
+				return s.waSwitchTo(ctx, c, t)
+			}
+		}
+	}
 	list := func() string {
 		names := make([]string, len(c.tenants))
 		for i, t := range c.tenants {
@@ -2205,13 +2261,30 @@ func (s *Server) waSwitch(ctx context.Context, c *chat, name string) error {
 		}
 	}
 	if len(match) != 1 {
-		return c.say(ctx, s, c.t("wa.switch.which", "list", list()))
+		// Up to three to tap: the ones the name fits, else all of them.
+		of := match
+		if len(of) == 0 {
+			of = c.tenants
+		}
+		var bs []whatsapp.Button
+		if len(of) <= 3 {
+			for _, t := range of {
+				bs = append(bs, whatsapp.Button{ID: switchPrefix + t.ID.String(), Title: clipTitle(t.Name)})
+			}
+		}
+		return c.say(ctx, s, c.t("wa.switch.which", "list", list()), bs...)
 	}
+	return s.waSwitchTo(ctx, c, match[0])
+}
+
+// switchPrefix starts the id of a button that switches business.
+const switchPrefix = "switch:"
+
+func (s *Server) waSwitchTo(ctx context.Context, c *chat, t tenantRef) error {
 	// What was in progress belonged to the old tenant.
 	if err := s.saveSession(ctx, c, stateIdle, chatData{}, 0); err != nil {
 		return err
 	}
-	t := match[0]
 	if err := c.ch.Touch(ctx, c.addr, false, true, &t.ID); err != nil {
 		return err
 	}
@@ -2394,6 +2467,23 @@ func (s *Server) waTrigger(ctx context.Context, c *chat, name string) error {
 			}
 		}
 		return out
+	}
+	if len(exact) == 0 && len(partial) > 0 {
+		// Called that very name, and not published: never another one that
+		// only has the name in its own.
+		draft := ""
+		if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{c.tenant.ID}, func(tx pgx.Tx) error {
+			err := tx.QueryRow(ctx, `SELECT w.name FROM workflows w WHERE trim(regexp_replace(lower(w.name), '[^a-z0-9]+', ' ', 'g')) = $1 LIMIT 1`, key).Scan(&draft)
+			if errors.Is(err, pgx.ErrNoRows) {
+				return nil
+			}
+			return err
+		}); err != nil {
+			return err
+		}
+		if draft != "" {
+			return c.say(ctx, s, c.t("wa.run.not_published", "workflow", whatsapp.SafeText(draft)))
+		}
 	}
 	exact, partial = mine(exact), mine(partial)
 	if len(exact) == 0 {
@@ -2581,11 +2671,15 @@ func (s *Server) waAskConfirm(ctx context.Context, c *chat, data chatData) error
 	if err := s.saveSession(ctx, c, stateConfirming, data, waPendingTTL); err != nil {
 		return err
 	}
-	lines, err := s.maskedLines(ctx, c.tenant.ID, chatInputWords(data.Inputs), 12)
+	lines, err := s.inputLines(ctx, c, data)
 	if err != nil {
 		return err
 	}
-	kv := []string{"workflow", data.Name, "version", strconv.Itoa(data.Version), "env", data.Environment}
+	name := data.Name
+	if data.Environment != "" && data.Environment != "prod" {
+		name += " (" + data.Environment + ")" // a try-out, not the one in use
+	}
+	kv := []string{"workflow", name}
 	msg := c.t("wa.run.confirm", kv...)
 	if len(lines) > 0 {
 		msg = c.t("wa.run.confirm_inputs", append(kv, "inputs", strings.Join(lines, "\n"))...)
@@ -2594,6 +2688,20 @@ func (s *Server) waAskConfirm(ctx context.Context, c *chat, data chatData) error
 		msg += "\n\n" + c.t("wa.run.left_out", "names", whatsapp.SafeText(strings.Join(data.LeftOut, ", ")), "link", s.waLink(c, "/workflows/"+data.Workflow.String()+"?tab=runs"))
 	}
 	return c.say(ctx, s, msg, confirmButtons(c)...)
+}
+
+// inputLines are the answers given, each called what its question is
+// called, for the words before a start.
+func (s *Server) inputLines(ctx context.Context, c *chat, data chatData) ([]string, error) {
+	lines, err := s.maskedLines(ctx, c.tenant.ID, chatInputWords(data.Inputs), 12)
+	if err != nil || len(lines) == 0 {
+		return lines, err
+	}
+	fields, err := s.toolFieldsOf(ctx, c.tenant.ID, data.Workflow, data.Version)
+	if err != nil {
+		return lines, nil // by their own names, then
+	}
+	return whatsapp.ByTitle(lines, fields), nil
 }
 
 // maskedLines renders a value for a message, sealed fields opened only to
@@ -2667,7 +2775,7 @@ func (s *Server) waConfirm(ctx context.Context, c *chat) error {
 	}
 	raw, _ := json.Marshal(input)
 	if probs := s.inputProblems(data.Workflow, data.Version, def, raw); len(probs) > 0 {
-		return c.say(ctx, s, c.t("wa.run.bad_inputs", "workflow", data.Name, "problems", whatsapp.SafeText(strings.Join(probs, "; "))))
+		return c.say(ctx, s, c.t("wa.run.bad_inputs", "workflow", data.Name, "problems", whatsapp.SafeText(strings.Join(s.problemsSaid(data.Workflow, data.Version, def, probs), "; "))))
 	}
 	ref, created, err := s.Store.StartRun(ctx, runtime.StartRequest{
 		TenantID: c.tenant.ID, WorkflowID: data.Workflow, Version: data.Version, Environment: data.Environment,

@@ -3057,7 +3057,8 @@ func (s *Server) voiceReadWords(ctx context.Context, j voiceJob) {
 			end.state, end.reason = "unsorted", "Not made: check it and fill it in"
 		}
 	case voiceConfirming(c) && kind == "held" && action == "auto.run":
-		end.state, end.line, end.reason = "held", last(), "Not run yet: Run, or Don't run"
+		// The chat's "Reply yes" is for typing: here it is Run.
+		end.state, end.line, end.reason = "held", strings.TrimSpace(voiceReplyYes.ReplaceAllString(last(), "")), "Not run yet: Run, or Don't run"
 	case voiceConfirming(c) && kind == "held":
 		end.state, end.line, end.reason = "held", last(), voiceUnsureFirst(heard, j.unsure, rd, "Not sent yet: Send, or Don't send")
 	case voiceConfirming(c):
@@ -3155,6 +3156,11 @@ func (s *Server) voiceReadWords(ctx context.Context, j voiceJob) {
 	end.q = s.voiceAskFor(ctx, j, end, rd)
 	if notSent {
 		end.q.text = end.reason
+	}
+	if inv := c.data.Invoice; end.state == "unsorted" && end.q.ask == "amount" && inv != nil && inv.AmountKobo > 0 {
+		// Each amount was said ("2 cakes at 5,000 and delivery 1,500"):
+		// asked for what the chat is missing, not for how much.
+		end.q = voiceQuestion{ask: "words", text: end.reason}
 	}
 	if chatSaid && end.q.ask == "words" && end.q.text == voiceUnsure {
 		end.q.text = voiceFirstLine(end.reason)
@@ -3409,6 +3415,11 @@ func (s *Server) voiceKind(ctx context.Context, j voiceJob, ch chatChannel, addr
 			return "at_once", "stock.count", 0, voiceReading{}
 		case "adjust":
 			return "at_once", "stock.adjust", 0, voiceReading{}
+		case "remain":
+			// Neither says who counted, nor why it is gone: on a tap.
+			return "waiting", "stock.count", 0, voiceReading{}
+		case "remove":
+			return "waiting", "stock.adjust", 0, voiceReading{}
 		case "reprice":
 			// A price is changed on a tap, never at once.
 			return "waiting", "products.price", 0, voiceReading{}

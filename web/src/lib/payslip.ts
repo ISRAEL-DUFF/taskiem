@@ -50,6 +50,11 @@ export function paymentCounts(p: RunPayment): string {
   return parts.join(", ");
 }
 
+/** What to do about pay the bank sent back: Payrolla can't send it again. */
+export function returnedWords(n: number): string {
+  return `The bank sent ${n === 1 ? "1 payment" : `${n} payments`} back, and Taskiem can't send ${n === 1 ? "it" : "them"} again. Check their account under Team, and ask Payrolla how to pay them.`;
+}
+
 /** A payslip as Taskiem's own card. */
 export interface Payslip {
   payslip_id: string;

@@ -63,6 +63,7 @@ import 'chat/live.dart';
 import 'chat/taskiem.dart';
 import 'chat/scan_start.dart' show scanFromHome;
 import 'screens/announcement.dart';
+import 'screens/plan_line.dart' show PlanLine;
 import 'screens/sign_in_way.dart' show SignInWayScreen;
 import 'screens/chat_link.dart';
 import 'chat/group_chat.dart' show GroupChatData, GroupChatScreen;
@@ -309,6 +310,9 @@ class _RootState extends State<_Root> with WidgetsBindingObserver {
       // New to the apps, in a business, with no way to prove a new phone:
       // one first, before the business opens (screens/sign_in_way.dart).
       AuthState.signedIn when !auth.personal && auth.me?.user?.signInWayStep == true => SignInWayScreen(key: ValueKey('way ${auth.session}'), auth: auth, step: true),
+      // The business opens only with a passkey and they have none: one is
+      // added first (the server refuses everything else till then).
+      AuthState.signedIn when !auth.personal && auth.me?.enrolPasskey == true => PasskeysPage(key: ValueKey('passkey ${auth.session}'), auth: auth, step: true),
       AuthState.signedIn when auth.personal => YouHome(key: ValueKey(auth.session), auth: auth, links: widget.links, notify: widget.notify, prefs: widget.prefs),
       AuthState.signedIn => _Home(key: ValueKey(auth.session), auth: auth, prefs: widget.prefs, unlocker: widget.unlocker, notify: widget.notify, links: widget.links, shortcuts: widget.shortcuts),
     };
@@ -670,8 +674,9 @@ class _HomeState extends State<_Home> with WidgetsBindingObserver {
     final business = _business;
     if (shortcuts == null || business == null) return;
     var tools = <({String command, String name})>[];
+    final runs = _chats.auth.can('run.start');
     try {
-      if (_chats.auth.can('run.start')) {
+      if (runs) {
         tools = [for (final t in (await _chats.auth.api.listTools()).tools) (command: t.command, name: t.name)];
       }
     } on Object {
@@ -679,7 +684,7 @@ class _HomeState extends State<_Home> with WidgetsBindingObserver {
     }
     // Still this business: the session may have moved while they were read.
     if (!mounted || _business != business) return;
-    await shortcuts.show(business, tools, recent: widget.prefs?.recentTools ?? const []);
+    await shortcuts.show(business, tools, recent: widget.prefs?.recentTools ?? const [], scan: runs);
   }
 
   /// The business this session is in.
@@ -930,7 +935,7 @@ class _HomeState extends State<_Home> with WidgetsBindingObserver {
       // command came to, quietly over the page.
       middle: widget.auth.me?.gateOnly == true || !mic ? null : VoiceMicButton(queue: _voice, where: _voiceWhere, prefs: widget.prefs),
       above: VoiceNewsLines(queue: _voice, taken: _voicePays, onAction: _voiceNews, onOpen: (waiting) => _voiceList(waiting ? VoiceTab.phone : VoiceTab.all)),
-      news: TermsLine(auth: widget.auth, child: AnnouncementLine(told: _told)),
+      news: TermsLine(auth: widget.auth, child: PlanLine(auth: widget.auth, child: AnnouncementLine(told: _told))),
       tabs: [
         (label: 'Chats', icon: 'b-chat', build: _chatsTab),
         // Today (the web's Home); Updates as WhatsApp's (status and

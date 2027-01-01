@@ -357,7 +357,7 @@ List<String>? _laterSlip(LinkDocCard card, LinkDocCard? current) {
     final why = moved
         ? ''
         : over > 0
-        ? 'it is ${naira(over)} over their limit'
+        ? 'it is over their limit'
         : card.waits == null
         ? ''
         : waitsWords(card.waits!);

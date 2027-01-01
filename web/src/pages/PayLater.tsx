@@ -98,7 +98,7 @@ export function PayLaterPage() {
       </p>
       <PageHeader title={name ? `${name}'s orders` : "Paying later"} />
       {!may ? (
-        <p className="hint">Only an owner or a manager can choose who pays later.</p>
+        <p className="hint">Only an owner or an admin can choose who pays later.</p>
       ) : list.error ? (
         <ErrorBox error={list.error} />
       ) : !list.data ? (

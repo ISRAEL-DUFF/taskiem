@@ -154,6 +154,7 @@ This takes **Get started** out of the menu for everybody in the business.
 **On the web**
 
 1. On **Get started**, press **Hide this** at the top.
+2. Taskiem says it goes from the menu for everybody, and how to open it again. Press OK.
 
 **On the phone**
 

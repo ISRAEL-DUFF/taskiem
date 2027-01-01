@@ -68,3 +68,34 @@ func tellBeyond(ctx context.Context, tx pgx.Tx, tenant, alert uuid.UUID, users [
 	}
 	return told, nil
 }
+
+// TellBeyond queues words the bell has already (a notice given with
+// notices.AddTx) to the same people beyond the app: the chat they linked,
+// else email, as their settings for setup problems say. Once per kind and
+// dedup key; told before, it does nothing. tx must have the tenant in
+// scope.
+func TellBeyond(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, users []uuid.UUID, al Alert) error {
+	ids := make([]string, 0, len(users))
+	for _, u := range users {
+		ids = append(ids, u.String())
+	}
+	members, err := membersTx(ctx, tx, tenant, ids)
+	if err != nil || len(members) == 0 {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('alerts.notify ' || $1::text || ' ' || $2 || ' ' || $3, 0))`,
+		tenant, al.Kind, al.Dedup); err != nil {
+		return err
+	}
+	var exists bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM alerts WHERE tenant_id = $1 AND rule_id IS NULL AND kind = $2 AND dedup_key = $3)`,
+		tenant, al.Kind, al.Dedup).Scan(&exists); err != nil || exists {
+		return err
+	}
+	id := uuid.Must(uuid.NewV7())
+	if err := insertAlert(ctx, tx, tenant, id, al); err != nil {
+		return err
+	}
+	_, err = tellBeyond(ctx, tx, tenant, id, members)
+	return err
+}

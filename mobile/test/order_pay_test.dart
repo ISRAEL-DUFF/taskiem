@@ -309,7 +309,7 @@ void main() {
       expect(said(card('purchase', 'auto_accepted', {'terms_days': 1})), ['They accepted it', 'You pay later, within 1 day']);
       expect(said(card('purchase', 'accept', {'terms_days': 0})), ['They accepted it', 'You pay later, on the day of the invoice']);
       final over = card('order', 'ordered', {'terms_days': 30, 'limit_kobo': 50000000, 'left_kobo': 2000000, 'over_kobo': 3600000});
-      expect(said(over), ['They sent it, to pay later', 'It waits for you: it is ₦36,000 over their limit']);
+      expect(said(over), ['They sent it, to pay later', 'It waits for you: it is over their limit']);
       expect(said(over, card('order', 'accept', {'terms_days': 30})), ['They sent it, to pay later'], reason: 'accepted since');
       expect(said(card('order', 'ordered', {'needs_limit': true}, {'waits': {'why': 'limit'}})), ['They sent it, to pay later', 'It waits for you: they have no limit yet']);
       expect(said(card('purchase', 'ordered', {'terms_days': 30})), ['You sent it, to pay later']);
@@ -779,7 +779,7 @@ void main() {
       later(_card('purchase', 'agree', 'PO-0014', {}, -40), back('due')),
       later(_card('purchase', 'refunded', 'PO-0015', {}, -39), back('sent', {'sent_at': _at(-39)})),
     ]);
-    for (final w in ['They pay later, within 30 days', 'It waits for you: it is ₦36,000 over their limit', 'Not all of it came', 'They agreed your count', '₦5,600 is back in your wallet']) {
+    for (final w in ['They pay later, within 30 days', 'It waits for you: it is over their limit', 'Not all of it came', 'They agreed your count', '₦5,600 is back in your wallet']) {
       expect(find.text(w), findsOneWidget, reason: w);
     }
     expect(_label('Add money'), findsOneWidget);

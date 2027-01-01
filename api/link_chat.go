@@ -1204,7 +1204,7 @@ func (s *Server) sendLinkFile(w http.ResponseWriter, r *http.Request) {
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, media.MaxFileBytes+(1<<20))
 	if err := r.ParseMultipartForm(1 << 20); err != nil { //nolint:gosec // the body is bounded by MaxBytesReader above
-		s.fail(w, r, fmt.Errorf("%w: send the file as a multipart form with a file field (at most %d MB)", errBadRequest, media.MaxFileBytes>>20))
+		s.fail(w, r, fmt.Errorf("%w: no file came with it; choose the file again (at most %d MB)", errBadRequest, media.MaxFileBytes>>20))
 		return
 	}
 	defer func() { _ = r.MultipartForm.RemoveAll() }()

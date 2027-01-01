@@ -75,7 +75,7 @@ If reading by AI is not on yet for your business, nobody sees the switch.
 
 ### Read a photo of a list
 
-Best is one person on each line, with the account number, the bank and the amount on that same line.
+Best is one person on each line, with the account number, the bank and the amount on that same line. If the photo holds one person only, their name, number and bank may be on lines of their own.
 
 **On the web**
 
@@ -159,7 +159,7 @@ None. What was read shows only to the person who chose the photo.
 
 **Can I stop my staff's photos from going to AI?** Yes, if you are an owner. Turn off **Read handwriting with AI**. It is for the whole business.
 
-**It is off, but the button still says the AI may read the photo. Will it?** No. Those words stay there, but when it is off no photo goes to the AI.
+**How do I know if a photo goes to the AI?** Read the line under the button. When it is off, it says "Read on this device only. The photo is not sent or kept."
 
 **The AI read one digit wrong. Who checks?** You do, before you pay. Taskiem also shows the name the bank has for the number, where the bank gives it.
 

@@ -156,10 +156,10 @@ export function SchoolClearancePage() {
   const terms: SchoolTerm[] = (sessions.data?.sessions ?? []).flatMap((s) => s.terms);
   const rows = list.data?.students ?? [];
   const clearing = rows.find((r) => r.student_id === adding);
-  const download = () =>
+  const download = (amounts: boolean) =>
     act.run(async () => {
-      const blob = await getBlob(clearancePath(filter, "csv", reveal));
-      saveFile(blob, `clearance-${list.data?.today ?? "today"}.csv`);
+      const blob = await getBlob(clearancePath(filter, "csv", reveal, amounts));
+      saveFile(blob, `clearance-${amounts ? "" : "no-amounts-"}${list.data?.today ?? "today"}.csv`);
     }, false);
   return (
     <>
@@ -169,8 +169,11 @@ export function SchoolClearancePage() {
         actions={
           <>
             <Link to="/schools/gate">Open the gate screen</Link>
-            <button type="button" className="secondary" onClick={() => void download()} disabled={act.busy || !list.data}>
+            <button type="button" className="secondary" onClick={() => void download(true)} disabled={act.busy || !list.data}>
               Download CSV
+            </button>
+            <button type="button" className="secondary" onClick={() => void download(false)} disabled={act.busy || !list.data} title="For a teacher: who is cleared, and not what anyone owes">
+              Download without amounts
             </button>
           </>
         }
@@ -665,7 +668,7 @@ export function SchoolGatePage() {
   if (!me?.schools) return <PageHeader title="The gate" />;
   return (
     <>
-      <PageHeader title="The gate" description="The screen the person at the gate sees: a name, a tap, cleared or see the bursar, and never an amount. Give someone the Gate role under Team and this is all they get." actions={<Link to="/schools/clearance">Clearance list</Link>} />
+      <PageHeader title="The gate" description="The screen the person at the gate sees: a name, a tap, cleared or see the bursar, and never an amount. Give someone the Gate role under Team and this is all they get. Signed in as you, this device still opens the rest of the school: do not hand it over at the gate." actions={<Link to="/schools/clearance">Clearance list</Link>} />
       <SchoolTabs />
       <GateScreen />
     </>

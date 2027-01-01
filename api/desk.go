@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -15,6 +16,8 @@ import (
 	"github.com/israel-duff/taskiem/engine/access"
 	"github.com/israel-duff/taskiem/engine/areas"
 	"github.com/israel-duff/taskiem/engine/desk"
+	"github.com/israel-duff/taskiem/engine/moneydigest"
+	"github.com/israel-duff/taskiem/engine/notices"
 	"github.com/israel-duff/taskiem/engine/storefront"
 )
 
@@ -108,6 +111,8 @@ func (s *Server) deskManagerOffered(r *http.Request, tx pgx.Tx, p *Principal) er
 func (s *Server) deskRoutes(r chi.Router) {
 	work, manage := s.need(PermDesk), s.need(PermDeskManage)
 	r.With(work).Get("/desk/orders", s.listDeskOrders)
+	r.With(work).Get("/desk/briefing", s.getDeskBriefing)
+	r.With(work).Put("/desk/briefing", s.putDeskBriefing)
 	r.With(work).Get("/desk/orders/{reference}", s.getDeskOrder)
 	r.With(work, s.tenantWide).Post("/desk/orders/{reference}/answer", s.answerDeskOrder)
 	r.With(manage, s.tenantWide).Post("/desk/orders/{reference}/give", s.giveDeskOrder)
@@ -271,7 +276,7 @@ func (s *Server) answerDeskOrder(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"order": said.Entry, "lapsed": said.Lapsed})
+	writeJSON(w, http.StatusOK, map[string]any{"order": said.Entry, "lapsed": said.Lapsed, "buyer_not_told": said.NotTold})
 }
 
 // giveDeskOrder is POST /v1/desk/orders/{reference}/give: a manager gives
@@ -335,6 +340,21 @@ type deskForm struct {
 	Codes          bool                   `json:"codes"`
 	CommitmentKobo int64                  `json:"commitment_kobo"`
 	PayOnDelivery  bool                   `json:"pay_on_delivery"`
+	// Packages is whether it sells in packages: the extra shows under
+	// them, and on no other form.
+	Packages bool `json:"packages"`
+}
+
+// sellsPackagesTx reports whether an order form sells in packages.
+func sellsPackagesTx(ctx context.Context, tx pgx.Tx, a storefront.Action) (bool, error) {
+	if a.ID == nil {
+		return false, nil
+	}
+	var form []byte
+	if err := tx.QueryRow(ctx, `SELECT form FROM storefront_actions WHERE id = $1`, *a.ID).Scan(&form); err != nil {
+		return false, err
+	}
+	return storefront.HasWidget(storefront.EffectiveForm(form, a.Kind), "packages"), nil
 }
 
 // deskFormsTx lists the business's order forms.
@@ -352,6 +372,9 @@ func deskFormsTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) ([]deskForm, 
 			continue
 		}
 		f := deskForm{Label: a.Label, Extra: a.Options.Extra, Codes: a.Options.Codes, CommitmentKobo: a.Options.CommitmentKobo, PayOnDelivery: a.Options.PayOnDelivery}
+		if f.Packages, err = sellsPackagesTx(ctx, tx, a); err != nil {
+			return nil, err
+		}
 		var tpl string
 		if a.Builtin {
 			f.WorkflowID, tpl, _, err = orderWorkflowNamedTx(ctx, tx)
@@ -595,8 +618,9 @@ func (s *Server) blockDeskPhone(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, fmt.Errorf("%w: that is not a phone number", errBadRequest))
 		return
 	}
-	if err := s.tx(r, func(tx pgx.Tx) error {
-		if err := desk.BlockHashTx(r.Context(), tx, p.TenantID, s.PhoneIndex.Hash(e164), "", in.Note, p.Actor()); err != nil {
+	var already bool
+	if err := s.tx(r, func(tx pgx.Tx) (err error) {
+		if already, err = desk.BlockHashTx(r.Context(), tx, p.TenantID, s.PhoneIndex.Hash(e164), "", in.Note, p.Actor()); err != nil || already {
 			return err
 		}
 		return auditTx(r, tx, "desk.blocked", "phone", nil)
@@ -604,7 +628,8 @@ func (s *Server) blockDeskPhone(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, deskErr(err))
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"blocked": true})
+	// already: it was on the list, so no new entry shows.
+	writeJSON(w, http.StatusOK, map[string]any{"blocked": true, "already": already})
 }
 
 // unblockDeskPhone is DELETE /v1/desk/blocked/{id}.
@@ -672,6 +697,11 @@ func (s *Server) putDeskFormMore(w http.ResponseWriter, r *http.Request) {
 		if was == nil {
 			return fmt.Errorf("%w: that is not an order form of yours", errConflict)
 		}
+		if packs, err := sellsPackagesTx(r.Context(), tx, *was); err != nil {
+			return err
+		} else if in.Extra != nil && was.Options.Extra == nil && !packs {
+			return fmt.Errorf("%w: the extra shows under a form's packages, and this form has none, so buyers would not see it. Use it on a form that sells in packages", errBadRequest)
+		}
 		if in.CommitmentKobo > 0 {
 			if !was.Options.PayOnDelivery {
 				return fmt.Errorf("%w: a commitment fee is for a form whose buyers may pay at the door; turn that on for the form first", errBadRequest)
@@ -721,4 +751,52 @@ func (s *Server) putDeskFormMore(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"forms": forms})
+}
+
+// getDeskBriefing is GET /v1/desk/briefing: whether the caller is sent the
+// desk's morning summary on the chat they linked.
+func (s *Server) getDeskBriefing(w http.ResponseWriter, r *http.Request) {
+	p := principalFrom(r.Context())
+	if p.UserID == uuid.Nil {
+		s.fail(w, r, fmt.Errorf("%w: the morning summary is sent to a person, not a key", errForbidden))
+		return
+	}
+	var off bool
+	if err := s.tx(r, func(tx pgx.Tx) (err error) {
+		off, err = moneydigest.TurnedOff(r.Context(), tx, p.UserID)
+		return err
+	}); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"on": !off})
+}
+
+// putDeskBriefing is PUT /v1/desk/briefing {"on"}: the caller's own switch
+// for the morning summary. It is the daily summary's switch of Settings,
+// Notifications, for those who cannot open that page.
+func (s *Server) putDeskBriefing(w http.ResponseWriter, r *http.Request) {
+	p := principalFrom(r.Context())
+	var in struct {
+		On *bool `json:"on"`
+	}
+	if err := decodeBody(r, &in); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if p.UserID == uuid.Nil || in.On == nil {
+		s.fail(w, r, fmt.Errorf("%w: a person says on, true or false", errBadRequest))
+		return
+	}
+	if err := s.tx(r, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(r.Context(), `INSERT INTO notification_settings (tenant_id, user_id, kind, chat, email) VALUES ($1, $2, $3, $4, $5)
+			ON CONFLICT (tenant_id, user_id, kind) DO UPDATE SET chat = EXCLUDED.chat, updated_at = now()`, p.TenantID, p.UserID, notices.GroupMoney, *in.On, notices.MoneyDefault(slices.Contains(p.Roles, "owner")).Email); err != nil {
+			return err
+		}
+		return auditTx(r, tx, "desk.briefing_set", "", map[string]any{"on": *in.On})
+	}); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"on": *in.On})
 }

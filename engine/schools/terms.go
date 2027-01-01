@@ -10,6 +10,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 // Session is a school year (2026/2027) and its terms.
@@ -288,7 +289,7 @@ func markEnds(ctx context.Context, tx pgx.Tx, tenant, session, id uuid.UUID, end
 	return checked(err)
 }
 
-// RemoveTerm removes a term that has not started.
+// RemoveTerm removes a term that has not started, with the fees set for it.
 func (s *Schools) RemoveTerm(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUID) (Term, error) {
 	t, err := s.Term(ctx, tx, tenant, id)
 	if err != nil {
@@ -297,7 +298,14 @@ func (s *Schools) RemoveTerm(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUI
 	if t.State != TermPlanned {
 		return Term{}, refused("%s %s has started: a started term is kept", t.Name, t.Session)
 	}
+	if _, err := tx.Exec(ctx, `DELETE FROM school_fee_items WHERE tenant_id = $1 AND term_id = $2`, tenant, id); err != nil {
+		return Term{}, checked(err)
+	}
 	_, err = tx.Exec(ctx, `DELETE FROM school_terms WHERE tenant_id = $1 AND id = $2`, tenant, id)
+	var pe *pgconn.PgError
+	if errors.As(err, &pe) && pe.Code == "23503" {
+		return Term{}, refused("%s %s has records in it already, so it is kept", t.Name, t.Session)
+	}
 	return t, checked(err)
 }
 

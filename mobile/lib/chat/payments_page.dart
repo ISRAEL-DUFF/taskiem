@@ -19,7 +19,7 @@ import '../kit/list.dart' show TkEmpty;
 import '../kit/mobile.dart';
 import '../kit/modal.dart' show showTkToast;
 import '../kit/open.dart' show TkInWords, TkOpen;
-import '../kit/open_money.dart' show TkGoes, TkSending, TkWrong, showTkOpenSheet;
+import '../kit/open_money.dart' show TkGoes, TkQuiet, TkSending, TkWrong, showTkOpenSheet;
 import '../kit/open_pages.dart' show TkShowMore;
 import '../kit/open_settings.dart' show TkNotLoaded;
 import '../kit/open_stock.dart' show TkFieldNote, TkTwoFields;
@@ -94,6 +94,7 @@ class _SentPaymentsPageState extends State<SentPaymentsPage> with Polling {
   List<PayLimit>? _limits;
   String? _limitsError;
   List<String> _roles = const [];
+  bool _rolesRead = false;
   List<PaymentBatch> _batches = const [];
   bool _copying = false;
 
@@ -225,18 +226,20 @@ class _SentPaymentsPageState extends State<SentPaymentsPage> with Polling {
     }
     try {
       final r = await _auth.transport.send('GET', '/v1/roles');
-      final names = [for (final x in ((r as Map)['roles'] as List? ?? const [])) if (x is Map && x['name'] is String) x['name'] as String];
-      if (mounted) setState(() => _roles = names);
+      // Those that may pay people: a limit on another role does nothing.
+      final names = [for (final x in ((r as Map)['roles'] as List? ?? const [])) if (x is Map && x['name'] is String && (x['permissions'] is! List || (x['permissions'] as List).contains('money.pay'))) x['name'] as String];
+      if (mounted) setState(() => (_roles = names, _rolesRead = true));
     } on Object {
       // The staff roles Taskiem starts with, below.
     }
   }
 
-  /// Every role but the owner's: those the business has, those with a
-  /// limit, else the staff roles Taskiem starts with.
+  /// Every role that may pay but the owner's; not read, those with a limit
+  /// and the staff roles Taskiem starts with.
   List<String> get _limitRoles {
-    final out = <String>[...(_roles.isEmpty ? [for (final r in staffRoles) r.$1] : _roles)];
-    for (final l in _limits ?? const <PayLimit>[]) {
+    final out = <String>[...(_roles.isEmpty && !_rolesRead ? [for (final r in staffRoles) r.$1] : _roles)];
+    // A limit left on a role that may not pay does nothing: not shown.
+    for (final l in _rolesRead ? const <PayLimit>[] : _limits ?? const <PayLimit>[]) {
       if (l.role != null && !out.contains(l.role)) out.add(l.role!);
     }
     return out.where((r) => r != 'owner').toList();
@@ -352,6 +355,10 @@ class _SentPaymentsPageState extends State<SentPaymentsPage> with Polling {
         if (_owner && _limits != null && _filter.isEmpty)
           TkSection(
             title: 'What others may pay',
+            // No role that may pay: what to do, as the web says it.
+            lead: _limitRoles.isEmpty
+                ? const TkQuiet('Only owners may pay. To let a role pay, make one on the web under Members & keys and tick “Pay people”. Then set its limit here.')
+                : null,
             children: [
               for (final role in _limitRoles)
                 TkListRow(

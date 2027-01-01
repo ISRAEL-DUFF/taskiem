@@ -81,13 +81,13 @@ Your invoices, bills and orders keep the name your business is registered with o
 
 You cannot change these words in chat.
 
-**What happens next:** you see "Saved", and others see the new words. Nobody is told. If you leave the page before you save, the words you typed are lost.
+**What happens next:** you see "Saved", and others see the new words. Nobody is told. If you leave the page before you save, Taskiem asks first, as the words you typed are then lost.
 
 **To undo it:** type the old words and save again. Taskiem does not keep them for you.
 
 ### Add, change or remove your logo
 
-A logo saves at once. There is no **Save** to press. Removing it does not ask you first, so keep a copy of the picture.
+A logo saves at once. There is no **Save** to press. Removing it asks you first. Keep a copy of the picture.
 
 **On the web**
 
@@ -127,7 +127,7 @@ You cannot do this in chat.
 
 You cannot do this in chat.
 
-**What happens next:** the photos go to the end, and the page counts them, such as "4 of 12". You can have 12, and others see the first 8. If you choose more than there is room for, only as many as fit are added.
+**What happens next:** the photos go to the end, and the page counts them, such as "4 of 12". You can have 12, and others see the first 8. Past 8, the page says so: put the ones you want seen first. If you choose more than there is room for, only as many as fit are added, and the web names the ones left out.
 
 **To undo it:** remove the photo.
 
@@ -155,7 +155,7 @@ You cannot do this in chat.
 
 ### Remove a photo
 
-Taskiem does not ask if you are sure, and the photo and its words do not come back.
+Taskiem asks if you are sure. The photo and its words do not come back.
 
 **On the web**
 
@@ -282,8 +282,8 @@ Changing your profile sends nothing to anyone.
 | --- | --- |
 | "Not accepted for a public page. Remove it." on a photo | Nobody else sees this photo. Remove it and add another. |
 | "this image was not accepted for a public page" | The picture was not added. Choose another. |
-| "not a usable image" with "send a JPEG, PNG or WebP photo" | The file is not a photo Taskiem can use. A photo straight from an iPhone can be a HEIC file, which the web does not take. Add it from the phone app, or save it as a JPEG first. |
-| "not a usable image" with "is more than 25 million" | The picture is too large across. Make it smaller, or add it from the phone app. |
+| "this photo cannot be used: it is not a JPEG, PNG or WebP photo, …" | A photo straight from an iPhone can be a HEIC file, which the web does not take. Take a screenshot of it and send that, or add the photo from the phone app. |
+| "this photo cannot be used: it is too large", and its size | Take a screenshot of it and send that, or add the photo from the phone app. |
 | "an image is at most 10 MB", or on the phone "That photo is too large. Try a smaller one." | Choose a smaller photo. |
 | "a gallery holds 12 photos at most", or "That is the most photos." | Remove one, then add the new one. |
 | "Taskiem could not open your photos. Allow it in your phone’s settings, then try again." | Open your phone's own settings, let Taskiem use your photos, and try again. |
@@ -291,8 +291,8 @@ Changing your profile sends nothing to anyone.
 | "pick at most 2 categories", or the other kinds cannot be pressed | Two are chosen already. Take one off first. |
 | "Linked businesses is not turned on for your business." | An owner turns it on in **Settings**, **What your business uses**, on the web. |
 | "You’re offline. Try again when you’re back online." | Nothing was saved. Try again when you have network. |
-| I can't press **Save** | Nothing has changed since you last saved. If there is no **Save** at all, your role can only read the page. |
-| Some areas I deliver to are gone | Only the first 20 are kept, and the page does not say so. |
+| I can't press **Save** | Nothing has changed since you last saved, or you typed more than 20 areas. If there is no **Save** at all, your role can only read the page. |
+| "20 areas at most: take 2 out to save." | You named more than 20 areas. Take out as many as it says, then press **Save**. |
 | Others still see a letter, not my logo | Add a logo here. The logo on your shop page is another one. |
 | In chat: "Only an owner or admin of" and your business "can link with other businesses." | Ask an owner or an admin to type `find us`. |
 

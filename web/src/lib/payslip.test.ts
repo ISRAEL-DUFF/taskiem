@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parsePayslipCard, paymentCounts, paymentTone, payslipFile, payslipPath, payslipReady, type RunPayment } from "./payslip";
+import { parsePayslipCard, paymentCounts, paymentTone, payslipFile, payslipPath, payslipReady, type RunPayment, returnedWords } from "./payslip";
 import { actionPath, actionWords } from "./payrollrun";
 
 const pay = (p: Partial<RunPayment>): RunPayment => ({
@@ -51,5 +51,12 @@ describe("after locking", () => {
     expect(parsePayslipCard('{"payslip_id":"p1","period":"November 2026"}')).toEqual({ payslip_id: "p1", period: "November 2026" });
     expect(parsePayslipCard('{"run_id":"r1"}')).toBeNull();
     expect(parsePayslipCard("hello")).toBeNull();
+  });
+});
+
+describe("Pay the bank sent back", () => {
+  it("says what to do next", () => {
+    expect(returnedWords(1)).toBe("The bank sent 1 payment back, and Taskiem can't send it again. Check their account under Team, and ask Payrolla how to pay them.");
+    expect(returnedWords(2)).toContain("2 payments back, and Taskiem can't send them again.");
   });
 });

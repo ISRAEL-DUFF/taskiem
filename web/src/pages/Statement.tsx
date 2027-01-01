@@ -46,7 +46,7 @@ export function StatementPage() {
       )}
       {st && !st.they_owe && !st.we_owe && (
         <EmptyState icon="invoices">
-          Nothing is open between you and {st.business}.
+          Nothing is open between you and {st.business.replace(/\.$/, "")}.
         </EmptyState>
       )}
       {st?.they_owe && (

@@ -48,7 +48,7 @@ void main() {
     final api = Api();
     api.routes['GET /v1/me/notifications'] = (_) => {'messages': true, 'updates': true, 'offers': false, 'people': true, 'requests': true, 'groups': true, 'money': true};
     await show(t, YouNotificationsPage(auth: api.auth()));
-    for (final w in ['Messages', 'Updates', 'Offers', 'Messages from people', 'Message requests', 'Groups', 'Money coming in']) {
+    for (final w in ['Messages', 'Order and booking news', 'Offers', 'Messages from people', 'Message requests', 'Groups', 'Money coming in']) {
       expect(find.text(w), findsOneWidget);
     }
     await looks(t, 'you-notifications');

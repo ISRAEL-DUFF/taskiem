@@ -55,7 +55,7 @@ E-commerce must be on. WhatsApp, Telegram, Slack, text messages and phone notifi
 
 ## How to
 
-Call the buyer first. They are not told that the delivery failed.
+Call the buyer first. They are not told that the delivery failed, only the new day when you choose one.
 
 ### Send it out again now
 
@@ -74,7 +74,7 @@ Call the buyer first. They are not told that the delivery failed.
 
 Tap **Try again** on the message "Could not deliver AD-EL2AXK".
 
-**What happens next:** you read "Offered to a rider again." It is offered to the rider who had it last, or to another one if that rider no longer rides for you. When the rider sets out, the buyer is told, as the first time.
+**What happens next:** you read "Offered to a rider again." It is offered to the rider who had it last, or to another one if that rider no longer rides for you. When a rider takes it and sets out, the buyer is told again that it is on its way, and who brings it.
 
 To send another rider instead, open the order on **Orders**, press **Choose the rider** and pick one. You need a role that works on **Orders** for this.
 
@@ -98,7 +98,7 @@ To send another rider instead, open the order on **Orders**, press **Choose the 
 
 Tap **Try tomorrow**. For another day, use the web or the phone.
 
-**What happens next:** you read "Kept. It goes out again that morning." The order says **Going out again**. At 8am that day it is offered by itself to the same rider, or to another one if he no longer rides for you. The buyer is not told the day, so tell them on the phone.
+**What happens next:** you read "Kept. It goes out again that morning, and the customer is told the day." The order says **Going out again**. At 8am that day it is offered by itself to the same rider, or to another one if he no longer rides for you. The buyer reads "We could not deliver your order AD-EL2AXK. We will bring it again on Sat 2 Jan."
 
 **To undo it:** open the order again before the day comes. Press **Try again** to send it now, or **Close it**.
 
@@ -157,13 +157,15 @@ There is nothing to set up. Two failures, one day to decide and 8am are the same
 | Message | To whom | When |
 | --- | --- | --- |
 | "Could not deliver AD-EL2AXK", with what was ordered and why it failed | The sales person who has the order: in the bell, and on the chat they linked | Each time a delivery fails |
-| "Order AD-EL2AXK could not be delivered" "It has failed 2 times: the address was wrong. It closes in a day unless you send it out again." | Managers, in the bell | From the second failure, or on the first if nobody has the order |
-| "Order AD-EL2AXK was closed" "Its delivery failed 2 times and nobody sent it out again. The buyer is told." | Managers, and the sales person who had it, in the bell | It closed by itself |
+| "Order AD-EL2AXK could not be delivered" "It has failed 2 times: the address was wrong. It closes in a day unless you send it out again." | Managers, in the bell and in the chat each one linked | From the second failure, or on the first if nobody has the order |
+| "Order AD-EL2AXK still waits after a failed delivery" | Managers and the sales person who has it, in the bell and in the chat they linked | Once, when nobody decided for a day after the first failure |
+| "We could not deliver your order AD-EL2AXK. We will bring it again on Sat 2 Jan." | The buyer | You chose a day |
+| "Order AD-EL2AXK was closed" "Its delivery failed 2 times and nobody sent it out again. The buyer is told." | Managers, and the sales person who had it, in the bell and in the chat they linked | It closed by itself |
 | "AD-EL2AXK could not go out today" | The sales person who has it | It was kept for today, but could not be offered to a rider |
 
 A person who is only a sales person has no bell, so without a linked chat they get no message. They must look at **Could not deliver** or **Not delivered** on their Desk.
 
-The buyer gets nothing when a delivery fails or when you choose a new day. When the order closes they read "We could not deliver your order AD-EL2AXK, so it is closed. You are welcome to order again."
+The buyer gets nothing at the moment a delivery fails. When the order closes they read "We could not deliver your order AD-EL2AXK, so it is closed. You are welcome to order again."
 
 ## If something goes wrong
 
@@ -184,13 +186,13 @@ The buyer gets nothing when a delivery fails or when you choose a new day. When 
 
 **The order closed by itself.** Two deliveries failed and nobody decided within a day. The buyer, the sales person and the managers are told.
 
-**I am the owner and nobody told me about the first failure.** You are told from the second one. The first goes to the sales person who has the order, and to you only when nobody has it. Look at **Could not deliver** each day. A first failure waits there for as long as nobody decides.
+**I am the owner and nobody told me about the first failure.** You are told from the second one. The first goes to the sales person who has the order, and to you only when nobody has it. If nobody decides for a day, you are told too. The order goes on waiting in **Could not deliver** until somebody decides.
 
 **I can't see the order.** A sales person sees only their own. A manager sees all of them on the web.
 
 ## What it does not do
 
-- It does not tell the buyer that the delivery failed.
+- It does not tell the buyer that the delivery failed, until you choose a day or close it.
 - It does not charge the buyer for a failed trip.
 - It does not change the address. Tell the rider the right one yourself.
 - It does not send money back to the buyer.

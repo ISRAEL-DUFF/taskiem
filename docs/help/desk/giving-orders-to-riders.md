@@ -52,7 +52,7 @@ Example: Ada accepts an order for Yaba. Taskiem offers it to Musa, who is free a
 ## Who can use it
 
 - **Owners, admins, shift managers and cashiers** can offer an order, take it back and see deliveries.
-- **Only owners and admins** can turn on deliveries and change how orders are offered. On the web, a cashier or shift manager sees the button **How orders are offered**, but it answers "You do not have access to this."
+- **Only owners and admins** can turn on deliveries and change how orders are offered. A cashier or shift manager does not see **How orders are offered**.
 - Shift managers and cashiers see only the last four digits of a rider's number, and not the rider's fee.
 - **Sales people** cannot do this. They only call buyers.
 - If staff work at one place only, they see the orders of that place.
@@ -124,7 +124,7 @@ When you press **Offer to a free rider**, riders who have not had this order are
 
 1. Type `order TK-A1B2C3 to Musa`. The start of the name is enough.
 
-**What happens next:** the rider is asked. You can choose a rider who is busy, or who does not cover the area. A rider still marked **By SMS until they tap the link** gets only a text with the link, and cannot say yes before opening it. If the rider you chose does not answer, the order is not passed on. The owner is told, so that you choose again.
+**What happens next:** the rider is asked. You can choose a rider who is busy, or who does not cover the area. Under a rider who has not opened the link, you read "Has not tapped the link yet, so they cannot accept an order. Send them the link again under Riders." Choose another rider, or have them open it first. If the rider you chose does not answer, the order is not passed on. The owner is told, so that you choose again.
 
 **To undo it:** press **Take it back**.
 
@@ -207,7 +207,7 @@ If the order is on the order desk, its sales person is told. For other orders no
 
 1. Type `order TK-A1B2C3 to Musa`.
 
-**What happens next:** the rider is asked as before. The customer does not get a second "on its way" message, so tell them yourself. An order on the order desk has its own steps: see Failed deliveries (`desk/failed-deliveries`).
+**What happens next:** the rider is asked as before. When the new rider picks it up, the customer is told again that it is on its way, and who brings it. An order on the order desk has its own steps: see Failed deliveries (`desk/failed-deliveries`).
 
 **To undo it:** take the order back.
 
@@ -313,11 +313,14 @@ All of these are under **How orders are offered**, on the web and the phone. Onl
 | It is delivered | "TK-A1B2C3 is delivered. How was your delivery? Rate it here:" and a link |
 | The rider says nobody is home | "Your rider Musa is at your door with TK-A1B2C3 and could not reach you: call them on 0803 123 4567." |
 
-Nothing tells the customer that you offered the order, took it back, or that it could not be delivered.
+The first message goes each time a rider picks the order up, so also when it goes out again.
+
+Nothing tells the customer that you offered the order or took it back. That it could not be delivered, they are told only for an order on the order desk, when its new day is chosen or it is closed.
 
 **To owners**, in the bell on the web, and on WhatsApp or Telegram if they have that on:
 
 - "No rider took TK-A1B2C3 to Yaba", with how each rider stands.
+- "No rider to Yaba has enough stock for TK-A1B2C3", when riders there hold some of the goods but not all. Send them stock. When it arrives, open the order and press **Offer to a free rider**: it does not go by itself.
 - "Who takes TK-A1B2C3 to Yaba?", if you chose to be asked.
 - "Musa did not take TK-A1B2C3", when you chose him yourself.
 - "Musa can't deliver TK-A1B2C3 after all", when he accepted and then gave it back.

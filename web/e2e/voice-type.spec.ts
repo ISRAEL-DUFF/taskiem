@@ -101,7 +101,7 @@ test("a comment typed by voice: listening, the words in, Take it out, over the l
   await expect(page.getByTestId("voice-type-mic")).toHaveCount(1);
   await expect(page.getByRole("button", { name: "Type by voice" })).toBeVisible();
   await box.focus();
-  await expect(page.getByText("“Full stop”, “comma” and “new line” are made the marks.")).toBeVisible();
+  await expect(page.getByText("“Full stop”, “comma” and “new line” are made the marks: pause after “new line”.")).toBeVisible();
 
   // 2. Listening in the box: the time out of five minutes, and Done.
   answers.push((route) =>

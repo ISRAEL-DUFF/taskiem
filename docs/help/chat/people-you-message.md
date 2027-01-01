@@ -113,7 +113,7 @@ You cannot make a new link in chat.
 1. In the menu, under **Settings**, choose **Secrets & settings**.
 2. Under **People you message**, find the person. You see only the last three digits of the number.
 3. Press **Remove**.
-4. Taskiem asks "Stop messaging +234•••••567 on chat apps? Your workflows text them instead." Press **OK**. To keep them, press **Cancel**.
+4. Taskiem asks "Stop messaging +234•••••567 on chat apps? Your messages go to them by text (SMS) instead." Press **OK**. To keep them, press **Cancel**.
 
 **In chat**
 

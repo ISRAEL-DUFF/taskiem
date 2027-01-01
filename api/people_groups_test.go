@@ -655,7 +655,7 @@ func TestGroupsMessages(t *testing.T) {
 	}
 	for _, m := range gmessages(t, ada, gid) {
 		if m["kind"] == "card" {
-			if c := m["card"].(map[string]any); c["paid"] != true || c["paid_by_me"] != false {
+			if c := m["card"].(map[string]any); c["paid"] != true || c["paid_by_me"] != false || c["paid_by"] != "Bola Ade" {
 				t.Fatalf("Ada sees paid: %v", m)
 			}
 		}
@@ -879,7 +879,7 @@ func TestGroupsPush(t *testing.T) {
 	bola.must(200, "PATCH", "/v1/me/push/"+devID, map[string]any{"preview": false})
 	gsend(t, ada, gid, "Secret plans")
 	pushSettle(t, w.srv)
-	if p := br.decrypt(t, svc.bodies["/bola"][2]); p.Title != "Taskiem" || p.Body != "New message in a group" {
+	if p := br.decrypt(t, svc.bodies["/bola"][2]); p.Title != "Taskiem" || p.Body != "Something new in a group" {
 		t.Fatalf("preview off: %+v", p)
 	}
 	bola.must(200, "PATCH", "/v1/me/push/"+devID, map[string]any{"preview": true})

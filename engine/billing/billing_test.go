@@ -561,6 +561,21 @@ func TestLifecycle(t *testing.T) {
 	}
 	wf := w.e.Publish(t, approvalFlow)
 	waiting := w.e.Start(t, wf, map[string]any{})
+	// An owner with no email Taskiem knows: told in the bell all the same.
+	owner := uuid.New()
+	if _, err := w.e.DB.Admin.Exec(ctx, `INSERT INTO users (id, email, status) VALUES ($1, 'owner+x@phone.taskiem.invalid', 'active')`, owner); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.e.DB.Admin.Exec(ctx, `INSERT INTO memberships (user_id, tenant_id, role) VALUES ($1, $2, 'owner')`, owner, tenant); err != nil {
+		t.Fatal(err)
+	}
+	bell := func(title string) (n int) {
+		t.Helper()
+		if err := w.e.DB.Admin.QueryRow(ctx, `SELECT count(*) FROM notifications WHERE tenant_id = $1 AND user_id = $2 AND title LIKE $3 AND link = '/settings/billing'`, tenant, owner, title).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
 
 	// Trial over, no card: invoiced, past due, reminded once.
 	w.clock.add(15 * 24 * time.Hour)
@@ -580,6 +595,12 @@ func TestLifecycle(t *testing.T) {
 	}
 	if w.mail.count("payment due for invoice "+inv[0].Number) != 1 {
 		t.Fatalf("dunning email: %v", w.mail.sent)
+	}
+	if w.mail.count("app.taskiem.test/you/help") != 1 {
+		t.Errorf("the email does not say where to ask a person: %v", w.mail.sent)
+	}
+	if n := bell("payment due for invoice %"); n != 1 {
+		t.Fatalf("a payment due in the bell: %d", n)
 	}
 	// Past due still runs: grace period.
 	if _, err := w.e.Store.Start(ctx, runtime.StartRequest{TenantID: tenant, WorkflowID: wf, Version: 1, Environment: "prod"}); err != nil {
@@ -656,6 +677,12 @@ func TestLifecycle(t *testing.T) {
 	if w.mail.count("everything works again\r\n") != 1 {
 		t.Fatal("recovery email")
 	}
+	if n := bell("your plan is unpaid%"); n != 1 {
+		t.Fatalf("unpaid in the bell: %d", n)
+	}
+	if n := bell("Your Taskiem plan is paid"); n != 0 {
+		t.Fatalf("a late bill paid was told twice: %d", n)
+	}
 
 	// Next period: renewed with the saved card, no email.
 	w.clock.add(32 * 24 * time.Hour)
@@ -669,6 +696,9 @@ func TestLifecycle(t *testing.T) {
 	inv = w.invoices(t, tenant)
 	if len(inv) != 2 || inv[0].Kind != "renewal" || inv[0].Status != "paid" || inv[1].Status != "paid" {
 		t.Fatalf("renewal invoice: %+v", inv)
+	}
+	if n := bell("Your Taskiem plan is paid"); n != 1 || w.mail.count("everything works again\r\n") != 1 {
+		t.Fatalf("the renewal told in the bell: %d; emails %v", n, w.mail.sent)
 	}
 	// Numbers run per year (TKM-2026-000001): a renewal that falls in the
 	// next year starts it again, as the test's clock (today's date) may.
@@ -699,6 +729,16 @@ func TestLifecycle(t *testing.T) {
 	}
 	if n := w.pay.calls["charge"]; n != 3 {
 		t.Fatalf("%d charges on day 3 (want 3)", n)
+	}
+	// The saved card is removed: nothing left to charge, and once only.
+	if err := w.svc.RemoveCard(ctx, tenant, "user:u1"); err != nil {
+		t.Fatal(err)
+	}
+	if got := w.sub(t, tenant); got.CardLast4 != "" || got.AuthorizationCode != "" || got.Status != billing.StatusPastDue {
+		t.Fatalf("after removing the card: %+v", got)
+	}
+	if err := w.svc.RemoveCard(ctx, tenant, "user:u1"); !errors.Is(err, billing.ErrConflict) {
+		t.Fatalf("removing no card: %v", err)
 	}
 }
 

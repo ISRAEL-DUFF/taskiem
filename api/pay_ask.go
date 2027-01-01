@@ -352,7 +352,27 @@ func choiceSaid(choices []VoiceChoice, answer string) (int, bool) {
 			at, n = i, n+1
 		}
 	}
+	if n > 1 {
+		// "compact" is DStv Compact, not DStv Compact Plus: the only one
+		// that is no more than what was said and what all of them say.
+		want, hit := choiceOwnWords(choices, answer), 0
+		for i, c := range choices {
+			if want != "" && choiceOwnWords(choices, c.Value) == want {
+				at, hit = i, hit+1
+			}
+		}
+		return at, hit == 1
+	}
 	return at, n == 1
+}
+
+// choiceOwnWords are words without those every choice has ("DStv").
+func choiceOwnWords(choices []VoiceChoice, s string) string {
+	return strings.Join(slices.DeleteFunc(strings.Fields(normalizeCommand(s)), func(w string) bool {
+		return !slices.ContainsFunc(choices, func(c VoiceChoice) bool {
+			return !slices.Contains(strings.Fields(normalizeCommand(c.Value)), w)
+		})
+	}), " ")
 }
 
 // buyNumberIn is the phone, meter or smartcard number an answer says,
@@ -466,8 +486,16 @@ func oneBank(a, b string) bool {
 // business pays most first, four at most.
 func (s *Server) payLikelyBanks(ctx context.Context, tenant uuid.UUID, number string) []string {
 	var out []string
+	// pays reports whether the wallet pays to a bank: any, while its list
+	// is not known.
+	pays := func(string) bool { return true }
 	if rl, err := s.payRail(ctx, tenant); err == nil && rl != nil {
 		if items, err := s.payBanks(ctx, tenant, *rl, number); err == nil {
+			if len(items) > 0 {
+				pays = func(b string) bool {
+					return slices.ContainsFunc(items, func(x bankItem) bool { return oneBank(x.Name, b) })
+				}
+			}
 			for _, b := range items {
 				// A list may have one bank twice (OPay as "OPay" and by its
 				// full name): offered once.
@@ -478,7 +506,11 @@ func (s *Server) payLikelyBanks(ctx context.Context, tenant uuid.UUID, number st
 		}
 	}
 	if len(out) == 0 {
-		out = understanding.LikelyBanks(number)
+		for _, b := range understanding.LikelyBanks(number) {
+			if pays(b) {
+				out = append(out, b)
+			}
+		}
 	}
 	return out[:min(len(out), 4)]
 }

@@ -81,14 +81,14 @@ Use this when you do not have everybody's number, or when you will give the link
 3. Keep **A number of open links, to hand out**.
 4. Under **How many**, type the number. Under **Days until they expire**, type 1 to 30.
 5. Press **Make links**.
-6. Copy them now. Press **Copy every link**, or **Download CSV**. After you press **Done**, Taskiem cannot show them again.
+6. Copy them now. Press **Copy every link**, or **Download CSV**. After you press **Done**, Taskiem cannot show the links themselves again.
 7. Send one link to each person yourself.
 
 **On the phone**, and **in chat**, you cannot do this. Use the web, or your phone's browser.
 
 **What happens next:** you see "20 links, each used once, until" and the date. Nothing was sent to anybody. Each link works until somebody sends the form with it, or until the date.
 
-**To undo it:** you cannot cancel one link. **Pause** or **Close** the form, and none of them opens.
+**To undo it:** under **Links you made**, press **Stop** beside those links, and press **OK**. All of them that nobody has used stop together, as Taskiem cannot tell one open link from another.
 
 ### Make a link for each person
 
@@ -110,7 +110,21 @@ The list, and the file you download, show each number or email as you typed it b
 
 **What happens next:** nothing is sent yet. When a person opens their link and presses **Send code**, the code goes to that phone or email.
 
-**To undo it:** you cannot cancel one link. **Pause** or **Close** the form, and none of them opens.
+**To undo it:** see "See who has not used their link, or stop a link", below.
+
+### See who has not used their link, or stop a link
+
+**On the web**
+
+1. Choose **Forms** and press the form's name.
+2. Under **Share it**, look at **Links you made**. Each person is there by the end of their number or email, with "Not used yet", "Used" or "Does not work any more". Open links made at one time are one line, with how many were used.
+3. To stop one, press **Stop** beside it and press **OK**.
+
+**On the phone**, and **in chat**, you cannot do this. Use the web, or your phone's browser.
+
+**What happens next:** the link opens the form no more. The person reads that it was used already or has expired. Nobody is told.
+
+**To undo it:** you cannot start a stopped link again. Make a new one.
 
 ### If you are a customer: use your link
 
@@ -201,14 +215,14 @@ What the person may see:
 ## What it does not do
 
 - It does not send the links. You do.
-- It does not show the links again, or count how many are left.
-- It does not let you cancel one link.
-- It does not tell you who has not answered yet. Compare **Answers** with your own list.
+- It does not show the address of a link again. You see only whom it was for and whether it was used.
+- It cannot stop one open link alone: those made at one time stop together.
+- It does not remind people who have not used theirs. You do.
 - It does not work with **Embed on your website**.
 
 ## Questions people ask
 
-**I sent a link to the wrong person. What can I do?** If it is a link for each person, the code goes to the right phone, so the wrong person cannot use it. If it is an open link, they can use it once. You can pause the form until the link expires.
+**I sent a link to the wrong person. What can I do?** If it is a link for each person, the code goes to the right phone, so the wrong person cannot use it. Or press **Stop** beside it under **Links you made**. If it is an open link, they can use it once, unless you stop it. That stops all the unused links you made with it.
 
 **Can my customer open the link twice?** Yes, until they press **Send**. After that it is used.
 

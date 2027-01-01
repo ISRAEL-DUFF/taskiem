@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ApiError } from "../api";
 import {
+  answeredShort,
   changeItSteps,
   doorVoiceSub,
   draftChanged,
@@ -39,6 +40,9 @@ describe("customers' voice notes (voice V7)", () => {
     const v = { seconds: 6, words: "Send me two jollof", kept_until: "2027-01-06T10:00:00Z", playable: true };
     expect(voiceSub(v)).toBe("Voice note · kept to 6 Jan");
     expect(voiceSub({ ...v, answered: "on its way with Bayo" })).toBe("Answered at once: on its way with Bayo");
+    // Never the private link, nor the whole answer, which is the next message.
+    expect(voiceSub({ ...v, answered: "Your order AD-78HN2Q is on its way. See where it is: https://shops.test/o/abc?k=secret" })).toBe("Answered at once: Your order AD-78HN2Q is on its way");
+    expect(answeredShort("Your order is ready: https://shops.test/o/abc")).toBe("Your order is ready");
     // Over the month's minutes: kept, not put in words.
     expect(voiceSub({ ...v, words: "" })).toBe("Voice note · kept to 6 Jan · not put in words: this month's voice minutes are used up");
     expect(voiceSub({ ...v, words: "", too_long: true })).toBe("Voice note · kept to 6 Jan · not put in words: it is over a minute long, so play it");

@@ -26,6 +26,15 @@ func TestCustomerConversations(t *testing.T) {
 	alpha.must(200, "PUT", "/v1/whatsapp/number", map[string]any{"phone_number_id": pnA, "waba_id": waba, "access_token": tokA, "own_app": false})
 	cashier := w.member(t, alpha, "cashier@mamaput.test", "cashier")
 	viewer := w.member(t, alpha, "viewer@mamaput.test", "viewer")
+	// Connected is not yet working: nothing came in, and the whole address
+	// to paste at Meta is given.
+	hooks := w.srv.HooksURL
+	w.srv.HooksURL = "https://hooks.taskiem.test/"
+	if v := alpha.must(200, "GET", "/v1/whatsapp/number", nil); v["last_inbound_at"] != nil || v["webhook_url"] != "https://hooks.taskiem.test/channels/whatsapp" ||
+		v["flows_endpoint_url"] != "https://hooks.taskiem.test/channels/whatsapp/flows" {
+		t.Fatalf("connected, nothing in yet: %s", toJSON(v))
+	}
+	w.srv.HooksURL = hooks
 
 	const customer = "+2348031112222"
 	say := func(text string) []whatsapptest.Sent {
@@ -42,6 +51,9 @@ func TestCustomerConversations(t *testing.T) {
 	}
 	c := chats[0].(map[string]any)
 	id := c["id"].(string)
+	if v := alpha.must(200, "GET", "/v1/whatsapp/number", nil); v["last_inbound_at"] == nil {
+		t.Fatalf("a message came in, and the number says none did: %s", toJSON(v))
+	}
 	if c["phone"] != customer || c["name"] != "Someone" || !strings.Contains(c["last"].(string), "Yaba") || c["unread"] != float64(1) ||
 		c["window_open"] != true || c["stopped"] != false || c["last_mine"] != false {
 		t.Fatalf("chat: %s", toJSON(c))

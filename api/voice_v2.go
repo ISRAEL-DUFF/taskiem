@@ -369,6 +369,9 @@ func voiceAnswerFrom(action string, said []string) *VoiceAnswer {
 		return nil
 	}
 	a := &VoiceAnswer{Lines: lines, See: voiceSee[action]}
+	if action == "orders.open" {
+		return a // each order's price: the first one's is no total
+	}
 	for _, l := range lines {
 		if f := voiceFigure.FindString(l); f != "" {
 			a.Figure = strings.ReplaceAll(f, " ", "")

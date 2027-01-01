@@ -123,12 +123,13 @@ export function emptyTask(today: string): TaskForm {
 /** Today in Lagos, as YYYY-MM-DD. */
 export const lagosToday = (now = new Date()) => dayKey(now);
 
-export function taskProblem(f: TaskForm): string | null {
+export function taskProblem(f: TaskForm, now = new Date()): string | null {
   if (!f.what.trim()) return "Say what is to be done.";
   if (f.what.trim().length > 200) return "Keep what is to be done to 200 letters.";
   if (!f.who) return "Choose who it is for.";
   if (f.when !== "none" && !/^([01]\d|2[0-3]):[0-5]\d$/.test(f.time)) return "Choose the time it is due.";
   if (f.when === "by" && !/^\d{4}-\d{2}-\d{2}$/.test(f.date)) return "Choose the day it is due.";
+  if (f.when === "by" && Date.parse(lagosTime(f.date, f.time)) < now.getTime() - 60_000) return "That time has passed. Choose a later one.";
   return null;
 }
 

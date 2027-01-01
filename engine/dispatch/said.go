@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sync/atomic"
 	"time"
 
 	"github.com/google/uuid"
@@ -95,6 +96,19 @@ type SayOut struct {
 	// Again: NotHome said again within the ten minutes: Told was told
 	// already, and nothing new was sent.
 	Again bool
+	// NotTold: the customer's message could not go (refused by the sender):
+	// Told is who was to be told.
+	NotTold bool
+}
+
+// toldKey carries where a message to the customer that could not go is
+// noted (tellCustomer), while a rider's word is taken.
+type toldKey struct{}
+
+// watchTold is ctx with a place to note it.
+func watchTold(ctx context.Context) (context.Context, *atomic.Bool) {
+	miss := &atomic.Bool{}
+	return context.WithValue(ctx, toldKey{}, miss), miss
 }
 
 // CashDiffers is cash said that is not what is due (SaidKobo 0: none was
@@ -156,6 +170,7 @@ func (d *Dispatch) RiderSay(ctx context.Context, rider uuid.UUID, orderRef strin
 	var out SayOut
 	var ref links.DeliveryRef
 	var after []func() error
+	ctx, miss := watchTold(ctx)
 	err := d.tx(ctx, rider, func(tx pgx.Tx) error {
 		var err error
 		out, ref, after, err = d.riderSayTx(ctx, tx, rider, orderRef, in, member{})
@@ -164,7 +179,9 @@ func (d *Dispatch) RiderSay(ctx context.Context, rider uuid.UUID, orderRef strin
 	if err != nil {
 		return out, ref, err
 	}
-	return out, ref, run(after)
+	err = run(after)
+	out.NotTold = miss.Load()
+	return out, ref, err
 }
 
 // riderSayTx is riderStepTx for any word: the business's side through the
@@ -230,6 +247,7 @@ func (d *Dispatch) riderSayTx(ctx context.Context, tx pgx.Tx, rider uuid.UUID, o
 func (d *Dispatch) PressSaid(ctx context.Context, tenant, delivery uuid.UUID, in SayIn) (SayOut, error) {
 	var out SayOut
 	var after []func() error
+	ctx, miss := watchTold(ctx)
 	err := d.tx(ctx, tenant, func(tx pgx.Tx) error {
 		x, err := scanDelivery(tx.QueryRow(ctx, `SELECT `+deliveryCols+` FROM deliveries d JOIN storefront_orders o ON o.id = d.order_id
 			WHERE d.tenant_id = $1 AND d.id = $2 FOR UPDATE OF d`, tenant, delivery))
@@ -254,7 +272,9 @@ func (d *Dispatch) PressSaid(ctx context.Context, tenant, delivery uuid.UUID, in
 	if err != nil {
 		return out, err
 	}
-	return out, run(after)
+	err = run(after)
+	out.NotTold = miss.Load()
+	return out, err
 }
 
 // sayTx takes a rider's word on a delivery of the business in tx (its

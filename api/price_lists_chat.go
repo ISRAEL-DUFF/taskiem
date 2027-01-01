@@ -183,7 +183,7 @@ func (s *Server) waOrderItem(ctx context.Context, c *chat, m []string) error {
 	if err := s.shopSupplier(ctx, c, l); err != nil {
 		return s.purchaseChatFail(ctx, c, err)
 	}
-	_, items, ok, err := s.stockChatItems(ctx, c)
+	items, ok, err := s.stockChatItemsIfKept(ctx, c)
 	if !ok || err != nil {
 		return err
 	}
@@ -223,11 +223,13 @@ func (s *Server) waOrderItem(ctx context.Context, c *chat, m []string) error {
 			return c.say(ctx, s, c.t("wa.prices.unlinked", "item", whatsapp.SafeText(product), "name", whatsapp.SafeText(p.Business)))
 		case errors.Is(rerr, links.ErrInvalid), errors.Is(rerr, links.ErrState):
 			return c.say(ctx, s, c.t("wa.prices.refused", "reason", whatsapp.SafeText(linkReason(rerr))))
+		case errors.Is(rerr, errStockOff):
+			return s.stockChatFail(ctx, c, rerr)
 		case rerr != nil:
 			return rerr
 		}
 		line = resolved[0]
-		if _, items, ok, err = s.stockChatItems(ctx, c); !ok || err != nil {
+		if items, ok, err = s.stockChatItemsIfKept(ctx, c); !ok || err != nil {
 			return err
 		}
 		for _, x := range items {

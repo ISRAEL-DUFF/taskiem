@@ -53,6 +53,10 @@ export interface VoiceDelivery {
   wrong_at?: string;
 }
 
+/** A delivery's reference as the business has it: the rider's own order of
+ * it ends in "-D", which nobody says or writes. */
+export const riderRef = (ref: string) => ref.replace(/^([a-z]+-[a-z0-9]+)-d[a-z0-9]{0,2}$/i, "$1");
+
 /** Where a recording was said, on a rider's pages: "delivery TK-Q7R8" on
  * one delivery, "deliveries" on the list. */
 export const deliveryPlace = (ref: string) => `delivery ${ref}`;
@@ -297,7 +301,7 @@ export const questionFor = (
   ref?: string,
 ) => {
   const of = c.delivery?.ref ?? c.delivery_ref;
-  return !ref || !of || of === ref;
+  return !ref || !of || riderRef(of) === riderRef(ref);
 };
 
 /** Wrong one? asked first (V6): nothing is put back by itself; the

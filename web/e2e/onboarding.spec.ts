@@ -27,7 +27,7 @@ test("sign up, set up a template, and run it once", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Remind me every day" })).toBeVisible();
   await page.getByLabel("What to remind you of").fill("Count the cash and lock the shop.");
   await page.getByRole("button", { name: "Create and publish" }).click();
-  await expect(page.getByText("Published.")).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: "Open it in the editor" })).toContainText(/published/i);
   await page.getByRole("button", { name: "Run it now" }).click();
   await expect(page.getByText("It worked.")).toBeVisible({ timeout: 30_000 });
   await expect(page.getByTestId("guide-run-status").locator(".badge")).toHaveText("completed");

@@ -3,6 +3,7 @@ package api_test
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -211,8 +212,29 @@ func TestPayOnePerson(t *testing.T) {
 		return clerk.must(201, "POST", "/v1/payments", map[string]any{"payee": "bayo", "amount_kobo": amount, "purpose": "stock"})["payment"].(map[string]any)["id"].(string)
 	}
 	cid := prep(1000000)
+	// Said before they confirm: it will wait, and why. An owner's does not.
+	if x := clerk.must(200, "GET", "/v1/payments/"+cid, nil)["payment"].(map[string]any); x["will_wait"] != "limit" {
+		t.Fatalf("not said that it will wait: %v", x)
+	}
+	if x := owner.must(200, "GET", "/v1/payments/"+cid, nil)["payment"].(map[string]any); x["will_wait"] != nil {
+		t.Fatalf("an owner's own OK waits: %v", x)
+	}
 	if got := clerk.must(202, "POST", "/v1/payments/"+cid+"/confirm", map[string]any{"passkey": stepUp(t, clerk, ckey, "money.pay", "payment:"+cid)})["payment"].(map[string]any); got["status"] != "waiting_ok" || got["needs_ok"] != "limit" {
 		t.Fatalf("over a limit of nothing: %v", got)
+	}
+	// The owner sees who asked, and the bell names who is paid and how much.
+	w.tick(t)
+	if err := w.srv.ApprovalBellTick(ctx); err != nil {
+		t.Fatal(err)
+	}
+	bell := fmt.Sprint(owner.must(200, "GET", "/v1/notifications", nil)["notifications"])
+	if !strings.Contains(bell, "Approval waiting: pay Bayo Rice Mills ₦10,000") || !strings.Contains(bell, "clerk (payer) asks. Open it to approve or decline.") {
+		t.Errorf("the bell: %s", bell)
+	}
+	for _, x := range owner.must(200, "GET", "/v1/approvals", nil)["approvals"].([]any) {
+		if a := x.(map[string]any); a["run_id"] == runOf(cid).String() && a["asked_by"] != "clerk (payer)" {
+			t.Errorf("who asked: %v", a)
+		}
 	}
 	clerk.must(403, "PUT", "/v1/pay-limits/payer", map[string]any{"one_kobo": 5000000, "day_kobo": 10000000})
 	owner.must(200, "PUT", "/v1/pay-limits/payer", map[string]any{"one_kobo": 5000000, "day_kobo": 10000000})

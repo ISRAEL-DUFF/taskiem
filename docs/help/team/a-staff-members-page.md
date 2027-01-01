@@ -278,7 +278,7 @@ Other refusals about linking and paying are in What staff may pay.
 - It does not show a date range of your own, or last month.
 - It does not change their name, phone number or role.
 
-If you use payroll, the web page also has **In Payrolla** and **Add to payroll**, for those who may see or prepare the payroll. On the phone it is a line under **Where we pay them**.
+If you use payroll, the web page also has **In Payrolla** and **Add to payroll**, for those who may see or prepare the payroll. On the phone both are lines under **Where we pay them**.
 
 ## Questions people ask
 

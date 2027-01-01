@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, NavLink, useParams, useSearchParams } from "react-router-dom";
 import { ApiError, del, get, post, put } from "../api";
 import { useAuth } from "../auth";
@@ -15,11 +15,13 @@ import {
   emptyDiscount,
   emptyFeeRow,
   feeRows,
+  feeRowsChanged,
   feeRowsProblem,
   feeRowsRequest,
   feeRowsTotals,
   invoicedLine,
   needsApproval,
+  noFeesAsk,
   planSummary,
   savedFeesLine,
   sendWarning,
@@ -34,6 +36,7 @@ import {
   type TermInvoiced,
   type TermPlan,
 } from "../lib/schoolFees";
+import { useLeaveWarning } from "../lib/leave";
 import { useConfirm } from "./ConfirmSheet";
 
 // Fees and term invoices (decision 0046, B3; docs/schools.md#fees): a
@@ -85,6 +88,9 @@ export function SchoolTermFees() {
   const fees = useLoad(() => get<{ classes: ClassFees[]; previous_term: SchoolTerm | null }>(`/v1/schools/terms/${id}/fees`), [id]);
   // Kept here: a save reloads the fees, which draws the editor afresh.
   const [said, setSaid] = useState("");
+  // Changes to the class's fees not saved yet.
+  const changed = useRef(false);
+  const { confirm, node: asking } = useConfirm();
   if (!me?.schools) return <PageHeader title="Fees" />;
   const list = fees.data?.classes ?? [];
   const classID = params.get("class") || list[0]?.class_id || "";
@@ -108,8 +114,13 @@ export function SchoolTermFees() {
               <select
                 value={classID}
                 onChange={(e) => {
-                  setSaid("");
-                  setParams({ class: e.target.value }, { replace: true });
+                  const to = e.target.value;
+                  const go = () => {
+                    setSaid("");
+                    setParams({ class: to }, { replace: true });
+                  };
+                  if (!changed.current) return go();
+                  void confirm({ title: `Leave ${current?.class ?? "this class"}'s changes?`, body: "They are not saved yet.", ok: "Leave them", cancel: "Keep editing", danger: true }).then((yes) => yes && go());
                 }}
               >
                 {list.map((c) => (
@@ -121,6 +132,7 @@ export function SchoolTermFees() {
             </label>
           </div>
           <div role="status">{said && <div className="notice">{said}</div>}</div>
+          {asking}
           {current && (
             <FeesEditor
               key={`${current.class_id}:${current.items.map((i) => i.id + i.amount_kobo).join()}`}
@@ -129,6 +141,7 @@ export function SchoolTermFees() {
               classes={list}
               previous={fees.data.previous_term}
               readOnly={!may.manage || t?.state === "past"}
+              onChanged={(yes) => (changed.current = yes)}
               onSaved={(line) => {
                 setSaid(line);
                 fees.reload();
@@ -147,6 +160,7 @@ function FeesEditor({
   classes,
   previous,
   readOnly,
+  onChanged,
   onSaved,
 }: {
   termID: string;
@@ -154,23 +168,50 @@ function FeesEditor({
   classes: ClassFees[];
   previous: SchoolTerm | null;
   readOnly: boolean;
+  /** Told when there are changes not saved, and when there are none. */
+  onChanged: (yes: boolean) => void;
   onSaved: (line: string) => void;
 }) {
-  const [rows, setRows] = useState<FeeRow[]>(() => (fees.items.length ? feeRows(fees.items) : [emptyFeeRow()]));
+  const [start] = useState<FeeRow[]>(() => (fees.items.length ? feeRows(fees.items) : [emptyFeeRow()]));
+  const [rows, setRows] = useState<FeeRow[]>(start);
+  const unsaved = feeRowsChanged(rows, start);
+  useLeaveWarning(unsaved);
+  useEffect(() => {
+    onChanged(unsaved);
+    return () => onChanged(false);
+  });
+  const { confirm, node: asking } = useConfirm();
   const [tried, setTried] = useState(false);
   const [from, setFrom] = useState("");
   const act = useAction();
   const problem = feeRowsProblem(rows);
   const totals = feeRowsTotals(rows);
   const set = (i: number, r: Partial<FeeRow>) => setRows(rows.map((x, j) => (j === i ? { ...x, ...r } : x)));
-  const copy = (body: Record<string, unknown>) =>
-    void act.run(async () => {
+  const copy = async (body: Record<string, unknown>) => {
+    if (
+      unsaved &&
+      !(await confirm({ title: `Leave your changes to ${fees.class}?`, body: "They are not saved yet. The copied fees take their place, and are saved at once.", ok: "Copy the fees", cancel: "Keep editing", danger: true }))
+    )
+      return;
+    await act.run(async () => {
       const r = await plainly(post<FeesSet>(`/v1/schools/terms/${termID}/fees/${fees.class_id}/copy`, body));
       onSaved(`Copied. ${savedFeesLine(r)}`);
     }, false);
+  };
+  const save = async () => {
+    setTried(true);
+    if (problem) return;
+    const ask = noFeesAsk(rows, fees.class);
+    if (ask && !(await confirm(ask))) return;
+    await act.run(async () => {
+      const r = await plainly(put<FeesSet>(`/v1/schools/terms/${termID}/fees/${fees.class_id}`, feeRowsRequest(rows)));
+      onSaved(savedFeesLine(r));
+    }, false);
+  };
   return (
     <section className="card" aria-labelledby="fees-title">
       <h2 id="fees-title">{fees.class}</h2>
+      {asking}
       <table className="cards">
         <thead>
           <tr>
@@ -191,7 +232,7 @@ function FeesEditor({
                 <input aria-label={`Item ${i + 1} amount in naira`} inputMode="decimal" value={r.amount} readOnly={readOnly} placeholder="100,000" onChange={(e) => set(i, { amount: e.target.value })} />
               </td>
               <td data-label="Kind">
-                <select aria-label={`Item ${i + 1} kind`} value={r.kind} disabled={readOnly} onChange={(e) => set(i, { kind: e.target.value as FeeRow["kind"] })}>
+                <select aria-label={`Item ${i + 1} kind`} style={{ minWidth: 116 }} value={r.kind} disabled={readOnly} onChange={(e) => set(i, { kind: e.target.value as FeeRow["kind"] })}>
                   <option value="required">Required</option>
                   <option value="optional">Optional</option>
                 </select>
@@ -237,19 +278,12 @@ function FeesEditor({
             type="button"
             className="primary"
             disabled={act.busy}
-            onClick={() => {
-              setTried(true);
-              if (problem) return;
-              void act.run(async () => {
-                const r = await plainly(put<FeesSet>(`/v1/schools/terms/${termID}/fees/${fees.class_id}`, feeRowsRequest(rows)));
-                onSaved(savedFeesLine(r));
-              }, false);
-            }}
+            onClick={() => void save()}
           >
             Save {fees.class}'s fees
           </button>
           {previous && (
-            <button type="button" disabled={act.busy} onClick={() => copy({})}>
+            <button type="button" disabled={act.busy} onClick={() => void copy({})}>
               Copy from {previous.name} {previous.session}
             </button>
           )}
@@ -266,7 +300,7 @@ function FeesEditor({
                 ))}
             </select>
           </label>
-          <button type="button" disabled={act.busy || !from} onClick={() => copy({ from_term: termID, from_class: from })}>
+          <button type="button" disabled={act.busy || !from} onClick={() => void copy({ from_term: termID, from_class: from })}>
             Copy
           </button>
         </div>
@@ -705,7 +739,7 @@ function AddDiscount({ studentID, threshold, onAdded }: { studentID: string; thr
     >
       <div className="row" style={{ flexWrap: "wrap", gap: 8 }}>
         <Field label="Kind">
-          <select value={f.kind} onChange={(e) => setF({ ...f, kind: e.target.value as DiscountForm["kind"] })}>
+          <select style={{ minWidth: 150 }} value={f.kind} onChange={(e) => setF({ ...f, kind: e.target.value as DiscountForm["kind"] })}>
             {DISCOUNT_KINDS.map((k) => (
               <option key={k.value} value={k.value}>
                 {k.label}
@@ -714,16 +748,16 @@ function AddDiscount({ studentID, threshold, onAdded }: { studentID: string; thr
           </select>
         </Field>
         <Field label="As">
-          <select value={f.by} onChange={(e) => setF({ ...f, by: e.target.value as DiscountForm["by"] })}>
+          <select style={{ minWidth: 250 }} value={f.by} onChange={(e) => setF({ ...f, by: e.target.value as DiscountForm["by"] })}>
             <option value="percent">A percent of the school's own fees</option>
             <option value="amount">An amount in naira</option>
           </select>
         </Field>
         <Field label={f.by === "percent" ? "Percent" : "Amount (₦)"}>
-          <input inputMode="decimal" value={f.value} onChange={(e) => setF({ ...f, value: e.target.value })} />
+          <input style={{ minWidth: 110 }} inputMode="decimal" value={f.value} onChange={(e) => setF({ ...f, value: e.target.value })} />
         </Field>
         <Field label="Reason" hint="The family reads it on the invoice.">
-          <input value={f.reason} maxLength={200} onChange={(e) => setF({ ...f, reason: e.target.value })} placeholder="Second child in the school" />
+          <input style={{ minWidth: 200 }} value={f.reason} maxLength={200} onChange={(e) => setF({ ...f, reason: e.target.value })} placeholder="Second child in the school" />
         </Field>
       </div>
       {threshold > 0 && <p className="hint">A discount of {naira(threshold)} or more needs a second person to approve it.</p>}

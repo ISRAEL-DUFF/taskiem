@@ -42,7 +42,14 @@ export function Start() {
           Get started
         </h1>
         {!data.dismissed && can("workflow.edit") && (
-          <button onClick={() => void act.run(async () => (await post("/v1/onboarding/dismiss"), reload(), nav("/home")), false)}>Hide this</button>
+          <button
+            onClick={() =>
+              confirm("Take Get started out of the menu for everybody in this business? Nothing you did is lost. No button brings it back to the menu, but the page stays: open it any time by typing /start after Taskiem's address.") &&
+              void act.run(async () => (await post("/v1/onboarding/dismiss"), reload(), nav("/home")), false)
+            }
+          >
+            Hide this
+          </button>
         )}
       </div>
       <div className="run-desk late-cols start-desk">
@@ -453,7 +460,7 @@ function CreateAndPublish({
   if (wf?.published) {
     return (
       <p role="status">
-        <Badge value="published" /> Published. <Link to={`/workflows/${wf.id}`}>Open it in the editor</Link>
+        <Badge value="published" /> <Link to={`/workflows/${wf.id}`}>Open it in the editor</Link>
       </p>
     );
   }
@@ -573,7 +580,7 @@ function TestRun({ workflow, onDone }: { workflow: string; onDone: () => void })
           <SchemaForm schema={schema} value={input as Record<string, unknown> | undefined} onChange={setInput} expressions={false} />
         </>
       ) : (
-        <Field label="Test input" hint="What the trigger would send. Change it if you like.">
+        <Field label="What it starts with" hint="Filled in with an example. Change it if you like.">
           <JsonInput value={input} onChange={setInput} rows={6} />
         </Field>
       )}
@@ -583,6 +590,7 @@ function TestRun({ workflow, onDone }: { workflow: string; onDone: () => void })
         </label>
       )}
       <ErrorBox error={act.error ?? version.error} />
+      <p className="hint" data-testid="guide-run-real">This is a real run: any message or payment in the workflow happens for real. Put your own number or email to try it on yourself.</p>
       <div className="toolbar">
         <button
           className="primary"

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import { useSearchParams } from "react-router-dom";
-import { ApiError, get, post } from "../api";
+import { Link, useSearchParams } from "react-router-dom";
+import { ApiError, del, get, post } from "../api";
 import { ErrorBox, Items, PageHeader, Row, Skeleton, fmtTime, useAction, useLoad } from "../ui";
 import {
   blockerLines,
@@ -168,7 +168,7 @@ export function Billing() {
         {!data.enabled ? (
           <p className="hint">Billing is off on this deployment: every limit is your operator&apos;s and every feature is on.</p>
         ) : data.inherited ? (
-          <p className="hint">Your organisation runs on its partner&apos;s plan.</p>
+          <p className="hint">Your business is on its partner&apos;s plan.</p>
         ) : sub ? (
           <dl className="kv">
             <dt>Status</dt>
@@ -211,12 +211,28 @@ export function Billing() {
               </>
             )}
             <dt>Payment method</dt>
-            <dd>{data.payment_method ? `${data.payment_method.brand} ending ${data.payment_method.last4} (expires ${data.payment_method.exp})` : "none saved: you pay each invoice"}</dd>
+            <dd>{data.payment_method ? `${data.payment_method.brand} ending ${data.payment_method.last4} (expires ${data.payment_method.exp})` : "none saved: you pay each invoice"}
+              {data.payment_method && (
+                <>
+                  {" "}
+                  <button
+                    disabled={act.busy}
+                    onClick={() =>
+                      confirm("Remove the saved card? Taskiem stops charging it. From the next bill on, you pay each one here yourself before it is due. To save another card, pay a bill with it.") &&
+                      void act.run(async () => (await del("/v1/billing/card"), reload()), "Card removed")
+                    }
+                  >
+                    Remove card
+                  </button>
+                </>
+              )}
+            </dd>
           </dl>
         ) : null}
         {data.open_invoice && !waiting && (
           <p>
             Invoice {data.open_invoice.number} for {naira(data.open_invoice.total_kobo)} is due {day(data.open_invoice.due_at)}.{" "}
+            {(sub?.status === "past_due" || sub?.status === "degraded") && <>It pays for {day(data.open_invoice.period_start)} to {day(data.open_invoice.period_end)}, any days your work was paused too. </>}
             <button className="primary" disabled={act.busy} onClick={() => void pay()}>
               Pay now
             </button>
@@ -245,7 +261,7 @@ export function Billing() {
             ))}
           </tbody>
         </table>
-        {(data.limits.max_retention_days ?? 0) > 0 && <p className="hint">Run history is kept for {data.limits.max_retention_days} days after a run ends.</p>}
+        {(data.limits.max_retention_days ?? 0) > 0 && <p className="hint">What each automatic job did is kept for {data.limits.max_retention_days} days after it ends.</p>}
         {data.history.length > 0 && <History rows={data.history} title="Last days" />}
         {data.subtenant_usage && data.subtenant_usage.length > 0 && <History rows={data.subtenant_usage} title="Your customers (sub-tenants), summed" />}
       </section>
@@ -281,7 +297,7 @@ export function Billing() {
                     {p.limits.max_running_runs !== undefined && <li>{p.limits.max_running_runs ? `${p.limits.max_running_runs} automatic jobs at the same moment` : "Any number of automatic jobs at once"}</li>}
                     {p.limits.max_workflows !== undefined && <li>{p.limits.max_workflows || "Unlimited"} workflows</li>}
                     {p.limits.max_retention_days !== undefined && <li>{p.limits.max_retention_days} days of history</li>}
-                    {p.limits.whatsapp_templates_monthly !== undefined && <li>{p.limits.whatsapp_templates_monthly.toLocaleString()} WhatsApp templates a month</li>}
+                    {p.limits.whatsapp_templates_monthly !== undefined && <li>{p.limits.whatsapp_templates_monthly.toLocaleString()} WhatsApp messages a month to people who have not written lately</li>}
                     {Object.entries(p.features)
                       .filter(([, on]) => on)
                       .map(([f]) => (
@@ -358,6 +374,10 @@ export function Billing() {
           </Items>
         </section>
       )}
+
+      <p className="hint">
+        Charged twice, or something wrong with a bill? <Link to="/you/help">Ask a person at Taskiem</Link>.
+      </p>
 
       {!!data.credit_notes?.length && (
         <section className="card">

@@ -308,7 +308,10 @@ export function FormField({
     required,
   };
   const str = typeof value === "string" ? value : "";
-  const choices = (w === "checkboxes" ? p.items?.enum : p.enum) ?? [];
+  // One that must be answered is Yes or No, as on the form's public page: a
+  // box left alone is no answer.
+  const yesNo = w === "checkbox" && required;
+  const choices = yesNo ? [true, false] : ((w === "checkboxes" ? p.items?.enum : p.enum) ?? []);
   const mark = required ? (
     <span aria-hidden="true"> *</span>
   ) : (
@@ -330,7 +333,7 @@ export function FormField({
     </>
   );
 
-  if (w === "radio" || w === "checkboxes") {
+  if (w === "radio" || w === "checkboxes" || yesNo) {
     const picked = Array.isArray(value) ? value : [];
     return (
       <fieldset className="form-field" aria-describedby={describedBy}>
@@ -340,7 +343,7 @@ export function FormField({
         </legend>
         {choices.map((c, i) => (
           <label key={i} className="choice">
-            {w === "radio" ? (
+            {w !== "checkboxes" ? (
               <input
                 type="radio"
                 name={`${id}-${name}`}
@@ -362,7 +365,7 @@ export function FormField({
                 }
               />
             )}
-            {String(c)}
+            {yesNo ? (c ? "Yes" : "No") : String(c)}
           </label>
         ))}
         {below}

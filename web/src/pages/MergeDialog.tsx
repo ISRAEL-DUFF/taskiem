@@ -1,5 +1,7 @@
 import { useState } from "react";
 import type { MergeConflict } from "../api";
+import { useAdvanced } from "../auth";
+import { sideWords } from "../lib/mergewords";
 import { Modal } from "../ui";
 
 /** Lets an editor choose, for each conflict, their edit or the newer version's. */
@@ -20,8 +22,11 @@ export function MergeDialog({
   onResolve: (res: Record<string, "ours" | "theirs">) => void;
 }) {
   const [choice, setChoice] = useState<Record<string, "ours" | "theirs">>({});
+  const advanced = useAdvanced();
   const show = (v: unknown) => (v === undefined ? "(removed)" : JSON.stringify(v, null, 2));
-  const label = (c: MergeConflict) => (c.path.startsWith("steps/") ? `Step ${c.path.slice(6)}` : `Workflow ${c.path}`);
+  // A step by the name its maker gave it.
+  const named = (c: MergeConflict) => [c.ours, c.theirs].map((v) => (v as { name?: string } | undefined)?.name).find(Boolean);
+  const label = (c: MergeConflict) => (c.path.startsWith("steps/") ? `Step ${(!advanced && named(c)) || c.path.slice(6)}` : `Workflow ${c.path}`);
   return (
     <Modal title="Resolve conflicting edits" onClose={onClose}>
       <p className="hint">
@@ -37,7 +42,16 @@ export function MergeDialog({
               <label key={side} className="grow">
                 <input type="radio" name={c.path} checked={choice[c.path] === side} onChange={() => setChoice({ ...choice, [c.path]: side })} />{" "}
                 {side === "ours" ? ours : `Version ${latest}`}
-                <pre className="mono">{show(c[side])}</pre>
+                {advanced ? (
+                  <pre className="mono">{show(c[side])}</pre>
+                ) : (
+                  <ul className="hint">
+                    {c[side] === undefined && <li>Taken out</li>}
+                    {sideWords(c[side], c[side === "ours" ? "theirs" : "ours"]).map((l) => (
+                      <li key={l}>{l}</li>
+                    ))}
+                  </ul>
+                )}
               </label>
             ))}
           </div>

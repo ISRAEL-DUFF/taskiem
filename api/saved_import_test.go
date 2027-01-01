@@ -158,7 +158,7 @@ func TestSavedImportBanks(t *testing.T) {
 	un := done["unchecked"].([]any)
 	if len(un) != 2 || un[0].(map[string]any)["name"] != "ada-foods" || !strings.Contains(stringOf(un[0].(map[string]any)["problem"]), "does not list GTB") ||
 		un[1].(map[string]any)["name"] != "supplier-30" || !strings.Contains(stringOf(un[1].(map[string]any)["problem"]), "checked again later") ||
-		!strings.Contains(stringOf(done["check_words"]), "2 accounts' names are not checked yet: Check names on the Saved page") {
+		!strings.Contains(stringOf(done["check_words"]), "2 accounts' names are not checked yet: they are checked with the bank when an owner or admin opens the Saved page") {
 		t.Fatalf("unchecked: %v", done)
 	}
 	// Saved with the list's name and code: asked by its code.

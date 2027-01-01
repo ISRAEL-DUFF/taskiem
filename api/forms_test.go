@@ -174,6 +174,28 @@ func TestForms(t *testing.T) {
 	approver.must(403, "POST", "/v1/forms/"+linkID+"/links", map[string]any{"count": 1})
 	approver.must(409, "GET", "/v1/forms/"+id+"/view", nil) // paused
 
+	// The links seen again, never their addresses, and one stopped.
+	approver.must(403, "GET", "/v1/forms/"+linkID+"/links", nil)
+	approver.must(403, "POST", "/v1/forms/"+linkID+"/links/stop", map[string]any{"links": []any{l0["id"]}})
+	seen := owner.must(200, "GET", "/v1/forms/"+linkID+"/links", nil)
+	if s := toJSON(seen); strings.Count(s, `"waiting"`) != 2 || !strings.Contains(s, "•••4567") || strings.Contains(s, token) || strings.Contains(s, "/r/") {
+		t.Fatalf("links again: %v", seen)
+	}
+	other := w.tenant(t, "Other", "owner@links.test")
+	other.must(404, "POST", "/v1/forms/"+linkID+"/links/stop", map[string]any{"links": []any{l0["id"]}})
+	if r := owner.must(200, "POST", "/v1/forms/"+id+"/links/stop", map[string]any{"links": []any{l0["id"]}}); r["stopped"] != 0.0 {
+		t.Fatalf("stopped from another form: %v", r)
+	}
+	if r := owner.must(200, "POST", "/v1/forms/"+linkID+"/links/stop", map[string]any{"links": []any{l0["id"]}}); r["stopped"] != 1.0 {
+		t.Fatalf("stopped: %v", r)
+	}
+	if err := w.env.DB.PublicPool(t, 1).QueryRow(ctx, `SELECT usable FROM taskiem_public_form_link($1)`, forms.TokenHash(token)).Scan(&usable); err != nil || usable {
+		t.Fatalf("a stopped link: %v %v", usable, err)
+	}
+	if s := toJSON(owner.must(200, "GET", "/v1/forms/"+linkID+"/links", nil)); strings.Count(s, `"waiting"`) != 1 || strings.Count(s, `"ended"`) != 1 {
+		t.Fatalf("after one is stopped: %v", s)
+	}
+
 	// Files need a scanner: without one, the form is not deployed.
 	dup := owner.must(201, "POST", "/v1/workflows", map[string]any{"name": "cv", "definition": json.RawMessage(filesForm)})
 	if r := owner.must(409, "POST", "/v1/workflows/"+dup["id"].(string)+"/versions/1/publish", nil); !strings.Contains(toJSON(r), "check them for viruses") {
@@ -217,7 +239,7 @@ func TestForms(t *testing.T) {
 	finance.must(409, "POST", "/v1/form-requests/"+rid+"/answers", map[string]any{"answers": map[string]any{"ok": false}})
 
 	audit := toJSON(owner.must(200, "GET", "/v1/audit", nil))
-	for _, a := range []string{"form.paused", "form.links_minted", "form_submission:"} {
+	for _, a := range []string{"form.paused", "form.links_minted", "form.links_stopped", "form_submission:"} {
 		if !strings.Contains(audit, a) {
 			t.Errorf("no %s in the audit log", a)
 		}

@@ -16,6 +16,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/israel-duff/taskiem/engine/alerts"
 	"github.com/israel-duff/taskiem/engine/datatables"
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/jobwatch"
@@ -175,6 +176,15 @@ func (s *Server) publishStorefront(w http.ResponseWriter, r *http.Request) {
 		sf = res.Storefront
 		if warnings, err = storefront.PublishWarnings(r.Context(), tx, tenant); err != nil {
 			return err
+		}
+		// An agent's page that waits for Taskiem's check: the agent sees it,
+		// the owner did not.
+		if p := principalFrom(r.Context()); p.Agent != nil && sf.Status == "in_review" {
+			if _, err := alerts.TellOwners(r.Context(), tx, tenant, alerts.Alert{Kind: "agent_page_in_review", Dedup: "in_review:" + time.Now().In(storefront.Lagos).Format(time.DateOnly),
+				Title: "Taskiem is checking your page", Body: "An agent working for you published your business page. Taskiem looks at a new page before customers can open it. You do not need to do anything, and we tell you when it is live.",
+				Link: "/storefront"}); err != nil {
+				return err
+			}
 		}
 		return auditTx(r, tx, "storefront.publish", sf.Slug, map[string]any{"version": sf.PublishedVersion, "held_for_review": res.Held,
 			"checks": res.Checks.Verdict})

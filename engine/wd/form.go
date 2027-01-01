@@ -177,7 +177,7 @@ func FormFieldProblems(schema map[string]any, anonymous bool, path string) []Pro
 		if slices.Contains(sensitivePII, cat) || sensitiveName.MatchString(name) {
 			switch {
 			case cat == "":
-				out = append(out, Problem{Path: at, Message: fmt.Sprintf("%q looks like an identifier: mark it with its x-pii category so it is sealed", name)})
+				out = append(out, Problem{Path: at, Message: fmt.Sprintf("%q looks like a private number: choose which under Personal data (x-pii), so it is locked away", name)})
 			case anonymous:
 				out = append(out, Problem{Path: at, Message: fmt.Sprintf("%q may be asked only on a link or members form, or a public form with verify on", name)})
 			}
@@ -273,13 +273,13 @@ func checkFormTrigger(d *Definition) []Problem {
 		add("/access", "access is public, link or members")
 	}
 	if !slices.Contains(FormVerify, f.Verify) || (f.Verify != "" && f.Access == "members") {
-		add("/verify", "verify is phone or email, and members forms need none")
+		add("/verify", "a code goes to a phone or an email: choose one, or none. A form for members needs none, as they are signed in")
 	}
 	if !slices.Contains(FormModes, f.After.Mode) {
 		add("/after/mode", "after.mode is message, redirect or result")
 	}
 	if f.After.Mode == "redirect" && !strings.HasPrefix(f.After.URL, "https://") {
-		add("/after/url", "a redirect needs an https URL on one of the organisation's verified websites")
+		add("/after/url", "the page to open after must start with https:// and be on a website of yours that Taskiem has checked")
 	}
 	if !slices.Contains(FormOncePer, f.OncePer) {
 		add("/once_per", "once_per is phone, email or member")

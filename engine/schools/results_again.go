@@ -284,7 +284,8 @@ type classChange struct{ before, after ClassSubjects }
 
 // tellNamed tells each person newly named a class's teacher, or a
 // subject's, in the bell: once for one save, whatever they were given, and
-// never the person who saved it.
+// never the person who saved it. Those taken off are told too
+// (tellTakenOff).
 func tellNamed(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, changes []classChange, by string) error {
 	self, err := personOf(ctx, tx, by)
 	if err != nil {
@@ -353,6 +354,72 @@ func tellNamed(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, changes []class
 		}
 		if classTeacher {
 			n.Body += " A class teacher fills in the comments, days present and ratings there."
+		}
+		if err := notices.AddTx(ctx, tx, tenant, []uuid.UUID{u}, n); err != nil {
+			return err
+		}
+	}
+	return tellTakenOff(ctx, tx, tenant, changes, self)
+}
+
+// tellTakenOff tells each person who was a class's teacher, or a
+// subject's, and is not any more: once for one save, and never the person
+// who saved it.
+func tellTakenOff(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, changes []classChange, self *uuid.UUID) error {
+	lost := map[uuid.UUID][]string{}
+	var order []uuid.UUID
+	off := func(u uuid.UUID, line string) {
+		if self != nil && *self == u {
+			return
+		}
+		if _, ok := lost[u]; !ok {
+			order = append(order, u)
+		}
+		lost[u] = append(lost[u], line)
+	}
+	for _, x := range changes {
+		if t := x.before.ClassTeacher; t != nil && (x.after.ClassTeacher == nil || x.after.ClassTeacher.UserID != t.UserID) {
+			off(t.UserID, "You are no longer "+x.before.Class+"'s class teacher")
+		}
+		is := map[uuid.UUID]uuid.UUID{}
+		for _, sub := range x.after.Subjects {
+			if sub.Teacher != nil {
+				is[sub.SubjectID] = sub.Teacher.UserID
+			}
+		}
+		took := map[uuid.UUID][]string{}
+		var who []uuid.UUID
+		for _, sub := range x.before.Subjects {
+			t := sub.Teacher
+			if t == nil || is[sub.SubjectID] == t.UserID {
+				continue
+			}
+			if _, ok := took[t.UserID]; !ok {
+				who = append(who, t.UserID)
+			}
+			took[t.UserID] = append(took[t.UserID], sub.Name)
+		}
+		for _, u := range who {
+			off(u, "You no longer teach "+few(took[u])+" in "+x.before.Class)
+		}
+	}
+	if len(changes) == 0 {
+		return nil
+	}
+	first := changes[0].before
+	for _, u := range order {
+		// Somebody who left the school is told nothing more.
+		var here bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM memberships WHERE tenant_id = $1 AND user_id = $2)`, tenant, u).Scan(&here); err != nil {
+			return err
+		}
+		if !here {
+			continue
+		}
+		n := notices.Notice{Kind: "school_teaching", Level: notices.Info, Title: lost[u][0], Link: "/schools/results",
+			Body: "For the " + first.Session + " session. Scores you brought in stay as they are.", Group: "school_teaching_off:" + first.ClassID.String() + ":" + newID().String()}
+		if len(lost[u]) > 1 {
+			n.Body = strings.Join(lost[u][1:], ". ") + ". " + n.Body
 		}
 		if err := notices.AddTx(ctx, tx, tenant, []uuid.UUID{u}, n); err != nil {
 			return err

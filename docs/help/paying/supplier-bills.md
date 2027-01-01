@@ -189,7 +189,7 @@ Check the supplier and the amount first. **You cannot call this money back.**
 
 1. In the menu, under Money, choose **Bills** and open the bill.
 2. Press **Pay from wallet**.
-3. Check the amount, the fee, **Wallet now** and **After paying**. If **After paying** is below zero, press **Cancel** and add money first.
+3. Check the amount, the fee, **Wallet now** and **After paying**. If it says "Not enough in your wallet", add the amount it names, then come back.
 4. Type your 4-digit **Your PIN**, or press **Use passkey** to use this device's lock in its place. Never give your PIN to anybody. Taskiem never asks for it in a message.
 5. Press **Pay ₦…**.
 
@@ -197,7 +197,7 @@ Check the supplier and the amount first. **You cannot call this money back.**
 
 1. Tap the **Today** tab, then the **Money in today** amount, then **Bills**, and open the bill.
 2. Tap **Pay ₦…**, then **Pay from Taskiem**. On the bill's card in the supplier's chat, tap **Pay from wallet**.
-3. Check the amount and the fee.
+3. Check the amount and the fee. If the wallet holds too little, the phone says how much to add.
 4. Confirm with your PIN, your fingerprint or your passkey.
 
 **In chat**
@@ -320,7 +320,7 @@ Use this when you paid in cash, or into an account Taskiem does not know. The su
 
 You cannot do this by typing. In your chat with Taskiem, open **Tools**, then **Bills**, and open the bill. Press **I paid outside Taskiem**, fill it in, and press **Tell Bayo Rice Mills** (it shows your supplier's name).
 
-**What happens next:** you see "Recorded, and the supplier is told". The bill says "You said you paid ₦10,000 outside Taskiem." The amount left to pay does not change until the supplier confirms they have the money.
+**What happens next:** you see "Recorded, and the supplier is told". The bill says "You said you paid ₦10,000 outside Taskiem." The amount left to pay does not change until the supplier confirms they have the money. If you say it a second time, the new amount is added to the first: the form tells you what you said already.
 
 **To undo it:** you cannot. Write to the supplier in your chat with them. Do not record it again: the amounts add up.
 
@@ -438,7 +438,7 @@ They come in the bell. They also come on WhatsApp, Telegram or Slack to people w
 
 **You sent money to a number that had expired.** Write to the supplier. Depending on their payment company, it is counted anyway, kept, or sent back by the bank.
 
-**"the money reached Bayo Rice Mills, no bill paired".** Your payment arrived but the supplier has not counted it on this bill. They may have counted it on an older one. If the message came on WhatsApp, Telegram or Slack, press **It was for this bill** and they are told. The bell has no such button: write to the supplier in your chat.
+**"the money reached Bayo Rice Mills, no bill paired".** Your payment arrived but the supplier has not counted it on this bill. They may have counted it on an older one. Press **It was for this bill** and they are told. The button is on the bill, on the web and the phone, and on the message if it came on WhatsApp, Telegram or Slack.
 
 **"Not known yet: it may have been paid."** Open the bill and check before you pay again.
 

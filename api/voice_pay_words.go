@@ -46,7 +46,7 @@ var (
 	// (never a phone or account number); payTwice, two sums to two people.
 	payBuyThing = regexp.MustCompile(`(?i)\b(?:airtime|data|light|nepa|electricity|power|dstv|gotv|startimes|showmax)\b`)
 	paySum      = regexp.MustCompile(`(?i)(?:^|[\s₦])(\d[\d,]*(?:\.\d+)?)\s?(k\b|gb\b|mb\b|months?\b)?`)
-	payTwice    = regexp.MustCompile(`(?i)\d\s?k?\s+(?:naira\s+)?(?:to|give)\s+@?\p{L}.*?(?:,|\band\b)\s*₦?\d[\d,.]*\s?k?\s+(?:naira\s+)?(?:to|give)\s+@?\p{L}`)
+	payTwice    = regexp.MustCompile(`(?i)\d\s?k?\s+(?:naira\s+)?(?:to|give)\s+@?\p{L}.*?(?:,|\band\b)\s*₦?\d[\d,.]*\s?k?\s+(?:naira\s+)?(?:to|give)\s+@?\p{L}|^\W*(?:(?:please|pls|abeg|kindly)\s+)?(?:pay|send|give|transfer)\s+@?\p{L}[\p{L}'’-]*(?:\s+\p{L}[\p{L}'’-]*)?\s+₦?\d[\d,.]*\s?k?(?:\s+naira)?\s*(?:,|\band\b)\s*(?:(?:and|pay|send|give|transfer)\s+)*@?\p{L}[\p{L}'’-]*(?:\s+\p{L}[\p{L}'’-]*)?\s+₦?\d[\d,.]*\s?k?(?:\s+naira)?\W*$`)
 	payPhone    = regexp.MustCompile(`(?:\+?234|0)[789][01]\d{8}\b`)
 	payLeadIn   = regexp.MustCompile(`(?i)^\W*(?:(?:please|pls|abeg|kindly|and|then|also|i|we|want|wan|need|to|would|like|help|me|can|could|you|oga)[\s,]+)*(?:send|pay|transfer|give|wire|remit|buy|recharge|load|top\s*-?\s*up)\b`)
 )

@@ -131,7 +131,7 @@ The email then has no invitation link. It says "To accept, sign in to Taskiem as
 1. On **You**, on the **Chats** tab, find **Invitations**.
 2. Tap **Decline**. It does not ask again.
 
-**What happens next:** the web says "Invitation declined". The invitation goes away. The business is not told. If you are new and only have an email link, you can leave it: nothing happens unless you accept.
+**What happens next:** the web says "Invitation declined". The invitation goes away. Those who can add members in the business are told that you said no. If you are new and only have an email link, you can leave it: nothing happens unless you accept.
 
 **To undo it:** ask the business to invite you again.
 
@@ -195,7 +195,7 @@ You cannot turn the invitation email off. If you did not expect it, ignore it.
 
 **Is the email real?** It names the business that wants you, and your role there. If you do not know them, ignore it. Nothing happens unless you accept.
 
-**I am the owner. How do I know they accepted?** On the web, open **Members & keys**. When they accept, they move from **Pending invitations** to the list.
+**I am the owner. How do I know they accepted?** You are told in the bell, and on your linked chats: "Kemi joined Ada's Kitchen". You can also look on the web: open **Members & keys**. When they accept, they move from **Pending invitations** to the list.
 
 ## Related
 

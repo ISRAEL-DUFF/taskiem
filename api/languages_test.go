@@ -41,7 +41,7 @@ func TestWhatsAppLanguages(t *testing.T) {
 	}
 
 	// Asking which, then choosing: replies switch, with the draft note.
-	if got := w.say(t, "+2348010000001", "language"); !strings.Contains(got, "Yorùbá, Naija") {
+	if got := w.say(t, "+2348010000001", "language"); !strings.Contains(got, "Yorùbá, Pidgin") {
 		t.Fatalf("language: %q", got)
 	}
 	got2 := w.say(t, "+2348010000001", "language yoruba")
@@ -59,8 +59,15 @@ func TestWhatsAppLanguages(t *testing.T) {
 		t.Fatalf("status: %q", got)
 	}
 	// A chosen language is not replaced by detection.
-	if got := w.say(t, "+2348010000001", "abeg wetin dey happen today"); !strings.HasPrefix(got, "[Acme] "+yo("wa.not_understood")) {
+	if got := w.say(t, "+2348010000001", "abeg wetin dey happen today"); !strings.HasPrefix(got, "[Acme] "+yo("wa.not_understood")) ||
+		!strings.Contains(got, "send *language pidgin*") {
 		t.Fatalf("chosen kept: %q", got)
+	}
+
+	// But the words for it in a language that is not the chat's change it.
+	w.say(t, "+2348010000001", "language english")
+	if got := w.say(t, "+2348010000001", "èdè yoruba"); !strings.Contains(got, yo("lang.switched", "language", "Yorùbá")) {
+		t.Fatalf("asked in Yoruba once English was chosen: %q", got)
 	}
 
 	// Another person: Pidgin detected from the first message.
@@ -68,10 +75,10 @@ func TestWhatsAppLanguages(t *testing.T) {
 	w.bind(t, bob, "+2348010000002")
 	pcm := func(id string, kv ...string) string { return lang.Default().Text(lang.PCM, id, kv...) }
 	got3 := w.say(t, "+2348010000002", "abeg wetin fail today")
-	if !strings.Contains(got3, pcm("lang.detected", "language", "Naija")) || !strings.Contains(got3, pcm("wa.status.none")) {
+	if !strings.Contains(got3, pcm("lang.detected", "language", "Pidgin")) || !strings.Contains(got3, pcm("wa.status.none")) {
 		t.Fatalf("detected: %q", got3)
 	}
-	if got := w.say(t, "+2348010000002", "language english"); got != "[Acme] From now on I will write to you in English." {
+	if got := w.say(t, "+2348010000002", "language english"); got != "[Acme] From now on I will write to you in English in this chat. Your other chats with Taskiem keep their own language." {
 		t.Fatalf("back to English: %q", got)
 	}
 	// Chosen English sticks.

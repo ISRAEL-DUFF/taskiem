@@ -39,9 +39,9 @@ func anyPerm(ps ...string) func(*Server, *chat, areas.State) bool {
 }
 
 // mayApprovals: those who decide approvals, those with a business role a
-// step may name among them.
+// step may name and those who work the shop's orders among them.
 func mayApprovals(_ *Server, c *chat, _ areas.State) bool {
-	return c.p.Can(PermApprovalDecide) || c.p.Can(PermWorkflowPublish) || len(c.p.businessRoles()) > 0
+	return c.p.mayDecideAny() || c.p.Can(PermWorkflowPublish)
 }
 
 func pageOwner(_ *Server, c *chat, _ areas.State) bool { return isOwner(c.p) }
@@ -49,7 +49,7 @@ func pageOwner(_ *Server, c *chat, _ areas.State) bool { return isOwner(c.p) }
 // officePages are the pages opened by name, with the rights their place in
 // the menu asks for (web/src/App.tsx).
 var officePages = []chatPage{
-	{"home", "/home", "Home", []string{"home", "dashboard", "today", "main", "start", "homepage"}, anyone},
+	{"home", "/home", "Home", []string{"home", "today", "main", "start", "homepage"}, anyone},
 	{"chat", "/chat", "Chat", []string{"chat", "chats", "messages", "inbox"}, anyone},
 	{"tasks", "/tasks", "Tasks", []string{"tasks", "task", "staff tasks", "to do", "to do list"}, anyone},
 	{"approvals", "/approvals", "Approvals", []string{"approvals", "approval"}, mayApprovals},
@@ -69,13 +69,14 @@ var officePages = []chatPage{
 	{"bills", "/bills", "Bills", []string{"bills", "bill"}, permIn(PermInvoiceRead, areas.Money)},
 	{"payments", "/payments", "Pay people", []string{"payments", "payment", "pay people", "transfers"}, perm(PermMoneyPay)},
 	{"payroll", "/payroll", "Payroll", []string{"payroll", "salaries", "salary", "wages"}, perm(PermPayrollSee)},
-	{"payrollteam", "/payroll/team", "People on payroll", []string{"payroll team", "payroll staff"}, perm(PermPayrollSee)},
+	{"payrollteam", "/payroll/team", "People on payroll", []string{"payroll team", "payroll staff"}, perm(PermPayrollTeam)},
 	{"mypay", "/payroll/me", "My pay", []string{"my pay", "pay", "payslip", "payslips", "salary account"}, anyone},
 	{"staff", "/staff", "Staff", []string{"staff", "team", "workers", "employees", "people", "staff list"}, perm(PermMemberManage)},
 	{"members", "/members", "Members & keys", []string{"members", "members and keys", "access", "roles", "permissions"}, perm(PermMemberManage)},
 	{"keys", "/members", "Members & keys", []string{"api keys", "api key", "keys"}, perm(PermMemberManage)},
 	{"lists", "/tables", "Tables", []string{"tables", "lists", "table", "list", "customers", "customer list"}, perm(PermTableRead)},
 	{"automations", "/workflows", "Workflows", []string{"automations", "automation", "workflows", "workflow", "flows"}, perm(PermWorkflowRead)},
+	{"dashboard", "/dashboard", "Dashboard", []string{"dashboard", "dashboards"}, perm(PermRunRead)},
 	{"runs", "/runs", "Activity", []string{"runs", "activity", "history", "logs"}, perm(PermRunRead)},
 	{"forms", "/forms", "Forms", []string{"forms", "form"}, perm(PermWorkflowRead)},
 	{"templates", "/templates", "Templates", []string{"templates", "template"}, anyone},
@@ -357,7 +358,7 @@ func (s *Server) officeSays(ctx context.Context, c *chat, on areas.State, n offi
 			return namedOut{}, false, nil
 		}
 	case n.Action == "staff.approvals":
-		if !c.p.Can(PermApprovalDecide) && len(c.p.businessRoles()) == 0 {
+		if !c.p.mayDecideAny() {
 			return namedOut{Tell: c.t("wa.office.page_denied", "page", "Approvals", "org", c.tenant.Name)}, true, nil
 		}
 	case n.Say == "clock in" || n.Say == "clock out" || n.Say == "who is in":
@@ -1243,7 +1244,8 @@ func (s *Server) officeCan(ctx context.Context, c *chat, on areas.State) string 
 
 // waPayrollTeam answers "payroll team": who is on it, by name.
 func (s *Server) waPayrollTeam(ctx context.Context, c *chat) error {
-	if !c.p.Can(PermPayrollSee) {
+	if !c.p.Can(PermPayrollTeam) {
+		// As the page: a role that only approves is not shown the team.
 		return c.say(ctx, s, c.t("payroll.not_allowed"))
 	}
 	cl, conn, ok, err := s.payrollConnFor(ctx, c)

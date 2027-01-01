@@ -212,10 +212,10 @@ test("members: tables, with the page's parts listed at the left", async ({ page 
   await page.goto("/members");
   const parts = page.getByRole("navigation", { name: "On this page" });
   await expect(parts.getByRole("link")).toContainText(["People", "Field agents", "Roles", "API keys"]);
-  await expect(page.getByTestId("member")).toContainText("owner");
+  await expect(page.getByTestId("member")).toContainText("Owner");
   const owner = page.getByTestId("role").first();
   await owner.getByText(/^\d+ permissions$/).click();
-  await expect(owner.getByText("member.manage", { exact: true })).toBeVisible();
+  await expect(owner.getByText("Manage members and API keys", { exact: true })).toBeVisible();
   await parts.getByRole("link", { name: "API keys" }).click();
   await expect(page.getByRole("heading", { name: "API keys" })).toBeInViewport();
   await axeBoth(page, "members");

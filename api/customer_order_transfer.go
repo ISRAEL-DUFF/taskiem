@@ -235,6 +235,8 @@ func (s *Server) askOrderTransfer(w http.ResponseWriter, r *http.Request) {
 		s.personFail(w, r, customerSendErr{http.StatusTooManyRequests, "Too many numbers asked for this order. Try again in an hour."})
 		return
 	case errors.Is(err, invoicing.ErrNoRail):
+		// The business is told once, as for an invoice.
+		s.Invoices.NoteOrderUnavailable(ctx, business, ord.ID, "transfer", err)
 		s.personFail(w, r, customerSendErr{http.StatusConflict, "They can't give an account number just now: pay from your wallet, or ask them how to pay."})
 		return
 	case errors.Is(err, invoicing.ErrState), errors.Is(err, invoicing.ErrInvalid):

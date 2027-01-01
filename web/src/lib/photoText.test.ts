@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createRequire } from "node:module";
-import { ocrBase, readPhotoText, setPhotoTextReader } from "./photoText";
+import { ocrBase, onePersonALine, readPhotoText, setPhotoTextReader } from "./photoText";
 
 describe("a photo's text", () => {
   afterEach(() => {
@@ -59,5 +59,14 @@ describe("a photo's text", () => {
     const tesseract = (createRequire(import.meta.url)("tesseract.js/package.json") as { version: string }).version;
     expect(ocrBase).toMatch(/^\/ocr\/[0-9][0-9A-Za-z.+-]*$/);
     expect(ocrBase.startsWith(`/ocr/${tesseract}-core`)).toBe(true);
+  });
+});
+
+describe("onePersonALine", () => {
+  it("puts a person written on three lines on one", () => {
+    expect(onePersonALine("Ada Obi\n0123456789\nGTBank\nMusa Ali\n0223456789\nZenith")).toBe("Ada Obi, 0123456789, GTBank\nMusa Ali, 0223456789, Zenith");
+  });
+  it("leaves any other layout as it is", () => {
+    for (const w of ["Ada Obi 0123456789 GTB\nMusa Ali 0223456789 Zenith", "Pay these\nAda Obi\n0123456789\nGTBank\nMusa\n0223456789\nZenith", "Ada Obi"]) expect(onePersonALine(w)).toBe(w);
   });
 });

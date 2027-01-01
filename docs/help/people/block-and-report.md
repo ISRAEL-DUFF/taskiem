@@ -156,9 +156,9 @@ This sends the last 20 messages of the chat to Taskiem's moderators, with their 
 1. In **Group info**, tap the person, then **Block**.
 2. Tap **Block** again.
 
-**What happens next:** they cannot write to you one to one or add you to groups. You still see each other's messages in the groups you share. On the web, **Group info** still shows **Block** beside them; look in **Blocked people** to be sure.
+**What happens next:** they cannot write to you one to one or add you to groups. You still see each other's messages in the groups you share. **Group info** shows **Blocked** beside them.
 
-**To undo it:** unblock them in **Blocked people**.
+**To undo it:** in **Group info**, press **Unblock** beside them (on the phone, tap the person first). Or unblock them in **Blocked people**.
 
 ## Every setting
 

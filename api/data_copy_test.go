@@ -143,6 +143,9 @@ func TestACopyOfYourData(t *testing.T) {
 	if n != said {
 		t.Errorf("%d messages of %d", n, said)
 	}
+	if !strings.Contains(got["index.html"], "Mama's Kitchen") && !strings.Contains(got["index.html"], "Mama&#39;s Kitchen") {
+		t.Errorf("the chat is not named by its business: %.900s", got["index.html"])
+	}
 	files := 0
 	for name := range got {
 		if strings.HasPrefix(name, "files/your-photo.") {
@@ -278,6 +281,9 @@ func TestACopyHasTheWallet(t *testing.T) {
 	}
 	if err := json.Unmarshal([]byte(got["data/wallet.json"]), &wallet); err != nil || len(wallet.Money) == 0 {
 		t.Errorf("no money: %v %.600s", err, got["data/wallet.json"])
+	}
+	if p := got["pages/wallet.html"]; !strings.Contains(p, "₦3,000") || strings.Contains(p, "kobo") || strings.Contains(p, "iswallet/taskiem") || strings.Contains(p, "<dt>Movement</dt>") || strings.Contains(p, "<dt>Settled</dt>") {
+		t.Errorf("money on its page: %.900s", p)
 	}
 }
 

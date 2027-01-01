@@ -35,7 +35,7 @@ func TestFormsValidate(t *testing.T) {
 	}
 	for _, c := range []struct{ from, to, want string }{
 		{`"verify":"phone",`, ``, "may be asked only on a link or members form"},
-		{`"x-pii":"bvn"`, `"x-form":{}`, "mark it with its x-pii category"},
+		{`"x-pii":"bvn"`, `"x-form":{}`, "choose which under Personal data"},
 		{`"employed":{"type":"boolean"}`, `"employed":{"type":"boolean"},"card_number":{"type":"string"}`, "never asks for passwords"},
 		{`"fields":["employer","payslip"]`, `"fields":["employer"]`, `"payslip" is on no page`},
 		{`"fields":["amount_naira","employed"]`, `"fields":["amount_naira","employed","full_name"]`, "is on page 1 already"},

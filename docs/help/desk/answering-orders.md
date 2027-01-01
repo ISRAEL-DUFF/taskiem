@@ -43,7 +43,7 @@ A manager can also give an order to another sales person.
 
 ## Where to find it
 
-- **Web:** in the menu, under **E-commerce**, choose **Desk**, then press an order. On a smaller screen, press **Open and call** on it. A sales person sees the Desk as soon as they sign in.
+- **Web:** in the menu, under **E-commerce**, choose **Desk**, then press an order. On a smaller screen, press **Open and call** on it, or **Open** if it is not one to call now. A sales person sees the Desk as soon as they sign in.
 - **Phone:** a sales person's app opens on **Desk**. Tap an order. Owners and managers have no Desk page on the phone.
 - **Chat:** on the card of the order, in WhatsApp, Telegram or Slack, if you linked it.
 
@@ -80,7 +80,7 @@ Tap **Confirmed** on the order's card.
 **What happens next:** you read "Confirmed. The customer is told." The order is accepted, as if you accepted it on **Orders**, and the goods come off your stock count. The buyer reads "Your order AD-CMLF96 is confirmed. We will deliver it soon." or, if they will collect it, "We will text you when it is ready to collect."
 
 - If they pay on delivery, the order is offered to your riders.
-- If your form asks for payment after you accept, the buyer gets a payment link that works for a day. The order goes to a rider when they have paid. If they do not pay, it is cancelled and they are told.
+- If your form asks for payment after you accept, the buyer gets a payment link that works for a day. If no way to pay is set up, they get nothing, and you read "Confirmed. The buyer was not told to pay: you have no way to take the payment yet. Tell them yourself how to pay." Call the buyer, and tell an owner. The order goes to a rider when they have paid. If they do not pay, it is cancelled and they are told.
 
 **To undo it:** not on the desk. Somebody who works on **Orders** can cancel the order there.
 
@@ -113,7 +113,7 @@ A call that would come before 8am or after 8pm waits until 8am.
 
 After the first time only, the buyer gets a message such as "Ada's Kitchen tried to call you about your order AD-CMLF96 and could not reach you. We will call again."
 
-Press it once for each call. Four presses end the order, even one after another.
+Press it once for each call. The fourth press asks you first, because it ends the order. On the web, it says "This is call 4, the last one. AD-CMLF96 is cancelled and the customer is told you cannot take it. Go on?" On the phone, it asks "Cancel AD-CMLF96?": tap **Not reached, cancel it**, or **Go back**. In chat, tap **Cancel it**, or **Call another day** to choose a day.
 
 **To undo it:** open the order in **To call back** (**Call back** on the phone). You can still press **Confirmed** or another answer before the time comes. The count does not go down.
 
@@ -181,6 +181,8 @@ You cannot do this in chat.
 
 **What happens next:** you read "Given". The new person gets the order's card if they linked a chat. The person who had it is not told. It only leaves their list. The buyer is not told.
 
+Above the orders, a line says who is clocked out, because they are given no new orders. You can still give them one yourself.
+
 **To undo it:** give it back in the same way. **Nobody, take it back** keeps the order with the managers: it is given to nobody until you give it out or answer it yourself.
 
 ## Every setting
@@ -203,6 +205,7 @@ There is nothing to set up. The times and the reasons are the same for every bus
 | "Your order AD-CMLF96 is confirmed. We will deliver it soon." | The buyer | After **Confirmed**, when there is nothing to pay first |
 | "Your order AD-CMLF96 is accepted. Pay ₦11,000 here within a day", with a link | The buyer | After **Confirmed**, when your form asks for payment after you accept |
 | "Ada's Kitchen tried to call you about your order AD-CMLF96 and could not reach you. We will call again.", with a link to the order | The buyer | After the first **Not reached** only |
+| "Your order AD-CMLF96 is the same as your order AD-TYH47G, so we kept AD-TYH47G and closed this one. Nothing is wrong with AD-TYH47G." | The buyer | They sent the same order twice, and you confirmed the other one |
 | "Your order AD-CMLF96 is cancelled. You are welcome to order again." | The buyer | After **Cancelled**, after the fourth **Not reached**, or when nobody answered for three days |
 | "Call again: AD-CMLF96" | The sales person, on the chat they linked | When an order put aside comes back |
 
@@ -224,11 +227,13 @@ The buyer's messages go by SMS or email, or in the chat they ordered from.
 
 **I pressed Confirmed by mistake.** Ask somebody who works on **Orders** to cancel the order there, before the rider goes. The buyer has already been told it is confirmed.
 
-**The buyer says no message came.** You will still read "The customer is told." even when nothing went, for example when your form asks for payment and no way to pay is set up. Open the order on **Orders** to see its messages, or call them.
+**The buyer says no message came.** The message may have failed on the way. Open the order on **Orders** to see its messages, or call them.
 
 **I can't see the answers on the order.** It was answered already, or it is **Held** until a manager lets it through.
 
 **An order came back at 3 in the morning.** It was put aside an hour or three hours before. You can call in the morning. It waits.
+
+**I see "The shop's number: 1045" on an order.** It came from another tool or a file, and that is its number there. The buyer may know only that number, so say it when you call.
 
 **I can't see Give it to.** Only managers have it, on the web, and only while nobody has answered.
 
@@ -247,7 +252,7 @@ The buyer's messages go by SMS or email, or in the chat they ordered from.
 
 **What if I do nothing?** An order nobody answers ends after three days, and the buyer is told it is cancelled. The managers are told too.
 
-**The buyer ordered the same thing twice. Which do I confirm?** Confirm the one they want. The other closes by itself, and they get a message for each.
+**The buyer ordered the same thing twice. Which do I confirm?** Confirm the one they want. The other closes by itself, and the buyer is told it was the same order. If they want both, a manager opens one of them on the web and presses **They are two orders** first.
 
 **Can a buyer wait three weeks?** No. The longest is 10 days from today, and never more than 11 days after they ordered.
 

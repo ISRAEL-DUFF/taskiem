@@ -5,7 +5,7 @@ manifest: connector/v1
 id: anchor
 version: 1.0.0
 name: Anchor
-description: NIP and book transfers, balances, name enquiry and transfer events on Anchor deposit accounts.
+description: "Send money to banks and between Anchor accounts, read balances, find the name on an account, and hear when a transfer moves, on Anchor."
 category: payments
 kind: rail
 regions: [NG]
@@ -162,6 +162,7 @@ triggers:
     correlation: '=has(body.data) ? body.data.relationships.transfer.data.id : body.relationships.transfer.data.id'
   inflow_event:
     type: webhook
+    title: "Money you receive"
     verify: { scheme: hmac_sha1, header: x-anchor-signature, encoding: base64_of_hex, secret_field: webhook_token }
     events: [nip.inbound.received, nip.inbound.completed, payment.received, payment.settled, payin.received]
     event_type: '=has(body.data) ? body.data.type : body.type'

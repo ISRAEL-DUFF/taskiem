@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/israel-duff/taskiem/engine/access"
+	"github.com/israel-duff/taskiem/engine/alerts"
 	"github.com/israel-duff/taskiem/engine/areas"
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/desk"
@@ -36,6 +37,9 @@ const (
 	// deskPassAfter is how long an order may sit unopened with its holder
 	// before it passes to the next person.
 	deskPassAfter = 30 * time.Minute
+	// deskFailedWait is how long a failed delivery may wait for an answer
+	// before its person is reminded and the managers told.
+	deskFailedWait = 24 * time.Hour
 	// Orders pass on only in the working day, in Lagos time: nobody is
 	// expected to open one at night.
 	deskDayStarts, deskDayEnds = desk.DayStarts, desk.DayEnds
@@ -52,6 +56,9 @@ type deskSaid struct {
 	Entry desk.Entry
 	// Lapsed: Not reached once too often.
 	Lapsed bool
+	// NotTold: confirmed, but the buyer is sent nothing, since they are to
+	// pay now and the business has no way to take the money.
+	NotTold bool
 }
 
 // deskNow is the desk's clock (the staff clock, which tests set).
@@ -122,6 +129,14 @@ func (s *Server) deskAnswer(ctx context.Context, p *Principal, reference, answer
 		for _, other := range pairs {
 			if err := s.deskSignal(ctx, p.TenantID, other, who); err != nil {
 				return deskSaid{}, err
+			}
+		}
+		if s.Orders != nil {
+			if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{p.TenantID}, func(tx pgx.Tx) (err error) {
+				out.NotTold, err = s.Orders.NoWayToPayTx(ctx, tx, p.TenantID, e.Reference)
+				return err
+			}); err != nil {
+				s.Logger.Warn("desk: whether a buyer can be asked to pay", "tenant", p.TenantID, "reference", e.Reference, "err", err)
 			}
 		}
 	}
@@ -415,6 +430,7 @@ func (s *Server) DeskTick(ctx context.Context) error {
 func (s *Server) deskTickTenant(ctx context.Context, tenant uuid.UUID) error {
 	now := s.deskNow()
 	var lapsed, untold, again, closed, unsignalled, stale, unheld []desk.Entry
+	clockedOut := false // someone sells, and all of them are clocked out
 	err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
 		// Off: nothing moves; it is all there when the area is on again.
 		if on, err := areas.Enabled(ctx, tx, tenant, areas.Ecommerce); err != nil || !on {
@@ -458,8 +474,8 @@ func (s *Server) deskTickTenant(ctx context.Context, tenant uuid.UUID) error {
 				if p.Entry.Holder != nil {
 					with = "It is now with " + p.Entry.HolderName + "."
 				}
-				if err := notices.AddTx(ctx, tx, tenant, managers, notices.Notice{Kind: notices.Setup, Title: "Order " + p.Entry.Reference + " was given on",
-					Body: cmp.Or(p.FromName, "The person who had it") + " may no longer work the desk. " + with, Link: "/desk", Group: "desk-left:" + p.Entry.Reference}); err != nil {
+				if err := s.deskNoticeTx(ctx, tx, tenant, managers, notices.Notice{Kind: notices.Setup, Title: "Order " + p.Entry.Reference + " was given on",
+					Body: cmp.Or(p.FromName, "The person who had it") + " may no longer work the desk. " + with, Link: "/desk", Group: "desk-left:" + p.Entry.Reference}, "desk-left"); err != nil {
 					return err
 				}
 			}
@@ -478,15 +494,31 @@ func (s *Server) deskTickTenant(ctx context.Context, tenant uuid.UUID) error {
 					return err
 				}
 				for _, p := range passed {
-					if err := notices.AddTx(ctx, tx, tenant, managers, notices.Notice{Kind: notices.Setup, Title: "Order " + p.Entry.Reference + " was passed on",
+					if err := s.deskNoticeTx(ctx, tx, tenant, managers, notices.Notice{Kind: notices.Setup, Title: "Order " + p.Entry.Reference + " was passed on",
 						Body: fmt.Sprintf("%s did not open it in %d minutes. It is now with %s.", p.FromName, int(deskPassAfter.Minutes()), p.Entry.HolderName),
-						Link: "/desk", Group: "desk-passed:" + p.Entry.Reference}); err != nil {
+						Link: "/desk", Group: "desk-passed:" + p.Entry.Reference}, "desk-passed"); err != nil {
 						return err
 					}
 				}
 			}
 		}
 		if unheld, err = desk.UnheldUntoldTx(ctx, tx, tenant); err != nil {
+			return err
+		}
+		if len(unheld) > 0 {
+			people, err := desk.PeopleTx(ctx, tx, tenant)
+			if err != nil {
+				return err
+			}
+			clockedOut = len(people) > 0 && !slices.ContainsFunc(people, func(p desk.Person) bool { return !p.Away })
+		}
+		// A delivery that failed and that nobody answered for a day: its
+		// person is reminded, and the managers told, once for each failure.
+		idle, err := desk.FailedIdleTx(ctx, tx, tenant, now.Add(-deskFailedWait))
+		if err != nil {
+			return err
+		}
+		if err := s.deskFailedIdleTx(ctx, tx, tenant, idle); err != nil {
 			return err
 		}
 		untold, err = desk.UntoldTx(ctx, tx, tenant)
@@ -498,6 +530,9 @@ func (s *Server) deskTickTenant(ctx context.Context, tenant uuid.UUID) error {
 	for _, e := range unheld {
 		n := notices.Notice{Kind: notices.Setup, Level: notices.Warning, Title: "Order " + e.Reference + " has nobody to call the buyer",
 			Body: "No sales person can take it now. Answer it yourself, or give it to somebody.", Link: "/desk", Group: "desk-unheld:" + e.Reference}
+		if clockedOut {
+			n.Body = "Everyone who works the desk is clocked out. It goes to the first who clocks in; or answer it yourself, or give it to somebody."
+		}
 		if e.Hold == desk.HoldBlocked && !e.Released {
 			n.Title, n.Body = "Order "+e.Reference+" is held", "It came from a number on your blocked list. Let it through or cancel it: after three days it is cancelled by itself."
 		}
@@ -568,10 +603,44 @@ func (s *Server) deskEnded(ctx context.Context, tenant uuid.UUID, e desk.Entry, 
 		if e.Holder != nil {
 			who = append(who, *e.Holder)
 		}
-		return notices.AddTx(ctx, tx, tenant, who, notices.Notice{Kind: notices.Setup, Level: notices.Warning, Title: title, Body: body, Link: "/desk", Group: "desk-ended:" + e.Reference})
+		return s.deskNoticeTx(ctx, tx, tenant, who, notices.Notice{Kind: notices.Setup, Level: notices.Warning, Title: title, Body: body, Link: "/desk", Group: "desk-ended:" + e.Reference}, "desk-ended:"+e.Reference)
 	}); err != nil {
 		s.Logger.Warn("desk: telling of an order that ended", "tenant", tenant, "reference", e.Reference, "err", err)
 	}
+}
+
+// deskFailedIdleTx tells the managers, and the person who has each, of
+// orders whose delivery failed and that nobody has sent out again or closed:
+// once for each failure (the notice they were given says so).
+func (s *Server) deskFailedIdleTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, idle []desk.Entry) error {
+	for _, e := range idle {
+		group := fmt.Sprintf("desk-failed-idle:%s:%d", e.Reference, e.DeliveryTries)
+		var told bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM alerts WHERE tenant_id = $1 AND kind = 'desk_failed_idle' AND dedup_key = $2)`, tenant, group).Scan(&told); err != nil {
+			return err
+		}
+		if told {
+			continue
+		}
+		who, err := deskManagersTx(ctx, tx, tenant)
+		if err != nil {
+			return err
+		}
+		has := "Nobody has it."
+		if e.Holder != nil {
+			has = "It is with " + cmp.Or(e.HolderName, "a sales person") + "."
+			who = append(who, *e.Holder)
+		}
+		n := notices.Notice{Kind: notices.Setup, Level: notices.Warning, Title: "Order " + e.Reference + " still waits after a failed delivery",
+			Body: "Nobody has sent it out again or closed it since yesterday. " + has + " Open the desk and say what happens to it.", Link: "/desk", Group: group}
+		if err := notices.AddTx(ctx, tx, tenant, who, n); err != nil {
+			return err
+		}
+		if err := alerts.TellBeyond(ctx, tx, tenant, who, alerts.Alert{Kind: "desk_failed_idle", Dedup: group, Title: n.Title, Body: n.Body, Link: n.Link}); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // --- Deliveries that could not be made (ecommerce §6.1) ---
@@ -605,9 +674,10 @@ func (s *Server) DeskCouldNot(ctx context.Context, tenant uuid.UUID, ord storefr
 			if err != nil {
 				return err
 			}
-			return notices.AddTx(ctx, tx, tenant, managers, notices.Notice{Kind: notices.Setup, Title: "Order " + ref + " could not be delivered",
+			group := fmt.Sprintf("desk-failed:%s:%d", ref, e.DeliveryTries)
+			return s.deskNoticeTx(ctx, tx, tenant, managers, notices.Notice{Kind: notices.Setup, Title: "Order " + ref + " could not be delivered",
 				Body: fmt.Sprintf("It has failed %d time%s: %s. It closes in a day unless you send it out again.", e.DeliveryTries, map[bool]string{true: "", false: "s"}[e.DeliveryTries == 1], deskFailWords[reason]),
-				Link: "/desk", Group: fmt.Sprintf("desk-failed:%s:%d", ref, e.DeliveryTries)})
+				Link: "/desk", Group: group}, group)
 		}); err != nil {
 			s.Logger.Warn("desk: telling the managers of a failed delivery", "tenant", tenant, "reference", ref, "err", err)
 		}
@@ -795,8 +865,23 @@ func (s *Server) deskDelivery(ctx context.Context, p *Principal, reference, acti
 			}
 			return desk.Entry{}, err
 		}
+	default:
+		s.background(ctx, "desk: telling a buyer the new day", func(ctx context.Context) { s.deskTellRetry(ctx, p.TenantID, e, *at) })
 	}
 	return e, nil
+}
+
+// deskTellRetry tells a buyer whose delivery could not be made that it is
+// tried again, and on which day; the day changed, they are told again.
+func (s *Server) deskTellRetry(ctx context.Context, tenant uuid.UUID, e desk.Entry, at time.Time) {
+	if s.Orders == nil || s.Orders.Messages == nil {
+		return
+	}
+	day := at.In(lagosTZ).Format("Mon 2 Jan")
+	if _, err := s.Orders.NotifyCustomer(ctx, tenant, e.Reference, tr(s.Orders.CustomerLanguage(ctx, tenant), "customer.order_retry", "reference", e.Reference, "day", day), "",
+		fmt.Sprintf("desk-retry:%s:%d:%s", e.Reference, e.DeliveryTries, at.In(lagosTZ).Format("20060102"))); err != nil {
+		s.Logger.Warn("desk: telling a buyer the new day", "tenant", tenant, "reference", e.Reference, "err", err)
+	}
 }
 
 // --- The card's buttons, in a member's chat ---
@@ -879,6 +964,8 @@ func (s *Server) waDeskPress(ctx context.Context, c *chat, text string) error {
 		switch {
 		case said.Lapsed:
 			return c.say(ctx, s, fmt.Sprintf("%s was not reached %d times. It has lapsed as never reached, and the customer is told.", ref, e.Attempts))
+		case e.State == desk.StateConfirmed && said.NotTold:
+			return c.say(ctx, s, "Confirmed "+ref+". The customer was sent nothing: they pay before delivery, and this business has no way to take the money yet. Call them to say how to pay, and tell your manager.")
 		case e.State == desk.StateConfirmed:
 			return c.say(ctx, s, "Confirmed "+ref+". The customer is told.")
 		case e.State == desk.StateCancelled:
@@ -915,6 +1002,17 @@ func (s *Server) waDeskPress(ctx context.Context, c *chat, text string) error {
 	case "ok":
 		return answer(desk.StateConfirmed, "", nil)
 	case "nr":
+		// Once more ends the order: said first.
+		var e desk.Entry
+		if err := chatTx(ctx, s, c, func(tx pgx.Tx) (err error) {
+			e, err = desk.ForTx(ctx, tx, c.tenant.ID, ref, c.p.UserID, c.p.Can(PermDeskManage))
+			return err
+		}); err == nil && e.State == desk.StateNew && e.Attempts >= desk.MaxAttempts {
+			return c.say(ctx, s, fmt.Sprintf("%s was not reached %d times already. Not reached again cancels it, and the customer is told you cannot take it.", ref, e.Attempts),
+				btn("nrx", "Cancel it"), btn("later", "Call another day"))
+		}
+		return answer(desk.WhyNotReached, "", nil)
+	case "nrx":
 		return answer(desk.WhyNotReached, "", nil)
 	case "more":
 		return c.say(ctx, s, ref+": what happened?", btn("later", "Not now"), btn("no:0", "Cancelled"))

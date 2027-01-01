@@ -103,7 +103,7 @@ func (s *Server) switchBusiness(w http.ResponseWriter, r *http.Request) {
 	// business's own rules (its passkey requirement skips SSO sessions).
 	// A person who signed in that way signs in to the other business.
 	if p.AuthMethod == "sso" {
-		writeJSON(w, http.StatusConflict, map[string]any{"error": "you signed in with your organisation's single sign-on: sign in to that business instead", "sign_in": true})
+		writeJSON(w, http.StatusConflict, map[string]any{"error": "you signed in with your company's single sign-on: sign in to that business instead", "sign_in": true})
 		return
 	}
 	if !slices.Contains(tenants, *target) {

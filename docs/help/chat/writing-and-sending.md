@@ -356,7 +356,7 @@ What you send goes to the people in that chat, and they are told as that chat's 
 | --- | --- |
 | "Only one file can be sent at a time: the first was taken. Send the others after it." or "Only one photo can be sent at a time: the first was taken. Send the others after it." | Send the first, then the next one. |
 | "This file is larger than 25 MB." | A document can be at most 25 MB. Send a smaller one, or send it in parts. |
-| "a photo larger than 10 MB", or in Taskiem's chat "This file is larger than 10 MB." | A photo can be at most 10 MB in every chat. Take it again at a smaller size. |
+| "That photo is larger than 10 MB" | A photo can be at most 10 MB in every chat. On the web a larger one is made smaller first; this shows when that was not enough. Choose a smaller one. |
 | "Taskiem can send photos, voice notes, PDFs and Word, Excel, PowerPoint and text documents." | This kind of file cannot be sent. Photos must be JPEG, PNG or WebP. |
 | "Send a photo (JPEG, PNG or WebP) or a voice note." | You gave Taskiem's chat a document or another kind of file. It does not take them. |
 | "a password-protected document cannot be checked; send it without its password" | Take the password off the document, save it and send it again. |

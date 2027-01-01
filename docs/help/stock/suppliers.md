@@ -344,7 +344,7 @@ If your text messages are used up, the link does not go, and Taskiem tells you s
 | "that is not one of your linked businesses" | The link with that business has ended, or it does not supply you. |
 | "was added from your link with them and has no phone number" | This supplier came from a link, so they cannot be set to **Not on Taskiem**. |
 | "Nothing in your catalogue is called eggs." (chat) | You do not count that item in stock. Leave it out after `for`, or add it to stock first. |
-| "Write it like add supplier Dangote Depot 0803 123 4567 for rice, indomie." (chat) | The name or the number is missing, or the number is too short. |
+| "Write it like add supplier Dangote Depot 0803 123 4567." (chat) | The name or the number is missing, or the number is too short. |
 
 **I can't see Suppliers.** Your role may not include it, or **Stock** is off for your business. In chat, `suppliers` then only gets "Sorry, I did not understand that."
 

@@ -211,7 +211,7 @@ None of these go to customers. None of them orders anything.
 - "Once" means you are not told again while it stays that way. If you buy more and it falls again later, you are told again.
 - The notices about days come even if the **E-commerce** part is off, as long as your riders deliver and your **Online shop** part is on.
 - In the bell, each item has its own line.
-- **To stop the notices on WhatsApp or Telegram,** an owner opens **Settings**, **Notifications** on the web. Under **Setup problems**, turn off **On WhatsApp or Telegram**. This also stops other notices about things to fix. The bell cannot be turned off.
+- **To stop the notices on WhatsApp or Telegram,** an owner opens **Settings**, **Notifications** on the web. Under **Things to put right**, turn off **On WhatsApp or Telegram**. This also stops other notices about things to fix. The bell cannot be turned off.
 - **To stop the morning and evening lines,** turn off **Daily money summary** in the same place, under **Money summaries**. The whole message stops, not only the line about stock.
 - **The cards do not come** if your business turned chat tools off.
 - If your workflow uses the old place, the notice says which step to change. Show it to the person who built the workflow.

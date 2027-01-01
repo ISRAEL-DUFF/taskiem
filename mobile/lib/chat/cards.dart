@@ -835,12 +835,15 @@ class CardProgress extends StatelessWidget {
 /// While a payment of it from the wallet is on its way ([paying]) there is
 /// neither: "Paying ₦12,500…", until the card turns Paid.
 class PayWays {
-  const PayWays({this.onTransfer, this.onWallet, this.transferOff = false, this.reference = '', this.amountKobo}) : paying = false;
-  const PayWays.paying({this.amountKobo, this.reference = ''}) : paying = true, onTransfer = null, onWallet = null, transferOff = false;
+  const PayWays({this.onTransfer, this.onWallet, this.transferOff = false, this.reference = '', this.amountKobo, this.walletWords = 'Pay from wallet'}) : paying = false;
+  const PayWays.paying({this.amountKobo, this.reference = ''}) : walletWords = 'Pay from my wallet', paying = true, onTransfer = null, onWallet = null, transferOff = false;
 
   final VoidCallback? onTransfer;
   final VoidCallback? onWallet;
   final bool transferOff, paying;
+
+  /// The wallet's button: Pay from my wallet, on the person's own side.
+  final String walletWords;
 
   /// The document's number and what is due, for a screen reader.
   final String reference;
@@ -853,7 +856,7 @@ class PayWays {
     final tail = [if (amountKobo != null) naira(amountKobo!), if (reference.isNotEmpty) reference].map((w) => ', $w').join();
     return [
       if (onTransfer != null) slipAnswer('Pay by transfer', transferOff ? null : onTransfer, said: 'Pay by transfer$tail'),
-      if (onWallet != null) slipAnswer('Pay from wallet', onWallet, said: 'Pay from wallet$tail'),
+      if (onWallet != null) slipAnswer(walletWords, onWallet, said: '$walletWords$tail'),
     ];
   }
 }

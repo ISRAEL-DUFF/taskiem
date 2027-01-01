@@ -5,10 +5,11 @@
 // Payrolla, with Link my Payrolla account by one code. Payrolla's code is
 // sent to Payrolla once and kept nowhere.
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { ApiError, del, get, post } from "../api";
 import { PayrollSetupSection } from "./PayrollSchedules";
+import { toast } from "../toast";
 import { ErrorBox, Field, Modal, PageHeader, Row, Skeleton, useAction, useLoad } from "../ui";
 import {
   NEW_CODE_NEEDED,
@@ -108,12 +109,76 @@ function ConnectCard({ conn, reconnect, quiet }: { conn: PayrollConnection; reco
   );
 }
 
+/** Disconnect Payrolla (owners), however it was connected and also once it
+ * ended. What still uses it is named first, as Connections does. */
+function DisconnectPayrolla({ conn, ended, withKey, onChanged }: { conn: PayrollConnection; ended?: boolean; withKey?: boolean; onChanged: () => void }) {
+  const [asking, setAsking] = useState(false);
+  const [uses, setUses] = useState<{ id: string; name: string }[]>();
+  const off = useAction();
+  const close = () => {
+    setAsking(false);
+    setUses(undefined);
+    off.clear();
+  };
+  const remove = (anyway: boolean) =>
+    void off.run(async () => {
+      try {
+        await del(`/v1/connections/${encodeURIComponent(conn.connection?.id ?? "")}${anyway ? "?force=true" : ""}`);
+      } catch (e) {
+        if (e instanceof ApiError && e.body.code === "in_use") return setUses((e.body.workflows as { id: string; name: string }[] | null) ?? []);
+        throw e;
+      }
+      toast("Payrolla disconnected");
+      close();
+      onChanged();
+    }, false);
+  if (!asking)
+    return (
+      <div className="toolbar">
+        <button type="button" className="quiet" onClick={() => setAsking(true)} data-testid="payroll-disconnect">
+          Disconnect Payrolla
+        </button>
+      </div>
+    );
+  return (
+    <div className="warning" role="note">
+      <p style={{ marginTop: 0 }}>
+        {ended
+          ? "Taskiem forgets this Payrolla and stops asking you to reconnect it. Your payroll stays in Payrolla."
+          : withKey
+            ? "Taskiem stops seeing your payroll and forgets the key. Your payroll stays in Payrolla."
+            : "Taskiem stops seeing your payroll, and Payrolla is told to forget Taskiem. Your payroll stays in Payrolla."}
+      </p>
+      {uses && (
+        <div role="alert" data-testid="payroll-disconnect-uses">
+          These workflows use Payrolla. They will stop at that step:
+          <ul>
+            {uses.map((u) => (
+              <li key={u.id}>
+                <Link to={`/workflows/${u.id}`}>{u.name}</Link>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      <ErrorBox error={off.error} />
+      <div className="toolbar">
+        <button type="button" className="danger" disabled={off.busy} data-testid="payroll-disconnect-yes" onClick={() => remove(!!uses)}>
+          {uses ? "Disconnect anyway" : "Disconnect"}
+        </button>
+        <button type="button" onClick={close}>
+          Keep it
+        </button>
+      </div>
+    </div>
+  );
+}
+
 /** How Payroll is connected, and what the owner can do about it. */
 function ConnectionSection({ conn, onChanged }: { conn: PayrollConnection; onChanged: () => void }) {
   const state = connectionState(conn);
   const owner = conn.is_owner;
-  const [asking, setAsking] = useState(false);
-  const off = useAction();
+  const test = conn.connection?.test && <span className="badge sf-status info"> Test</span>;
   const company = conn.connection?.company?.name;
   return (
     <section className="card" aria-labelledby="payroll-conn-h" data-testid="payroll-connection" data-state={state}>
@@ -130,6 +195,7 @@ function ConnectionSection({ conn, onChanged }: { conn: PayrollConnection; onCha
             <>
               <p style={{ marginTop: 0 }}>Payrolla is no longer connected. Connect again to see and run your payroll here.</p>
               <ConnectCard conn={conn} reconnect />
+              <DisconnectPayrolla conn={conn} ended onChanged={onChanged} />
             </>
           ) : (
             <p style={{ margin: 0 }}>Payroll isn't connected right now. The owner has been told.</p>
@@ -140,6 +206,7 @@ function ConnectionSection({ conn, onChanged }: { conn: PayrollConnection; onCha
         <>
           <p data-testid="payroll-company-name">
             <strong>{company || "Your company"}</strong> · connected with a key
+            {test}
           </p>
           {owner && (
             <div className="notice" data-testid="payroll-key-note">
@@ -147,52 +214,21 @@ function ConnectionSection({ conn, onChanged }: { conn: PayrollConnection; onCha
               <ConnectCard conn={conn} reconnect />
             </div>
           )}
+          {owner && <DisconnectPayrolla conn={conn} withKey onChanged={onChanged} />}
         </>
       )}
       {state === "one_step" && (
         <>
           <p data-testid="payroll-company-name">
             <strong>{company || "Your company"}</strong> · connected
-            {conn.connection?.test && <span className="badge sf-status info"> Test</span>}
+            {test}
           </p>
-          {owner && !asking && (
+          {owner && (
             <>
               <p className="hint">Something Payrolla won't let Taskiem do, or you want another Payrolla? Reconnect it: your payroll and links stay.</p>
               <ConnectCard conn={conn} reconnect quiet />
+              <DisconnectPayrolla conn={conn} onChanged={onChanged} />
             </>
-          )}
-          {owner && !asking && (
-            <div className="toolbar">
-              <button type="button" className="quiet" onClick={() => setAsking(true)} data-testid="payroll-disconnect">
-                Disconnect Payrolla
-              </button>
-            </div>
-          )}
-          {owner && asking && (
-            <div className="warning" role="note">
-              <p style={{ marginTop: 0 }}>Taskiem stops seeing your payroll, and Payrolla is told to forget Taskiem. Your payroll stays in Payrolla.</p>
-              <ErrorBox error={off.error} />
-              <div className="toolbar">
-                <button
-                  type="button"
-                  className="danger"
-                  disabled={off.busy}
-                  data-testid="payroll-disconnect-yes"
-                  onClick={() =>
-                    void off.run(async () => {
-                      await del(`/v1/connections/${encodeURIComponent(conn.connection?.id ?? "")}?force=true`);
-                      setAsking(false);
-                      onChanged();
-                    }, "Payrolla disconnected")
-                  }
-                >
-                  Disconnect
-                </button>
-                <button type="button" onClick={() => setAsking(false)}>
-                  Keep it
-                </button>
-              </div>
-            </div>
           )}
         </>
       )}
@@ -307,7 +343,9 @@ function ApproversSection() {
       {d && rows.length > 0 && (
         <ul className="items" aria-label="Who can approve in Payrolla">
           {rows.map((a) => {
-            const mayLink = d.may_link && !d.me && !a.linked && a.can_confirm;
+            // Someone who can neither approve nor pay in Payrolla could do
+            // nothing here once linked.
+            const mayLink = d.may_link && !d.me && !a.linked && a.can_confirm && (a.can_approve || a.can_pay);
             const mayUnlink = !!a.linked && (a.me || d.is_owner);
             return (
               <Row
@@ -388,12 +426,18 @@ function ApproversSection() {
 
 /** /payroll/settings: Payrolla's connection, and who can approve. */
 export function PayrollSettingsPage() {
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
   const conn = useLoad(() => get<PayrollConnection>("/v1/payroll/connection"), []);
   const [fromKey] = useState(() => (params.get("linked") ? recalled() : false));
   const c = conn.data;
-  const linkedNow = !!params.get("linked");
-  const refused = params.get("error");
+  // Said once: the address lets go of it, so opening the page again is quiet.
+  const [linkedNow] = useState(() => !!params.get("linked"));
+  const [refused] = useState(() => params.get("error"));
+  useEffect(() => {
+    if (params.get("linked") || params.get("error")) setParams({}, { replace: true });
+  }, [params, setParams]);
+  // One who only prepares payroll may see how it is set up, not how it is connected.
+  const setupOnly = conn.error instanceof ApiError && conn.error.status === 403;
   return (
     <>
       <p className="crumbs">
@@ -413,11 +457,11 @@ export function PayrollSettingsPage() {
           {refused}
         </div>
       )}
-      <ErrorBox error={conn.error} />
+      {!setupOnly && <ErrorBox error={conn.error} />}
       {!c && !conn.error && <Skeleton rows={3} label="Loading…" />}
       <div className="desk-columns">
         {c && <ConnectionSection conn={c} onChanged={conn.reload} />}
-        {c?.connected && <PayrollSetupSection />}
+        {(c?.connected || setupOnly) && <PayrollSetupSection />}
         {c && canApproveHere(c) && <ApproversSection />}
       </div>
     </>

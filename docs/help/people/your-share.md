@@ -109,7 +109,7 @@ Look in your own bank first. Unless your friend paid with **Pay from my wallet**
 1. Open the chat and find the card.
 2. Tap **Mark as paid**, or **Not paid yet**.
 
-**What happens next:** the card changes for both of you. It says who marked it, such as "Marked paid by you" or "Marked paid by Bayo". In a group it gives no name: it says "Marked paid by you" to the one who pressed it, and "Marked paid by someone else" to everybody else. Nobody gets a notification.
+**What happens next:** the card changes for both of you. It says who marked it, such as "Marked paid by you" or "Marked paid by Bayo". In a group it gives the name you see that person by there. Nobody gets a notification.
 
 **To undo it:** press the other button on the same card.
 

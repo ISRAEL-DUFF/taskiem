@@ -305,7 +305,7 @@ class _SmartoSheetState extends State<SmartoSheet> {
       sub: [if (p.title != _x.title) p.title, if (p.hint.isNotEmpty) p.hint].join(' · '),
       lead: TkSoftRound(savedIcon(p.kind), size: 56),
       rows: [
-        if (!p.main) (key: 'main', words: 'Make main', sub: 'Used when no other ${_kindWord(p.kind)} is said', icon: 'b-check-ring', danger: false),
+        if (!p.main) (key: 'main', words: 'Make main', sub: 'The ${_kindWord(p.kind)} automations take', icon: 'b-check-ring', danger: false),
         if (_changes.contains(p.kind)) (key: 'change', words: 'Change the details', sub: '', icon: 'b-note', danger: false),
         (key: 'label', words: 'Rename label', sub: '', icon: 'b-tag', danger: false),
         (key: 'remove', words: 'Remove from @${_x.name}', sub: 'Still saved on its own', icon: 'b-x', danger: true),
@@ -422,7 +422,7 @@ class _SmartoSheetState extends State<SmartoSheet> {
               ),
             ],
             const SizedBox(height: 8),
-            const TkQuiet('Each request takes the part it needs: the main one of its kind unless another is said.'),
+            const TkQuiet('Each request takes the part it needs. When two fit, you are asked which; automations take the one marked Main.'),
           ],
         ),
       ),
@@ -430,7 +430,7 @@ class _SmartoSheetState extends State<SmartoSheet> {
   }
 }
 
-/// What one of a kind is called in a line: "no other account is said".
+/// What one of a kind is called in a line: "the account automations take".
 String _kindWord(String kind) => switch (kind) {
   'bank_account' => 'account',
   'person' => 'person',

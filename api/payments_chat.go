@@ -29,12 +29,17 @@ import (
 var (
 	// "send|pay|transfer <amount> to <who> [for <what>]"
 	payToWords = regexp.MustCompile(`(?is)^\s*(?:send|pay|transfer)\s+(\S+)\s+to\s+(.+?)(?:\s+for\s+(.+?))?\s*$`)
-	// "pay @who <amount> [for <what>]"
-	payNameWords = regexp.MustCompile(`(?is)^\s*pay\s+(@\S+)\s+(\S+)(?:\s+for\s+(.+?))?\s*$`)
+	// "pay|send|transfer @who <amount> [for <what>]"
+	payNameWords = regexp.MustCompile(`(?is)^\s*(?:pay|send|transfer)\s+(@\S+)\s+(\S+)(?:\s+for\s+(.+?))?\s*$`)
 	// "pay Chidi 5k [for <what>]", "pay Chidi Okeke 5,000": a name as said,
-	// one or two words, then the amount (VC2).
-	payPlainWords = regexp.MustCompile(`(?is)^\s*pay\s+([\p{L}][\p{L}'’-]*(?:\s+[\p{L}][\p{L}'’-]*)?)\s+(\S+)(?:\s+for\s+(.+?))?\s*$`)
-	payUBA        = regexp.MustCompile(`(?i)\bunited bank for africa\b`)
+	// one or two words, then the amount (VC2); "give Bayo 5k" too.
+	payPlainWords = regexp.MustCompile(`(?is)^\s*(?:pay|give)\s+([\p{L}][\p{L}'’-]*(?:\s+[\p{L}][\p{L}'’-]*)?)\s+(\S+)(?:\s+for\s+(.+?))?\s*$`)
+	// payHundreds is "15 hundred" as an amount: only when nothing more of the
+	// number may follow ("2 hundred and fifty").
+	payHundreds = regexp.MustCompile(`(?i)\b([1-9]\d?)\s+hundred(?:\s+naira)?(\s+(?:to|for)\s|\s*[.!]?\s*$)`)
+	// payAccountOf is "Bayo's account": Bayo.
+	payAccountOf = regexp.MustCompile(`(?i)^(@?[\p{L}][\p{L}'’ -]*?)['’]s\s+(?:bank\s+)?(?:account|acct)(?:\s+number)?$`)
+	payUBA       = regexp.MustCompile(`(?i)\bunited bank for africa\b`)
 )
 
 // payNotNames are words after "pay" that are a thing paid for, never
@@ -70,6 +75,7 @@ type payCommand struct {
 // one.
 func readPayWords(text string) (payCommand, bool) {
 	text = payUBA.ReplaceAllString(text, "UBA") // its "for" is not what the payment is for
+	text = payHundreds.ReplaceAllString(text, "${1}00$2")
 	var amount, who, what string
 	plain := false
 	if m := payNameWords.FindStringSubmatch(text); m != nil {
@@ -98,6 +104,9 @@ func readPayWords(text string) (payCommand, bool) {
 		return x, true
 	}
 	who = strings.TrimSpace(strings.TrimRight(who, ".!?"))
+	if m := payAccountOf.FindStringSubmatch(who); m != nil {
+		who = m[1]
+	}
 	nine := nineBank.MatchString(who)
 	if nine {
 		who = strings.TrimSpace(nineBank.ReplaceAllString(who, " "))

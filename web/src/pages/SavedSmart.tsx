@@ -126,7 +126,7 @@ export function SmartSheet({ mine, smart, others: given, onClose, onChanged }: {
     <Modal title={at} onClose={onClose}>
       <div data-testid="smart-sheet">
         <p className="hint">
-          {cur.title}: one name for {parts.length === 1 ? "1 saved thing" : `${parts.length} saved things`}. Each request takes the one it needs, the main one of its kind when you don't say which.
+          {cur.title}: one name for {parts.length === 1 ? "1 saved thing" : `${parts.length} saved things`}. Each request takes the one it needs. When two fit, you are asked which; automations take the one marked Main.
         </p>
         <Items label={`What ${at} holds`}>
           {partsByKind(parts).map((p) => (

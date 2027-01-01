@@ -21,6 +21,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/egress"
 	"github.com/israel-duff/taskiem/engine/ingest"
 	"github.com/israel-duff/taskiem/engine/secrets"
+	"github.com/israel-duff/taskiem/engine/whatsapp"
 )
 
 // What Payrolla's employee events do in Taskiem (P4b-2), heard on the
@@ -216,8 +217,14 @@ func (h *TeamHeard) requested(ctx context.Context, e ingest.HeardEvent, ev payro
 			return err
 		}
 		var to []uuid.UUID
+		linked := false
 		for _, a := range approvers {
-			if u := a.LinkedUser(); u != uuid.Nil && a.CanApprove && u != asker.UserID && u != employee {
+			u := a.LinkedUser()
+			if u == uuid.Nil || !a.CanApprove {
+				continue
+			}
+			linked = true
+			if u != asker.UserID && u != employee {
 				to = append(to, u)
 			}
 		}
@@ -231,6 +238,18 @@ func (h *TeamHeard) requested(ctx context.Context, e ingest.HeardEvent, ev payro
 			by = "Asked in Taskiem."
 		}
 		body := fmt.Sprintf("%s's salary account change is waiting: %s, %s ••%s. %s", ev.Employee.Name(), c.AccountName, bankName(c.BankCode), c.Last4, by)
+		if !linked {
+			// Nobody can approve it in Taskiem yet: those who may are told to
+			// link themselves first.
+			holders, err := holdersTx(ctx, tx, PermPayrollApprove)
+			if err != nil {
+				return err
+			}
+			holders = slices.DeleteFunc(holders, func(u uuid.UUID) bool { return u == employee })
+			_, _, err = alerts.TellPeople(ctx, tx, e.Tenant, holders, alerts.Alert{Kind: "payroll_bank_change_no_link", Dedup: c.ID, Title: "Account change waiting",
+				Body: body + " Nobody here has linked their Payrolla account, so it can't be approved in Taskiem yet. Link yours under Payroll settings, or approve it in Payrolla.", Link: "/payroll/settings"})
+			return err
+		}
 		// The detail names whose (for Approve's words) and Payrolla's id of
 		// them (to find what a newer change replaces): never an account.
 		_, _, err = alerts.TellPeople(ctx, tx, e.Tenant, to, alerts.Alert{Kind: "payroll_bank_change", Dedup: c.ID, Title: "Account change waiting",
@@ -292,10 +311,22 @@ func (h *TeamHeard) decided(ctx context.Context, e ingest.HeardEvent, ev payroll
 		if !approved {
 			decision, title = "rejected", "Account change rejected"
 		}
+		// Why, when it was rejected in Taskiem: Payrolla's event has no note.
+		why := ""
+		if !approved {
+			if err := tx.QueryRow(ctx, `SELECT note FROM payroll_run_changes WHERE tenant_id = $1 AND kind = 'bank_change' AND subject_id = $2 AND status = $3`,
+				e.Tenant, ev.ChangeID, bankRejected).Scan(&why); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+				return err
+			}
+			why = strings.TrimRight(whatsapp.SafeText(why), ". ")
+		}
 		if a, ok := asked[ev.ChangeID]; ok && a.UserID != employee {
 			body := fmt.Sprintf("The change to %s's salary account was approved. Payrolla pays them into the new account from now on.", name)
 			if !approved {
 				body = fmt.Sprintf("The change to %s's salary account was rejected. They're still paid into their current account.", name)
+				if why != "" {
+					body += " Why: " + why + "."
+				}
 			}
 			if _, _, err := alerts.TellPeople(ctx, tx, e.Tenant, []uuid.UUID{a.UserID}, alerts.Alert{Kind: "payroll_bank_change_" + decision, Dedup: ev.ChangeID,
 				Title: title, Body: body, Link: "/payroll/team"}); err != nil {
@@ -308,6 +339,9 @@ func (h *TeamHeard) decided(ctx context.Context, e ingest.HeardEvent, ev payroll
 		body := "Your new salary account was approved. You're paid into it from now on."
 		if !approved {
 			body = "Your salary account change was not approved. You're still paid into your current account. Ask your employer why."
+			if why != "" {
+				body = "Your salary account change was not approved. You're still paid into your current account. Why: " + why + "."
+			}
 		}
 		_, _, err = alerts.TellPeople(ctx, tx, e.Tenant, []uuid.UUID{employee}, alerts.Alert{Kind: "payroll_my_bank_change_" + decision, Dedup: ev.ChangeID,
 			Title: title, Body: body, Link: "/payroll/me"})

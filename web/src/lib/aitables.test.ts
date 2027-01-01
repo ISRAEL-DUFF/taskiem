@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { tableProblem, tablesToSave, tableTroubles, workflowID } from "./aitables";
+import { retitle, tableProblem, tablesToSave, tableTroubles, workflowID } from "./aitables";
 
 describe("workflowID", () => {
   it("makes a short camel-case id from a name, or a sentence", () => {
@@ -28,6 +28,15 @@ describe("tables", () => {
     const name = { name: "name", title: "Name", type: "text", required: true };
     expect(tableProblem({ ...leave, columns: [name, name] })).toMatch(/twice/);
     expect(tableProblem({ ...leave, columns: [{ name: "days", title: "", type: "float", required: false }] })).toMatch(/unknown type/);
+  });
+  it("takes a column as a person types it, and keeps the names the draft's steps read", () => {
+    const more = { ...leave, columns: [...leave.columns, { name: "", title: "", type: "phone", required: false, added: true }] };
+    expect(tableProblem(more)).toBe("Give each column a name, or remove it.");
+    const named = { ...more, columns: retitle(more, 2, "Phone No") };
+    expect(named.columns[2]).toMatchObject({ name: "phone_no", title: "Phone No" });
+    expect(tableProblem(named)).toBe("");
+    expect(retitle(leave, 1, "First day")[1]).toMatchObject({ name: "start_date", title: "First day" });
+    expect(tablesToSave([{ ...named, create: true }])[0]?.columns[2]).toEqual({ name: "phone_no", title: "Phone No", type: "phone", required: false });
   });
   it("sends only the ticked tables, without the tick", () => {
     const out = tablesToSave([{ ...leave, create: true }, { ...leave, name: "other", create: false }]);

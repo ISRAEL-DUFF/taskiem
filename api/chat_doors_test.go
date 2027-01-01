@@ -281,4 +281,35 @@ func TestEmailAndPlanFromChat(t *testing.T) {
 	if st, _ := web.do("POST", "/v1/me/email", map[string]any{"email": "other@shop.test"}); st != 409 {
 		t.Fatalf("add email to a confirmed account: %d", st)
 	}
+
+	// An email there but not confirmed is named, not asked for as if none.
+	if _, err := w.env.DB.Admin.Exec(ctx, `UPDATE users SET email_verified_at = NULL WHERE id = $1`, user); err != nil {
+		t.Fatal(err)
+	}
+	if got := w.say(t, ada, "email"); !strings.Contains(got, "ada@foods.test, but it is not confirmed yet") {
+		t.Fatalf("email, unconfirmed: %q", got)
+	}
+
+	// "plan" and "pay" say how the subscription stands: a cancelled trial
+	// is not offered for sale, a plan given free has no price, a yearly one
+	// its yearly price. With nothing to pay, "pay" is about paying others.
+	for _, c := range []struct{ set, plan, not, pay string }{
+		{`status = 'trial', cancel_at_period_end = false`, "free for", "renews", ""},
+		{`status = 'trial', cancel_at_period_end = true`, "You cancelled it: it goes on until", "a month", ""},
+		{`status = 'comped', cancel_at_period_end = false, comp_until = NULL`, "free of charge. There is nothing to pay", "renews", "What would you like to do?"},
+		{`status = 'active', billing_interval = 'annual'`, "a year. It renews on", "a month", ""},
+		{`status = 'cancelled'`, "Your subscription has ended", "renews", ""},
+	} {
+		if _, err := w.env.DB.Admin.Exec(ctx, `UPDATE subscriptions SET `+c.set+` WHERE tenant_id IN (SELECT tenant_id FROM memberships WHERE user_id = $1)`, user); err != nil {
+			t.Fatal(c.set, err)
+		}
+		if got := w.say(t, ada, "plan"); !strings.Contains(got, c.plan) || strings.Contains(got, c.not) {
+			t.Errorf("plan with %s: %q", c.set, got)
+		}
+		if c.pay != "" {
+			if got := w.say(t, ada, "pay"); !strings.Contains(got, c.pay) || strings.Contains(got, "POST") {
+				t.Errorf("pay with %s: %q", c.set, got)
+			}
+		}
+	}
 }

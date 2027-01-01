@@ -490,6 +490,10 @@ const linkPrefix = "lk:"
 // request's buttons: link:<answer>, with the link as the run.
 const linkStepPrefix = "link:"
 
+// linkBlockSure is the step's answer of Block pressed a second time, once
+// what it ends was said (waLinkBlockAsk).
+const linkBlockSure = "block_sure"
+
 // linkPeople are the members of the business in tx's scope who may answer
 // for its links: the built-in roles holding link.manage.
 func linkPeopleTx(ctx context.Context, tx pgx.Tx) ([]uuid.UUID, error) {
@@ -513,8 +517,9 @@ type linkButtons func(ctx context.Context, tx pgx.Tx, l lang.Tag, tenant uuid.UU
 // one of them, in the app's bell and in chat, in that business's own
 // scope and from its own view of the link: what it knows of the other side
 // is what taskiem_links_of shows it. pick chooses the link; buttons are
-// the chat buttons for it.
-func (s *Server) tellLink(ctx context.Context, tenant uuid.UUID, pick func(links.Link) bool, text func(l lang.Tag, link links.Link, org string) (title, body string),
+// the chat buttons for it; news is what happened, so the bell counts only
+// the same news again ("ended … (2 times)").
+func (s *Server) tellLink(ctx context.Context, tenant uuid.UUID, news string, pick func(links.Link) bool, text func(l lang.Tag, link links.Link, org string) (title, body string),
 	buttons linkButtons) {
 	var link links.Link
 	var org string
@@ -537,7 +542,7 @@ func (s *Server) tellLink(ctx context.Context, tenant uuid.UUID, pick func(links
 			return err
 		}
 		title, body := text(lang.EN, link, org)
-		if err := notices.AddTx(ctx, tx, tenant, users, notices.Notice{Kind: notices.Setup, Title: title, Body: body, Link: "/settings/links", Group: "link:" + link.ID.String()}); err != nil {
+		if err := notices.AddTx(ctx, tx, tenant, users, notices.Notice{Kind: notices.Setup, Title: title, Body: bellText(body), Link: "/settings/links", Group: "link:" + link.ID.String() + ":" + news}); err != nil {
 			return err
 		}
 		for _, channel := range []string{"whatsapp", "telegram", "slack"} {
@@ -598,7 +603,7 @@ func (s *Server) tellLinkAsked(ctx context.Context, tenant, by uuid.UUID) {
 		return
 	}
 	s.background(ctx, "link asked", func(ctx context.Context) {
-		s.tellLink(ctx, tenant, func(l links.Link) bool { return l.Business == by && l.AsAsk().State == links.AskedUs }, func(l lang.Tag, link links.Link, org string) (string, string) {
+		s.tellLink(ctx, tenant, "asked", func(l links.Link) bool { return l.Business == by && l.AsAsk().State == links.AskedUs }, func(l lang.Tag, link links.Link, org string) (string, string) {
 			return tr(l, "link.asked_title", "name", link.Name), tr(l, "link.asked_body", "name", link.Name, "org", org, "role", linkRole(l, link.Role))
 		}, s.linkAnswerButtonsTx)
 	})
@@ -613,13 +618,20 @@ func (s *Server) tellLinkAsked(ctx context.Context, tenant, by uuid.UUID) {
 // button copied from another person's message, another business's, or
 // one made up, is refused by waDecide before the link is looked at.
 func (s *Server) linkAnswerButtonsTx(ctx context.Context, tx pgx.Tx, l lang.Tag, tenant uuid.UUID, link links.Link, user uuid.UUID, channel string) ([]whatsapp.Button, error) {
+	return s.linkButtonsTx(ctx, tx, l, tenant, link, user, channel, links.Accept, links.Decline, links.Block)
+}
+
+// linkButtonsTx is linkAnswerButtonsTx for the answers given.
+func (s *Server) linkButtonsTx(ctx context.Context, tx pgx.Tx, l lang.Tag, tenant uuid.UUID, link links.Link, user uuid.UUID, channel string, answers ...string) ([]whatsapp.Button, error) {
 	exp := time.Unix(link.ExpiresAt.Unix(), 0)
-	if !exp.After(time.Now()) {
+	// With no key to sign them, every button pressed would be refused: the
+	// words, and the Linked businesses page, answer it.
+	if !exp.After(time.Now()) || len(s.chatSigner().Key) == 0 {
 		return nil, nil
 	}
 	notice := uuid.New()
 	var out []whatsapp.Button
-	for _, a := range []string{links.Accept, links.Decline, links.Block} {
+	for _, a := range answers {
 		decision := "rejected"
 		if a == links.Accept {
 			decision = "approved"
@@ -630,7 +642,7 @@ func (s *Server) linkAnswerButtonsTx(ctx context.Context, tx pgx.Tx, l lang.Tag,
 			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`, c.Nonce[:], tenant, c.Purpose, link.ID, c.Step, 0, user, decision, notice, exp, channel); err != nil {
 			return nil, err
 		}
-		out = append(out, whatsapp.Button{ID: s.chatSigner().Sign(c), Title: tr(l, "link.button_"+a)})
+		out = append(out, whatsapp.Button{ID: s.chatSigner().Sign(c), Title: tr(l, "link.button_"+strings.TrimSuffix(a, "_sure"))})
 	}
 	return out, nil
 }
@@ -685,7 +697,7 @@ func (s *Server) tellLinkAnswered(ctx context.Context, other, id uuid.UUID, answ
 		})
 	}
 	s.background(ctx, "link answered", func(ctx context.Context) {
-		s.tellLink(ctx, other, func(l links.Link) bool { return l.ID == id }, func(l lang.Tag, link links.Link, org string) (string, string) {
+		s.tellLink(ctx, other, answer, func(l links.Link) bool { return l.ID == id }, func(l lang.Tag, link links.Link, org string) (string, string) {
 			return tr(l, "link."+answer+"ed_title", "name", link.Name), tr(l, "link."+answer+"ed_body", "name", link.Name, "org", org)
 		}, nil)
 	})

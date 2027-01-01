@@ -1,5 +1,6 @@
 import { keptAs, plainValue, showValue } from "../lib/values";
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import { ApiError, del, get, post, put, type GitConnection, type GitRequest, type GitSync } from "../api";
 import { RejectReason } from "../reviews";
 import { toast } from "../toast";
@@ -8,6 +9,7 @@ import { EnvSelect, useEnvironments } from "../environments";
 import { ErrorBox, Field, Item, Items, JsonInput, PageHeader, fmtTime, useAction, useLoad, PasswordInput } from "../ui";
 import { useMediaQuery } from "../kit";
 import { COLUMNS_FROM } from "../lib/frame";
+import { hostNever, hostTyped } from "../lib/hosts";
 import { limitWords } from "../lib/limitWords";
 import { ErasePerson } from "./ErasePerson";
 import { WhatsAppNumber } from "./WhatsAppNumber";
@@ -57,6 +59,31 @@ function AdvancedSwitch() {
   );
 }
 
+/** Whether Taskiem looks for a fix when a run fails; nothing where there is
+ * no AI to look. */
+function AIRepairSwitch() {
+  const { can } = useAuth();
+  const { data, reload } = useLoad(() => get<{ enabled: boolean; available: boolean }>("/v1/repairs/settings"), []);
+  const act = useAction();
+  if (!data?.available) return null;
+  return (
+    <>
+      <h2>Fixes for failed runs</h2>
+      <label>
+        <input
+          type="checkbox"
+          checked={data.enabled}
+          disabled={!can("policy.manage") || act.busy}
+          onChange={(e) => void act.run(async () => (await put("/v1/repairs/settings", { enabled: e.target.checked }), reload()), "Saved")}
+        />{" "}
+        When a run fails, let the AI look for a fix
+      </label>
+      <p className="hint">You see the fix on the failed run. Nothing changes until somebody who may publish accepts it.</p>
+      <ErrorBox error={act.error} />
+    </>
+  );
+}
+
 /** Chat tools (docs/spec/chat-tools.md): a message goes to the businesses
  * it names, and @Taskiem calls Taskiem. Owners and admins turn it on for
  * everyone. */
@@ -91,7 +118,7 @@ function ChatToolsSwitch() {
         Name a business to message it
       </label>
       <p className="hint">
-        On WhatsApp, Telegram, Slack and in your Taskiem chat, a message naming linked businesses goes straight to them. Write @Taskiem to ask Taskiem instead. Everyone in the business gets the same.
+        On WhatsApp, Telegram, Slack and in your Taskiem chat, a message naming linked businesses goes straight to them. Write @Taskiem to ask Taskiem instead. It also puts the tools button in the chats with those businesses, with Their shop, Book and Make an offer. Everyone in the business gets the same.
       </p>
       <ErrorBox error={act.error ?? view.error} />
     </div>
@@ -144,6 +171,12 @@ function Security() {
             style={{ alignItems: "flex-end", flexWrap: "wrap" }}
             onSubmit={(e) => {
               e.preventDefault();
+              if (
+                !on &&
+                me?.auth_method !== "passkey" &&
+                !confirm("Require passkeys for administrators? You are signed out here now, as you signed in without a passkey. To come back, choose Sign in with email, then Sign in with a passkey.")
+              )
+                return;
               void act.run(async () => {
                 await put("/v1/settings/security", { require_admin_passkeys: !on, ...(await proof(f, typed, "business.require_passkeys")) });
                 setTyped("");
@@ -187,6 +220,9 @@ export function Settings() {
         <Items label="More settings">
           <Item testid="settings-saved" to="/settings/saved" icon="bank" title="Saved accounts" sub="Accounts your business pays or shares, saved once and called up by name, like @bayo." />
           <Item testid="settings-voice" to="/settings/voice" icon="mic" title="Voice" sub="Talking to Taskiem: whether the microphone is on, what is recorded at once, and how long recordings are kept." />
+          {can("secret.manage") && (
+            <Item testid="settings-languages" to="/settings/voice/languages" icon="chat" title="Languages" sub="What Taskiem writes, hears and answers in, voice on or off." />
+          )}
           {(can("order.handle") || can("storefront.manage")) && (
             <Item testid="settings-customer-chats" to="/settings/customers" icon="chat" title="Customer chats" sub="Your chat link and its QR code, whether you take chats, and what happens when nobody answers." />
           )}
@@ -205,7 +241,7 @@ export function Settings() {
         {can("member.manage") && <Security />}
         {me?.roles.includes("owner") && <SchoolsSwitch />}
       </div>
-      {advanced && <Environments editable={can("secret.manage")} />}
+      <Environments editable={can("secret.manage")} gatedOnly={!advanced} />
       {can("secret.manage") && <Secrets env={env} />}
       <Variables env={env} editable={can("secret.manage")} />
       {advanced && can("secret.manage") && <Egress env={env} />}
@@ -280,8 +316,8 @@ function PlanLimits() {
       </table>
       {wt && wt.sent + wt.blocked > 0 && (
         <p className="hint" data-testid="whatsapp-templates">
-          WhatsApp templates this month: {wt.sent} sent ({Object.entries(wt.by_category).map(([c, n]) => `${n} ${c}`).join(", ")}); {wt.overage} beyond the allowance, billed
-          through; {wt.blocked} marketing held back.
+          WhatsApp messages Taskiem started this month: {wt.sent} sent ({Object.entries(wt.by_category).map(([c, n]) => `${n} ${c}`).join(", ")}). {wt.overage} beyond your plan, charged for
+          each. {wt.blocked} marketing ones held back.
         </p>
       )}
       {data.recent_hits.length > 0 && (
@@ -300,12 +336,16 @@ function PlanLimits() {
   );
 }
 
-function Environments({ editable }: { editable: boolean }) {
+/** gatedOnly: with the technical parts off, shown only when an environment
+ * waits for another's versions, so that whoever holds one back can be seen
+ * and put right. */
+function Environments({ editable, gatedOnly }: { editable: boolean; gatedOnly: boolean }) {
   const envs = useEnvironments();
   const [name, setName] = useState("");
   const [gate, setGate] = useState("");
   const act = useAction();
   const list = envs.data?.environments ?? [];
+  if (gatedOnly && !list.some((e) => e.promotion_from)) return null;
   return (
     <section className="card">
       <h2 style={{ marginTop: 0 }}>Environments</h2>
@@ -395,6 +435,7 @@ function Environments({ editable }: { editable: boolean }) {
 }
 
 function Secrets({ env }: { env: string }) {
+  const advanced = useAdvanced();
   const { data, error, reload } = useLoad(() => get<{ secrets: Secret[] }>("/v1/secrets"), []);
   const [name, setName] = useState("");
   const [value, setValue] = useState("");
@@ -403,7 +444,10 @@ function Secrets({ env }: { env: string }) {
   return (
     <section className="card">
       <h2 style={{ marginTop: 0 }}>Secrets</h2>
-      <p className="hint">A value is never shown again once saved. Steps read it as secrets.&lt;name&gt;; webhook triggers use webhook_&lt;workflow id&gt;.</p>
+      <p className="hint">
+        A password or key that a workflow's step needs, kept locked. Most businesses need none here: a service's own key goes on <Link to="/connections">Connections</Link>. Whoever builds your workflows tells you which to add and its exact name. Once saved, nobody can read it here again.
+        {advanced && " Steps read it as secrets.<name>; webhook triggers use webhook_<workflow id>."}
+      </p>
       <ErrorBox error={error ?? act.error} />
       {rows.length > 0 && (
         <table style={{ marginBottom: 10 }}>
@@ -578,7 +622,14 @@ function Egress({ env }: { env: string }) {
         className="row"
         onSubmit={(e) => {
           e.preventDefault();
-          void act.run(async () => (await post("/v1/egress", { environment: env, host }), setHost(""), reload()), "Host allowed");
+          void act.run(async () => {
+            const typed = hostTyped(host);
+            const never = hostNever(typed);
+            if (never) throw new Error(never);
+            await post("/v1/egress", { environment: env, host: typed });
+            setHost("");
+            reload();
+          }, "Host allowed");
         }}
       >
         <input className="mono" placeholder="api.example.com or *.example.com" value={host} onChange={(e) => setHost(e.target.value)} required />
@@ -783,7 +834,7 @@ function Git({ env }: { env: string }) {
 
 /** Four-eyes on change (spec 9.1); owners change it, everyone can see it. */
 function Governance() {
-  const { me } = useAuth();
+  const { me, can } = useAuth();
   const { data, error, reload } = useLoad(
     () => get<{ four_eyes_publish: boolean; four_eyes_publish_environments?: string[]; four_eyes_policies: boolean; default_retention: string; ai_steps?: boolean }>("/v1/governance"),
     [],
@@ -847,6 +898,7 @@ function Governance() {
           {ai.data.enabled && !ai.data.steps_plan && " Your plan does not include AI."}
         </p>
       )}
+      {can("workflow.read") && <AIRepairSwitch />}
       <h2>Retention</h2>
       <p className="hint">How long run data is kept after a run ends, when its workflow sets no retention (default 90d). The audit log is kept regardless.
         {(plan.data?.limits.max_retention_days ?? 0) > 0 && ` Your plan keeps it for ${plan.data?.limits.max_retention_days} days at most, whatever is written here or in a workflow.`}

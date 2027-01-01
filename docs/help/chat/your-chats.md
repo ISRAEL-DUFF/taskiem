@@ -97,7 +97,7 @@ A business's own WhatsApp number may not be on yet for every business.
 2. Under the search box, tap **Unread**, **Starred** or **Archived**.
 3. Tap **All** to see every chat again.
 
-**What happens next:** the list changes. Taskiem, **Asks to link** and **Waiting for an answer** can still show with **Unread**. **Unread** lists customers who wait too, but the number on it counts linked businesses only. The number of customers waiting is beside **Customers**.
+**What happens next:** the list changes. Taskiem, **Asks to link** and **Waiting for an answer** can still show with **Unread**. The number on **Unread** counts linked businesses and customers. The number of customers waiting is also beside **Customers**.
 
 **To undo it:** choose **All**.
 
@@ -249,7 +249,7 @@ The list sends nothing. Opening a chat with a linked business tells them their m
 
 **Can my staff see what I starred?** No.
 
-**Why do two chats with new messages not make Unread say 2?** The number counts linked businesses. Customers waiting are counted beside **Customers**.
+**Why does Unread say more than the chats I see with a business?** It counts customers who wait too. They are under **Customers**.
 
 **How do I move between chats with the keyboard?** On the web, press **j** for the next chat and **k** for the one before, when you are not typing in a box. Press **?** to see all the keys.
 

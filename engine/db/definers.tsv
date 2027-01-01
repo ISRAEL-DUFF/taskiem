@@ -876,3 +876,5 @@ taskiem_ops_people_action_counts(timestamp with time zone)	@ISRAEL-DUFF (operato
 taskiem_ops_own_business(text[])	@ISRAEL-DUFF (operator-console; to review)	staff: the business that proved Taskiem's own website to be its own: Taskiem's (02370)
 taskiem_ops_followups(uuid,bigint[])	@ISRAEL-DUFF (operator-console; to review)	staff: which who joined the waiting list or wrote from the website were followed up (02370)
 taskiem_ops_followup_set(uuid,bigint,text,text)	@ISRAEL-DUFF (operator-console; to review)	staff: marks one as followed up, or not (02370)
+taskiem_keys_stopping(timestamp with time zone,integer)	@ISRAEL-DUFF (settings; to review)	Alerter: ids of API keys about to end or whose maker left, and own encryption keys that fail, not yet told of; no name or secret (02760)
+taskiem_bindings_resting_soon(integer,integer,integer)	@ISRAEL-DUFF (settings; to review)	Chat sweep: whose WhatsApp or Telegram rests within days, and one business of theirs to tell them in; no number (02760)

@@ -206,7 +206,7 @@ This page sends nothing. The morning summary has yesterday's orders, sales and w
 | There is no **Profit** in the menu | The **E-commerce** part is off, or your role does not include it. | Ask an owner. |
 | "No order reached your desk in this period." | No order came, or your form is not on the desk. | Choose a longer period. Look under **Order forms** on **Desk**. |
 | "3 delivered orders took goods with no cost here, so those goods count as nothing" | The goods have no cost price in **Stock**, or the product is not counted there, or the order came from another tool or a file. The page shows more than you made. | Count each product under **Stock** and give the item its cost price. For orders from another tool or a file, take the cost off yourself. |
-| The confirmed or delivered share looks too low | An order you closed as the same order again counts as cancelled. Orders of today are in the count before they can be delivered. | Read a period of 30 days. |
+| The confirmed or delivered share looks too low | Orders of today are in the count before they can be delivered. | Read a period of 30 days. |
 | A delivered order has no money in **Sales** | It was not recorded as paid. | Open the order and see how it was paid. |
 | "Costs and what was made show to people who may see your business's money." | Your role does not see the business's money. | Ask an owner. |
 | "More orders than visits counted, so there is no share of visits." | Some buyers ordered without a counted visit. | Nothing is wrong with your orders. |
@@ -245,7 +245,7 @@ No. They see only their own orders and what they earned.
 The person who recorded the answer, such as **Confirmed**.
 
 **What do "No source" and "No area" mean?**
-The order came without that detail. An order without a source did not come through an advert's link, or the link lost its word on the way.
+The order came without that detail. An order without a source did not come through an advert's link, or the buyer came back to your page another way.
 
 ## Related
 

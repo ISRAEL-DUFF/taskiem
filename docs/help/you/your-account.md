@@ -51,9 +51,9 @@ Settings on **You** is not on WhatsApp or Telegram.
 | Addresses for orders | **Your addresses** | **Ordering** |
 | Saved things | **Your saved things** | **People** |
 | Contacts, blocked people, your link, privacy with people | **Chats with people** | **People** |
-| Notifications | **Notifications** | **Businesses** |
-| Light or dark | **Appearance** | Not on **You**. It is in a business's **Settings** |
-| What businesses see of you | **Privacy and your account** | **Businesses**, then **Privacy** |
+| Notifications | **Notifications** | **Notifications and privacy** |
+| Light or dark | **Appearance** | Near the bottom |
+| What businesses see of you | **Privacy and your account** | **Notifications and privacy**, then **Privacy** |
 | Ask a person at Taskiem | **Help** | **Help** |
 | Copy of your data, delete your account | **Privacy and your account** | The bottom |
 
@@ -153,7 +153,8 @@ If the code does not come on WhatsApp, choose **Send by SMS instead**.
 
 **On the phone**
 
-It is not in the settings on **You**. If you are in a business, switch to it, tap **Chats**, the three dots, **Settings**, then **Appearance**. It then holds for **You** too. If you are in no business, the app has no place to choose it.
+1. On **You**, tap the three dots, **Settings**, and go down to **Appearance**.
+2. Tap **Light**, **Dark** or **Automatic**. **Automatic** follows your phone.
 
 **What happens next:** the colours change at once, on this browser or phone only.
 
@@ -182,11 +183,11 @@ It is not in the settings on **You**. If you are in a business, switch to it, ta
 ### Appearance
 
 - **What it does:** shows Taskiem in light or dark colours.
-- **Choices:** **Light**, **Dark** or **Match this device**.
+- **Choices:** **Light**, **Dark** or **Match this device** (**Automatic** on the phone).
 - **Starts as:** **Match this device**.
-- **When you change it:** at once, on this browser only.
+- **When you change it:** at once, on this browser or phone only.
 - **Who can change it:** you.
-- **Where:** web, **Settings** on **You**. On the phone, in a business's **Settings**.
+- **Where:** web and phone, **Settings** on **You**. On the phone it is in a business's **Settings** too.
 
 ## Messages it sends
 

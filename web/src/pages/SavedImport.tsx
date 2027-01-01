@@ -100,7 +100,7 @@ export function ImportSheet({ onClose, onSaved }: { onClose: () => void; onSaved
                 <Row key={u.line} icon="warn" tone="warn" title={`Line ${u.line}: @${u.name}`} sub={<span className="sub">{u.problem}</span>} testid="import-unchecked" />
               ))}
             </Items>
-            <p className="hint">Check names on the Saved page.</p>
+            <p className="hint">Their names are checked with the bank when an owner or admin opens the Saved page.</p>
           </>
         )}
         {done?.skipped && done.skipped.length > 0 && (

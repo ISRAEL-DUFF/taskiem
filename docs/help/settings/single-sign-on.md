@@ -73,7 +73,7 @@ Check every box before you press **Add**. The page has no way to change or delet
 2. In **Protocol**, choose **OpenID Connect** or **SAML 2.0**.
 3. Type a **Name** that you will know, such as "Office sign-in".
 4. For OpenID Connect, fill in **Issuer URL**, **Client ID** and **Client secret**. For SAML, paste the text your provider gives you into **Identity provider metadata (XML)**.
-5. In **Default roles**, type the role everybody gets, such as `viewer`. Copy the role's name exactly from the list of roles on the same page. Taskiem does not warn you about a wrong name.
+5. In **Default roles**, type the role everybody gets, such as `viewer`. Copy the role's name exactly from the list of roles on the same page. If your business has no such role, Taskiem says so and asks before it saves.
 6. If you use groups, fill in **Group mapping**, one group on a line: `Till staff = cashier`.
 7. Press **Add**.
 8. Copy the addresses the page now shows into your identity provider. For OpenID Connect it is the **Redirect URI**. For SAML they are the **Entity ID** and the **ACS URL**.
@@ -120,6 +120,7 @@ Before you do this, sign in with it yourself and ask one worker to try. Know two
 **On the web**
 
 1. On the provider's card, tick **Enforce**.
+2. Taskiem says who it is for and what stops. Press OK.
 
 **On the phone**
 
@@ -129,7 +130,7 @@ You cannot do this in the phone app.
 
 You cannot do this in chat.
 
-**What happens next:** it saves at once. Staff with emails on your verified domains cannot use a password or a passkey any more. They are not told, so tell them.
+**What happens next:** Staff with emails on your verified domains cannot use a password or a passkey any more, and cannot open this business in the phone app. They are not told, so tell them.
 
 **To undo it:** take the tick off.
 
@@ -143,11 +144,11 @@ This is for staff, once an owner has set it up.
 2. Press **Continue with single sign-on**.
 3. Sign in on your company's page. You come back to Taskiem.
 
-If you are already in Taskiem and the business is locked, choose it and press **Continue with your organisation's sign-in**.
+If you are already in Taskiem and the business is locked, choose it and press **Continue with your company's sign-in**.
 
 **On the phone**
 
-The phone app cannot do it. It says the business "Opens on the web, with your organisation's sign-in". Open Taskiem in your browser.
+The phone app cannot do it. It says the business "Opens on the web, with your company's sign-in". Open Taskiem in your browser.
 
 **In chat**
 
@@ -164,7 +165,7 @@ If your WhatsApp or Telegram is linked, send `sign in`. When the sign-in is enfo
 1. Choose **Team**, **Members & keys**, and go down to **Provisioning (SCIM)**.
 2. Press **Edit roles**. In **Default roles**, type the role everybody gets.
 3. In **Group mapping**, type one group on a line: `Till staff = cashier`. Copy role names exactly. Press **Save**.
-4. Press **Create SCIM token**, and copy it at once. It is shown one time only.
+4. Press **Create SCIM token**, and press OK. Copy the token at once. It is shown one time only, and works for one year.
 5. In your identity provider, paste the **SCIM base URL** from the page, and the token.
 
 Give the token only to your identity provider. Whoever has it can add and remove staff.
@@ -177,7 +178,7 @@ You cannot do this in the phone app.
 
 You cannot do this in chat.
 
-**What happens next:** people your company adds appear under Members, with their roles. Taskiem sends them no message, so tell them how to sign in. When your company turns somebody off, all their roles here are taken away and they are signed out of this business. An owner is never removed this way.
+**What happens next:** people your company adds appear under Members, with their roles. Taskiem emails each new person that they were added, and how to sign in. Somebody who already has a Taskiem account may get an invitation to accept instead. When your company turns somebody off, all their roles here are taken away and they are signed out of this business. An owner is never removed this way.
 
 **To undo it:** under **API keys** on the same page, find "SCIM provisioning" and press **Revoke**. People already added stay.
 
@@ -215,9 +216,9 @@ You cannot do this in chat.
 - **What it does:** decides what people may do when they come in this way. Groups give roles on top of the default ones.
 - **Choices:** any role in your business. Leave **Groups claim** or **Groups attribute** as `groups`, unless your provider says another word.
 - **Starts as:** `viewer`, with no groups.
-- **When you change it:** you cannot change it on the page after you add the provider.
-- **Who can change it:** an owner, when adding the provider.
-- **Where:** web, **Add identity provider**.
+- **When you change it:** each person's roles follow when they next sign in this way. A role given in another way stays.
+- **Who can change it:** an owner.
+- **Where:** web, **Members & keys**, **Single sign-on**, the provider's card, **Edit roles**.
 
 ### Default roles and Group mapping, for Provisioning
 
@@ -242,34 +243,35 @@ You cannot do this in chat.
 | Message | Who gets it | When | Can it be turned off |
 | --- | --- | --- | --- |
 | "Your organisation signs in with its own company account", with a link | The person who asked, on WhatsApp or Telegram | They send `sign in` while **Enforce** is on | No |
+| "You were added to" your business "on Taskiem", or an invitation, by email | The person your company's list added | They are added by **Provisioning** | No |
 
-Nothing else is sent. A person who is added or removed gets no message from Taskiem. The **Audit log** keeps every change.
+Nothing else is sent. A person who is removed gets no message from Taskiem. The **Audit log** keeps every change.
 
 ## If something goes wrong
 
 | What you see | Why | What to do |
 | --- | --- | --- |
 | "the ... plan does not include single sign-on; upgrade on the Billing page" | Your plan does not have it. | Ask an owner to look at **Billing**. |
-| "discovery at ... failed" | The **Issuer URL** is wrong, or your provider did not answer. | Copy it again. It starts with https. |
+| "Taskiem could not read the sign-in settings of", an address, and why | The **Issuer URL** is wrong, or your provider did not answer. | Copy it again. It starts with https. |
 | "saml: metadata: ..." | The text you pasted is not complete. | Copy the whole file from your provider. |
 | "no TXT record ... yet (DNS can take a while)" | Taskiem does not see your record yet. | Check the name and value, wait some hours, and press **Verify** again. |
 | "... is already claimed here" | You added this domain before. | Look on the other provider's card. |
-| "another organisation has verified ..." | Another business on Taskiem proved this domain. | Find who in your company did it. |
+| "another business has verified ..." | Another business on Taskiem proved this domain. | Find who in your company did it. |
 | "this organisation signs in with single sign-on" | You used a password, and **Enforce** is on. | Press **Continue with single sign-on**. |
 | "You are not a member of this organisation in Taskiem. Ask your administrator." | You are not in the business, or your company turned you off. | Ask your owner or admin. |
 | "This sign-in is not for your email domain." | Your email is not on the verified domain. | Use your work email. |
 | "Owners cannot use this single sign-on until an owner approves it." | No owner approved this provider. | Sign in with your password or passkey, and press **Approve for owners**. |
 | "Single sign-on did not complete. Try again, or ask your administrator." | It took too long, or your provider refused. | Start again from the sign-in page. |
 | "owner is granted by hand, not provisioned" | You typed `owner` in the roles for Provisioning. | Take it out. Make owners under Members. |
-| Somebody came in but can do nothing | A role name was typed wrong. | For Provisioning, press **Edit roles**. For sign-in, give the person a role under Members. |
+| Somebody came in but can do nothing | A role name was typed wrong. | Press **Edit roles** on the provider's card, or under Provisioning, and type the name as it is in the list of roles. |
 | Your company's changes stopped coming | The SCIM token is a year old, or was revoked. | Press **Create SCIM token** and give your provider the new one. |
 
 ## What it does not do
 
 - It does not work in the phone app.
-- You cannot change or delete a provider or a domain on the page. You can add a second provider, but one domain can be on only one of them.
+- You can change a provider's roles, but not its address or secret, and you cannot delete a provider or a domain on the page. You can add a second provider, but one domain can be on only one of them.
 - It does not remove an owner.
-- It does not tell a person that they were added or removed.
+- It does not tell a person that they were removed.
 - It does not sign customers in. It is for your staff only.
 
 ## Questions people ask

@@ -143,6 +143,23 @@ void main() {
     expect(find.text('Nothing is open between you and Rivers Foods.'), findsOneWidget);
   });
 
+  testWidgets('all paid: our limit with them is still said', (t) async {
+    final chats = await chatsWith({
+      'business': 'Eko Events Co.',
+      'we_owe': {'owed_kobo': 0, 'overdue_kobo': 0, 'terms_days': 14, 'credit_limit_kobo': 4000000, 'available_kobo': 4000000, 'documents': <Object>[]},
+    });
+    await t.pumpWidget(
+      TaskiemApp(
+        mode: TkMode.light,
+        home: StatementPage(auth: chats.auth, link: 'L1'),
+      ),
+    );
+    await settle(t);
+    expect(find.text('Your credit with them'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp(r'^Left to use[\s\S]*₦40,000')), findsOneWidget);
+    expect(find.text('Nothing open from them to you.'), findsOneWidget);
+  });
+
   testWidgets('at large text on a small phone: nothing cut off, all pressable', (t) async {
     final chats = await chatsWith(_statement);
     await expectLargeText(

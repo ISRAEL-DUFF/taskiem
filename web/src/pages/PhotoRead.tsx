@@ -7,10 +7,11 @@
 // Taskiem's AI by itself (I3, src/lib/photoAI.ts; POST /v1/photo-text),
 // unless an owner turned that off; its words go on as the device's do.
 
+import { useEffect, useState } from "react";
 import { getBlob } from "../api";
 import { Icon } from "../icons";
 import { aiOn, aiPhotoSetting, listLong, readPhotoAI } from "../lib/photoAI";
-import { readOnDevice, readPhotoText } from "../lib/photoText";
+import { readHereOnly, readOnDevice, readPhotoText } from "../lib/photoText";
 import { toast, untoast, type ToastKind } from "../toast";
 
 /** One photo read at a time. */
@@ -113,6 +114,15 @@ export function PhotoReadButton({
   onPhoto: (photo: File) => void;
   testid?: string;
 }) {
+  // Said only once it is known whether the AI may read it.
+  const [note, setNote] = useState("");
+  useEffect(() => {
+    let here = true;
+    void aiPhotoSetting().then((s) => here && setNote(aiOn(s) ? readOnDevice : readHereOnly));
+    return () => {
+      here = false;
+    };
+  }, []);
   return (
     <div className="photo-read" data-testid={testid}>
       <label className={`button small photo-read-pick${busy || disabled ? " off" : ""}`}>
@@ -133,7 +143,7 @@ export function PhotoReadButton({
         <span aria-hidden="true">{busy ? "Reading the photo…" : label}</span>
       </label>
       <span className="photo-read-note" aria-live="polite" data-testid={`${testid}-note`}>
-        {busy ? "The first time takes longer: the reader is fetched once." : readOnDevice}
+        {busy ? "The first time takes longer: the reader is fetched once." : note}
       </span>
     </div>
   );

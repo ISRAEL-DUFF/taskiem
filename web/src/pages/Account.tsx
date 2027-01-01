@@ -87,7 +87,7 @@ export function ConfirmEmailFirst({ error }: { error: unknown }) {
     <div className="notice" role="status" data-testid="confirm-email-first">
       <p>
         Confirm your email with the link we sent you, then try again. Until then
-        your password cannot add a passkey or authenticator.
+        your password cannot add a passkey or authenticator, or link a chat.
       </p>
       <ErrorBox error={act.error} />
       {sent ? (
@@ -131,8 +131,9 @@ export function Passkeys({ onAdded }: { onAdded?: () => void }) {
     <section className="card">
       <h2 id="acct-passkeys" style={{ marginTop: 0 }}>Passkeys</h2>
       <p className="hint">
-        A passkey signs you in with your device's fingerprint, face or PIN, and
-        cannot be phished. It also answers step-up on approvals.
+        A passkey signs you in with your device's fingerprint, face or PIN.
+        Nobody can trick you into giving it away. Some approvals and payments
+        ask for it too.
       </p>
       <ErrorBox error={list.error ?? act.error} />
       <ConfirmEmailFirst error={act.error} />
@@ -143,7 +144,7 @@ export function Passkeys({ onAdded }: { onAdded?: () => void }) {
               key={k.id}
               icon="lock"
               title={k.name}
-              side={k.synced ? <span className="hint">synced</span> : undefined}
+              side={k.synced ? <span className="hint">on all your devices</span> : undefined}
               sub={
                 <span className="sub">
                   Added {fmtTime(k.created_at)} · last used{" "}
@@ -491,9 +492,10 @@ export function Telegram({ about }: { about?: ChatAbout } = {}) {
           </>
         )}
         .{" "}
-        {about?.tail ?? "Your roles and approval policies apply exactly as here; some approvals still ask for your passkey or authenticator code."}
+        {about?.tail ?? "You can do there only what you can do here. Some approvals still ask for your passkey or authenticator code."}
       </p>
       <ErrorBox error={act.error} />
+      <ConfirmEmailFirst error={act.error} />
       {b.data.linked && (
         <div className="row">
           <p className="grow">
@@ -608,10 +610,11 @@ function Slack() {
       <p className="hint">
         Get the approvals you decide in this business in Slack, as a direct
         message from your business's Slack app with Approve and Reject buttons.
-        Your roles and approval policies apply exactly as here; some approvals
-        still ask for your passkey or authenticator code.
+        You can do there only what you can do here. Some approvals still ask
+        for your passkey or authenticator code.
       </p>
       <ErrorBox error={act.error} />
+      <ConfirmEmailFirst error={act.error} />
       {b.data.linked && (
         <div className="row">
           <p className="grow">
@@ -691,9 +694,10 @@ export function WhatsApp({ about }: { about?: ChatAbout } = {}) {
           </>
         )}
         .{" "}
-        {about?.tail ?? "Your roles and approval policies apply exactly as here; some approvals still ask for your passkey or authenticator code."}
+        {about?.tail ?? "You can do there only what you can do here. Some approvals still ask for your passkey or authenticator code."}
       </p>
       <ErrorBox error={act.error} />
+      <ConfirmEmailFirst error={act.error} />
       {b.data.number && (
         <div className="row">
           <p className="grow">
@@ -758,7 +762,11 @@ export function WhatsApp({ about }: { about?: ChatAbout } = {}) {
               ? "Link another number instead"
               : "Your WhatsApp number"
           }
-          hint="With the country code, e.g. +2348012345678"
+          hint={
+            b.data.number && b.data.pin?.set
+              ? "With the country code, e.g. +2348012345678. Linking a different number removes your PIN: you set a new one before you next pay with it."
+              : "With the country code, e.g. +2348012345678"
+          }
         >
           <input
             type="tel"
@@ -882,7 +890,7 @@ export function AddEmail() {
     <section className="card" data-testid="add-email">
       <h2 id="acct-add-your-email" style={{ marginTop: 0 }}>Add your email</h2>
       <p className="hint">
-        Your account was made in a chat, so Taskiem cannot email you yet. Add an
+        Your account has no email yet, so Taskiem cannot email you. Add an
         email to get receipts and invoices, and to sign in here with it.
       </p>
       <ErrorBox error={act.error} />
@@ -1012,6 +1020,14 @@ export function Account() {
         description="Your sign-in methods, invitations, and linked WhatsApp number, Telegram account and Slack."
       />
       <SignInWayCallout />
+      {me?.user && (
+        <p data-testid="account-whose">
+          Signed in as <strong>{me.user.name || (me.user.email_placeholder ? me.user.phone : me.user.email)}</strong>
+          {!me.user.email_placeholder && me.user.name && <> · {me.user.email}</>}
+          {me.roles.length > 0 && <> · {me.roles.map(roleWords).join(", ")}</>}
+          {me.tenant_name && <> · {me.tenant_name}</>}
+        </p>
+      )}
       <div className={index ? "index-desk" : undefined}>
         {index && <SectionIndex of={parts} />}
         <div ref={parts}>
@@ -1040,17 +1056,17 @@ export function Account() {
       <section className="card">
         <h2 id="acct-authenticator-app" style={{ marginTop: 0 }}>Authenticator app</h2>
         <p className="hint">
-          Some approvals need a fresh code from an authenticator app (step-up),
-          set by the approval policy. Codes work once. Five wrong codes in
-          fifteen minutes lock codes out for fifteen minutes.
+          An app on your phone, such as Google Authenticator, that shows a new
+          code every half a minute. Some approvals ask for its code. Each code
+          works once. Five wrong codes in 15 minutes stop codes for 15 minutes.
         </p>
         <ErrorBox error={act.error} />
         <ConfirmEmailFirst error={act.error} />
         {me?.totp && !pending && (
           <>
             <p>
-              An authenticator is enrolled. To change it, remove it and set it
-              up again.
+              Your authenticator app is set up. To change it, remove it and set
+              it up again.
             </p>
             <div className="row">
               <Field label="Current code, to remove it">
@@ -1184,6 +1200,9 @@ function PasskeyOnly() {
           type="button"
           disabled={act.busy || !passkeysSupported()}
           onClick={() =>
+            (on ||
+              me.auth_method === "passkey" ||
+              confirm("Only sign in with your passkey? You are signed out here now. To come back, choose Sign in with email, then Sign in with a passkey.")) &&
             void act.run(async () => {
               const passkey = await stepUpAssert("account.reauth", on ? "passkey_only.off" : "passkey_only.on");
               await put("/v1/me/passkey-only", { on: !on, passkey });

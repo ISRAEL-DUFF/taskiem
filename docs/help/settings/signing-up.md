@@ -143,7 +143,7 @@ Until you confirm, you cannot invite people by email, make API keys, or have ale
 2. If Taskiem asks you to sign in, sign in with the same account. The link only works while you are signed in.
 3. The page says "Your email is confirmed. You can now invite people and make API keys."
 
-If the email did not come, look in your spam folder. Then open **Get started** in the menu and press **Send the link again**. If you typed the email wrongly, press your name and type the right one under **Your email is not confirmed**. If you made your account with your phone number or in chat, you have no email yet: add one first on your account page.
+If the email did not come, look in your spam folder. Then open **Get started** in the menu and press **Send the link again**. If you typed the email wrongly, press your name and type the right one under **Your email is not confirmed**. On the phone, open **Settings** and tap **Confirm your email**: it sends a new link, or takes the right address. If you made your account with your phone number or in chat, you have no email yet: add one first on your account page.
 
 **On the phone**
 
@@ -324,7 +324,7 @@ This is not asked again in chat.
 ### What does your business do?
 
 - **What it does:** decides which parts of Taskiem you see first, such as **Storefront** for selling or **Schools** for a school.
-- **Choices:** I sell things; I bill customers for a service (on the phone, I bill for a service); I deliver for businesses; I run a school. In the app with an email, also Just workflows. In chat, nine kinds of business.
+- **Choices:** I sell things; I bill customers for a service; I deliver for businesses; I run a school. In the app with an email, also Just workflows. In chat, nine kinds of business.
 - **Starts as:** nothing chosen. You must choose one.
 - **When you change it:** you cannot answer it again, but an owner can turn each part on or off at any time in **What your business uses**.
 - **Who can change it:** the person signing up, then an owner.
@@ -361,17 +361,17 @@ This is not asked again in chat.
 | "We can't send codes by SMS here. Ask for the code on WhatsApp instead." | Text messages are not on. Use WhatsApp. |
 | "We can't send codes to phones just now. Sign in with your email instead." | No codes are being sent now. If you have no account yet, press **Sign up your business with email**, or try later. |
 | "This number belongs to an account now: sign in with it." | Somebody finished making an account with this number while you were typing. Ask for a code and sign in. |
-| "that email already has an account: sign in, or reset its password" | Press **Sign in with email**. If you forgot the password, press **Forgot password?**. |
-| "use a work or personal email address you keep: throwaway mailboxes cannot sign up" | Use your real email. |
-| "the organisation name needs 2 to 80 characters, and no links or email addresses" | This is about the **Business name**. Take out any web address. |
-| "your name needs at most 80 characters, and no links or email addresses" | Type only your name. |
-| "a password needs 12 to 1024 characters and must not be your email" | Choose a longer password that is not your email. |
-| "too many signups from this address today: try again tomorrow, or ask to be invited" | Many accounts were made from the internet connection you use. Use your phone number, another connection, or wait until tomorrow. |
+| "That email already has an account. Sign in with it, or press Forgot password?" | Press **Sign in with email**. If you forgot the password, press **Forgot password?**. |
+| "Use a work or personal email address you keep: throwaway mailboxes cannot sign up." | Use your real email. |
+| "The business name needs 2 to 80 characters, and no links or email addresses." | Take out any web address. |
+| "Your name needs at most 80 characters, and no links or email addresses." or "Your name needs 1 to 80 characters, and no links or email addresses." | Type only your name. |
+| "A password needs 12 to 1024 characters, and must not be your email." | Choose a longer password that is not your email. |
+| "Too many people signed up from this internet connection today. Use your phone number instead, or try again tomorrow." | Many accounts were made from the internet connection you use. Use your phone number, another connection, or wait until tomorrow. |
 | "Add a way to sign in on a new phone", before your business opens | Your account has no email, password or passkey yet. Add one of them. You cannot skip it. If it says that more than 10 minutes passed since you signed in, press **Sign in again**, sign in, and add it at once. |
 | "this confirmation link is not valid: it may have expired, been used, or belong to another account. Ask for a new one from Get started." | Use the newest email, signed in with the account that signed up. On the web, open **Get started** and press **Send the link again**. |
 | "a link was sent a moment ago: check your inbox and spam folder, or try again in a while" | You asked several times. Wait about 20 minutes. |
 | "confirm your email address first: open the link we sent you, or ask for a new one from Get started" | You tried to invite somebody or make a key. Confirm your email first. |
-| "you have started the most businesses and workspaces for one day: try again tomorrow" | One person can start 5 in a day on the web and in the app. |
+| "You have started 5 today, the most in one day. Try again tomorrow" | One person can start 5 in a day on the web and in the app. |
 | "This number has made 3 businesses today, the most for one day. Try again tomorrow." | In WhatsApp or Telegram, one number can make 3 in a day. |
 | "Signing up from chat is not open in your country yet. You can sign up on Taskiem's website instead." | Use the web or the app with your number. |
 | "We are busy signing people up right now. Please try again in an hour." | Nothing was made. Try later, or use the web. |

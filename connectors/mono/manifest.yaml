@@ -7,7 +7,7 @@ manifest: connector/v1
 id: mono
 version: 1.0.0
 name: Mono
-description: Bank account linking, account data (balance, transactions, statements, identity, income, creditworthiness), DirectPay and Direct Debit mandates.
+description: "Link a customer's bank account with their leave, read its balance, transactions, statements and income, and take agreed payments from it, with Mono."
 category: open_banking
 kind: rail
 regions: [NG]
@@ -732,6 +732,7 @@ triggers:
   # Mono sends every event for an app to the one webhook URL set on the app.
   event:
     type: webhook
+    title: "Linked bank accounts and direct debits"
     verify: { scheme: header_secret, header: mono-webhook-secret, secret_field: webhook_secret }
     # The provider retries anything but 200, so accepted (and ignored) deliveries get 200.
     ack: { status: 200, body: ok }

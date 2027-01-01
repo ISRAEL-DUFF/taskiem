@@ -82,9 +82,10 @@ function LinesInput({ value, onChange, rows = 4, label }: { value: string[]; onC
 function NameInput({ name, taken, onRename }: { name: string; taken: string[]; onRename: (n: string) => void }) {
   const [v, setV] = useState(name);
   const [err, setErr] = useState("");
+  const advanced = useAdvanced();
   useEffect(() => setV(name), [name]);
   return (
-    <Field label="Name" hint={err || "The answer's key: trigger.body.<name>"}>
+    <Field label="Name" hint={err ? err : advanced ? "The answer's key: trigger.body.<name>" : "How the workflow's steps know this answer. People who fill in the form do not see it"}>
       <input
         className="mono"
         value={v}

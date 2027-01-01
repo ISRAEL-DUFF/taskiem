@@ -31,7 +31,7 @@ export const NO_LONGER_KEPT = "The recording is no longer kept.";
 export const deleteTaskiemVoice = {
   title: "Delete the recording?",
   body: "The note stays in the chat. Nobody can play the recording again.",
-  ok: "Delete",
+  ok: "Delete recording",
   danger: true,
 };
 

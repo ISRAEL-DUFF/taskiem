@@ -49,6 +49,9 @@ export interface Bill {
   pay_now?: BillPayNow | null;
   /** A payment from Taskiem under way (GET /v1/bills/{id} only). */
   pending?: BillPending | null;
+  /** Payments that reached the supplier three days ago or more and are not
+   * counted towards their invoice (GET /v1/bills/{id} only). */
+  uncounted?: { payment_id: string; amount_kobo: number; sent_at: string }[];
   mirrored_at: string;
   created_at: string;
   /** An order paid right after it was accepted: until when it can be paid

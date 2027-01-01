@@ -82,6 +82,9 @@ export function addBody(r: PayReading, source: CollectedSource, bank?: string): 
   if (r.amount_kobo && r.amount_kobo > 0) body.amount_kobo = r.amount_kobo;
   const name = r.name?.trim();
   if (name) body.name = name;
+  // What the message says it is for, when it is one of the choices.
+  const purpose = r.pay_for ? purposeOf(r.pay_for) : undefined;
+  if (purpose) body.purpose = purpose;
   body.source = source;
   return body;
 }

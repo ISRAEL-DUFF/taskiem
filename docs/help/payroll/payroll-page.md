@@ -150,7 +150,7 @@ It cannot be done in chat.
 **On the web**
 
 1. In the menu, under Money, choose **Payroll**. The links are beside the payrolls, or at the bottom on a small screen.
-2. Press **Team**, **Account changes**, **My pay**, **Staff in Payrolla**, **Tax and pension** or **Payroll settings**.
+2. Press **Team**, **Account changes**, **My pay**, **Staff in Payrolla**, **Tax and pension** or **Payroll settings**. You see only those your role opens: **Team** is not there for somebody who may only approve.
 
 **On the phone**
 
@@ -159,7 +159,7 @@ It cannot be done in chat.
 
 **In chat**
 
-Type `payroll settings` for how your payroll is set up. The other pages open from the Payroll page.
+Type `payroll settings` for how your payroll is set up, or `tax and pension` for a link to that page. The others open from the Payroll page.
 
 | Page | What it is for |
 | --- | --- |
@@ -191,7 +191,7 @@ The Payroll page sends nothing. Taskiem does send messages as a payroll moves:
 | --- | --- | --- |
 | **Payroll** is not in the menu (web), or is missing on the phone | Your role has no payroll right. On the phone, somebody who may only prepare or approve finds it in **Settings**, under **Your account** | Look there, or ask the owner |
 | "You do not have access to this. An owner can give it to you, under Team." | Your role has none of the payroll rights | Ask the owner. Your own pay is under **My pay** |
-| "Your payroll is worked out, approved and paid in Payrolla. Connect your business's Payrolla here…" (web) or "Pay everyone from here" (phone) | Payrolla is not connected | An owner connects it. See Connect Payrolla (`payroll/connect-payrolla`) |
+| "Your payroll is worked out, approved and paid in Payrolla. Connect your business's Payrolla here…" (web) or "Pay everyone from here" (phone) | Payrolla is not connected | An owner connects it. Anybody else reads "Ask the owner to connect Payrolla." See Connect Payrolla (`payroll/connect-payrolla`) |
 | "Payrolla is no longer connected." | The connection ended | An owner opens **Payroll** and presses **Reconnect Payrolla** |
 | "Payrolla isn't connected yet. Connect it on the Payroll page." or "Ask the owner to connect it on the Payroll page." | Payrolla was never connected | An owner opens **Payroll** and presses **Connect Payrolla** |
 | "Payroll isn't connected right now. The owner has been told." | The connection ended, and you are not an owner | Tell the owner yourself too |

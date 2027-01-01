@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buyerSteps, handlerAsk, linesTotal, sameName, sellerAsk, sellerLine, sellerSteps, stepsFor, tradeStatus, type TradeOrder } from "./tradeorders";
+import { buyerSteps, handlerAsk, linesTotal, offerLapsed, priceLapsed, sameName, sellerAsk, sellerLine, sellerSteps, stepsFor, tradeStatus, type TradeOrder } from "./tradeorders";
 
 const order: TradeOrder = {
   id: "o1",
@@ -40,6 +40,18 @@ describe("orders from linked businesses", () => {
     );
     expect(sellerAsk({ ...order, status: "accepted", cancel_asked_at: "x" })).toContain("asks to cancel it");
     expect(sellerAsk({ ...order, status: "accepted" })).toBe("");
+  });
+  it("never offers to accept an offer or a price that has lapsed", () => {
+    const offered = { ...order, lines: order.lines.map((l) => ({ ...l, priced_by: "offer" as const })) };
+    const lapsed = { ...offered, deal_until: "2020-01-01T09:00:00Z" };
+    expect([offerLapsed(lapsed), offerLapsed({ ...lapsed, deal_until: "2999-01-01T09:00:00Z" }), offerLapsed({ ...order, deal_until: "2020-01-01T09:00:00Z" })]).toEqual([true, false, false]);
+    expect([sellerSteps(lapsed).accept, sellerSteps(lapsed).change, sellerSteps(lapsed).decline]).toEqual([false, true, true]);
+    expect(sellerAsk(lapsed)).toBe("Their offer has lapsed, so it cannot be accepted. Press Change to send them your price, or decline it.");
+    const back = { status: "sent", seller_status: "changed", link_id: "l1", supplier: "Kola", change: { lines: [], total_kobo: 1 }, offer: true, deal_until: "2020-01-01T09:00:00Z" } as unknown as Parameters<typeof buyerSteps>[0] & Parameters<typeof sellerLine>[0];
+    expect(priceLapsed(back)).toBe(true);
+    expect(buyerSteps(back).acceptChange).toBe(false);
+    expect(buyerSteps({ ...back, deal_until: "2999-01-01T09:00:00Z" }).acceptChange).toBe(true);
+    expect(sellerLine(back)).toBe("The price Kola sent back has lapsed. Ask them to send it again, or cancel the order.");
   });
   it("gives a cashier the steps that set no price", () => {
     const line = (priced_by: "list" | "offer") => ({ item: "Rice", unit: "bag", quantity: 10, price_kobo: 4_000_000, priced_by });

@@ -52,13 +52,13 @@ What stands beside each amount:
 
 - **Web:** in the menu, under Money, choose **Payroll**, then **Tax and pension**.
 - **Phone:** open the **Chats** tab, then **Taskiem**. Type `menu`, tap **Pay**, then **Payroll**. Go down and tap **Tax and pension**.
-- **Chat:** type the kind and the month, such as `pension schedule for november`.
+- **Chat:** type the kind and the month, such as `pension schedule for november`. Type `tax and pension` for a link to the page.
 
 ## Who can use it
 
 The owner, and anybody whose role has "See the payroll", "Prepare payroll" or "Approve and pay the payroll". Such a role is one your business makes for itself, which only some plans allow. See Members and roles (`team/members-and-roles`).
 
-Anybody else reads "You do not have access to this. An owner can give it to you, under Team."
+Anybody else reads "You do not have access to this. An owner can give it to you, under Team." In chat they read "You can't do that to the payroll here. Ask the owner."
 
 On the phone, if you may only prepare or approve, open the app's **Settings** and tap **Payroll**, under **Your account**. **Tax and pension** is at the bottom of that page.
 
@@ -71,8 +71,9 @@ Payrolla must be connected, and connecting may not be on yet for every business.
 **On the web**
 
 1. In the menu, under Money, choose **Payroll**, then **Tax and pension**.
-2. The newest month is first. Each line shows the kind, the amount, the date it is due, how many people, and if it is paid.
-3. Press a line to see whom it is paid to and each person's part.
+2. At the top, **To pay** adds up all that is still to pay, by kind, with the first date due.
+3. The newest month is first. Each line shows the kind, the amount, the date it is due, how many people, and if it is paid.
+4. Press a line to see whom it is paid to and each person's part.
 
 **On the phone**
 
@@ -141,6 +142,8 @@ Never write a pension PIN to anybody in a message, Taskiem's staff included.
 
 PINs are never shown in chat.
 
+If nobody on the list has a PIN or a PFA on file, there is nothing to show, and the button does not come.
+
 **What happens next:** each PIN and PFA shows in full until you leave the page. The Audit log records that you looked, but not the PINs.
 
 **To undo it:** on the web, leave the page or load it again. On the phone, tap **Hide the PINs**.
@@ -161,10 +164,10 @@ None. Taskiem does not remind you when a date is near, so note the dates yoursel
 | "There's no pension schedule for" a month "yet. Schedules are ready once that month's payroll is locked." | That month is not locked, or that kind is not taken | Lock that month's payroll, or look at **Deductions in force** in **Payroll settings** |
 | "Payrolla hasn't allowed Taskiem to read your tax and pension schedules. Reconnect Payrolla and allow Read statutory reports." | It was not allowed when Payrolla was connected | The owner opens **Payroll settings** on the web, presses **Reconnect Payrolla**, and allows everything Payrolla asks |
 | "Ask the owner to allow Read statutory reports in Payrolla." | The same, and you are not the owner | Ask the owner |
-| "you have no passkey; add one under Account" | Pension PINs need a passkey | Press your name at the foot of the menu and add a passkey, then try again |
+| "You need a passkey for this, and you have none yet." (web) | Pension PINs need a passkey | Press **Add one under Account**, add a passkey, then come back and try again |
 | "That passkey did not confirm this. Try again." | The passkey was stopped or did not match | Press the button again |
 | "PIN not on file" or "PFA not on file" | Payrolla does not have it for that person | Add it for them in Payrolla |
-| "Say which month, for example: prepare december payroll" | Taskiem did not understand the month you typed | Type the month's name, such as `pension schedule for december` |
+| "Say which month, for example: pension schedule for december" | Taskiem did not understand the month you typed | Type the month's name, such as `pension schedule for december` |
 | You paid, and it still says **To pay** | Payrolla does not have it as paid | Look in Payrolla. It cannot be marked as paid in Taskiem |
 | An amount looks wrong | Payrolla worked it out from the payroll | Check that month's payroll, then ask Payrolla |
 | "Payrolla did not answer just now; try again in a minute." | Payrolla is not answering | Wait a minute and open the page again |
@@ -177,7 +180,6 @@ If none of these help, press **Help** in Settings or on You, or type `talk to a 
 - It does not pay the tax, the pension or anything else on it.
 - It does not file anything with the government.
 - It does not let you mark something as paid, or change an amount or a date.
-- It does not add up what is still to pay on the web. The phone does.
 - It does not remind you of a date.
 - It does not cover the business's other taxes, such as VAT or company tax.
 

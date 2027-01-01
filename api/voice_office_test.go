@@ -442,7 +442,7 @@ func TestVoicePages(t *testing.T) {
 		t.Fatalf("language: %v %s", v["state"], saidText(v))
 	}
 	g.answer(t, v, "yes")
-	if r := taskiemSays(t, o, "language"); !strings.Contains(r, "Naija") {
+	if r := taskiemSays(t, o, "language"); !strings.Contains(r, "I dey write you for Pidgin") && !strings.Contains(r, "Pidgin") {
 		t.Errorf("the chat's language after the tap: %q", r)
 	}
 }

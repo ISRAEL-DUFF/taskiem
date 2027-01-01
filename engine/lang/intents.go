@@ -458,12 +458,10 @@ func MatchYouPay(text string, tags []Tag) (YouIntent, string, bool) {
 		return "", "", false
 	}
 	forms := []string{f}
-	for _, t := range tags {
-		if w := ws[t]; w != nil {
-			for _, fl := range w.Fillers {
-				if rest, ok := strings.CutPrefix(f, fl+" "); ok {
-					forms = append(forms, rest)
-				}
+	for _, w := range ws { // a polite word of any language: "abeg pay order 7KQ2"
+		for _, fl := range w.Fillers {
+			if rest, ok := strings.CutPrefix(f, fl+" "); ok {
+				forms = append(forms, rest)
 			}
 		}
 	}

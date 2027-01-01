@@ -358,8 +358,8 @@ export function Explore({
 }) {
   const box = useRef<HTMLDivElement>(null);
   const navigate = useNavigate();
-  // A dialog opened over it ("What do you sell?") owns the keys while open.
-  useFocusTrap(box, true, onClose, () => !box.current?.querySelector(".modal, .shop"));
+  // A dialog opened over it ("What do you sell?", Filters) owns the keys while open.
+  useFocusTrap(box, true, onClose, () => !box.current?.querySelector(".modal, .shop, .tk-sheet"));
   // The page behind does not scroll.
   useEffect(() => {
     document.documentElement.classList.add("no-scroll");

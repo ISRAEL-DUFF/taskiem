@@ -180,7 +180,7 @@ class _SearchEverywhereState extends State<SearchEverywhere> {
     final out = <(TagSuggestion, ChatAction, ChatTopic)>[];
     final all = [
       for (final t in _topics)
-        for (final a in t.actions) (TagSuggestion(kind: 'action', id: a.id, name: a.title, sub: a.line, category: t.name, words: a.shortcut), a, t),
+        for (final a in t.actions) (TagSuggestion(kind: 'action', id: a.id, name: a.title, sub: a.line, category: t.name, words: '${a.shortcut ?? ''} ${a.tool ?? ''}'), a, t),
     ];
     final found = suggest([for (final x in all) x.$1], _words, limit: null);
     for (final s in found) {

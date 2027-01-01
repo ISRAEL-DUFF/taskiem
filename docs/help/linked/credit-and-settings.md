@@ -52,7 +52,7 @@ The same settings are on the page of any order from that business, under its nam
 
 **To see and change it:** an owner or an admin.
 
-**Others:** on the web they see "Only an owner or a manager can choose who pays later." On the phone it does not show. A shift manager and an operator are not enough. Staff who work the orders still see on an order that it is over the business's limit, and can accept it.
+**Others:** on the web they see "Only an owner or an admin can choose who pays later." On the phone it does not show. A shift manager and an operator are not enough. Staff who work the orders still see on an order that it is over the business's limit, and can accept it.
 
 **The other business** sees its days to pay, its limit and what is left on its own statement with you.
 
@@ -126,7 +126,7 @@ Not possible. Use the web or the phone.
 
 Not possible. Use the web or the phone.
 
-**What happens next:** new orders are paid as soon as you accept them. What they owe already stays owed, on the same due dates. A line in the chat tells them.
+**What happens next:** new orders are paid as soon as you accept them. What they owe already stays owed, on the same due dates. The days you gave them no longer count: an invoice you write to them without a due date takes your usual one. A line in the chat tells them.
 
 **To undo it:** turn it on again, choose a limit and save.
 
@@ -177,7 +177,7 @@ Press **Accept** or **Decline** on the order's card in your chat with the busine
 - **What it does:** sets the due date of each invoice to this business, counted from the day of the invoice.
 - **Choices:** 0 to 365 days. 0 means the same day.
 - **Starts as:** empty, which means your usual due date for invoices.
-- **When you change it:** new invoices follow it. It also counts for an invoice you write to them yourself without a due date. Invoices already sent do not change.
+- **When you change it:** new invoices follow it. It also counts for an invoice you write to them yourself without a due date, while they can pay later. Invoices already sent do not change.
 - **Who can change it:** an owner or an admin.
 - **Where:** the business's page, after **Can pay later** is on.
 
@@ -205,7 +205,7 @@ These show in the bell. They also come on WhatsApp, Telegram or Slack to those w
 
 - **To your staff who work the orders:** "Rivers Foods Ltd's order P-UBTGQT is over their limit", with your limit and what they owe.
 - **To the business that ordered**, to those who may manage its invoices: "Order P-UBTGQT waits: over your credit limit". It says to pay their bills or ask you to accept.
-- **To the business that ordered:** "Order P-UBTGQT is within your credit limit", when it is no longer over. You still have to accept it, unless you accept every order by itself.
+- **To the business that ordered:** "Order P-UBTGQT is within your credit limit", when it is no longer over. If you do not accept every order by itself, it says that you still have to accept it.
 - **To you:** "One switch for every order", if you still use the older switch for one business. It is also a card in your chat with Taskiem, with **Open Orders settings**.
 - **In the chat between you:** a line each time you let them pay later, change the limit or the days, or stop it.
 
@@ -219,7 +219,7 @@ These show in the bell. They also come on WhatsApp, Telegram or Slack to those w
 | "No business that buys from you is linked yet." | Link with the business first, as **They buy from us** or **Both**. |
 | "Every business linked to you can pay later already." | Open the business in the list to change it. |
 | "This business is not linked to you any more." | Link with it again. |
-| "Only an owner or a manager can choose who pays later." | There is no role called manager: it means an admin. Ask an owner or an admin. |
+| "Only an owner or an admin can choose who pays later." | Ask an owner or an admin. |
 | "No limit set. Their orders wait for you." | Open the business and choose a limit or **No limit**. |
 | "There is no page at this address." after **Linked businesses** in the list | Open **Chat**, the three dots, then **Linked businesses**. |
 | I can't see the business in the list | It is not linked, or you linked it as **They supply us** and it has not ordered from you. |

@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/israel-duff/taskiem/engine/alerts"
+	"github.com/israel-duff/taskiem/engine/notices"
 )
 
 // Emails about a plan. Each is written down in billing_notices, once per
@@ -32,9 +33,42 @@ func noticeWait(n int) time.Duration {
 
 type notice struct{ kind, ref, subject, body string }
 
-// queueNotice writes a notice down to be sent, once per kind and ref.
-// Without a mailer it records nothing: the in-app banner remains.
+// PlanAlert is the kind of what owners are told in Taskiem about their plan.
+const PlanAlert = "taskiem_plan"
+
+const billingPath = "/settings/billing"
+
+// howToPay is how an owner who is not at the web pays, for a notice that
+// asks for it: the phone app has no Billing page.
+func howToPay(kind string) string {
+	switch kind {
+	case "past_due", "degraded":
+		return " You can also type pay in your chat with Taskiem."
+	}
+	return ""
+}
+
+// tellPaid tells the owners in Taskiem that their plan is paid, renewed or
+// changed, and until when. Paying a late bill is told by its own notice.
+func (s *Service) tellPaid(ctx context.Context, tx pgx.Tx, sub *Subscription, in Invoice) error {
+	p, err := PlanByID(ctx, tx, sub.PlanID)
+	if err != nil {
+		return err
+	}
+	_, err = alerts.TellOwnersUnmailed(ctx, tx, sub.TenantID, alerts.Alert{Kind: PlanAlert, Dedup: "paid:" + in.Number, Group: "paid:" + in.Number,
+		Level: notices.Success, Title: "Your Taskiem plan is paid", Body: "We received " + Naira(in.TotalKobo) + " for " + p.Name + ". It runs until " + sub.PeriodEnd.In(lagos).Format("2 Jan 2006") +
+			". The bill is on the Billing page.", Link: billingPath})
+	return err
+}
+
+// queueNotice tells the owners in Taskiem (their bell, their phone and the
+// chat they linked) and writes the email down to be sent, each once per kind
+// and ref. Without a mailer there is no email.
 func (s *Service) queueNotice(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, n notice) error {
+	if _, err := alerts.TellOwnersUnmailed(ctx, tx, tenant, alerts.Alert{Kind: PlanAlert, Dedup: n.kind + ":" + n.ref, Group: n.kind + ":" + n.ref,
+		Title: strings.TrimPrefix(n.subject, "Taskiem: "), Body: n.body + howToPay(n.kind), Link: billingPath}); err != nil {
+		return err
+	}
 	if s.Mailer == nil || s.From == "" {
 		return nil
 	}
@@ -106,7 +140,8 @@ func (s *Service) sendNotices(ctx context.Context, tenant uuid.UUID) (took bool,
 		}
 		body := n.body
 		if s.PublicURL != "" {
-			body += "\n\nBilling: " + s.PublicURL + "/settings/billing"
+			body += "\n\nBilling: " + s.PublicURL + "/settings/billing" +
+				"\nSomething wrong with a bill? Ask a person at Taskiem: " + s.PublicURL + "/you/help"
 		}
 		left := slices.Clone(to)
 		for _, addr := range to {

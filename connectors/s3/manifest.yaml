@@ -19,7 +19,7 @@ manifest: connector/v1
 id: s3
 version: 1.0.0
 name: Amazon S3
-description: Store, fetch, list, copy and delete objects in Amazon S3 or an S3-compatible store, and make presigned links.
+description: "Keep, fetch, list, copy and delete files in Amazon S3 or a store that works the same way, and make links that open a file for a short time."
 category: storage
 auth:
   type: custom

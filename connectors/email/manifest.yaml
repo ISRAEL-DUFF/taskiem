@@ -6,6 +6,7 @@ manifest: connector/v1
 id: email
 version: 1.0.0
 name: Email received
+description: "Emails sent to a workflow's own address. Reads the files that came with one."
 category: other
 regions: [NG]
 auth:

@@ -311,6 +311,35 @@ func TestChatOrderFromAShop(t *testing.T) {
 	w.check("asked for it", len(out) >= 2 && out[0].(map[string]any)["id"] == last["id"], out)
 }
 
+// A buyer that keeps no stock is asked how to treat what it orders as
+// another is; what it buys to sell starts its stock.
+func TestChatOrderNoStockKept(t *testing.T) {
+	w := newMeetWorld(t)
+	bare := w.tenant(t, "Kano Snacks", "k@pays.test")
+	w.buyer, w.buyerID = bare, tenantOf(t, bare)
+	const bareOn = "+2348010000766"
+	w.bind(t, bare, bareOn)
+	w.say(t, bareOn, "links")
+	got := w.send(t, bareOn, whatsapptest.Text("order 5 packs of tissue from dangote stores"))
+	m := got[len(got)-1]
+	w.check("no stock kept, asked how to treat it", strings.Contains(m.Text, "how should we treat it?"), m)
+	got = w.send(t, bareOn, whatsapptest.Text("add to stock, tissue, stock bought"))
+	m = got[len(got)-1]
+	w.check("no stock kept, a new one", strings.Contains(m.Text, "None of your stock items is called *tissue*.") && buttonsOf(m) == "A new one", m)
+	got = w.press(t, bareOn, "pt:item:new")
+	m = got[len(got)-1]
+	w.check("no stock kept, do you sell it", strings.Contains(m.Text, "will be a new stock item. Do you sell it?"), m)
+	got = w.send(t, bareOn, whatsapptest.Text("yes"))
+	m = got[len(got)-1]
+	if strings.Contains(m.Text, "Label for") {
+		got = w.press(t, bareOn, "pt:label:none")
+		m = got[len(got)-1]
+	}
+	w.check("no stock kept, ready to send", strings.Contains(m.Text, "₦14,000.") && buttonsOf(m) == "Send order, Cancel", m)
+	st := bare.must(200, "GET", "/v1/stock", nil)
+	w.check("its stock began", st["keeps_stock"] == true && len(st["items"].([]any)) == 1, st)
+}
+
 // An accepted order is paid in chat: an account number for it alone, or
 // the wallet in Taskiem; one who may not pay hears who is asked.
 func TestChatOrderToPay(t *testing.T) {

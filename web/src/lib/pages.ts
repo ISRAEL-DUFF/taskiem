@@ -562,6 +562,13 @@ export function editorDoc(doc: PageDoc | null): PageDoc | null {
   return { ...doc, blocks: doc.blocks.map((b) => (b.source ? { ...b, source: editorSource(b.source) } : b)) };
 }
 
+/** A table's title as a picker shows it, with its short name beside it when
+ * another has the same title. */
+export const tablePicked = (t: Table, all: Table[]): string => {
+  const said = t.title || t.name;
+  return all.some((x) => x !== t && x.name !== t.name && (x.title || x.name) === said) ? `${said} (${t.name})` : said;
+};
+
 const isNumber = (c: Column) => c.type === "integer" || c.type === "number";
 const isDate = (c: Column) => c.type === "date" || c.type === "datetime";
 
@@ -614,6 +621,25 @@ export const moneyUnit = (column: string, t?: Table): MoneyUnit => (isRecords(t?
 /** The columns of Taskiem's records that are amounts, always in kobo. */
 const RECORD_MONEY = ["total", "paid", "owed", "fee"];
 export const recordMoney = (t: Table | undefined, column: string): MoneyMark => (isRecords(t?.name) && RECORD_MONEY.includes(column) ? { naira: true } : {});
+
+/** A condition on one of Taskiem's amounts is kept in kobo in the page's
+ * document, as the record holds it (so a page already saved goes on picking
+ * the same rows), and typed and shown in naira here. */
+export const conditionInNaira = (t: Table | undefined, column: string): boolean => !!recordMoney(t, column).naira;
+
+/** What is typed in naira ("5,000", "₦50.5"), as the kobo kept; the words as
+ * they are when they are no amount, for the server to refuse. */
+export function nairaTyped(raw: string): number | string {
+  const n = raw.replace(/[₦,\s]/g, "");
+  return n !== "" && Number.isFinite(Number(n)) ? Math.round(Number(n) * 100) : raw.trim();
+}
+
+/** The kobo kept, as the naira to show in the box: 500000 is "5000". */
+export const nairaKept = (v: unknown): string => {
+  if (v === undefined || v === null || v === "") return "";
+  const n = typeof v === "number" ? v : Number(v);
+  return Number.isFinite(n) ? String(n / 100) : String(v as string);
+};
 
 /** The money marks of a line of a row's card: as the part's own column has
  * it, else as Taskiem's records are. */

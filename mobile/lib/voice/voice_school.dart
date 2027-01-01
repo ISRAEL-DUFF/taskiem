@@ -90,7 +90,7 @@ class VoiceReminderBody extends StatelessWidget {
   const VoiceReminderBody({super.key, required this.command, this.onChange});
   final VoiceCommand command;
 
-  /// Change it, at the message's heading.
+  /// Change what I heard, at the message's heading.
   final VoidCallback? onChange;
 
   @override
@@ -132,7 +132,7 @@ class VoiceReminderBody extends StatelessWidget {
           const SizedBox(height: 12),
           TkSection(
             title: many && r.guardian.isNotEmpty ? 'What it says to ${r.guardian}' : 'What it says',
-            trailing: TkInWords(label: 'Change it', semantics: 'Change the message', size: 15, onTap: onChange),
+            trailing: TkInWords(label: 'Change what I heard', size: 15, onTap: onChange),
             children: [
               Padding(
                 padding: const EdgeInsets.fromLTRB(4, 10, 4, 0),

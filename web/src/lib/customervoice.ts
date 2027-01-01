@@ -146,13 +146,21 @@ export function keptDay(iso: string): string {
   return new Intl.DateTimeFormat("en-GB", { timeZone: "Africa/Lagos", day: "numeric", month: "short" }).format(d);
 }
 
+/** What was answered, in short: its first sentence, without its links. The
+ * whole answer is the next message. */
+export function answeredShort(s: string): string {
+  const first = (s.replace(/https?:\/\/\S+/g, "").split("\n").find((l) => l.trim()) ?? "").split(/[.!?]\s/)[0] ?? "";
+  const t = first.replace(/[\s.:,]+$/, "").trim();
+  return t.length > 80 ? `${t.slice(0, 79).trimEnd()}…` : t;
+}
+
 /** The line under a customer's voice note on the business's side:
  * "Answered at once: on its way with Bayo", "Voice note · kept to 6 Jan",
  * "Voice note · kept to 6 Jan · not put in words: this month's voice
  * minutes are used up", "Voice note · not kept". */
 export function voiceSub(v: MessageVoice): string {
   const deleted = v.deleted_by === "customer";
-  if (v.answered) return [`Answered at once: ${v.answered}`, deleted ? "recording deleted by the customer" : ""].filter(Boolean).join(" · ");
+  if (v.answered) return [`Answered at once: ${answeredShort(v.answered)}`, deleted ? "recording deleted by the customer" : ""].filter(Boolean).join(" · ");
   // Kept as the server says now (it moves with the keeping time and is
   // null once the recording is gone).
   const kept = deleted ? "recording deleted by the customer" : v.playable && v.kept_until ? `kept to ${keptDay(v.kept_until)}` : "not kept";
@@ -225,9 +233,9 @@ export const TO_STAFF_WHY = "Not a question about your orders or invoices";
 
 /** Kept recordings are deleted from here (the words stay). */
 export const deleteVoiceWords = {
-  title: "Delete this recording?",
+  title: "Delete the recording?",
   body: "The words stay in the conversation. The recording cannot be played again, by you or by the business.",
-  ok: "Delete the recording",
+  ok: "Delete recording",
 };
 
 /** The first of the person's own voice notes: the once notice goes above it. */

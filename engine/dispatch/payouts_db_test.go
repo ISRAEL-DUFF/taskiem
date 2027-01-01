@@ -352,7 +352,7 @@ func TestPayoutMarkedNotPaid(t *testing.T) {
 		})
 		return err
 	}
-	if err := mark(); !errors.Is(err, dispatch.ErrMove) || !strings.Contains(err.Error(), "still running") {
+	if err := mark(); !errors.Is(err, dispatch.ErrMove) || !strings.Contains(err.Error(), "press Reject there") {
 		t.Fatalf("while its run waits: %v", err)
 	}
 	if l := w.lines()["Musa"]; l.Deliveries != 0 {

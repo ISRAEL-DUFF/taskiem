@@ -12,7 +12,7 @@
 {"id": "sales-12", "area": "sales", "world": "shop", "say": "sold 1 bag of rice on credit to Bisi", "want": {"state": ["recorded"], "action": ["sales.sell"], "has": ["₦45,000 on credit", "Bisi owes"]}}
 {"id": "sales-13", "area": "sales", "world": "shop", "say": "Sold two bags of rice to Bisi for ninety thousand naira. She paid by transfer.", "want": {"state": ["recorded"], "action": ["sales.sell"], "has": ["₦90,000", "transfer"]}}
 {"id": "stock-1", "area": "stock", "world": "shop", "say": "we counted 18 bags of rice", "want": {"state": ["recorded"], "action": ["stock.count"], "has": ["Counted"]}}
-{"id": "stock-2", "area": "stock", "world": "shop", "say": "rice remain 18 bags", "want": {"state": ["answered", "recorded"], "action": ["stock.one", "stock.count"], "has": ["18 bags"]}}
+{"id": "stock-2", "area": "stock", "world": "shop", "say": "rice remain 18 bags", "want": {"state": ["waiting"], "action": ["stock.count"], "has": ["Count of 1 item"]}}
 {"id": "stock-3", "area": "stock", "world": "shop", "say": "I have 12 bags of rice left", "want": {"state": ["recorded"], "action": ["stock.count"], "has": ["Counted"]}}
 {"id": "stock-4", "area": "stock", "world": "shop", "say": "how many bags of rice do I have", "want": {"state": ["answered"], "action": ["stock.one"], "has": ["Rice: 12 bags"]}}
 {"id": "stock-5", "area": "stock", "world": "shop", "say": "how much is a bag of rice", "want": {"state": ["answered"], "has": ["₦45,000"]}}

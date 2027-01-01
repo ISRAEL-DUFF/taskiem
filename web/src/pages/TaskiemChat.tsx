@@ -46,7 +46,7 @@ import { parseAccountCard } from "../lib/chataccount";
 import { MatchedMessage, MoneyInChatCard } from "./ChatMoneyInCard";
 import { DebtPaidChatCard, DebtorsChatCard } from "./ChatOwing";
 import { OWING_CHANGED, parseDebtPaid, parseDebtors } from "../lib/owing";
-import { parseMatched, parseMoneyIn } from "../lib/moneyincard";
+import { alertsBesides, parseMatched, parseMoneyIn } from "../lib/moneyincard";
 
 /** A chart message's numbers, or undefined when they cannot be read. */
 function parseChart(text: string): SalesChart | undefined {
@@ -477,8 +477,9 @@ export function TaskiemPane({
   // A link from the chat apps ("tools", a typed request) opens its tool,
   // at its form, filled in (chat_tool_requests.go); the link's words go.
   const [params, setParams] = useSearchParams();
+  const asked = params.get("tool");
   useEffect(() => {
-    const tool = params.get("tool") as ToolKey | null;
+    const tool = asked as ToolKey | null;
     if (!chatTools || !tool || !TOOLS.some((t) => t.key === tool)) return;
     const num = (k: string) => {
       const v = params.get(k);
@@ -495,8 +496,9 @@ export function TaskiemPane({
       },
     });
     setParams({ with: "taskiem" }, { replace: true });
-    // Once, when the switch is known.
-  }, [chatTools]);
+    // When the switch is known, and again for a link pressed in this chat
+    // itself ("Hand over").
+  }, [chatTools, asked]);
   // A message the last page left on its way, read as this page is first
   // drawn: before anything is sent from it. Read when the history comes
   // instead, a message sent quickly from this page (before the history
@@ -693,7 +695,10 @@ export function TaskiemPane({
         );
         setMessages((cur) => mergeTaskiem(cur ?? [], out.messages));
       }, false)
-      .then(() => undefined);
+      // Not sent: the file and its words come back to the box.
+      .then((ok) => {
+        if (!ok) c.restore({ text: caption, file: f, held: false });
+      });
 
   // For each of Taskiem's answers with buttons: the one pressed (the
   // person's next message, when it is the button's title); and which of the
@@ -786,7 +791,7 @@ export function TaskiemPane({
           you ? (
             <>
               Your own conversation with Taskiem. Say <strong>balance</strong>, <strong>send 5k to @mum</strong> or{" "}
-              <strong>recharge N500 MTN</strong>, or <strong>help</strong> to see what it can do.
+              <strong>recharge 500 MTN to 08031234567</strong>, or <strong>help</strong> to see what it can do.
             </>
           ) : (
             <>
@@ -1232,7 +1237,9 @@ export function TaskiemPane({
                   aria-label="Replies"
                 >
                   {m.buttons.map((b, j) =>
-                    pressable && b.id ? (
+                    // A task's buttons press for as long as it is open: the
+                    // server gives their ids on every message about it.
+                    (pressable || b.id?.startsWith("tsk:")) && b.id ? (
                       <button
                         key={j}
                         type="button"
@@ -1277,7 +1284,7 @@ export function TaskiemPane({
                 />
               )}
               <AlertCards
-                alerts={alerts.list}
+                alerts={alertsBesides(alerts.list, messages)}
                 onReload={alerts.reload}
                 onDiary={() => afterDiary.current()}
                 openTool={c.openTool}

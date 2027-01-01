@@ -90,7 +90,7 @@ The web has no list of phones. If you still have your number, sign out everywher
 
 1. On another phone where you are signed in, tap the **Chats** tab, the three dots, then **Settings**.
 2. Under **Signing in**, tap **Your phones**.
-3. Find the phone and tap **Sign out**. **It signs out at the first tap, with no question.**
+3. Find the phone and tap **Sign out**. Taskiem asks if you are sure. Tap **Sign out** again.
 
 If the lost phone is not in the list, do not think it is signed out. A phone that was last open on **You** does not show. Sign out everywhere instead.
 
@@ -122,7 +122,7 @@ This signs you out of Taskiem on every computer and phone, the one you are using
 1. Type `sign out everywhere` to Taskiem on WhatsApp, Telegram or Slack.
 2. Tap **Yes**. To keep everything as it is, tap **No**.
 
-**What happens next:** It answers "Signed out of the web everywhere", with the number. Phones are signed out too. Your chat on WhatsApp, Telegram or Slack goes on as before. If your phone with WhatsApp was stolen, unlink that WhatsApp in **Account** as well.
+**What happens next:** It answers "Signed out everywhere, on the web and on phones", with the number. Your chat on WhatsApp, Telegram or Slack goes on as before. If your phone with WhatsApp was stolen, unlink that WhatsApp in **Account** as well.
 
 **To undo it:** sign in again on each one.
 

@@ -87,6 +87,24 @@ func (s *Server) ussdLangMenuFor(ctx context.Context, tenant uuid.UUID, phone st
 	return &ussdLangMenu{on: on, cur: s.callerLangIn(ctx, tc, on, phone)}
 }
 
+// ussdOpening reports whether res shows the menu's first screen with
+// nothing chosen yet: at the start, after a wrong choice there, or on
+// coming back to it.
+func ussdOpening(menu *ussd.Menu, res ussd.Result) bool {
+	return res.Kind == ussd.Continue && res.Screen == menu.StartScreen().ID && len(res.Inputs) == 0
+}
+
+// ussdLangAt is where in path the caller first asks for the language list,
+// which the first screen offers, or -1.
+func ussdLangAt(menu *ussd.Menu, path []string) int {
+	for i, in := range path {
+		if strings.TrimSpace(in) == ussdLangKey && ussdOpening(menu, menu.Walk(path[:i])) {
+			return i
+		}
+	}
+	return -1
+}
+
 // walk handles the language list at the start of a path. It returns the
 // list to show (done true), or what remains of the path for the menu.
 func (s *Server) ussdLangWalk(tenant uuid.UUID, phone string, lm *ussdLangMenu, path []string) (done bool, text string, rest []string) {

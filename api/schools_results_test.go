@@ -282,6 +282,16 @@ func TestSchoolResultsSetUpKept(t *testing.T) {
 	}
 	say(owner, 409, "POST", "/v1/schools/results/subjects/from-last-session", nil, "every class has its subjects")
 
+	// Taken off a class, its teacher is told once; saved again as it is, not
+	// again.
+	bare := map[string]any{"subjects": []any{map[string]any{"subject_id": maths}, map[string]any{"subject_id": eng, "teacher_user_id": kid}, map[string]any{"subject_id": art}}}
+	before = strings.Count(told(), "\n")
+	owner.must(200, "PUT", path, bare)
+	owner.must(200, "PUT", path, bare)
+	if got := told(); strings.Count(got, "\n") != before+1 || !strings.HasSuffix(got, "You are no longer JSS 1 A's class teacher | You no longer teach Mathematics and Fine Art in JSS 1 A. For the 2027/2028 session. Scores you brought in stay as they are.\n") {
+		t.Fatalf("a teacher taken off: %q", got)
+	}
+
 	// Taken off this session, a subject may go; the last session's results
 	// keep it.
 	owner.must(200, "PUT", path, kemis(eng))

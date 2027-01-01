@@ -19,10 +19,25 @@ interface Entry {
   at: string;
 }
 
+/** How many entries are read at a time. */
+const PAGE = 200;
+
 export function Audit() {
   const { can } = useAuth();
   const [action, setAction] = useState("");
-  const { data, error } = useLoad(() => get<{ entries: Entry[] }>(`/v1/audit?limit=200${action ? `&action=${encodeURIComponent(action)}` : ""}`), [action]);
+  const page = (before?: number) => `/v1/audit?limit=${PAGE}${action ? `&action=${encodeURIComponent(action)}` : ""}${before ? `&before=${before}` : ""}`;
+  const first = useLoad(() => get<{ entries: Entry[] }>(page()), [action]);
+  const error = first.error;
+  // Entries before those, added below as they are asked for.
+  const [older, setOlder] = useState<{ of?: { entries: Entry[] }; entries: Entry[]; end: boolean }>({ entries: [], end: false });
+  const mine = older.of === first.data;
+  const data = first.data && { entries: mine ? [...first.data.entries, ...older.entries] : first.data.entries };
+  const more = !!data && data.entries.length >= PAGE && !(mine && older.end);
+  const showOlder = () =>
+    void act.run(async () => {
+      const got = await get<{ entries: Entry[] }>(page(data?.entries.at(-1)?.seq));
+      setOlder({ of: first.data, entries: [...(mine ? older.entries : []), ...got.entries], end: got.entries.length < PAGE });
+    }, false);
   const [verdict, setVerdict] = useState<{ intact: boolean; first_broken_seq: number | null } | null>(null);
   const act = useAction();
   // Who did it, by name, for whoever may list the members.
@@ -39,7 +54,7 @@ export function Audit() {
     <>
       <PageHeader
         title="Audit log"
-        description="Every change and decision in your organisation, in order, each entry chained to the one before so tampering shows."
+        description="Every change and decision in your business, in order. Each entry is tied to the one before, so a change made later shows."
         actions={
           <>
             <button onClick={() => void act.run(async () => setVerdict(await get("/v1/audit/verify")), false)} disabled={act.busy}>
@@ -131,6 +146,13 @@ export function Audit() {
             />
           ))}
         </ul>
+      )}
+      {more && (
+        <div className="toolbar">
+          <button type="button" disabled={act.busy} onClick={showOlder}>
+            Show older entries
+          </button>
+        </div>
       )}
     </>
   );

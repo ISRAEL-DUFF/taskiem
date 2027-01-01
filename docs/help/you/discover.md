@@ -89,8 +89,8 @@ To put what you found in another order, for example the cheapest first, see "Loo
 
 **On the phone**
 
-1. Open **Discover** with no area chosen. The first time, your phone asks if Taskiem may see where you are. Say yes.
-2. Products, services and **Open near you** then show the nearest first, with how far they are. If nothing says how far it is, you read **Open now** and **Best matches** instead. The list of all businesses is not in order of distance.
+1. In **Discover**, press **See all** beside a kind, then **Sort**, and choose **Nearest**. The first time, your phone asks if Taskiem may see where you are. Say yes. Opening **Discover** alone does not ask.
+2. From then on, with no area chosen, products, services and **Open near you** then show the nearest first, with how far they are. If nothing says how far it is, you read **Open now** and **Best matches** instead. The list of all businesses is not in order of distance.
 
 **What happens next:** businesses that put their place on the map come first, with the distance. The others come after them, without one. If none of them has a distance, the web says so: "None of these says how far it is, so they are not in order of distance." On the web, your place is used for that search and is not kept. On the phone, the app remembers it until you close the app. No business is told where you are.
 
@@ -245,8 +245,8 @@ Discover sends no messages. Looking, searching and reading a page tell nobody. A
 | "That is as far as this search goes. Add a word or an area to find fewer businesses." | A search stops after about 200. | Add a word or an area. |
 | "Your browser did not share where you are. You can still search by area." | You said no, or your browser blocks it. | Allow location for this site in your browser, or type an area. |
 | "Finding where you are took too long. Try again, or search by area." or "Your place could not be found. You can still search by area." | Your device could not find the place. | Try again outside or near a window, or type an area. |
-| "Taskiem can't tell where you are, so these are the best matches.", or no distances show, on the phone | The phone did not share its place, or the businesses gave none. | Allow location for Taskiem in your phone's settings, then close the app fully and open it again. |
-| "Not in Discover" and "This business is not in Discover any more." | It turned its listing off, or it was taken out. On the phone you also read this on a product of a business you reported. | If you have a chat with it, use the chat. If not, ask it for its link. |
+| "Taskiem can't tell where you are, so these are the best matches.", or no distances show, on the phone | The phone did not share its place, or the businesses gave none. | Allow location for Taskiem in your phone's settings, then choose **Nearest** again. |
+| "Not in Discover" and "This business is not in Discover any more." | It turned its listing off, or it was taken out. On a product of a business you reported you read "You reported this business, so its products and services are not shown to you." | If you have a chat with it, use the chat. If not, ask it for its link. |
 | "This item is not in their shop any more." | The business took it away. | Look at their other things, or ask in the chat. |
 | **Sold out** | None is left, or none of the size you want. | Choose another size, or ask in the chat. |
 | "… does not take bookings in the app right now. Ask them in the chat." | The business turned booking off. | Tap **Chat** and ask for a time. |

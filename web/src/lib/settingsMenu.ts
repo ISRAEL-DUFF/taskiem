@@ -42,6 +42,9 @@ export function settingsGroups(me: Me, can: (permission: string) => boolean): Se
       items: [
         { to: "/settings/notifications", label: "Notifications", icon: "bell", show: !!me.user },
         { to: "/settings/voice", label: "Voice", icon: "mic", show: true },
+        // What Taskiem writes and answers in, voice or not: the same page as
+        // Voice, Hearing, Languages.
+        { to: "/settings/voice/languages", label: "Languages", icon: "chat", show: can("secret.manage") },
         { to: "/settings/saved", label: "Saved accounts", icon: "bank", show: true },
       ],
     },
@@ -49,7 +52,7 @@ export function settingsGroups(me: Me, can: (permission: string) => boolean): Se
       label: "Technical",
       items: [
         { to: "/settings", label: "Secrets & settings", icon: "settings", show: can("secret.manage") || can("workflow.read") },
-        { to: "/settings/keys", label: "Encryption keys", icon: "keys", show: can("key.manage") },
+        { to: "/settings/keys", label: "Encryption keys", icon: "keys", show: can("key.manage") && !!me.advanced },
         { to: "/audit", label: "Audit log", icon: "audit", show: can("audit.read") },
         { to: "/reports", label: "Reports", icon: "reports", show: can("audit.read") },
       ],
@@ -64,7 +67,10 @@ const SIDE = ["/settings/areas", "/settings/payments", "/settings/notifications"
 
 export function settingsSide(groups: SettingsGroup[]): SettingsEntry[] {
   const all = groups.flatMap((g) => g.items);
-  return SIDE.flatMap((to) => all.filter((e) => e.to === to));
+  // Who has no Secrets & settings page to reach it from (a cashier) gets
+  // the saved accounts in the menu itself.
+  const side = all.some((e) => e.to === "/settings") ? SIDE : SIDE.flatMap((to) => (to === "/settings/notifications" ? [to, "/settings/saved"] : [to]));
+  return side.flatMap((to) => all.filter((e) => e.to === to));
 }
 
 /** Whether the page at pathname is one of Settings'. */

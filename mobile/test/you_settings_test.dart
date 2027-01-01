@@ -11,7 +11,10 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:taskiem/api/transport.dart' show ApiError;
+import 'package:taskiem/api/api.g.dart' show Me;
 import 'package:taskiem/app/auth.dart' show AuthState;
+import 'package:taskiem/app/prefs.dart' show Prefs, ThemeChoice;
+import 'package:taskiem/app/session.dart' show MemoryKeyStore;
 import 'package:taskiem/chat/attachments.dart' show PickedFile;
 import 'package:taskiem/chat/composer.dart' show Pickers;
 import 'package:taskiem/main.dart';
@@ -97,7 +100,7 @@ void main() {
     await press(t, find.bySemanticsLabel('Offers').last);
     expect(api.body(api.sent('PUT', '/v1/me/notifications').single), {'offers': false});
     refuse = true;
-    await press(t, find.bySemanticsLabel('Updates').last);
+    await press(t, find.bySemanticsLabel('Order and booking news').last);
     expect(api.body(api.sent('PUT', '/v1/me/notifications').last), {'updates': false});
     expect(find.text('Something went wrong. Try again.'), findsOneWidget);
     expect(find.textContaining('every phone you use Taskiem on'), findsOneWidget);
@@ -222,6 +225,30 @@ void main() {
     );
     expect(find.text('Delete my account'), findsNothing);
     expect(deleteProblem(ApiError(409, {'in_business': true, 'businesses': ['Tunde Kicks']})), 'You are part of Tunde Kicks on Taskiem. Ask its owner to remove you, then delete your account.');
+    await drain(t);
+  });
+
+  testWidgets('light or dark is chosen on You too', (t) async {
+    phone(t, 2400);
+    final prefs = Prefs(MemoryKeyStore());
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: YouSettingsScreen(auth: you().auth(), prefs: prefs, now: () => at)));
+    await settle(t);
+    await press(t, find.text('Appearance'));
+    await settle(t);
+    await press(t, find.bySemanticsLabel('Automatic'));
+    expect(prefs.theme, ThemeChoice.system);
+    await drain(t);
+  });
+
+  testWidgets('delete: only the ways the account has', (t) async {
+    phone(t);
+    final auth = you().auth();
+    auth.me = Me.fromJson({...me(), 'second_proof': {'required': false, 'device_proved': true, 'ways': {'passkey': false, 'email': false, 'password': false}}});
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: DeleteAccountScreen(auth: auth)));
+    await settle(t);
+    expect(find.textContaining('Send a code to'), findsOneWidget);
+    expect(find.text('Use my passkey'), findsNothing);
+    expect(find.text('Use my password'), findsNothing);
     await drain(t);
   });
 

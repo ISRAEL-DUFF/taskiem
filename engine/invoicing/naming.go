@@ -11,12 +11,16 @@ import (
 // (docs/spec/schools-rail-facts.md, "Naming, side by side").
 const DefaultNameLimit = 31
 
+// joiningWords are the words a shortened name never ends on.
+var joiningWords = map[string]bool{"AND": true, "&": true, "OF": true, "FOR": true, "THE": true, "IN": true, "AT": true, "-": true}
+
 // AccountName is the name a payer should see when they transfer into a
 // customer's permanent account: the business's name and the customer's,
 // "GREENFIELD COURT ACADEMY / EBUBE EZE", in capitals, at most limit
 // characters (runes). When it is too long the business's name shortens,
-// word by word from its end ("GREENFIELD COURT / EBUBE EZE", then
-// "GREENFIELD / EBUBE EZE"), then its one word is cut; the customer's name
+// word by word from its end, never ending on a joining word ("SUNRISE
+// NURSERY AND"): "GREENFIELD COURT / EBUBE EZE", then
+// "GREENFIELD / EBUBE EZE", then its one word is cut; the customer's name
 // never shortens. Only when the customer's name alone (with the separator
 // and one letter of the business's) does not fit is it cut, from its end,
 // and flagged: the business should check what the rail shows. shortened
@@ -42,6 +46,9 @@ func AccountName(business, customer string, limit int) (name string, shortened, 
 		return cutRunes(who, limit), true, utf8.RuneCountInString(who) > limit
 	}
 	for k := len(words); k >= 1; k-- {
+		if k > 1 && k < len(words) && joiningWords[words[k-1]] {
+			continue
+		}
 		s := strings.Join(words[:k], " ")
 		if utf8.RuneCountInString(s) <= room {
 			return s + sep + who, k < len(words), false

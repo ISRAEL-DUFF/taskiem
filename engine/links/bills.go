@@ -500,11 +500,11 @@ func StartBillPaymentTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, in Pay
 	case b.paying > 0:
 		return BillPayment{}, fmt.Errorf("%w: a payment of this bill is already under way", ErrState)
 	case b.sent > 0 && left <= 0:
-		return BillPayment{}, fmt.Errorf("%w: you sent %d kobo for this bill that the supplier has not counted yet; confirm the payment was for this bill instead of paying again", ErrState, b.sent)
+		return BillPayment{}, fmt.Errorf("%w: you sent %s for this bill that the supplier has not counted yet; confirm the payment was for this bill instead of paying again", ErrState, naira(b.sent))
 	case b.disputed:
 		return BillPayment{}, fmt.Errorf("%w: the bill is queried; settle the query with the supplier first", ErrState)
 	case in.AmountKobo <= 0 || in.AmountKobo > left:
-		return BillPayment{}, fmt.Errorf("%w: pay up to what is left, %d kobo", ErrInvalid, left)
+		return BillPayment{}, fmt.Errorf("%w: pay up to what is left, %s", ErrInvalid, naira(left))
 	case in.AmountKobo < left && !b.parts:
 		return BillPayment{}, fmt.Errorf("%w: the supplier takes this bill paid in full", ErrInvalid)
 	}
@@ -676,6 +676,17 @@ func UnpairedPayoutsTx(ctx context.Context, tx pgx.Tx) ([]BillPayment, error) {
 	rows, err := tx.Query(ctx, `UPDATE bill_payments p SET alerted_at = now() FROM bills b WHERE b.id = p.bill_id
 		AND p.status = 'paid' AND p.paired_at IS NULL AND p.alerted_at IS NULL AND p.sent_at IS NOT NULL AND p.sent_at < now() - interval '3 days'
 		RETURNING `+paymentCols)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (BillPayment, error) { return scanPayment(r) })
+}
+
+// UnpairedOfBillTx are b's payouts UnpairedPayoutsTx tells of, told or not:
+// what the bill offers to confirm by hand.
+func UnpairedOfBillTx(ctx context.Context, tx pgx.Tx, bill uuid.UUID) ([]BillPayment, error) {
+	rows, err := tx.Query(ctx, `SELECT `+paymentCols+` FROM bill_payments p JOIN bills b ON b.id = p.bill_id WHERE p.bill_id = $1
+		AND p.status = 'paid' AND p.paired_at IS NULL AND p.sent_at IS NOT NULL AND p.sent_at < now() - interval '3 days' ORDER BY p.created_at`, bill)
 	if err != nil {
 		return nil, err
 	}

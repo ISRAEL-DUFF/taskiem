@@ -109,8 +109,6 @@ You cannot do this in chat.
 2. Take the tick off **On** to stop it, or tick it to start it again.
 3. Or press **Delete**. It goes at once and does not ask.
 
-To change a rule, delete it and add a new one.
-
 **On the phone**
 
 You cannot do this in the app. Open Taskiem in your phone's browser.
@@ -122,6 +120,26 @@ You cannot do this in chat.
 **What happens next:** the rule stops. The bell still tells owners about failed runs.
 
 **To undo it:** tick **On**. A rule you deleted must be made again.
+
+### Change a rule
+
+**On the web**
+
+1. In the menu, under **Build**, choose **Alerts**, and find the rule under **Rules**.
+2. Press **Change** beside it. The boxes under the rules now hold that rule.
+3. Change its name, what it watches for, the time or the channels, and press **Save rule**. **Cancel** leaves it as it was.
+
+**On the phone**
+
+You cannot do this in the app. Open Taskiem in your phone's browser.
+
+**In chat**
+
+You cannot do this in chat.
+
+**What happens next:** it says "Saved", and the rule works the new way at once.
+
+**To undo it:** press **Change** again and put back what it was.
 
 ### See what was sent
 
@@ -198,7 +216,7 @@ You cannot do this in chat.
 | When | What it means | How long, if you leave it empty |
 | --- | --- | --- |
 | **A run fails** | A workflow stopped with a mistake | None |
-| **A run takes longer than** | A run has not finished. This counts runs that wait for a person | 1 hour |
+| **A run takes longer than** | A run has not finished. One that only waits for a yes or no is counted too, and the message says "has waited for an approval" | 1 hour |
 | **An approval waits longer than** | Nobody has said yes or no | 24 hours |
 | **It is not known whether a step went through** | A person must check with the bank or service | None |
 | **A provider changes its responses** | A service you connected now answers differently, and a workflow may break | None |
@@ -243,7 +261,7 @@ In the bell, a rule tells the members named in its **Email**, **WhatsApp** and *
 | "the test message was not delivered", with a reason | Read the reason, correct the address, and test again |
 | "too many test messages: try again in a few minutes" | Wait a few minutes |
 | "is not a length of time: write it like 30m, 4h or 7d" | Type a number and `m`, `h` or `d`, with no space |
-| "choose at least one channel" | Tick a channel. If the rule's channel was deleted, delete the rule and add it again |
+| "choose at least one channel" | Tick a channel. If the rule's channel was deleted, press **Change** beside the rule, tick another one and save |
 | "a channel needs a name", "a rule needs a name" | Type a name |
 | "confirm your email address first: open the link we sent you, or ask for a new one from Get started" | Confirm your own email, then add the **Email** channel |
 | "You do not have access to this. An owner can give it to you, under Team." | Only an owner and an admin can use this page |

@@ -181,7 +181,7 @@ None. Taskiem does not tell anybody when a recording is played, saved or deleted
 | What you see | Why | What to do |
 | --- | --- | --- |
 | "The recording is no longer kept." | It was deleted, or its time is over | Nothing can bring it back. Read the words |
-| "The recording is no longer kept." on something you typed | It was made by typing, such as a debt made from a note, and never had a recording | Nothing is lost. Play the note it was made from |
+| No play button on something you typed | It was made by typing, such as a debt made from a note, and never had a recording | Nothing is lost. Play the note it was made from |
 | "This voice note is not here: it may be someone else's, or deleted." | It is not yours, or it is gone | Ask who said it, an owner or an admin |
 | No **Delete the recording** on the page | Somebody else said it | Ask them, an owner or an admin |
 | "Couldn't load it · Try again" on the phone | The recording did not come through | Check your network and tap **Try again** |

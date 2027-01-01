@@ -122,9 +122,13 @@ type savedView struct {
 	Picked  *savedView      `json:"picked,omitempty"`
 	Choices []savedPartView `json:"choices,omitempty"`
 	// ToChange says whether the person may change or remove it.
-	ToChange  bool      `json:"to_change"`
-	CreatedAt time.Time `json:"created_at"`
-	UpdatedAt time.Time `json:"updated_at"`
+	ToChange bool `json:"to_change"`
+	// Reminders are those the person asking set on its dates; Reminded how
+	// many there are in all, everybody's: removing it ends them.
+	Reminders []savedReminderOut `json:"reminders,omitempty"`
+	Reminded  int                `json:"reminded,omitempty"`
+	CreatedAt time.Time          `json:"created_at"`
+	UpdatedAt time.Time          `json:"updated_at"`
 }
 
 // savedCheckView is the bank's name for an account, once a payments
@@ -347,6 +351,9 @@ func (s *Server) listSaved(w http.ResponseWriter, r *http.Request, o savedOwner)
 				unchecked++
 			}
 		}
+		if err := withReminders(ctx, tx, o, list, out); err != nil {
+			return err
+		}
 		return withParts(ctx, tx, out)
 	})
 	if err != nil {
@@ -414,6 +421,9 @@ func (s *Server) getSaved(w http.ResponseWriter, r *http.Request, o savedOwner) 
 			return err
 		}
 		v = []savedView{x.view(o, savedToChange(r, o))}
+		if err := withReminders(r.Context(), tx, o, []savedRow{x}, v); err != nil {
+			return err
+		}
 		return withParts(r.Context(), tx, v)
 	})
 	if err != nil {
@@ -809,7 +819,7 @@ func (s *Server) changeSaved(w http.ResponseWriter, r *http.Request, o savedOwne
 
 // errSavedChanged is a change to an object someone else changed since it
 // was read.
-var errSavedChanged = customerSendErr{http.StatusConflict, "Someone changed this account just now. Open it again to see it, then make your change."}
+var errSavedChanged = customerSendErr{http.StatusConflict, "Someone changed it just now. Open it again to see it, then make your change."}
 
 // changedFields names what changed between two rows, without values that
 // are sensitive.
@@ -1077,6 +1087,13 @@ func (s *Server) savedStepUpOptions(w http.ResponseWriter, r *http.Request, o sa
 		return
 	}
 	if len(ids) == 0 {
+		// A person in no business has nowhere to add one: said, with what
+		// they can do instead.
+		if in, err := s.userTenants(ctx, o.by); err == nil && len(in) == 0 {
+			writeJSON(w, http.StatusConflict, map[string]any{"error": "Changing a saved account, or seeing its number in full, needs a passkey, and an account in no business cannot add one yet. To correct it, remove it and save it again.",
+				"no_passkey": true, "no_business": true})
+			return
+		}
 		writeJSON(w, http.StatusConflict, map[string]any{"error": "Add a passkey first: changing a saved account, or seeing its number in full, needs one.", "no_passkey": true})
 		return
 	}

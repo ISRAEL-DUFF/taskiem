@@ -186,6 +186,31 @@ func (s *Server) everydayTyped(ctx context.Context, c *chat, loose bool) (string
 	return r.Say + " " + day, true
 }
 
+// plainYes are a yes said in more words, with nothing else in them.
+var plainYes = map[string]bool{"yes please": true, "yes pls": true, "yes abeg": true, "yeah": true, "yep": true, "yes o": true}
+
+// saleSmallRe is a sale typed with how many in words: "sold two jollof
+// rice cash".
+var saleSmallRe = regexp.MustCompile(`(?i)^(\s*(?:(?:i|we)\s+)?(?:(?:just|don)\s+)*(?:sold|sell)\s+)(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\s+([\pL'-]+)`)
+
+// saleInFigures is a typed sale with how many put in figures, as the sale
+// is read; the words as they are when they are part of a name ("Seven Up",
+// or something stocked by those words).
+func (s *Server) saleInFigures(ctx context.Context, c *chat, text string) string {
+	m := saleSmallRe.FindStringSubmatchIndex(text)
+	if m == nil || c.said || c.state != stateIdle || c.in.Reply != "" || c.p == nil || c.p.you {
+		return text
+	}
+	num, next := text[m[4]:m[5]], text[m[6]:m[7]]
+	if strings.EqualFold(next, "up") || !s.Stock.Ready() {
+		return text
+	}
+	if named, err := s.stockHas(ctx, c, num+" "+next); err != nil || named {
+		return text
+	}
+	return text[:m[4]] + voiceSmallUnits[strings.ToLower(num)] + text[m[5]:]
+}
+
 // waEverydayAnswers answers those questions and commands; false for any
 // other words.
 func (s *Server) waEverydayAnswers(ctx context.Context, c *chat, text, cmd string) (bool, error) {

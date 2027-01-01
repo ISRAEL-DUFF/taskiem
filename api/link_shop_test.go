@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/israel-duff/taskiem/engine/db"
+	"github.com/israel-duff/taskiem/engine/whatsapp/whatsapptest"
 )
 
 // meetWorld is a payNowWorld whose seller has an open shop and whose buyer,
@@ -270,6 +271,43 @@ func TestBlockABusinessThatBuys(t *testing.T) {
 	w.open()
 	_, ref := w.order("")
 	w.check("buying again", w.sellers(ref)["status"] == "received", w.sellers(ref))
+}
+
+// Block pressed in chat on the ask of a business that already buys from us
+// says what it ends and asks once more; only the second Block does it.
+func TestBlockInChatSaysWhatItEnds(t *testing.T) {
+	w := newMeetWorld(t)
+	w.open()
+	paidID, paidRef := w.order("")
+	w.accept(paidRef)
+	w.fromWallet(paidID)
+	_, newRef := w.order("")
+	const on = "+2348010000997"
+	w.say(t, on, "links")
+	w.buyer.must(201, "POST", "/v1/links", map[string]any{"business": w.sellerID, "role": "supplier"})
+	w.srv.WaitBackground()
+	block := func(ms []whatsapptest.Sent) string {
+		for _, m := range ms {
+			for _, b := range m.Buttons {
+				if b.Title == "Block" {
+					return b.ID
+				}
+			}
+		}
+		t.Fatalf("no Block: %+v", ms)
+		return ""
+	}
+	first := block(w.send(t, on, whatsapptest.Text("links")))
+	asked := w.press(t, on, first)
+	text := asked[len(asked)-1].Text
+	w.check("what it ends", strings.Contains(text, "ends the orders open between you") && strings.Contains(text, newRef) && strings.Contains(text, paidRef) &&
+		strings.Contains(text, "₦56,000 they paid goes back to them") && strings.Contains(text, "Nothing is blocked yet") && len(asked[len(asked)-1].Buttons) == 1, asked)
+	w.check("nothing done yet", w.sellers(newRef)["status"] == "received" && w.linkWith(w.seller, w.buyerID)["state"] != "blocked", w.sellers(newRef))
+	w.press(t, on, block(asked))
+	w.srv.WaitBackground()
+	drainLinked(t, w.world)
+	w.check("blocked", w.linkWith(w.seller, w.buyerID)["state"] == "blocked" && w.sellers(newRef)["status"] == "declined" && w.sellers(paidRef)["status"] == "cancelled", w.sellers(paidRef))
+	w.check("the money is back", refundOf(w.buyers(paidID))["status"] == "sent", w.buyers(paidID))
 }
 
 // An order still on its way to the seller as its shop closes, or as the

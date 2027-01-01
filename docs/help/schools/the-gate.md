@@ -42,6 +42,8 @@ On the web the two answers are in big letters: **CLEARED** and **SEE THE BURSAR*
 - **Other staff, phone:** tap the **School** tab, then **The gate** at the top. It is also at the top of **Clearance**.
 - **Chat:** not in chat.
 
+**Do not give the person at the gate a phone you are signed in on.** It still opens the rest of the school, with the fees. Let them sign in as themselves, with the **Gate** role.
+
 ## Who can use it
 
 **To check a child:** a person with the **Gate** role, an owner, an admin, an operator, the bursar, an auditor, a viewer, an exam officer and a head teacher.

@@ -72,7 +72,7 @@ func (s *Server) waOfficeSaidCommand(ctx context.Context, c *chat, text, cmd str
 		}
 		for _, t := range list {
 			if matchKey(t.What) == matchKey(m[1]) {
-				return true, s.waTaskDone(ctx, c, &t.ID)
+				return true, s.waTaskDone(ctx, c, &t.ID, false)
 			}
 		}
 		return true, c.say(ctx, s, c.t("wa.office.done_none", "what", whatsapp.SafeText(m[1])))

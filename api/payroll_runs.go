@@ -368,7 +368,8 @@ func (s *Server) picture(ctx context.Context, l lang.Tag, p *Principal, cl *payr
 	}
 	// The last payroll before this one: who is new, who left, whose pay
 	// changed.
-	if runs, err := cl.Runs(ctx, "", 24); err == nil {
+	runs, err := cl.Runs(ctx, "", 24)
+	if err == nil {
 		var prev *payrolla.Run
 		for i := range runs {
 			x := runs[i]
@@ -430,10 +431,16 @@ func (s *Server) picture(ctx context.Context, l lang.Tag, p *Principal, cl *payr
 	}
 	if run.Status == "DRAFT" || run.Status == "COMPUTED" || run.Status == "APPROVED" || run.Status == "LOCKED" {
 		if f, err := cl.Funding(ctx); err == nil {
-			rf := &runFunding{HasWallet: f.HasWallet, AvailableKobo: f.AvailableKobo, NeededKobo: run.TotalNetKobo}
-			if run.TotalNetKobo > f.AvailableKobo {
-				rf.ShortByKobo = run.TotalNetKobo - f.AvailableKobo
-				rf.Words = tr(l, "payroll.short", "available", invoicing.Naira(f.AvailableKobo), "needed", invoicing.Naira(run.TotalNetKobo),
+			// The payrolls paid by the same day take from the same wallet.
+			others := payrollsDueBy(ctx, cl, runs, run, time.Now())
+			rf := &runFunding{HasWallet: f.HasWallet, AvailableKobo: f.AvailableKobo, NeededKobo: run.TotalNetKobo + others}
+			if rf.NeededKobo > f.AvailableKobo {
+				rf.ShortByKobo = rf.NeededKobo - f.AvailableKobo
+				id := "payroll.short"
+				if others > 0 {
+					id = "payroll.short_together"
+				}
+				rf.Words = tr(l, id, "available", invoicing.Naira(f.AvailableKobo), "needed", invoicing.Naira(rf.NeededKobo),
 					"short", invoicing.Naira(rf.ShortByKobo), "date", dayWords(run.PayDate))
 			}
 			pic.Funding = rf
@@ -471,6 +478,34 @@ func (s *Server) picture(ctx context.Context, l lang.Tag, p *Principal, cl *payr
 		}
 	}
 	return pic
+}
+
+// payrollsDueBy is what the other payrolls approved or locked, not paid
+// yet, take from the wallet on or before run's pay date: a locked one
+// scheduled or waiting for money, an approved one whose day has not
+// passed.
+func payrollsDueBy(ctx context.Context, cl *payrolla.Client, runs []payrolla.Run, run payrolla.Run, now time.Time) int64 {
+	today := now.In(lagos()).Format("2006-01-02")
+	var sum int64
+	for _, x := range runs {
+		if x.ID == run.ID || x.PayDate == "" || x.PayDate > run.PayDate {
+			continue
+		}
+		switch x.Status {
+		case "APPROVED":
+			if x.PayDate < today {
+				continue
+			}
+		case "LOCKED":
+			if p, err := cl.RunPayment(ctx, x.ID); err != nil || p.Status != "SCHEDULED" && p.Status != "AWAITING_FUNDS" {
+				continue
+			}
+		default:
+			continue
+		}
+		sum += x.TotalNetKobo
+	}
+	return sum
 }
 
 // noAccounts are the people of a run with nothing to be paid into in
@@ -991,6 +1026,9 @@ func (s *Server) decideRunCode(ctx context.Context, p *Principal, run, action, c
 			// where it was (partly paid again): who was paid has changed.
 			mv.Figures = action == payrolla.ActionRetryFailed
 			s.payrollRunMoved(ctx, p.TenantID, mv)
+			if action == payrolla.ActionApprove {
+				s.payrollTellApproved(ctx, p, d.Run, run)
+			}
 			return d, nil
 		}
 		err = retryNothing(action, err)

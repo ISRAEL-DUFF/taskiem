@@ -172,4 +172,38 @@ void main() {
       await t.pump(const Duration(seconds: 5));
     });
   }
+
+  testWidgets('an email typed wrong at sign-up is put right from Settings', (t) async {
+    phone(t);
+    final server = FakeServer();
+    Map<String, dynamic> me(String email, bool ok) => {
+      ...businessMe(needs: false),
+      'user': {'id': 'u1', 'name': 'Tolu Ade', 'email': email, 'email_placeholder': false, 'email_verified': ok},
+    };
+    var now = me('tolu@exampel.com', false);
+    server.answers['GET /v1/me'] = () => _json(now);
+    server.answers['POST /v1/me/email'] = () => _json({'status': 'A link is on its way.'}, 202);
+    final auth = _auth(server);
+    auth.transport.token = 'tok-b';
+    auth.me = Me.fromJson(now);
+    auth.state = AuthState.signedIn;
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: Builder(builder: (c) => GestureDetector(
+      onTap: () => Navigator.of(c).push(TkRoute<void>(pageBuilder: (_, _, _) => SignInWayScreen(auth: auth, email: true))),
+      child: const Text('open'),
+    ))));
+    await t.tap(find.text('open'));
+    await settle(t);
+    expect(find.text('Confirm your email'), findsOneWidget);
+    expect(find.text('tolu@exampel.com'), findsOneWidget, reason: 'what was typed, to be put right');
+    await snap(t, 'email-put-right');
+    await typeIn(t, const ValueKey('way-email'), 'tolu@example.com');
+    await press(t, 'Send the link');
+    expect(server.calls.lastWhere((c) => c.path == '/v1/me/email').body, {'email': 'tolu@example.com'});
+    await press(t, 'I’ve opened the link');
+    expect(find.byType(SignInWayScreen), findsOneWidget, reason: 'not opened yet');
+    now = me('tolu@example.com', true);
+    await press(t, 'I’ve opened the link');
+    expect(find.byType(SignInWayScreen), findsNothing);
+    await t.pump(const Duration(seconds: 5));
+  });
 }

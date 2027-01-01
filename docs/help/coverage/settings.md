@@ -129,11 +129,10 @@ Moving between the businesses you work in and your own side.
 | Work in another business | Action | Switch to, the business | Switch to, the business | Type "switch" and its name | `settings/switching.md` | Written | `web:pages/Switch#Switcher` `phone:screens/switcher#SwitcherSheet` `api:POST /v1/me/switch` `chat:account.switch` |
 | Go to You | Action | Switch to, You | Chats, the three dots, Switch to You or a business, You | No | `settings/switching.md` | Written | `web:pages/Switch#Switcher` `phone:screens/switcher#SwitcherSheet` `api:POST /v1/me/switch` |
 | Start another business or workflows | Action | The name at the top, Start something | Chats, the three dots, Switch to You or a business, Start a business or workflows | Type "new business" in a linked chat | `you/starting-a-business.md` | Written | `web:pages/Switch#Switcher` `phone:screens/switcher#SwitcherSheet` `api/chat_signup.go` |
-| Sign in your organisation's way before its business opens | Action | Continue with your organisation's sign-in | No: the app says to open it on the web | No | `settings/switching.md` | Written | `web:pages/Switch#SSOStep` `phone:screens/switcher#SwitcherSheet` |
+| Sign in your company's way before its business opens | Action | Continue with your company's sign-in | No: the app says to open it on the web | No | `settings/switching.md` | Written | `web:pages/Switch#SSOStep` `phone:screens/switcher#SwitcherSheet` |
 | Use your passkey before a business opens | Action | Use your passkey | Switch to, the business | No | `settings/switching.md` | Written | `web:pages/Switch#PasskeyStep` `phone:screens/switcher#SwitcherSheet` `api:POST /v1/me/step-up/options` |
 | Add a passkey before you can work in a business that needs one | Action | The page Add a passkey, which opens in place of the business | No | No | `settings/switching.md` | Written | `web:pages/Switch#PasskeyStep` `web:pages/Account#Passkeys` `api:POST /v1/me/passkeys` |
 | The tabs along the bottom of the app | Screen | The bar along the bottom, on a phone-sized screen | Chats, Today, Wallet, and Orders, School, Results or Deliveries by what you do | No | `chat/home-and-today.md` | Written | `phone:screens/home_tabs#_Tab` `phone:main#_Home` |
-| A tab that is coming later | Screen | No | No | No | None | Not for users: in the code but nothing shows it | `phone:screens/home_tabs#ComingTab` |
 | Search everything | Screen | The top of the page on a computer; the magnifying glass in Chat and on a small screen's Home | Chats or Today, the magnifying glass at the top | No | `chat/search.md` | Written | `route:/search` |
 
 ## Get started
@@ -259,9 +258,9 @@ What Taskiem tells you, and whether it comes to your phone, your computer, your 
 | The bell: what needs you | Screen | The bell at the top | No (Today shows what needs you) | No | `settings/notifications.md` | Written | `route:/` `api:POST /v1/notifications/read` |
 | Mark notifications as read | Action | The bell | No | No | `settings/notifications.md` | Written | `api:POST /v1/notifications/read` |
 | Notifications settings | Screen | Settings, Notifications | Settings, This phone, Notifications (only this phone's; the rest is on the web) | No | `settings/notifications.md` | Written | `route:/settings/notifications` `web:pages/NotificationSettings#NotificationSettings` `phone:screens/signed_in#NotificationsPage` |
-| Failed runs, on WhatsApp or Telegram, or by email | Setting | Settings, Notifications (only owners are sent it) | No | No | `settings/notifications.md` | Written | `web:pages/NotificationSettings#NotificationSettings` `api:PUT /v1/me/notification-settings` |
-| Setup problems, on WhatsApp or Telegram, or by email | Setting | Settings, Notifications | No | No | `settings/notifications.md` | Written | `web:pages/NotificationSettings#NotificationSettings` `api:PUT /v1/me/notification-settings` |
-| Your runs that finish, on WhatsApp or Telegram, or by email | Setting | Settings, Notifications | No | No | `settings/notifications.md` | Written | `web:pages/NotificationSettings#NotificationSettings` `api:PUT /v1/me/notification-settings` |
+| Automatic jobs that fail, on WhatsApp or Telegram, or by email | Setting | Settings, Notifications (only owners are sent it) | No | No | `settings/notifications.md` | Written | `web:pages/NotificationSettings#NotificationSettings` `api:PUT /v1/me/notification-settings` |
+| Things to put right, on WhatsApp or Telegram, or by email | Setting | Settings, Notifications | No | No | `settings/notifications.md` | Written | `web:pages/NotificationSettings#NotificationSettings` `api:PUT /v1/me/notification-settings` |
+| Jobs you started that finish, on WhatsApp or Telegram, or by email | Setting | Settings, Notifications | No | No | `settings/notifications.md` | Written | `web:pages/NotificationSettings#NotificationSettings` `api:PUT /v1/me/notification-settings` |
 | Changes you make, on your chat | Setting | Settings, Notifications | No | No | `settings/notifications.md` | Written | `web:pages/NotificationSettings#NotificationSettings` `api:PUT /v1/me/notification-settings` |
 | Daily money summary, on your chat | Setting | Settings, Notifications, Money summaries | No | No | `settings/notifications.md` | Written | `web:pages/NotificationSettings#NotificationSettings` `api:PUT /v1/me/notification-settings` |
 | Monthly money email | Setting | Settings, Notifications, Money summaries | No | No | `settings/notifications.md` | Written | `web:pages/NotificationSettings#NotificationSettings` `api:PUT /v1/me/notification-settings` |
@@ -427,6 +426,8 @@ What you pay Taskiem, how to change plan, and what happens when a bill is not pa
 | "This plan is smaller than what you use" | Limit | Settings, Billing, Plans | No | No | `settings/billing.md` | Written | `web:pages/Billing#Billing` `api:POST /v1/billing/plan` |
 | Pay an open invoice | Action | Settings, Billing, Pay now | No | Type "pay", or press Pay under "plan" | `settings/billing.md` | Written | `web:pages/Billing#Billing` `api/chat_doors.go` |
 | Cancel your subscription | Action | Settings, Billing, Cancel subscription | No | No | `settings/billing.md` | Written | `web:pages/Billing#Billing` `api:POST /v1/billing/cancel` |
+| Remove the saved card | Action | Settings, Billing, Remove card | No | No | `settings/billing.md` | Written | `web:pages/Billing#Billing` `api:DELETE /v1/billing/card` |
+| The plan needs you | Message | The bar on every page | A line at the bottom of the home | No | `settings/billing.md` | Written | `phone:screens/plan_line#PlanLine` |
 | Keep my subscription | Action | Settings, Billing, Keep my subscription | No | No | `settings/billing.md` | Written | `web:pages/Billing#Billing` `api:POST /v1/billing/cancel` |
 | Your invoices from Taskiem | Screen | Settings, Billing, Invoices, Open | No | No | `settings/billing.md` | Written | `web:pages/Billing#Billing` |
 | How much of your plan you have used | Screen | Settings, Billing, Usage | No | No | `settings/billing.md` | Written | `web:pages/Billing#Billing` |
@@ -544,7 +545,7 @@ The key your business's data is locked with, and using a key of your own.
 | Thing | Kind | Web | Phone | Chat | Page | Status | Found at |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | Encryption keys | Screen | Settings, Encryption keys | No | No | `settings/encryption-keys.md` | Written | `route:/settings/keys` |
-| Rotate tenant key | Action | Settings, Encryption keys, Rotate tenant key | No | No | `settings/encryption-keys.md` | Written | `api:POST /v1/keys/rotate` `route:/settings/keys` |
+| Change the main key | Action | Settings, Encryption keys, Change the main key | No | No | `settings/encryption-keys.md` | Written | `api:POST /v1/keys/rotate` `route:/settings/keys` |
 | Bring your own key | Action | Settings, Encryption keys, Bring your own key, Verify and use this key | No | No | `settings/encryption-keys.md` | Written | `web:pages/Keys#Onboard` `web:pages/Keys#Inputs` `api:PUT /v1/keys/byok` |
 | Key service | Setting | Settings, Encryption keys, Bring your own key | No | No | `settings/encryption-keys.md` | Written | `web:pages/Keys#Onboard` `api:PUT /v1/keys/byok` |
 | Sign in with: a token or AppRole | Setting | Settings, Encryption keys, Bring your own key | No | No | `settings/encryption-keys.md` | Written | `web:pages/Keys#Onboard` `web:pages/Keys#Inputs` `api:PUT /v1/keys/byok` |
@@ -580,7 +581,7 @@ People signing in with your company's own accounts, and being added and removed 
 | Default roles for people your directory adds | Setting | Team, Members & keys, Provisioning (SCIM), Edit roles | No | No | `settings/single-sign-on.md` | Written | `web:pages/Members#Provisioning` `api:PUT /v1/scim` |
 | Roles your directory's groups give | Setting | Team, Members & keys, Provisioning (SCIM), Edit roles, Group mapping | No | No | `settings/single-sign-on.md` | Written | `web:pages/Members#Provisioning` `api:PUT /v1/scim` |
 | A SCIM token is shown once and lasts a year | Limit | Team, Members & keys, Provisioning (SCIM) | No | No | `settings/single-sign-on.md` | Written | `web:pages/Members#Provisioning` `api:POST /v1/api-keys` |
-| Single sign-on does not work in the phone app | Limit | No | "Opens on the web, with your organisation's sign-in" | No | `settings/single-sign-on.md` | Written | `mobile/lib/screens/switcher.dart` |
+| Single sign-on does not work in the phone app | Limit | No | "Opens on the web, with your company's sign-in" | No | `settings/single-sign-on.md` | Written | `mobile/lib/screens/switcher.dart` |
 | Change or delete an identity provider, or remove a domain | Action | No | No | No | `settings/single-sign-on.md` | Written | `web:pages/Members#SingleSignOn` |
 
 ## Your own WhatsApp number

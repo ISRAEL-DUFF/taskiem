@@ -41,9 +41,18 @@ class ProofWays {
   bool get none => !passkey && !email && !password;
 }
 
+/// Which of their own passkey and password the person has, for a page that
+/// asks for one (Delete your account, A copy of your data), as the web's
+/// deleteProofs. Not known yet: both, and the server says.
+({bool passkey, bool password}) ownProofs(Auth auth) {
+  final me = auth.me;
+  final f = me?.factors ?? me?.secondProof?.ways?.toJson();
+  return f is Map ? (passkey: f['passkey'] == true, password: f['password'] == true) : (passkey: true, password: true);
+}
+
 /// What to do with no way left to prove a new phone: an owner cannot add
 /// one for someone, so the old phone, where they are signed in, is where.
-const noWayHere = 'Sign in on your old phone and add a way there: an email, a password or a passkey.';
+const noWayHere = 'Open Taskiem on a device where your passkey works, or where you are still signed in, such as your old phone, and add an email there.';
 
 /// Proves this phone with its passkey: the session stays as it is (C2).
 Future<void> passkeyProof(Auth auth) async {

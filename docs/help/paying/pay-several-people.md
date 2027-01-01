@@ -113,10 +113,10 @@ A line can have an `@` name of something you saved, such as `@bayo 45k for rice`
 **On the web**
 
 1. On **Pay several people**, press **Paste a list**. For a photo, press **From a photo of a list** and choose it. The first time takes longer.
-2. Paste the lines, one person a line: name, account number, bank and amount, such as `Chidi 0123456789 GTBank 45k`.
+2. Paste the lines, one person a line: name, account number, bank and amount, such as `Chidi 0123456789 GTBank 45k for wages`. For somebody you saved, `@chidi 45k` is enough.
 3. Press **Read the list**.
-4. A line Taskiem could not read is still added, with the reason. Fill what is missing, or press **Remove**.
-5. Choose **What for** for each person. Do not write "for wages" on the line: it is read as part of the name.
+4. A line Taskiem could not read is still added, with its amount and the reason. Fill what is missing, or press **Remove**.
+5. Choose **What for** for anybody whose line does not say it.
 6. Check every number and amount against your own list.
 
 **On the phone**
@@ -292,7 +292,7 @@ If you paid somebody the same amount in the last day, the new list says so on th
 
 - **What it does:** says what kind of cost the payment is, for your money reports.
 - **Choices:** a bill, wages, a delivery, a refund, stock bought, or other.
-- **Starts as:** a delivery for riders, wages for staff, and nothing for the others, so you must choose. In chat, and on a list you collected from messages, it is **Other** if you do not say.
+- **Starts as:** a delivery for riders, wages for staff, what the line says on a pasted list, and nothing for the others, so you must choose. In chat, and on a list you collected from messages, it is **Other** if you do not say.
 - **When you change it:** the payment is counted under that kind.
 - **Who can change it:** whoever makes the list, before it is checked.
 - **Where:** each person on the list. The phone can set all at once with **What it is for, for everyone**. In chat, write `pay these for wages`.
@@ -351,7 +351,7 @@ The person's line says why, such as not enough money in the wallet. Put that rig
 | "The account changed since it was last paid: call them on a number you know, then approve it in Approvals." | Call the person before you agree. |
 | "You confirmed this one: another owner gives its OK." | Ask another owner. |
 | "Nothing was paid to them yet: your OK did not reach this payment. Confirm it again on its own in a moment." | On the web, open that payment and confirm it. On the phone, tap **Confirm again** beside the person. |
-| "requires storefront.manage" when you press **Add riders** | Your role may pay people but may not see riders. Ask an owner to add them. |
+| I can't see **Add riders**, or **Riders** on the phone | Your role may pay people but may not see what riders are due. Ask an owner to add them. |
 | "Connect a payments account first: people are paid from it." | An owner turns on **Receive money with Taskiem**. |
 | "Too many lists read just now: wait a minute." | Wait, then try again. |
 

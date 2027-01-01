@@ -16,8 +16,12 @@ const musa: Rider = {
 
 describe("riders", () => {
   it("say a rider's state in plain words", () => {
-    expect(stateLine(musa)).toBe("Free");
-    expect(stateTone(musa)).toBe("ok");
+    expect(stateLine({ ...musa, reached: "whatsapp" })).toBe("Free");
+    expect(stateTone({ ...musa, reached: "whatsapp" })).toBe("ok");
+    // By SMS alone they cannot accept; one linked by their own business can.
+    expect(stateLine(musa)).toBe("Link not tapped");
+    expect(stateTone(musa)).toBe("warn");
+    expect(stateLine({ ...musa, link_id: "l1" })).toBe("Free");
     expect(stateLine({ ...musa, presence: { state: "busy", until: "2026-10-28T14:00:00Z" } })).toBe("Busy till 15:00");
     expect(stateLine({ ...musa, presence: { state: "off" } })).toBe("Off");
     expect(stateLine({ ...musa, active: false })).toBe("On leave");

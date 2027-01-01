@@ -16,7 +16,7 @@ manifest: connector/v1
 id: googlesheets
 version: 1.0.0
 name: Google Sheets
-description: Read, append, update and clear ranges, and create spreadsheets and sheets.
+description: "Read a sheet, add rows, change or clear cells, and make new spreadsheets and sheets, in Google Sheets."
 category: productivity
 auth:
   type: custom

@@ -86,6 +86,20 @@ class _ClearancePageState extends State<_ClearancePageOpen> with SchoolClasses {
     }
   }
 
+  /// The list as a file, with what each owes or, for a teacher, without.
+  Future<void> _share() async {
+    final pick = await pickOneOf(
+      context,
+      open: true,
+      title: 'Share the list',
+      icons: const {'all': 'b-money', 'plain': 'b-school'},
+      choices: const [('all', 'With amounts', 'What each student owes is in it'), ('plain', 'Without amounts', 'For a teacher: only who is cleared')],
+    );
+    if (pick == null || !mounted) return;
+    final csv = Uri(queryParameters: {if (_class.isNotEmpty) 'class': _class, 'format': 'csv', if (pick == 'plain') 'amounts': 'false'}).query;
+    await shareCsv(context, _auth, '$schoolApi/clearance?$csv', pick == 'plain' ? 'clearance-no-amounts.csv' : 'clearance.csv');
+  }
+
   @override
   Widget build(BuildContext context) {
     final r = _r;
@@ -96,7 +110,6 @@ class _ClearancePageState extends State<_ClearancePageOpen> with SchoolClasses {
     // Those with no fees set yet are not counted as cleared.
     final none = kobo(totals['no_fees']);
     final cleared = kobo(totals['cleared']) - none;
-    final csv = Uri(queryParameters: {if (_class.isNotEmpty) 'class': _class, 'format': 'csv'}).query;
     const pick = '#class';
     return TkPageScreen(
       title: 'Clearance',
@@ -107,7 +120,7 @@ class _ClearancePageState extends State<_ClearancePageOpen> with SchoolClasses {
         mainAxisSize: MainAxisSize.min,
         children: [
           TkHeadButton(icon: 'b-gate', label: 'The gate', onTap: () => pushSchool<void>(context, GateScreen(auth: _auth))),
-          TkHeadButton(icon: 'b-share', label: 'Share as a spreadsheet', onTap: () => shareCsv(context, _auth, '$schoolApi/clearance?$csv', 'clearance.csv')),
+          TkHeadButton(icon: 'b-share', label: 'Share as a spreadsheet', onTap: _share),
         ],
       ),
       children: [

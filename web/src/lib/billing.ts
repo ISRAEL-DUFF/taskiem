@@ -135,9 +135,9 @@ const meterDefs: [key: string, label: string, used: (u: BillingOverview["usage"]
   ["max_running_runs", "Automatic jobs at work now", (u) => u.running_runs],
   ["max_workflows", "Workflows", (u) => u.workflows],
   ["max_queued_runs", "Automatic jobs waiting their turn", (u) => u.queued_runs],
-  ["runs_per_month", "Runs this month", (u) => u.runs_this_month],
-  ["ai_monthly_tokens", "AI tokens this month", (u) => u.ai_tokens_this_month],
-  ["whatsapp_templates_monthly", "WhatsApp templates this month", (u) => u.whatsapp_templates_this_month?.sent ?? 0],
+  ["runs_per_month", "Automatic jobs this month", (u) => u.runs_this_month],
+  ["ai_monthly_tokens", "Taskiem's AI help this month, in small pieces of words", (u) => u.ai_tokens_this_month],
+  ["whatsapp_templates_monthly", "WhatsApp messages Taskiem started this month", (u) => u.whatsapp_templates_this_month?.sent ?? 0],
   ["max_secrets", "Secrets", (u) => u.secrets],
   ["max_connections", "Connections", (u) => u.connections],
 ];
@@ -198,7 +198,7 @@ export const statusText: Record<Subscription["status"], string> = {
   past_due: "Past due",
   degraded: "Unpaid: automations paused",
   cancelled: "Cancelled",
-  comped: "Granted by your operator",
+  comped: "Free, given by Taskiem",
 };
 
 /** The text of a 409 downgrade_blocked answer, one line per blocker. */

@@ -703,7 +703,7 @@ The fix Taskiem proposes when a run fails, and what you can do with it.
 | Retry from the failed step | Action | A run, Proposed fix | No | No | `building/repair-a-failed-run.md` | Written | `web:pages/Run#RunPage` `web/src/pages/RepairPanel.tsx` `api:POST /v1/repairs/{id}/accept` |
 | Resume now, once the fix is promoted | Action | A run, Proposed fix | No | No | `building/repair-a-failed-run.md` | Written | `web:pages/Run#RunPage` `web/src/pages/RepairPanel.tsx` `api:POST /v1/repairs/{id}/accept` |
 | Dismiss a proposed fix | Action | A run, Proposed fix | No | No | `building/repair-a-failed-run.md` | Written | `web:pages/Run#RunPage` `web/src/pages/RepairPanel.tsx` `api:POST /v1/repairs/{id}/dismiss` |
-| Turn AI repair of failed runs on or off (on to start with) | Setting | No | No | No | `building/repair-a-failed-run.md` | Written | `api:PUT /v1/repairs/settings` `docs/ai.md` |
+| Turn AI repair of failed runs on or off (on to start with) | Setting | Settings, Secrets & settings, Fixes for failed runs | No | No | `building/repair-a-failed-run.md` | Written | `web:pages/Settings#AIRepairSwitch` `api:PUT /v1/repairs/settings` `docs/ai.md` |
 | See how a proposed fix stands (fix ready, needs you, no fix found, waiting for approval, not running yet, went on, no longer fits) | Screen | A run, Proposed fix | No | No | `building/repair-a-failed-run.md` | Written | `web/src/pages/RepairPanel.tsx` |
 | See how a fix was checked: the practice run and the tests | Screen | A run, Proposed fix, How it was checked | No | No | `building/repair-a-failed-run.md` | Written | `web/src/pages/RepairPanel.tsx` |
 | A second failed run of the same version and reason shows a line with a link to the first run, not a fix of its own | Limit | A run | No | No | `building/repair-a-failed-run.md` | Written | `api/repair.go` |
@@ -1073,6 +1073,7 @@ Sending a form to chosen people, each with a link that works once.
 | Copy every link, or Download CSV (shown once) | Action | Forms, a form, Make links | No | No | `building/one-time-form-links.md` | Written | `web:pages/Forms#MakeLinks` `api:POST /v1/forms/{id}/links` |
 | At most 500 links at a time | Limit | Forms, a form, Make links | No | No | `building/one-time-form-links.md` | Written | `web:pages/Forms#MakeLinks` `api:POST /v1/forms/{id}/links` |
 | A link lasts 1 to 30 days | Limit | Forms, a form, Make links | No | No | `building/one-time-form-links.md` | Written | `web:pages/Forms#MakeLinks` `api:POST /v1/forms/{id}/links` |
+| See who has not used their link, and stop a link | Action | Forms, a form, Share it, Links you made | No | No | `building/one-time-form-links.md` | Written | `api:POST /v1/forms/{id}/links/stop` |
 | Let a form take one-time links only | Action | The workflow's Settings tab, Who can fill it in | No | No | `building/one-time-form-links.md` | Written | `web:canvas/FormEditor#FormTriggerEditor` |
 | Choose open links, or one for each person | Setting | Forms, a form, Make links | No | No | `building/one-time-form-links.md` | Written | `web:pages/Forms#MakeLinks` `api:POST /v1/forms/{id}/links` |
 | How many open links to make | Setting | Forms, a form, Make links | No | No | `building/one-time-form-links.md` | Written | `web:pages/Forms#MakeLinks` `api:POST /v1/forms/{id}/links` |

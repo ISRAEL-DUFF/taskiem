@@ -7,7 +7,8 @@ import { COLUMNS_FROM } from "../lib/frame";
 import { AgentVisits } from "./AgentVisits";
 import { EmptyState, ErrorBox, Field, Modal, PageHeader, Skeleton, fmtTime, useAction, useLoad, Row, PasswordInput } from "../ui";
 import { Icon } from "../icons";
-import { roleWords } from "../lib/team";
+import { rolesMissing } from "../lib/pages";
+import { mayGiveRole, roleWords } from "../lib/team";
 import { toast } from "../toast";
 import { roleLabel, roleName, type ApproverRole } from "../forms/RolePicker";
 
@@ -24,7 +25,7 @@ interface Role {
 }
 
 const usePermissions = () => useLoad(() => get<{ permissions: Permission[] }>("/v1/permissions"), []);
-const useRoles = () => useLoad(() => get<{ roles: Role[] }>("/v1/roles"), []);
+const useRoles = () => useLoad(() => get<{ roles: Role[]; own_roles?: boolean }>("/v1/roles"), []);
 
 interface Member {
   user_id: string;
@@ -40,7 +41,27 @@ interface Key {
   expires_at: string;
   last_used_at: string | null;
   revoked_at: string | null;
+  /** Who made it: it stops when they leave the business. */
+  owner: string;
+  owner_left: boolean;
+  /** The one environment it is limited to; "" for all. */
+  environment?: string;
 }
+
+/** A member's email, or how they joined when they have none: an account
+ * made with a phone or in a chat has only a stand-in for one. */
+export const memberMail = (m: { email: string }): string => (m.email.endsWith(".taskiem.invalid") ? "Joined by phone or chat, no email yet" : m.email);
+/** Whom a button is about: the email, which no two share, else the name. */
+const memberTitle = (m: { name: string; email: string }): string => (m.email.endsWith(".taskiem.invalid") ? m.name || "this member" : m.email);
+/** A member's name, else what stands for it. */
+export const memberName = (m: { name: string; email: string }): string => m.name || memberMail(m);
+
+/** Whose a key is, and why it does not work any more when they left. */
+const keyOwner = (k: Key): string =>
+  k.owner_left ? "Whoever made it has left, so it has stopped" : k.owner ? `Made by ${k.owner}` : "";
+
+/** Where a key works: one environment, or all of them. */
+const keyEnv = (k: Key): string => (k.environment === undefined ? "" : k.environment ? `For ${k.environment} only` : "For every environment");
 
 interface PendingInvitation {
   user_id: string;
@@ -86,7 +107,7 @@ function PendingInvitations({ refresh }: { refresh: unknown }) {
             title={i.email}
             sub={
               <span className="sub">
-                Offered {i.roles.join(", ")} · invited {fmtTime(i.invited_at)}
+                Offered {i.roles.map(roleWords).join(", ")} · invited {fmtTime(i.invited_at)}
                 {i.source === "scim" ? " by SCIM" : i.source === "partner" ? " by your platform partner" : ""}
               </span>
             }
@@ -118,11 +139,20 @@ function PendingInvitations({ refresh }: { refresh: unknown }) {
 }
 
 export function Members() {
-  const { can } = useAuth();
+  const { me, can } = useAuth();
   const members = useLoad(() => get<{ members: Member[] }>("/v1/members"), []);
   const keys = useLoad(() => get<{ api_keys: Key[] }>("/v1/api-keys"), []);
   const roles = useRoles();
+  const perms = usePermissions();
+  // What a permission lets a person do, in words; its code name is in its
+  // tooltip, for who writes to the API.
+  const mayDo = (p: string) => (
+    <span key={p} className="perm" title={p}>
+      {perms.data?.permissions.find((x) => x.name === p)?.description || p}
+    </span>
+  );
   const [adding, setAdding] = useState(false);
+  const [giving, setGiving] = useState<Member | null>(null);
   const [editing, setEditing] = useState<Role | "new" | null>(null);
   const [minting, setMinting] = useState(false);
   const act = useAction();
@@ -131,22 +161,47 @@ export function Members() {
   const parts = useRef<HTMLDivElement>(null);
   const chip = (m: Member, r: string) => (
     <span key={r} className="chip">
-      {r}
-      <button
+      {roleWords(r)}
+      {/* Not on a role this person may not take: the server refuses it. */}
+      {mayGiveRole(r, roles.data?.roles ?? [], can) && <button
         className="chip-x"
-        aria-label={`Take ${r} from ${m.email}`}
-        title={`Take ${r} from ${m.email}`}
+        aria-label={`Take ${roleWords(r)} from ${memberTitle(m)}`}
+        title={`Take ${roleWords(r)} from ${memberTitle(m)}`}
         onClick={() =>
           confirm(
             m.roles.length === 1
-              ? `${roleWords(r)} is the only role of ${m.name || m.email}. Taking it removes them from the business: they can no longer open it, and their open tasks go back to whoever gave them. Remove them?`
-              : `Take ${roleWords(r)} from ${m.name || m.email}?`,
+              ? `${roleWords(r)} is the only role of ${memberName(m)}. Taking it removes them from the business: they can no longer open it, and their open tasks go back to whoever gave them. Remove them?`
+              : `Take ${roleWords(r)} from ${memberName(m)}?`,
           ) && void act.run(async () => (await del(`/v1/members/${m.user_id}/roles/${encodeURIComponent(r)}`), members.reload(), roles.reload()), "Role removed")}
       >
         ×
-      </button>
+      </button>}
     </span>
   );
+  // Someone who lost the only passkey they may sign in with cannot get in
+  // to change it. Not for oneself: Account removes one's own.
+  const mayReset = (m: Member) => can("member.manage") && m.user_id !== me?.user?.id;
+  const resetPasskeys = (m: Member) => (
+    <button
+      className="small"
+      disabled={act.busy}
+      onClick={() =>
+        confirm(
+          `Remove every passkey of ${memberName(m)}? Do this when they lost the phone or computer their passkey is on. They are signed out everywhere, and sign in again with their password or a code. Check with them first, by voice or face to face, that they asked for it.`,
+        ) && void act.run(async () => (await del(`/v1/members/${m.user_id}/passkeys`), members.reload()), "Passkeys removed")
+      }
+    >
+      Remove passkeys
+    </button>
+  );
+  // Someone with no email has none to type under Invite someone, which is
+  // how a person who is in already gets one more role.
+  const giveRole = (m: Member) =>
+    can("member.manage") && m.email.endsWith(".taskiem.invalid") ? (
+      <button className="small" onClick={() => setGiving(m)}>
+        Give a role
+      </button>
+    ) : null;
   // The column of buttons, only when some role can be changed.
   const custom = can("role.manage") && !!roles.data?.roles.some((r) => !r.built_in);
   const roleActs = (r: Role) =>
@@ -176,12 +231,14 @@ export function Members() {
     <>
       <PageHeader
         title="Members"
-        description="The people in your organisation and what their roles let them do, plus the API keys other systems use."
+        description="The people in your business and what their roles let them do, plus the API keys other systems use."
         actions={
-          <button className="primary" onClick={() => setAdding(true)}>
-            <Icon name="plus" />
-            Invite someone
-          </button>
+          can("member.manage") && (
+            <button className="primary" onClick={() => setAdding(true)}>
+              <Icon name="plus" />
+              Invite someone
+            </button>
+          )
         }
       />
       <div className={split ? "index-desk" : undefined}>
@@ -196,14 +253,14 @@ export function Members() {
               <RowTable
                 caption="Members"
                 first="Name"
-                cols={[{ label: "Roles" }]}
+                cols={[{ label: "Roles" }, { label: "If they lost their passkey" }]}
                 rows={members.data.members.map((m) => ({
                   id: m.user_id,
-                  title: m.name || m.email,
-                  sub: m.name ? m.email : undefined,
-                  lead: <Face name={m.name || m.email} />,
+                  title: memberName(m),
+                  sub: m.name ? memberMail(m) : undefined,
+                  lead: <Face name={memberName(m)} />,
                   testid: "member",
-                  cells: [<span className="chips">{m.roles.map((r) => chip(m, r))}</span>],
+                  cells: [<span className="chips">{m.roles.map((r) => chip(m, r))}{giveRole(m)}</span>, mayReset(m) ? resetPasskeys(m) : null],
                 }))}
               />
             )}
@@ -211,8 +268,10 @@ export function Members() {
             {!wide && members.data && members.data.members.length > 0 && (
               <ul className="items" aria-label="Members">
                 {members.data.members.map((m) => (
-                  <Row key={m.user_id} testid="member" letter={m.name || m.email} title={m.name || m.email} sub={m.name ? <span className="sub">{m.email}</span> : undefined}>
+                  <Row key={m.user_id} testid="member" letter={memberName(m)} title={memberName(m)} sub={m.name ? <span className="sub">{memberMail(m)}</span> : undefined}>
                     {m.roles.map((r) => chip(m, r))}
+                    {giveRole(m)}
+                    {mayReset(m) && resetPasskeys(m)}
                   </Row>
                 ))}
               </ul>
@@ -227,9 +286,12 @@ export function Members() {
               <h2 id="roles" className="grow" style={{ margin: 0 }}>
                 Roles
               </h2>
-              {can("role.manage") && <button onClick={() => setEditing("new")}>New role</button>}
+              {can("role.manage") && roles.data?.own_roles !== false && <button onClick={() => setEditing("new")}>New role</button>}
             </div>
-            <p className="hint">Custom roles are named sets of permissions. No one can create or grant a role with permissions they do not hold themselves.</p>
+            <p className="hint">Beside the built-in roles you can make your own, and choose what each may do. Nobody can make, give or take away a role that may do what they may not.</p>
+            {can("role.manage") && roles.data?.own_roles === false && (
+              <p className="hint" data-testid="own-roles-off">Your plan does not include roles of your own. An owner can move to one that does, under Billing.</p>
+            )}
             <ErrorBox error={roles.error} />
             {wide && roles.data && (
               <RowTable
@@ -238,17 +300,13 @@ export function Members() {
                 cols={[{ label: "What it may do" }, { label: "Members", num: true }, ...(custom ? [{ label: "Change" }] : [])]}
                 rows={roles.data.roles.map((r) => ({
                   id: r.name,
-                  title: r.name,
+                  title: roleWords(r.name),
                   sub: r.built_in ? "Built in" : r.description || undefined,
                   testid: "role",
                   cells: [
                     <details className="perm-list">
                       <summary>{r.permissions.length === 1 ? "1 permission" : `${r.permissions.length} permissions`}</summary>
-                      <span className="perms">
-                        {r.permissions.map((p) => (
-                          <code key={p}>{p}</code>
-                        ))}
-                      </span>
+                      <span className="perms">{r.permissions.map(mayDo)}</span>
                     </details>,
                     r.members,
                     ...(custom ? [roleActs(r)] : []),
@@ -266,18 +324,14 @@ export function Members() {
                     tone={r.built_in ? "muted" : undefined}
                     title={
                       <>
-                        {r.name} {r.built_in && <span className="hint">built-in</span>}
+                        {roleWords(r.name)} {r.built_in && <span className="hint">built-in</span>}
                       </>
                     }
                     side={<span className="item-figure">{r.members === 1 ? "1 member" : `${r.members} members`}</span>}
                     sub={
                       <>
                         {r.description && <span className="sub">{r.description}</span>}
-                        <span className="perms">
-                          {r.permissions.map((p) => (
-                            <code key={p}>{p}</code>
-                          ))}
-                        </span>
+                        <span className="perms">{r.permissions.map(mayDo)}</span>
                       </>
                     }
                   >
@@ -292,9 +346,10 @@ export function Members() {
               <h2 id="api-keys" className="grow" style={{ margin: 0 }}>
                 API keys
               </h2>
-              <button onClick={() => setMinting(true)}>New API key</button>
+              {can("member.manage") && <button onClick={() => setMinting(true)}>New API key</button>}
             </div>
-            <ErrorBox error={keys.error ?? act.error} />
+            {/* The same refusal is not said twice on one page. */}
+            <ErrorBox error={(members.error && keys.error ? null : keys.error) ?? act.error} />
             {keys.data && keys.data.api_keys.length === 0 && (
               <EmptyState icon="keys" action={<button onClick={() => setMinting(true)}>Make an API key</button>}>
                 API keys let your other systems start runs and read results. Each key holds only the permissions you give it.
@@ -308,7 +363,13 @@ export function Members() {
                 rows={keys.data.api_keys.map((k) => ({
                   id: k.id,
                   title: k.name,
-                  sub: <code>{k.prefix}…</code>,
+                  sub: (
+                    <>
+                      <code>{k.prefix}…</code>
+                      {keyOwner(k) && <> {keyOwner(k)}</>}
+                      {keyEnv(k) && <> · {keyEnv(k)}</>}
+                    </>
+                  ),
                   testid: "api-key",
                   cells: [
                     <span className="perms">
@@ -337,6 +398,8 @@ export function Members() {
                       <>
                         <span className="sub">
                           Expires {fmtTime(k.expires_at)} · last used {fmtTime(k.last_used_at)}
+                          {keyOwner(k) && ` · ${keyOwner(k)}`}
+                          {keyEnv(k) && ` · ${keyEnv(k)}`}
                         </span>
                         <span className="perms">
                           {k.permissions.map((p) => (
@@ -364,6 +427,7 @@ export function Members() {
           )}
         </div>
       </div>
+      {giving && <AddMember who={giving} roles={roles.data?.roles ?? []} onClose={() => setGiving(null)} onDone={() => (setGiving(null), members.reload(), roles.reload())} />}
       {adding && <AddMember roles={roles.data?.roles ?? []} onClose={() => setAdding(false)} onDone={() => (setAdding(false), members.reload(), roles.reload())} />}
       {editing && <EditRole role={editing === "new" ? null : editing} onClose={() => setEditing(null)} onDone={() => (setEditing(null), roles.reload())} />}
       {minting && <NewKey onClose={() => (setMinting(false), keys.reload())} />}
@@ -404,7 +468,8 @@ function EditRole({ role, onClose, onDone }: { role: Role | null; onClose: () =>
                   checked={chosen.includes(p.name)}
                   onChange={(e) => setChosen(e.target.checked ? [...chosen, p.name] : chosen.filter((x) => x !== p.name))}
                 />
-                {p.name}
+                {/* What it lets them do first; its code name is for who writes to the API. */}
+                {p.description || p.name} {p.description && <span className="hint">{p.name}</span>}
               </label>
             ))}
           </div>
@@ -442,57 +507,67 @@ function BusinessRoles({ chosen, onChoose }: { chosen: string[]; onChoose: (role
   );
 }
 
-function AddMember({ roles: available, onClose, onDone }: { roles: Role[]; onClose: () => void; onDone: () => void }) {
+function AddMember({ who, roles: available, onClose, onDone }: { who?: Member; roles: Role[]; onClose: () => void; onDone: () => void }) {
   const { me, can } = useAuth();
-  const [email, setEmail] = useState("");
+  const [email, setEmail] = useState(who?.email ?? "");
   const [name, setName] = useState("");
   const [password, setPassword] = useState("");
-  const [roles, setRoles] = useState<string[]>(["viewer"]);
+  const [roles, setRoles] = useState<string[]>(who ? [] : ["viewer"]);
   const [custom, setCustom] = useState("");
   const act = useAction();
   return (
-    <Modal title="Invite someone" onClose={onClose}>
+    <Modal title={who ? `Give ${memberName(who)} a role` : "Invite someone"} onClose={onClose}>
       <form
         onSubmit={(e) => {
           e.preventDefault();
           const all = [...roles, ...custom.split(",").map(roleName).filter(Boolean)];
           void act.run(async () => {
             const { delivery } = await post<{ delivery?: Delivery }>("/v1/members", { email, name, password, roles: all });
-            toast(delivered(delivery, email), delivery === "failed" || delivery === "none" ? "error" : "success");
+            if (who) toast("Role given", "success");
+            else toast(delivered(delivery, email), delivery === "failed" || delivery === "none" ? "error" : "success");
             onDone();
           }, false);
         }}
       >
-        <Field label="Email">
-          <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
-        </Field>
-        <Field label="Name">
-          <input value={name} onChange={(e) => setName(e.target.value)} />
-        </Field>
-        <Field
-          label="Password, if you want to choose it"
-          hint="Leave it empty and we email them a link to join. With one (12 characters or more), someone new joins at once: give it to them yourself, since the email does not hold it. Someone who already has a Taskiem account keeps their own."
-        >
-          <PasswordInput autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />
-        </Field>
+        {!who && (
+          <>
+            <Field label="Email">
+              <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
+            </Field>
+            <Field label="Name">
+              <input value={name} onChange={(e) => setName(e.target.value)} />
+            </Field>
+            <Field
+              label="Password, if you want to choose it"
+              hint="Leave it empty and we email them a link to join. With one (12 characters or more), someone new joins at once: give it to them yourself, since the email does not hold it. Someone who already has a Taskiem account keeps their own."
+            >
+              <PasswordInput autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+            </Field>
+          </>
+        )}
         <Field label="Roles">
           <div>
             {available.filter((r) => (r.name !== "owner" || me?.roles.includes("owner")) && r.permissions.every(can)).map(({ name: r }) => (
               <label key={r} className="inline">
                 <input type="checkbox" checked={roles.includes(r)} onChange={(e) => setRoles(e.target.checked ? [...roles, r] : roles.filter((x) => x !== r))} />
-                {r}
+                {roleWords(r)}
               </label>
             ))}
           </div>
         </Field>
-        <BusinessRoles chosen={roles} onChoose={setRoles} />
-        <Field label="A new business role" hint="In words, e.g. Payroll approver. Approval steps can name it, and its holders decide those approvals.">
-          <input value={custom} onChange={(e) => setCustom(e.target.value)} />
-        </Field>
+        {/* A business role decides approvals: given only by who decides them. */}
+        {can("approval.decide") && (
+          <>
+            <BusinessRoles chosen={roles} onChoose={setRoles} />
+            <Field label="A new business role" hint="In words, e.g. Payroll approver. Approval steps can name it, and its holders decide those approvals.">
+              <input value={custom} onChange={(e) => setCustom(e.target.value)} />
+            </Field>
+          </>
+        )}
         <ErrorBox error={act.error} />
         <div className="toolbar">
-          <button type="submit" className="primary" disabled={act.busy}>
-            {password ? "Add them" : "Send the invitation"}
+          <button type="submit" className="primary" disabled={act.busy || (!!who && !roles.length && !custom.trim())}>
+            {who ? "Give the role" : password ? "Add them" : "Send the invitation"}
           </button>
           <button type="button" onClick={onClose}>
             Cancel
@@ -543,10 +618,10 @@ function NewKey({ onClose }: { onClose: () => void }) {
         </Field>
         <Field label="Permissions" hint="A key cannot have permissions you lack">
           <div>
-            {(all.data?.permissions.map((x) => x.name) ?? []).filter(can).map((p) => (
-              <label key={p} className="inline">
+            {(all.data?.permissions ?? []).filter((x) => can(x.name)).map(({ name: p, description }) => (
+              <label key={p} className="inline" title={description}>
                 <input type="checkbox" checked={perms.includes(p)} onChange={(e) => setPerms(e.target.checked ? [...perms, p] : perms.filter((x) => x !== p))} />
-                {p}
+                {p} {description && <span className="hint">{description}</span>}
               </label>
             ))}
           </div>
@@ -589,6 +664,35 @@ interface SSOConnection {
   metadata_url?: string;
 }
 
+/** "group = role, role", one per line, as the mapping's box is typed. */
+const mappingText = (m: Record<string, string[]>): string =>
+  Object.entries(m)
+    .map(([g, r]) => `${g} = ${r.join(", ")}`)
+    .join("\n");
+
+const rolesTyped = (text: string): string[] => text.split(",").map((r) => r.trim()).filter(Boolean);
+
+function mappingTyped(text: string): Record<string, string[]> {
+  const out: Record<string, string[]> = {};
+  for (const line of text.split("\n")) {
+    const [g, roles] = line.split("=").map((x) => x.trim());
+    if (g && roles) out[g] = rolesTyped(roles);
+  }
+  return out;
+}
+
+/** Asks before saving a role this business does not have: a name typed wrong
+ * gives nobody any rights. One an approval will name later may be meant. */
+async function rolesMeant(defaults: string[], mapping: Record<string, string[]>): Promise<boolean> {
+  const typed = [...defaults, ...Object.values(mapping).flat()];
+  const [roles, approvers] = await Promise.all([get<{ roles: Role[] }>("/v1/roles"), get<{ roles: ApproverRole[] }>("/v1/approver-roles")]);
+  const missing = rolesMissing(typed, [...roles.roles, ...approvers.roles].map((r) => r.name));
+  return (
+    missing.length === 0 ||
+    confirm(`Your business has no role called ${missing.map((m) => `"${m}"`).join(" or ")}. People who come in with only that can do nothing. Check the spelling. Save it anyway?`)
+  );
+}
+
 /** Single sign-on: the tenant's OIDC or SAML identity providers. */
 function SingleSignOn() {
   // A provider and its domains decide who signs in as whom, owners
@@ -597,6 +701,7 @@ function SingleSignOn() {
   const list = useLoad(() => get<{ connections: SSOConnection[] }>("/v1/sso"), []);
   const [adding, setAdding] = useState(false);
   const [domain, setDomain] = useState<Record<string, string>>({});
+  const [edit, setEdit] = useState<{ id: string; defaults: string; mapping: string } | null>(null);
   const act = useAction();
   const update = (c: SSOConnection, change: Partial<SSOConnection>) =>
     act.run(async () => {
@@ -604,6 +709,23 @@ function SingleSignOn() {
       await put(`/v1/sso/${c.id}`, { default_roles: n.default_roles, group_roles: n.group_roles, jit: n.jit, enforce: n.enforce, disabled: n.disabled });
       list.reload();
     }, "Saved");
+  const enforce = (c: SSOConnection, on: boolean) =>
+    (!on ||
+      confirm(
+        `Everybody on ${(c.domains ?? []).filter((d) => d.verified_at).map((d) => d.domain).join(", ") || "its checked domains"}, except owners, will then sign in only through ${c.name}. Their passwords and passkeys stop working here, and they cannot open this business in the phone app. Go on?`,
+      )) &&
+    void update(c, { enforce: on });
+  const saveRoles = (c: SSOConnection) =>
+    act.run(async () => {
+      if (!edit) return;
+      const default_roles = rolesTyped(edit.defaults);
+      const group_roles = mappingTyped(edit.mapping);
+      if (!(await rolesMeant(default_roles, group_roles))) return;
+      await put(`/v1/sso/${c.id}`, { default_roles, group_roles, jit: c.jit, enforce: c.enforce, disabled: c.disabled });
+      setEdit(null);
+      list.reload();
+      toast("Saved");
+    }, false);
   return (
     <>
       <div className="toolbar" style={{ marginTop: 24 }}>
@@ -624,7 +746,7 @@ function SingleSignOn() {
               {c.name} <span className="hint">{c.protocol.toUpperCase()}</span> {c.disabled && <span className="hint">disabled</span>}
             </strong>
             <label className="inline">
-              <input type="checkbox" checked={c.enforce} onChange={(e) => void update(c, { enforce: e.target.checked })} /> Enforce
+              <input type="checkbox" checked={c.enforce} onChange={(e) => enforce(c, e.target.checked)} /> Enforce
             </label>
             <label className="inline">
               <input type="checkbox" checked={c.jit} onChange={(e) => void update(c, { jit: e.target.checked })} /> Create members on first sign-in
@@ -659,9 +781,32 @@ function SingleSignOn() {
               )}
             </p>
           )}
-          <p className="hint">
-            Default roles: {c.default_roles.join(", ") || "none"} · Groups: {Object.entries(c.group_roles).map(([g, r]) => `${g} → ${r.join(", ")}`).join("; ") || "none"}
-          </p>
+          {edit?.id === c.id ? (
+            <>
+              <Field label="Default roles" hint="Comma-separated; everyone who signs in gets these">
+                <input value={edit.defaults} onChange={(e) => setEdit({ ...edit, defaults: e.target.value })} />
+              </Field>
+              <Field label="Group mapping" hint="One per line: group = role, role">
+                <textarea rows={4} value={edit.mapping} onChange={(e) => setEdit({ ...edit, mapping: e.target.value })} />
+              </Field>
+              <p className="hint">A role you take out here is taken from each person when they next sign in.</p>
+              <div className="toolbar">
+                <button className="primary" disabled={act.busy} onClick={() => void saveRoles(c)}>
+                  Save
+                </button>
+                <button onClick={() => setEdit(null)}>Cancel</button>
+              </div>
+            </>
+          ) : (
+            <div className="toolbar">
+              <span className="grow hint">
+                Default roles: {c.default_roles.join(", ") || "none"} · Groups: {Object.entries(c.group_roles).map(([g, r]) => `${g} → ${r.join(", ")}`).join("; ") || "none"}
+              </span>
+              <button aria-label={`Edit roles of ${c.name}`} onClick={() => setEdit({ id: c.id, defaults: c.default_roles.join(", "), mapping: mappingText(c.group_roles) })}>
+                Edit roles
+              </button>
+            </div>
+          )}
           <table>
             <thead>
               <tr>
@@ -722,16 +867,16 @@ function Provisioning() {
   const save = () =>
     act.run(async () => {
       if (!edit) return;
-      const group_roles: Record<string, string[]> = {};
-      for (const line of edit.mapping.split("\n")) {
-        const [g, roles] = line.split("=").map((x) => x.trim());
-        if (g && roles) group_roles[g] = roles.split(",").map((r) => r.trim()).filter(Boolean);
-      }
-      await put("/v1/scim", { default_roles: edit.defaults.split(",").map((r) => r.trim()).filter(Boolean), group_roles });
+      const default_roles = rolesTyped(edit.defaults);
+      const group_roles = mappingTyped(edit.mapping);
+      if (!(await rolesMeant(default_roles, group_roles))) return;
+      await put("/v1/scim", { default_roles, group_roles });
       setEdit(null);
       cfg.reload();
-    }, "Saved");
+      toast("Saved");
+    }, false);
   const newToken = () =>
+    confirm("Make a new SCIM token? Whoever holds it can add people to your business and take them out, for one year. It then stops by itself. One you made before goes on working until you revoke it under API keys.") &&
     act.run(async () => {
       const out = await post<{ key: string }>("/v1/api-keys", { name: "SCIM provisioning", permissions: ["scim.provision"], expires_days: 365 });
       setToken(out.key);
@@ -750,7 +895,7 @@ function Provisioning() {
       <ErrorBox error={cfg.error ?? act.error} />
       {token && (
         <p className="card">
-          Token (shown once; give it to your identity provider): <code>{token}</code>
+          Token (shown once; give it to your identity provider): <code>{token}</code> It works for one year from today.
         </p>
       )}
       {c && (
@@ -780,9 +925,7 @@ function Provisioning() {
                 onClick={() =>
                   setEdit({
                     defaults: c.default_roles.join(", "),
-                    mapping: Object.entries(c.group_roles)
-                      .map(([g, r]) => `${g} = ${r.join(", ")}`)
-                      .join("\n"),
+                    mapping: mappingText(c.group_roles),
                   })
                 }
               >
@@ -825,25 +968,23 @@ function AddSSO({ onClose, onDone }: { onClose: () => void; onDone: () => void }
   const [defaults, setDefaults] = useState("viewer");
   const [mapping, setMapping] = useState("");
   const act = useAction();
-  const parseMapping = () => {
-    const out: Record<string, string[]> = {};
-    for (const line of mapping.split("\n")) {
-      const [g, roles] = line.split("=").map((x) => x.trim());
-      if (g && roles) out[g] = roles.split(",").map((r) => r.trim()).filter(Boolean);
-    }
-    return out;
-  };
   return (
     <Modal title="Add identity provider" onClose={onClose}>
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          const roles = defaults.split(",").map((r) => r.trim()).filter(Boolean);
+          const roles = rolesTyped(defaults);
+          const groups = mappingTyped(mapping);
           const body =
             protocol === "oidc"
-              ? { protocol, name, oidc: { issuer, client_id: clientID, client_secret: secret, groups_claim: groupsField }, default_roles: roles, group_roles: parseMapping() }
-              : { protocol, name, saml: { metadata_xml: metadata, name_attr: "name", groups_attr: groupsField }, default_roles: roles, group_roles: parseMapping() };
-          void act.run(async () => (await post("/v1/sso", body), onDone()), "Single sign-on added");
+              ? { protocol, name, oidc: { issuer, client_id: clientID, client_secret: secret, groups_claim: groupsField }, default_roles: roles, group_roles: groups }
+              : { protocol, name, saml: { metadata_xml: metadata, name_attr: "name", groups_attr: groupsField }, default_roles: roles, group_roles: groups };
+          void act.run(async () => {
+            if (!(await rolesMeant(roles, groups))) return;
+            await post("/v1/sso", body);
+            toast("Single sign-on added");
+            onDone();
+          }, false);
         }}
       >
         <Field label="Protocol">

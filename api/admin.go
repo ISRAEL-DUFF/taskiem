@@ -30,6 +30,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/schools"
 	"github.com/israel-duff/taskiem/engine/secrets"
 	"github.com/israel-duff/taskiem/engine/wd"
+	"github.com/israel-duff/taskiem/engine/whatsapp"
 )
 
 var nameRe = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]{0,62}$`)
@@ -695,6 +696,35 @@ type eraseReq struct {
 	stepUpProof
 }
 
+// tellErased tells the people who chat with the business in the app that it
+// erased what it kept of them, on their devices: their chat with it is
+// closed and their orders with it leave their list, which nothing else says.
+func (s *Server) tellErased(ctx context.Context, tenant uuid.UUID, subjects []string) {
+	if len(subjects) == 0 {
+		return
+	}
+	var name string
+	var people []uuid.UUID
+	err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
+		if err := tx.QueryRow(ctx, `SELECT name FROM tenants WHERE id = $1`, tenant).Scan(&name); err != nil {
+			return err
+		}
+		rows, err := tx.Query(ctx, `SELECT DISTINCT person_id FROM customer_conversations WHERE tenant_id = $1 AND line = 'app' AND subject_id = ANY ($2) AND person_id IS NOT NULL`, tenant, subjects)
+		if err != nil {
+			return err
+		}
+		people, err = pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+		return err
+	})
+	if err != nil {
+		s.Logger.Warn("erasure: telling the customer", "tenant", tenant, "err", err)
+		return
+	}
+	for _, person := range people {
+		s.tellYou(ctx, person, whatsapp.SafeText(name)+" erased your details", "Your chat with it is closed, and its orders are no longer in your list. If it still owes you an order, call it.", "/you/settings/privacy", "erased:"+tenant.String())
+	}
+}
+
 // runsHolding lists up to 50 of the tenant's runs in flight whose history
 // holds an envelope of one of the subjects (subject ids are long and
 // distinct, so finding the id in an event's payload is finding the
@@ -864,6 +894,7 @@ func (s *Server) erase(w http.ResponseWriter, r *http.Request) {
 	if err := s.partErasedLines(r.Context(), p.TenantID, erased); err != nil {
 		s.Logger.Warn("erasure: the customer's lines", "tenant", p.TenantID, "err", err)
 	}
+	s.background(r.Context(), "an erased customer told", func(ctx context.Context) { s.tellErased(ctx, p.TenantID, erased) })
 
 	writeJSON(w, http.StatusOK, map[string]any{"subject": subject, "erased": true, "subjects": erased, "saved": scrubbed})
 }

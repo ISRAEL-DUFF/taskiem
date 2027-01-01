@@ -127,6 +127,7 @@ export function AccountBack() {
       {gone ? (
         <>
           <p className="error">This link has been used or has expired.</p>
+          <p>If you used it, your account is already back: sign in as you did then.</p>
           <p>
             <Link to="/login">Sign in to Taskiem</Link>
           </p>

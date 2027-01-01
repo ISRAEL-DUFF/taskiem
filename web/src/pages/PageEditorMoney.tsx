@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { get } from "../api";
 import { Field, useLoad } from "../ui";
 import {
@@ -10,6 +11,8 @@ import {
   moneyIn,
   moneyPatch,
   moneyUnit,
+  nairaKept,
+  nairaTyped,
   type MoneyMark,
   type MoneyUnit,
   type Part,
@@ -40,6 +43,29 @@ export function MoneyChoice({ label, mark, column, table, onChange }: { label: s
           </select>
         </Field>
       )}
+    </>
+  );
+}
+
+/** A condition's amount on one of Taskiem's records: typed in naira, kept in
+ * kobo, with what it will compare to read back. */
+export function NairaCondition({ label, value, onChange }: { label: string; value: unknown; onChange: (v: number | string) => void }) {
+  // The words as typed ("50." on the way to 50.5), while they mean what is kept.
+  const [typed, setTyped] = useState(() => nairaKept(value));
+  const shown = nairaTyped(typed) === value ? typed : nairaKept(value);
+  return (
+    <>
+      <input
+        aria-label={`${label}, in naira`}
+        inputMode="decimal"
+        placeholder="₦"
+        value={shown}
+        onChange={(e) => {
+          setTyped(e.target.value);
+          onChange(nairaTyped(e.target.value));
+        }}
+      />
+      {typeof value === "number" && <span className="hint">₦{(value / 100).toLocaleString("en-NG", { maximumFractionDigits: 2 })}</span>}
     </>
   );
 }

@@ -92,6 +92,33 @@ function useBackWarning(on: boolean) {
   }, [on]);
 }
 
+/** A finger or the mouse is down on the page. */
+let pressing = false;
+if (typeof window !== "undefined") {
+  window.addEventListener("pointerdown", () => void (pressing = true), true);
+  for (const e of ["pointerup", "pointercancel"]) window.addEventListener(e, () => void (pressing = false), true);
+}
+
+/** Runs then once the press that is on now has ended and its click landed;
+ * at once when nothing is pressed. A line that goes from the page in the
+ * middle of a press moves the button from under the finger. Gives back
+ * what stops it. */
+function afterPress(then: () => void): () => void {
+  if (!pressing) {
+    then();
+    return () => {};
+  }
+  let t: ReturnType<typeof setTimeout> | undefined;
+  const up = () => {
+    t = setTimeout(then, 50);
+  };
+  for (const e of ["pointerup", "pointercancel"]) window.addEventListener(e, up, { once: true });
+  return () => {
+    clearTimeout(t);
+    for (const e of ["pointerup", "pointercancel"]) window.removeEventListener(e, up);
+  };
+}
+
 /** One box listens at a time: starting another stops the first. */
 let listening: (() => void) | null = null;
 
@@ -257,6 +284,9 @@ export const VoiceTextarea = forwardRef<HTMLTextAreaElement, VoiceTextareaProps>
   const [ins, setIns] = useState<Inserted | null>(null);
   const [flash, setFlash] = useState(false);
   const [focused, setFocused] = useState(false);
+  /** Stops the hint going, while it waits for a press to end (afterPress). */
+  const left = useRef<(() => void) | null>(null);
+  useEffect(() => () => left.current?.(), []);
   const rec = useRef<TypeRecorder | null>(null);
   const cursor = useRef<[number, number] | null>(null);
   const touched = useRef(false);
@@ -461,11 +491,13 @@ export const VoiceTextarea = forwardRef<HTMLTextAreaElement, VoiceTextareaProps>
           aria-invalid={over > 0 ? true : props["aria-invalid"]}
           aria-describedby={notes}
           onFocus={(e) => {
+            left.current?.();
             setFocused(true);
             props.onFocus?.(e);
           }}
           onBlur={(e) => {
-            setFocused(false);
+            left.current?.();
+            left.current = afterPress(() => setFocused(false));
             props.onBlur?.(e);
           }}
           onSelect={(e) => {
@@ -483,7 +515,7 @@ export const VoiceTextarea = forwardRef<HTMLTextAreaElement, VoiceTextareaProps>
             type="button"
             className="vt-mic"
             aria-label="Type by voice"
-            title="Tap the microphone and say it. “Full stop”, “comma” and “new line” are made the marks."
+            title="Tap the microphone and say it. “Full stop”, “comma” and “new line” are made the marks: pause after “new line”."
             // The box keeps its focus (and its hint) while pressed: else the
             // hint goes on the press, a centred dialog moves up under the
             // finger, and the tap lands beside the microphone.
@@ -539,7 +571,7 @@ export const VoiceTextarea = forwardRef<HTMLTextAreaElement, VoiceTextareaProps>
       </span>
       {mode.at === "listening" && <span className="vt-note hint">Up to five minutes. Nothing is kept but the words.</span>}
       {shown && !busy && focused && !value && !problem && (
-        <span className="vt-note hint">Tap the microphone and say it. “Full stop”, “comma” and “new line” are made the marks.</span>
+        <span className="vt-note hint">Tap the microphone and say it. “Full stop”, “comma” and “new line” are made the marks: pause after “new line”.</span>
       )}
       {over > 0 && (
         <span className="vt-note vt-over-words" id={`${id}-over`} data-testid="voice-type-over">

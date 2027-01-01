@@ -26,6 +26,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/israel-duff/taskiem/engine/alerts"
 	"github.com/israel-duff/taskiem/engine/areas"
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/notices"
@@ -548,7 +549,8 @@ func orderOver(status string) bool {
 }
 
 // tellManagers puts a notice in the bell of everyone who manages the
-// desk. Failing, it is logged: what it tells of has happened already.
+// desk, and sends it to the chat each uses. Failing, it is logged: what it
+// tells of has happened already.
 func (s *Server) tellManagers(ctx context.Context, tenant uuid.UUID, n notices.Notice) {
 	ctx = context.WithoutCancel(ctx)
 	if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
@@ -556,10 +558,22 @@ func (s *Server) tellManagers(ctx context.Context, tenant uuid.UUID, n notices.N
 		if err != nil {
 			return err
 		}
-		return notices.AddTx(ctx, tx, tenant, managers, n)
+		return s.deskNoticeTx(ctx, tx, tenant, managers, n, n.Group)
 	}); err != nil {
 		s.Logger.Warn("desk: the managers were not told", "title", n.Title, "err", err)
 	}
+}
+
+// deskNoticeTx gives people a notice of the desk in the bell, and beyond the
+// app as each chose for setup problems (their chat, else email). about names
+// what is told beyond the app: at most once an hour for one about, so a busy
+// hour is not a message for every order.
+func (s *Server) deskNoticeTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, users []uuid.UUID, n notices.Notice, about string) error {
+	if err := notices.AddTx(ctx, tx, tenant, users, n); err != nil {
+		return err
+	}
+	return alerts.TellBeyond(ctx, tx, tenant, users, alerts.Alert{Kind: "desk_notice", Dedup: about + ":" + s.deskNow().UTC().Format("2006010215"),
+		Title: n.Title, Body: n.Body, Link: n.Link})
 }
 
 var errInboundSignature = errors.New("desk: a delivery whose signature does not match")

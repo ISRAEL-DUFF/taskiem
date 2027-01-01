@@ -649,7 +649,7 @@ void main() {
     expect(find.text('₦184,500'), findsOneWidget);
     expect(find.textContaining('Good morning. This is Bright Future School.'), findsOneWidget);
     expect(find.text('Don’t send'), findsOneWidget);
-    expect(find.text('Change it'), findsOneWidget);
+    expect(find.text('Change what I heard'), findsOneWidget);
     await looks(t, 'voice-school-reminder');
     await expectPressable(t);
     await t.tap(find.text('Send'));

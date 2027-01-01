@@ -131,7 +131,9 @@ test("an owner turns on E-commerce, a sales person confirms an order from the de
   await expect(codeRow.locator(".badge")).toHaveText("On");
   await form.getByRole("button", { name: /^More on this form/ }).click();
   const moreSheet = page.getByRole("dialog", { name: /^More on / });
-  await expect(moreSheet.getByLabel("The extra product")).toBeVisible();
+  // An extra shows under packages, and this form has none.
+  await expect(moreSheet.getByText("This is for a form that sells in packages")).toBeVisible();
+  await expect(moreSheet.getByLabel("The extra product")).toHaveCount(0);
   await moreSheet.getByLabel("Ask buyers for a discount code").check();
   await check(page, "more on an order form");
   await moreSheet.getByRole("button", { name: "Save" }).click();
@@ -385,6 +387,8 @@ test("an owner turns on E-commerce, a sales person confirms an order from the de
   await count.getByLabel("How many they have").fill("18");
   await expect(count.getByText("2 will be recorded as lost.")).toBeVisible();
   await check(page, "counting a rider's stock");
+  // A loss is asked about first: it cannot be taken back.
+  page.once("dialog", (d) => void d.accept());
   await count.getByRole("button", { name: "Record the count" }).click();
   await expect(holding).toContainText("18 packs with them · 2 lost");
   expect(sql(`SELECT count FROM stock_items WHERE id = '${stockItem}'`)).toBe("28");
@@ -500,6 +504,7 @@ test("an owner turns on E-commerce, a sales person confirms an order from the de
   await expect(money.getByText("That is more than they owe (₦27,500).")).toBeVisible();
   await expect(money.getByRole("button", { name: "Record cash" })).toBeDisabled();
   await check(page, "a rider's money with a transfer to count");
+  page.once("dialog", (d) => void d.accept());
   await transfer.getByRole("button", { name: "Count this transfer" }).click();
   await expect(money.getByTestId("agent-owed-now")).toHaveText("Nothing is owed.");
   await expect(transfer).toHaveCount(0);
@@ -531,9 +536,11 @@ test("an owner turns on E-commerce, a sales person confirms an order from the de
   // The blocked list: a number added (kept as a hash, shown without it), and taken off.
   await page.goto("/desk");
   await page.getByLabel("Block a number").fill("0803 555 0000");
+  await page.getByLabel("A note to know it by (optional)").fill("Refused three times");
   await page.getByRole("button", { name: "Block", exact: true }).click();
   const blocked = page.getByTestId("desk-blocked");
   await expect(blocked).toContainText("Blocked by its number");
+  await expect(blocked).toContainText("Refused three times");
   await expect(blocked).not.toContainText("555");
   await check(page, "the blocked list");
   await blocked.getByRole("button", { name: "Take off the list" }).click();
@@ -668,14 +675,14 @@ test("an owner turns on E-commerce, a sales person confirms an order from the de
   await expect(row).toContainText("Not reached once");
   await check(desk, "an order put aside");
   // Not now asks the day.
-  await row.getByRole("button", { name: "Open and call" }).click();
+  await row.getByRole("button", { name: "Open", exact: true }).click();
   await open.getByRole("button", { name: "Not now" }).click();
   await expect(open.getByLabel("Which day does the buyer want it?")).toHaveValue(/^\d{4}-\d{2}-\d{2}$/);
   await check(desk, "the day a buyer wants it");
   await open.getByRole("button", { name: "Keep it for that day" }).click();
   expect((sent as { answer: string; day: string }).answer).toBe("not_now");
   await expect(row).toContainText("The buyer wants it later");
-  await row.getByRole("button", { name: "Open and call" }).click();
+  await row.getByRole("button", { name: "Open", exact: true }).click();
   await open.getByRole("button", { name: "Confirmed" }).click();
   await expect(desk.getByText("No order is put aside.")).toBeVisible();
   expect(sent).toEqual({ answer: "confirmed" });

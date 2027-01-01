@@ -338,6 +338,12 @@ class _BasketScreenState extends State<BasketScreen> {
     await _do(() => _api.handBasket(id: b.id, body: HandBasketRequest(personId: p.personId)), 'Handed on');
   }
 
+  /// The holder takes out what somebody else put in: they are told.
+  Future<void> _takeOut(Basket b, BasketPerson p, BasketLine l) async {
+    if (!await askSure(context, title: 'Take out ${l.quantity} × ${l.name}?', icon: 'b-bag', body: '${p.name} put it in. We tell them it was taken out.', ok: 'Take it out', danger: true, cancel: 'Keep it') || !mounted) return;
+    await _do(() => _api.deleteBasketLine(id: b.id, line: l.id), 'Taken out');
+  }
+
   Future<void> _cancel(Basket b) async {
     if (!await askSure(context, title: 'Cancel this basket?', icon: 'b-bag', body: 'Nobody can add to it or order from it any more.', ok: 'Cancel basket', danger: true, cancel: 'Keep it') || !mounted) return;
     await _do(() => _api.cancelBasket(id: b.id), 'Basket cancelled');
@@ -466,7 +472,7 @@ class _BasketScreenState extends State<BasketScreen> {
           title: 'Who wants what',
           count: b.people.length,
           inset: 66,
-          children: [for (final p in b.people) _personRow(context, b, p, pays: can.payFor.any((x) => x.personId == p.personId))],
+          children: [for (final p in b.people) _personRow(context, b, p, pays: can.payFor.any((x) => x.personId == p.personId), takes: can.holder && !p.you)],
         ),
       if (can.shareCards) TkMiddleWords('Send each their share', onTap: _busy ? null : _shareCards),
       if (can.holder)
@@ -484,8 +490,9 @@ class _BasketScreenState extends State<BasketScreen> {
   }
 
   /// One person's items, each on its line, and their share once it is
-  /// placed; [pays]: you may pay it for them.
-  Widget _personRow(BuildContext context, Basket b, BasketPerson p, {required bool pays}) {
+  /// placed; [pays]: you may pay it for them; [takes]: you hold the basket,
+  /// so you may take their items out.
+  Widget _personRow(BuildContext context, Basket b, BasketPerson p, {required bool pays, required bool takes}) {
     final t = TkTheme.tokens(context);
     final look = TkLook.of(context);
     final s = p.share;
@@ -515,7 +522,14 @@ class _BasketScreenState extends State<BasketScreen> {
           if (s?.cardSent ?? false) Text('Share card sent', style: line),
         ],
       ),
-      foot: pays ? TkInWords(label: 'Pay ${p.name}’s share', size: 15.5, onTap: _busy ? null : () => _pay(p.personId)) : null,
+      foot: pays
+          ? TkInWords(label: 'Pay ${p.name}’s share', size: 15.5, onTap: _busy ? null : () => _pay(p.personId))
+          : takes && p.lines.isNotEmpty
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [for (final l in p.lines) TkInWords(label: 'Take out ${l.name}', size: 15.5, onTap: _busy ? null : () => unawaited(_takeOut(b, p, l)))],
+            )
+          : null,
     );
   }
 }

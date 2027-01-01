@@ -24,7 +24,7 @@ test("actions say how they went, and the bell tells what happened", async ({ pag
   // A setting saved says so.
   await page.getByRole("link", { name: "Notifications" }).click();
   await expect(page.getByRole("heading", { name: "Notifications", exact: true })).toBeVisible();
-  const finishedByEmail = page.getByLabel("Your runs that finish by email");
+  const finishedByEmail = page.getByLabel("Jobs you started that finish by email");
   await finishedByEmail.click();
   await expect(page.locator(".toast").filter({ hasText: "Saved" })).toBeVisible();
   await expect(finishedByEmail).toBeChecked();

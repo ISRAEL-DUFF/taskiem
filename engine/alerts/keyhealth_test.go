@@ -83,4 +83,39 @@ func TestKeyHealthAlerts(t *testing.T) {
 	if deliveries != 2 {
 		t.Errorf("%d deliveries", deliveries)
 	}
+
+	// With no rule for it, the owners are told all the same, once.
+	owner := uuid.New()
+	for _, sql := range []string{`INSERT INTO users (id, email, status) VALUES ($1, 'ada@foods.test', 'active')`,
+		`INSERT INTO memberships (user_id, tenant_id, role) SELECT $1, tenant_id, 'owner' FROM tenant_byok_keys LIMIT 1`} {
+		if _, err := d.Admin.Exec(ctx, sql, owner); err != nil {
+			t.Fatal(err)
+		}
+	}
+	fake.Revoke(true)
+	for range 3 {
+		if _, err := v.CheckKey(ctx, tn.ID, "system"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	told := func() (n int) {
+		if err := d.Admin.QueryRow(ctx, `SELECT count(*) FROM notifications WHERE user_id = $1 AND title = 'Your encryption key is unavailable'`, owner).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	if err := a.KeysStopping(ctx); err != nil || told() != 0 {
+		t.Fatalf("told beside the rule: %d %v", told(), err)
+	}
+	if _, err := d.Admin.Exec(ctx, `UPDATE alert_rules SET enabled = false`); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if err := a.KeysStopping(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if told() != 1 {
+		t.Fatalf("owners told: %d", told())
+	}
 }

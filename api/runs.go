@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -205,9 +206,13 @@ type runSummary struct {
 
 const runColumns = `r.id, r.workflow_id, w.name, r.version, r.environment, r.status, r.started_by, r.started_at, r.ended_at`
 
+// runEndRe is the end of a run's number, as a tool's answer shows it to a
+// customer for a reference.
+var runEndRe = regexp.MustCompile(`^[0-9A-Fa-f]{8}$`)
+
 // listRuns lists runs, newest first. Filters: workflow, status, environment,
-// correlation_key (exact); paging with before (a started_at timestamp) and
-// limit.
+// correlation_key (exact, or the reference on a tool's answer); paging with
+// before (a started_at timestamp) and limit.
 func (s *Server) listRuns(w http.ResponseWriter, r *http.Request) {
 	p := principalFrom(r.Context())
 	q := r.URL.Query()
@@ -256,8 +261,15 @@ func (s *Server) listRuns(w http.ResponseWriter, r *http.Request) {
 			s.fail(w, r, err)
 			return
 		}
-		query += ` AND r.correlation_key = $7`
-		args = append(args, digest)
+		if runEndRe.MatchString(key) {
+			// The reference a customer reads on a tool's answer: the end of its
+			// run's number, looked for in the last 90 days.
+			query += ` AND (r.correlation_key = $7 OR r.started_at > now() - interval '90 days' AND right(r.id::text, 8) = $8)`
+			args = append(args, digest, strings.ToLower(key))
+		} else {
+			query += ` AND r.correlation_key = $7`
+			args = append(args, digest)
+		}
 	}
 	query += ` ORDER BY r.started_at DESC LIMIT $5`
 	var out []runSummary

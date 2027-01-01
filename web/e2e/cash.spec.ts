@@ -128,7 +128,7 @@ test("cash is posted with a receipt, waits for a second person over the threshol
   expect((await pdf.body()).subarray(0, 8).toString()).toBe("%PDF-1.4");
   await page.getByRole("form", { name: "Find a receipt" }).getByLabel("Receipt number").fill("rct-2026t1-0001");
   await page.getByRole("form", { name: "Find a receipt" }).getByRole("button", { name: "Find" }).click();
-  await expect(page.getByRole("heading", { name: "Receipt RCT-2026T1-0001" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Receipts for RCT-2026T1-0001" })).toBeVisible();
   await expect(page.getByTestId("receipt")).toHaveCount(1);
   await axeBoth(page, "/schools/receipts");
 

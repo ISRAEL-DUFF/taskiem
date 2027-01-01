@@ -47,7 +47,7 @@ import { ChatRow } from "./ChatRow";
 import { ChatStream } from "./ChatStream";
 import { CustomerOrders } from "./CustomerOrders";
 import { OrderInWords, PromiseInWords, ThreadLine, VoiceNoteView } from "./CustomerVoice";
-import { deleteVoiceWords, isNotice, staffVoiceURL, voiceQuote } from "../lib/customervoice";
+import { answeredShort, deleteVoiceWords, isNotice, staffVoiceURL, voiceQuote } from "../lib/customervoice";
 import { MentionList, useMentions } from "./Mentions";
 import { useSavedPicks } from "./SavedPicks";
 import { sendSaved } from "./SavedCard";
@@ -946,7 +946,7 @@ export function CustomerPane({
             )}
             {!m.mine && !m.local && !m.voice && m.answered && (
               <span className="cv-sub answered" data-testid="customer-answered">
-                Answered at once: {m.answered}
+                Answered at once: {answeredShort(m.answered)}
               </span>
             )}
             {!m.mine && !m.local && !m.card && !m.voice && m.kind === "text" && <PayChip text={m.body} message={m.id} />}

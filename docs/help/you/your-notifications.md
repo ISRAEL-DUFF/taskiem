@@ -43,7 +43,7 @@ There are two things to set:
 ## Where to find it
 
 - **Web:** on **You**, press **Settings** and go down to **Notifications**. If you are in a business, press its name at the top of the menu and choose **You** first.
-- **Phone:** on **You**, tap **Chats**, the three dots, **Settings**, then **Notifications**, under **Businesses**. If you are in a business, tap **Chats**, the three dots, **Switch to You or a business**, then **You** first.
+- **Phone:** on **You**, tap **Chats**, the three dots, **Settings**, then **Notifications**, under **Notifications and privacy**. If you are in a business, tap **Chats**, the three dots, **Switch to You or a business**, then **You** first.
 
 You cannot change these on WhatsApp or Telegram.
 
@@ -130,7 +130,7 @@ These seven kinds are for all your phones and browsers together. All of them sta
 | On the web | On the phone | You are told when |
 | --- | --- | --- |
 | **Messages** | **Messages** | Someone at a business writes to you |
-| **Order and booking news** | **Updates** | Your order or booking moves, such as on its way or confirmed |
+| **Order and booking news** | **Order and booking news** | Your order or booking moves, such as on its way or confirmed |
 | **Offers** | **Offers** | A business you said yes to sends an offer |
 | **Messages from people** | **Messages from people** | Someone you chat with writes to you |
 | **Message requests** | **Message requests** | Someone new writes to you, or invites you to a group |
@@ -184,7 +184,7 @@ A chat you muted sends nothing.
 | What you see | What it means, and what to do |
 | --- | --- |
 | "Notifications are blocked in this browser. Allow them for Taskiem in your browser's settings, then try again." | You pressed Block before. Open the browser's settings for this page and allow them. |
-| "Notifications are blocked in this browser, so we'll text you when they answer." | You get an SMS when the business answers. |
+| "Notifications are blocked in this browser. We may text you when someone there answers, at most once an hour." | You may get an SMS when a person at the business answers, while the business can send texts. To be sure, allow notifications or open the chat again. |
 | "Blocked in the phone’s settings" | Tap **Open the phone’s settings**, allow notifications for Taskiem, then try again. |
 | "That did not work. Try again." | Check your internet and press the button again. |
 | "That did not save. Check your connection and try again." | Your choice was put back. Try again when you are online. |

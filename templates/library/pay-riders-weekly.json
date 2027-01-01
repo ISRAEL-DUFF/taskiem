@@ -130,6 +130,7 @@
                   "payout_id": "=item.payout_id",
                   "rider": "=item.rider",
                   "amount_kobo": "=item.amount_kobo",
+                  "taken_kobo": "=has(item.owed_kobo) ? item.owed_kobo : 0",
                   "bank_code": "=item.bank_code",
                   "account_number": "=item.account_number"
                 }
@@ -174,7 +175,7 @@
           "output": {
             "to_pay": "=steps.names.output.filter(o, !has(o.check_failed)).map(o, {'payout_id': o.to_check.payout_id, 'rider': o.to_check.rider, 'amount_kobo': o.to_check.amount_kobo, 'bank_code': o.to_check.bank_code, 'account_number': o.to_check.account_number, 'account_name': o.check_name.account_name})",
             "unchecked": "=steps.names.output.filter(o, has(o.check_failed)).map(o, {'payout_id': o.to_check.payout_id, 'status': 'failed'})",
-            "lines": "=steps.names.output.filter(o, !has(o.check_failed)).map(o, o.to_check.rider + ' (' + o.check_name.account_name + '): NGN ' + string(double(o.to_check.amount_kobo) / 100.0))"
+            "lines": "=steps.names.output.filter(o, !has(o.check_failed)).map(o, o.to_check.rider + ' (' + o.check_name.account_name + '): NGN ' + string(double(o.to_check.amount_kobo) / 100.0) + (o.to_check.taken_kobo > 0 ? ', after NGN ' + string(double(o.to_check.taken_kobo) / 100.0) + ' of cash they hold is taken off' : ''))"
           }
         }
       },

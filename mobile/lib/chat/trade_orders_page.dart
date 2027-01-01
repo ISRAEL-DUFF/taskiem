@@ -20,7 +20,7 @@ import '../kit/open.dart' show TkInWords, TkMark, TkOpen, TkOpenLine, tkMarkGrou
 import '../kit/open_money.dart' show TkGoes, TkQuiet, TkSending, TkSheetWords, TkWrong, showTkOpenSheet, tkOnLine;
 import '../kit/open_settings.dart' show TkNotLoaded, TkPickRow, showTkPick;
 import '../kit/open_stock.dart' show TkTwoFields;
-import 'groups.dart' show askSure, choiceMatches;
+import 'groups.dart' show choiceMatches;
 import '../kit/page.dart';
 import '../kit/sheet.dart' show TkCta, TkGhostButton, TkKitField, TkPickBox, TkSheet;
 import '../theme/theme.dart';
@@ -69,6 +69,13 @@ String tradePath(String id) => '/v1/trade-orders/${Uri.encodeComponent(id)}';
 
 typedef SellerSteps = ({bool accept, bool change, bool decline, bool ready, bool dispatched, bool delivered, bool cancel, bool keep, bool agree});
 
+/// tradeorders.ts offerLapsed: whether the buyer's offer has lapsed: it is
+/// answered with a price of ours, never accepted.
+bool offerLapsed(Map<String, dynamic> o, [DateTime? at]) {
+  final until = DateTime.tryParse(_str(o['deal_until']));
+  return _str(o['status']) == 'received' && until != null && until.isBefore(at ?? DateTime.now()) && _maps(o['lines']).any((l) => _str(l['priced_by']) == 'offer');
+}
+
 /// tradeorders.ts sellerSteps: the steps the seller may take on an order
 /// in its status.
 SellerSteps sellerSteps(Map<String, dynamic> o) {
@@ -76,7 +83,7 @@ SellerSteps sellerSteps(Map<String, dynamic> o) {
   final live = const {'accepted', 'ready', 'dispatched', 'arrived'}.contains(s);
   final asked = _str(o['cancel_asked_at']).isNotEmpty;
   return (
-    accept: s == 'received',
+    accept: s == 'received' && !offerLapsed(o),
     change: s == 'received' || s == 'changed',
     decline: s == 'received' || s == 'changed',
     ready: s == 'accepted',
@@ -135,6 +142,7 @@ String sellerAsk(Map<String, dynamic> o, [DateTime? at]) {
   if (refundOf(o) case final r? when !count) return '${refundLine(r, seller: true, other: buyer, now: now)}.';
   if (pay?.unpaid == true) return '$buyer did not pay in time, so it cancelled itself. Nobody owes anything.';
   if (s == 'awaiting_payment') return 'Prepare it once $buyer pays.${pay?.by == null ? '' : ' They have until ${byWords(pay!.by!, now)}, or it cancels itself.'}';
+  if (offerLapsed(o, at)) return 'Their offer has lapsed, so it cannot be accepted. Tap Change to send them your price, or decline it.';
   if (s == 'received') return _whyItWaits(o) ?? 'Accept it, change it, or decline it.';
   if (_asksToCancel(o)) {
     return pay?.paidAt != null ? '$buyer asks to cancel it, and has paid. Cancel it and the money goes back to them, or keep it.' : '$buyer asks to cancel it. Cancel it, or keep it.';
@@ -475,9 +483,7 @@ class _TradeOrderPageState extends State<TradeOrderPage> {
     final ref = _str(o['reference']);
     final buyer = _str(o['buyer_name']);
     final ask = payOf(o)?.paidAt != null ? cancelAndRefund(ref, buyer, _int(o['total_kobo'])) : (title: 'Cancel $ref for $buyer?', body: null, ok: 'Cancel the order');
-    if (await askSure(context, title: ask.title, body: ask.body, ok: ask.ok, cancel: 'Keep it', danger: true, face: buyer, icon: 'b-bag') && mounted) {
-      await _step('cancel', '$ref cancelled');
-    }
+    await _form(_DeclineSheet(auth: _auth, order: o, cancel: ask), '$ref cancelled');
   }
 
   /// A step with its form, in a sheet; read again once it is sent.
@@ -1193,9 +1199,13 @@ class _ItemHead extends StatelessWidget {
 
 /// Decline: why, and they are told.
 class _DeclineSheet extends StatefulWidget {
-  const _DeclineSheet({required this.auth, required this.order});
+  const _DeclineSheet({required this.auth, required this.order, this.cancel});
   final Auth auth;
   final Map<String, dynamic> order;
+
+  /// Cancelling an accepted one instead: what is asked, and what it does to
+  /// money paid.
+  final ({String title, String? body, String ok})? cancel;
 
   @override
   State<_DeclineSheet> createState() => _DeclineSheetState();
@@ -1212,14 +1222,17 @@ class _DeclineSheetState extends State<_DeclineSheet> with TkSending {
 
   @override
   Widget build(BuildContext context) => TkFormSheet(
-    title: 'Decline ${_str(widget.order['reference'])}',
+    title: widget.cancel?.title ?? 'Decline ${_str(widget.order['reference'])}',
     fit: true,
     danger: true,
-    action: busy ? 'Declining…' : 'Decline the order',
+    action: switch (widget.cancel) {
+      final c? => busy ? 'Cancelling…' : c.ok,
+      _ => busy ? 'Declining…' : 'Decline the order',
+    },
     onAction: busy
         ? null
         : () => sending(() async {
-            await widget.auth.transport.send('POST', '${tradePath(_str(widget.order['id']))}/decline', body: {'note': _note.text.trim()});
+            await widget.auth.transport.send('POST', '${tradePath(_str(widget.order['id']))}/${widget.cancel == null ? 'decline' : 'cancel'}', body: {'note': _note.text.trim()});
             return true;
           }),
     wrong: error,
@@ -1227,9 +1240,10 @@ class _DeclineSheetState extends State<_DeclineSheet> with TkSending {
     secondUnder: true,
     onSecond: () => Navigator.of(context).pop(),
     children: [
+      if (widget.cancel?.body case final b?) TkSheetWords(b),
       tkOnLine(
         TkKitField(
-          label: 'Why (they are told)',
+          label: widget.cancel == null ? 'Why (they are told)' : 'Why (optional, they are told)',
           count: _note.text.isEmpty ? null : '${_note.text.length} of 500',
           child: TkTextBox(controller: _note, lines: 3, max: 500),
         ),
@@ -1432,7 +1446,7 @@ class _DraftSheetState extends State<_DraftSheet> with TkSending {
       'lines': [
         for (final l in _lines)
           l.itemId.isNotEmpty
-              ? {'item_id': l.itemId, 'quantity': _whole(l.quantity.text)}
+              ? {'item_id': l.itemId, 'quantity': _whole(l.quantity.text), if (_unpriced(l)) 'price_kobo': nairaKobo(l.price.text) ?? 0}
               : {'item': l.item.text.trim(), 'quantity': _whole(l.quantity.text), 'price_kobo': nairaKobo(l.price.text) ?? 0},
       ],
       'note': _note.text.trim(),
@@ -1440,6 +1454,9 @@ class _DraftSheetState extends State<_DraftSheet> with TkSending {
     await widget.auth.transport.send('POST', '/v1/trade-orders', body: body, headers: {'Idempotency-Key': _key.of(body)});
     return true;
   });
+
+  /// One of ours with no price of its own: it is given one here.
+  bool _unpriced(_DraftLine l) => l.itemId.isNotEmpty && _int(_own.where((x) => x['id'] == l.itemId).firstOrNull?['price_kobo']) <= 0;
 
   static const _title = 'Draft an order for them';
 
@@ -1503,7 +1520,7 @@ class _DraftSheetState extends State<_DraftSheet> with TkSending {
     // is more to the order than a fresh sheet's one.
     final wrong = _lines.any((l) => _whole(l.quantity.text) == null)
         ? 'How many is a whole number.'
-        : _lines.any((l) => l.itemId.isEmpty && l.price.text.trim().isNotEmpty && nairaKobo(l.price.text) == null)
+        : _lines.any((l) => (l.itemId.isEmpty || _unpriced(l)) && l.price.text.trim().isNotEmpty && nairaKobo(l.price.text) == null)
         ? 'A price in naira, like 45,000.'
         : null;
     final unnamed = _lines.any((l) => l.itemId.isEmpty && l.item.text.trim().isEmpty);
@@ -1552,7 +1569,9 @@ class _DraftSheetState extends State<_DraftSheet> with TkSending {
               TkKitField(label: 'What it is', child: TkTextBox(controller: l.item, max: 120, hint: 'Its name')),
               const SizedBox(height: 17),
               TkTwoFields(TkKitField(label: 'Price each', child: TkTextBox(controller: l.price, money: true, prefix: '₦', hint: '0')), many),
-            ] else
+            ] else if (_unpriced(l))
+              TkTwoFields(TkKitField(label: 'Price each', child: TkTextBox(controller: l.price, money: true, prefix: '₦', hint: '0')), many)
+            else
               many,
           ],
         ),

@@ -7,7 +7,7 @@ manifest: connector/v1
 id: prembly
 version: 1.0.0
 name: Prembly
-description: Nigerian identity checks (BVN, NIN, phone, driver's licence, passport, voter's card, CAC, bank account) and face match and liveness.
+description: "Check who a person in Nigeria is (BVN, NIN, phone, driver's licence, passport, voter's card, bank account), look up a company (CAC), and match a face."
 category: identity
 regions: [NG]
 auth:
@@ -472,6 +472,7 @@ triggers:
   # (docs/integrations/prembly.md).
   verification:
     type: webhook
+    title: "An identity check ended"
     where: "Prembly dashboard → Settings → Webhook URL: paste the whole address Taskiem showed when you connected Prembly, token included"
     verify: { scheme: query_secret, query: token, secret_field: callback_token }
     events: [VERIFIED, NOT-VERIFIED, PENDING, UNSPECIFIED]

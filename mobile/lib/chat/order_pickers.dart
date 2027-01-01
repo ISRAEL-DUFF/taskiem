@@ -33,7 +33,7 @@ import 'book_sheet.dart' show dayLabel, lagosDay, lagosTime, whenLabel;
 import 'bookings_page.dart' show BookingRow, addDays, canChange, cancelBooking, groupByDay, moveBooking;
 import 'groups.dart' show askSure;
 import 'menu_card.dart' show runActionHere;
-import 'riders_page.dart' show RidersPage;
+import 'riders_page.dart' show RidersPage, notTapped;
 import 'storefront_orders_page.dart' show StorefrontOrderPage, deliveryStatus, isHeld, isShopOrder, offerOutcome, orderWhat, refundWaits, relativeAge, ridersCarry;
 import 'words.dart' show naira;
 
@@ -539,7 +539,7 @@ String riderRowLine(Map<String, dynamic> r, {bool short = false}) {
     switch (_str(p['state'])) {
       'busy' => until.isEmpty ? 'Busy' : 'Busy till ${lagosTime(until)}',
       'off' => 'Off now',
-      _ => 'Free',
+      _ => notTapped(r) ? 'Has not tapped the link yet, so cannot accept' : 'Free',
     },
     if (r['not_answering'] == true) 'not answering today',
     if (today > 0) short ? '$today today' : today == 1 ? '1 delivery today' : '$today deliveries today',

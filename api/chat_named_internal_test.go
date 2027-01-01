@@ -173,7 +173,7 @@ func TestNamedLeaves(t *testing.T) {
 		"my order from Dangote is ready", "cancel my order from Dangote", "when Bola's order is ready tell her",
 		"if Bola's order is ready call me", "Bola's order is not ready", "Bola's order is almost ready", "Bola's order will be ready soon",
 		"I want to order rice", "Ada paid 5000", "Bola paid 5,000 for her order", "sold 2 bags of rice to Bola", "I have paid for the order",
-		"spent 5k on delivery", "in order to sell more rice", "give Musa 5000", "send 5k to Musa", "take 2 bags of rice from the store",
+		"spent 5k on delivery", "in order to sell more rice", "give Musa 5000", "send 5k to Musa", "send 45k to @chidi for delivery", "send ₦5,000 to @chidi for a delivery", "send 5000 naira to Musa for the delivery", "take 2 bags of rice from the store",
 		"move 5 bags to the shop", "add a rider clause", "cancel that", "cancel", "remove the last one", "how much did we make today",
 		"who is coming to the party", "book a flight for Friday", "the rice is ready", "we are closed", "Bola and Ada's orders are ready",
 		"tell Bola to pay", "how many bags did we sell this week", "order 5 bags of rice from Dangote", "who paid today", "count the orders and the bags",

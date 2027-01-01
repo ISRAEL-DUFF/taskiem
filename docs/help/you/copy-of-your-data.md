@@ -80,7 +80,7 @@ Do this on a phone or computer that is yours. Anyone who has the file can read a
 4. Tap **Download your copy** within 30 minutes, and keep Taskiem open.
 5. Choose where to keep it, such as your phone's files.
 
-**What happens next:** Taskiem sends a warning that a copy was asked for, to your devices that have notifications on and to your email, if you have confirmed one. If you have neither, you get no warning. No business is told, and nothing in your account changes.
+**What happens next:** Taskiem sends a warning that a copy was asked for, to your devices that have notifications on to your WhatsApp or Telegram if they are linked, and to your email, if you have confirmed one. If you have none of these, it comes by SMS. No business is told, and nothing in your account changes.
 
 **To undo it:** there is nothing to undo in Taskiem. Delete the file if you do not need it.
 
@@ -97,7 +97,7 @@ Do this on a phone or computer that is yours. Anyone who has the file can read a
 1. Find the file where you kept it, and unpack it.
 2. Open **index.html**. If your phone cannot do it, use a computer.
 
-**What happens next:** you read it like a web page, also with no network. Amounts are in kobo: 700000 is ₦7,000. A chat with a business can have a long code in the list in place of its name. Open it to see the name.
+**What happens next:** you read it like a web page, also with no network. Amounts are in naira, such as ₦7,000. The files in the **data** folder are for computers: there, amounts are in kobo, so 700000 is ₦7,000.
 
 **To undo it:** close it. Reading changes nothing.
 
@@ -110,7 +110,7 @@ There is nothing to set up.
 | When | Who gets it | Where |
 | --- | --- | --- |
 | You press **Send me a code** | You | A 6-digit code on WhatsApp, or by SMS |
-| A copy is asked for | You | "A copy of your Taskiem data was asked for", as a notification and by email, if you have them |
+| A copy is asked for | You | "A copy of your Taskiem data was asked for", as a notification, in your linked WhatsApp or Telegram, and by email. By SMS if you have none of these |
 
 WhatsApp, SMS or notifications may not be on for everybody yet.
 

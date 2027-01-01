@@ -317,13 +317,27 @@ func TestWhatsAppTenantsAndRateLimit(t *testing.T) {
 	if r := w.say(t, n, "switch"); !strings.Contains(r, "Beta") {
 		t.Errorf("list: %q", r)
 	}
-	if r := w.say(t, n, "switch nowhere"); !strings.Contains(r, "Which organisation") {
+	if r := w.say(t, n, "switch nowhere"); !strings.Contains(r, "Which business") {
 		t.Errorf("unknown: %q", r)
+	}
+	// The businesses to tap, up to three.
+	asked := w.send(t, n, whatsapptest.Text("switch nowhere"))
+	if len(asked) != 1 || len(asked[0].Buttons) != 2 || !strings.HasPrefix(buttonIDs(asked[0].Buttons)[1], "switch:") {
+		t.Fatalf("to tap: %+v", asked)
+	}
+	for _, id := range buttonIDs(asked[0].Buttons) {
+		if got := w.press(t, n, id); len(got) != 1 || !strings.Contains(got[0].Text, "You are now working in ") {
+			t.Errorf("tapped %s: %+v", id, got)
+		}
+	}
+	// Never one that is not theirs.
+	if got := w.press(t, n, "switch:"+uuid.NewString()); len(got) != 1 || strings.Contains(got[0].Text, "now working") {
+		t.Errorf("another's business tapped: %+v", got)
 	}
 	if r := w.say(t, n, "Switch beta"); r != "[Beta] You are now working in Beta." {
 		t.Errorf("switch: %q", r)
 	}
-	if r := w.say(t, n, "run anything"); !strings.HasPrefix(r, "[Beta] ") || !strings.Contains(r, "run.start") {
+	if r := w.say(t, n, "run anything"); !strings.HasPrefix(r, "[Beta] ") || !strings.Contains(r, "You cannot start runs in Beta. An owner can give it to you") || strings.Contains(r, "run.start") {
 		t.Errorf("a viewer in Beta: %q", r)
 	}
 	if r := w.say(t, n, "What failed today?"); !strings.HasPrefix(r, "[Beta] ") {
@@ -595,7 +609,7 @@ func TestWhatsAppTriggerAndStatus(t *testing.T) {
 	if r := w.say(t, on, "run payroll"); !strings.Contains(r, "No workflow") {
 		t.Errorf("no match: %q", r)
 	}
-	if r := w.say(t, on, "run pay"); !strings.Contains(r, "needs 3 input") || !strings.Contains(r, "Enter Amount") {
+	if r := w.say(t, on, "run pay"); !strings.Contains(r, "Questions for Pay supplier: 3.") || !strings.Contains(r, "Enter Amount") {
 		t.Fatalf("start: %q", r)
 	}
 	if r := w.say(t, on, "lots"); !strings.Contains(r, "does not fit") {
@@ -613,7 +627,7 @@ func TestWhatsAppTriggerAndStatus(t *testing.T) {
 		t.Fatalf("confirmation: %+v", confirm)
 	}
 	ct := confirm[0].Text
-	if !strings.Contains(ct, "Start Pay supplier (version 1) in prod with:") || !strings.Contains(ct, "Amount: 5,000") || !strings.Contains(ct, "Account number: ••••6789") ||
+	if !strings.Contains(ct, "Start Pay supplier with:") || !strings.Contains(ct, "Amount: 5,000") || !strings.Contains(ct, "Account number: ••••6789") ||
 		!strings.Contains(ct, "Currency: NGN") || strings.Contains(ct, "0123456789") {
 		t.Errorf("confirmation text: %q", ct)
 	}
@@ -666,13 +680,13 @@ func TestWhatsAppTriggerAndStatus(t *testing.T) {
 	// A viewer cannot trigger.
 	v := w.member(t, owner, "vic@acme.test", "viewer")
 	w.bind(t, v, "+2348010000005")
-	if r := w.say(t, "+2348010000005", "run pay"); !strings.Contains(r, "run.start") {
+	if r := w.say(t, "+2348010000005", "run pay"); !strings.Contains(r, "You cannot start runs in Acme. An owner can give it to you") || strings.Contains(r, "run.start") {
 		t.Errorf("viewer: %q", r)
 	}
 	// Nor can an auditor-less member without run.read see status.
 	bare := w.member(t, owner, "bare@acme.test", "credit_officer")
 	w.bind(t, bare, "+2348010000006")
-	if r := w.say(t, "+2348010000006", "status"); !strings.Contains(r, "run.read") {
+	if r := w.say(t, "+2348010000006", "status"); !strings.Contains(r, "You cannot see runs in Acme. An owner can give it to you") || strings.Contains(r, "run.read") {
 		t.Errorf("no run.read: %q", r)
 	}
 }

@@ -14,8 +14,8 @@
 // (the person's chat, or one started with `from: "discover"`, then the
 // tool), and **Report this business**. Searching too fast (429) is said in
 // the server's words. The market's rows and items carry where the phone is
-// (`MarketPlace`, market.dart) once the person opened Discover with no
-// area chosen or picked Nearest; the businesses' search does not yet.
+// (`MarketPlace`, market.dart) where the phone allows it already, or once
+// the person picked Nearest, which asks; the businesses' search does not yet.
 
 import 'dart:async';
 
@@ -264,9 +264,9 @@ class _DiscoverTabState extends State<_DiscoverTabOpen> {
   Future<void> _loadHome(String area) async {
     _homeArea = area;
     try {
-      // No area chosen: where the person is (asked of the phone once, said
-      // nowhere when it cannot be read), for how far and the nearest.
-      if (area.isEmpty) await MarketPlace.find();
+      // No area chosen: where the person is, where the phone allows it
+      // already (never asked here), for how far and the nearest.
+      if (area.isEmpty) await MarketPlace.findQuietly();
       if (_homeArea != area) return;
       final h = await _market.home(area);
       if (mounted && _homeArea == area) setState(() => _home = h);

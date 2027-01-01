@@ -49,7 +49,7 @@ Example: Musa made 3 deliveries at ₦1,000 each. He holds ₦2,000 of your cash
 
 - **Owners and admins** see **Pay riders**, add bank accounts and set up weekly pay.
 - **Only an owner** can approve a payout. **Pay** and **Pay all riders** are for the owner, and for staff the owner allowed to pay.
-- **Shift managers and cashiers** see "You do not have access to this. An owner can give it to you, under Team." The buttons **Confirm, pay the fee** and **Paid in cash** show on an order for them too, but give the same answer.
+- **Shift managers and cashiers** see "You do not have access to this. An owner can give it to you, under Team." They have no **Confirm, pay the fee** or **Paid in cash** on an order.
 - **Riders** cannot see this page. They ask you.
 
 Riders belong to the **Online shop** part. The Taskiem wallet may not be on yet for every business. Without it, use **Paid in cash**.
@@ -122,7 +122,7 @@ To change it later, press **Change the weekly pay**. The page says which day and
 
 You cannot do this in chat. Use the web or the phone app.
 
-**What happens next:** each week at that time, Taskiem adds up the fees, takes off the cash riders hold, checks the bank names, and asks the owner to approve. Nothing is paid before the owner approves. A rider with no bank account is left out, and their fees stay due.
+**What happens next:** each week at that time, Taskiem adds up the fees, takes off the cash riders hold, checks the bank names, and asks the owner to approve. The request names each rider, what they get, the cash taken off, and who is not paid. Nothing is paid before the owner approves. A rider with no bank account is left out, and their fees stay due.
 
 **To undo it:** this page has no switch to stop it. If you do not want to pay one week, press **Reject** in **Approvals**.
 
@@ -145,7 +145,7 @@ This pays real money. Look at the names and amounts before you approve.
 
 You cannot start it in chat. You can approve it there when Taskiem asks.
 
-**What happens next:** the money goes from your Taskiem wallet to each rider's bank. Until then it says **Being paid**. The riders get no message for this kind of payment, so tell them yourself. A payout waits 2 days for approval.
+**What happens next:** the money goes from your Taskiem wallet to each rider's bank. Until then it says **Being paid**. Each rider is told in their chat: "Your delivery fees are paid: ₦2,000 went to your bank account." If you took off cash they held, it says how much. A rider on no chat app is not told, so tell them yourself. A payout waits 2 days for approval.
 
 **To undo it:** before you approve, press **Reject** in **Approvals**. The fees are due again. After the money goes, it cannot be called back.
 
@@ -203,7 +203,7 @@ On the order's card in the Taskiem chat, tap **Pay Musa's fee, ₦1,000**, then 
 
 ### Say you paid the fee in cash
 
-It asks you once on the web. On the phone it works at once. So be sure you gave the rider the money.
+It asks you once first. Be sure you gave the rider the money.
 
 **On the web**
 
@@ -212,7 +212,7 @@ It asks you once on the web. On the phone it works at once. So be sure you gave 
 
 **On the phone**
 
-1. Open the order and tap **Paid in cash**.
+1. Open the order and tap **Paid in cash**, then **Yes, paid in cash**.
 
 **In chat**
 
@@ -280,7 +280,7 @@ You cannot do this in chat. Use the web or the phone app.
 | Owners | Weekly pay or **Pay riders now** is ready | Asks to approve the riders' payout, with names and amounts | **Approvals**, and the chat |
 | The rider | You paid with **Pay** or **Pay all riders** | That you paid them, how much, and the last 4 digits of the account | Their WhatsApp or Telegram |
 
-Weekly pay, **Pay riders now**, **Confirm** and **Paid in cash** send the rider no message. A rider with a business linked with yours on Taskiem sees it on the delivery.
+**Paid in cash** sends the rider no message, and nor does a fee taken wholly from the cash they hold. A rider with a business linked with yours on Taskiem sees it on the delivery.
 
 ## If something goes wrong
 
@@ -294,7 +294,7 @@ Weekly pay, **Pay riders now**, **Confirm** and **Paid in cash** send the rider 
 | "TK-A1B2C3 is not delivered yet" | The rider has not said **Delivered**. | Wait, or mark it delivered for the rider on the order. |
 | "TK-A1B2C3's fee is paid already" | It was paid, or taken from cash. | Nothing to do. |
 | "TK-A1B2C3's fee is being paid already" | A payment for it is on its way. | Look in **Approvals**, or wait. |
-| "the payout is still running and may yet pay; wait for it to finish, or stop its run first" | You pressed **Mark not paid** while it still waits. | Press **Reject** in **Approvals**, or wait for it to end. |
+| "this payout may still be paid. If it waits in Approvals, press Reject there and it is stopped; if it was approved, wait for it to finish" | You pressed **Mark not paid** too early. | Do what it says. |
 | "this was paid from Payments and may yet go through; look at it under Payments" | You paid it with **Pay**. | Look at the payment in **Pay people**. |
 | "An account number is 10 digits." | A digit is missing. | Type all 10. |
 | A rider is due ₦0 but made deliveries | The cash they hold is more than their fees. | Record the cash when they bring it. |

@@ -8,7 +8,7 @@
 import type { Tone } from "./cardframe";
 import { lagosTime } from "./bookings";
 import type { Approval } from "../api";
-import type { Rider } from "./riders";
+import { notTapped, type Rider } from "./riders";
 import { naira } from "./invoices";
 
 export interface PageOrderRider {
@@ -269,7 +269,9 @@ export function riderRowLine(r: Rider): string {
         : "Busy"
       : r.presence.state === "off"
         ? "Off now"
-        : "Free";
+        : notTapped(r)
+          ? "Has not tapped the link yet, so cannot accept"
+          : "Free";
   const today = r.today ? (r.today === 1 ? "1 delivery today" : `${r.today} deliveries today`) : "";
   const area = r.zones.length === 0 ? "any area" : `covers ${r.zones.join(", ")}`;
   return [state, r.not_answering ? "not answering today" : "", today, area].filter(Boolean).join(" · ");

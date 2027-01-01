@@ -172,6 +172,8 @@ type Alerter struct {
 	Client *http.Client
 	// lastExpiry is when old notifications were last deleted.
 	lastExpiry time.Time
+	// lastKeys is when keys that stop were last looked for.
+	lastKeys time.Time
 	// Rewrite, when set, changes a destination URL before sending (tests).
 	Rewrite func(string) string
 	// Now is the clock (tests).
@@ -223,6 +225,13 @@ func (a *Alerter) Tick(ctx context.Context) error {
 		errs = append(errs, fmt.Errorf("run outcomes: %w", err))
 	}
 	a.expireNotices(ctx)
+	if a.now().Sub(a.lastKeys) >= 5*time.Minute {
+		if err := a.KeysStopping(ctx); err != nil {
+			errs = append(errs, fmt.Errorf("keys that stop: %w", err))
+		} else {
+			a.lastKeys = a.now()
+		}
+	}
 	if err := a.Emails(ctx); err != nil {
 		errs = append(errs, fmt.Errorf("setup emails: %w", err))
 	}
@@ -291,6 +300,8 @@ type Alert struct {
 	// Group keeps the bell's repeats of a told alert together while
 	// unread; empty groups all of its kind.
 	Group string `json:"-"`
+	// Level is the bell's (notices.Info…); empty is a warning.
+	Level string `json:"-"`
 }
 
 type rule struct {
@@ -593,12 +604,19 @@ func (a *Alerter) find(ctx context.Context, tx pgx.Tx, r rule, now time.Time) ([
 			})
 	case SlowRun:
 		where, args := filters(r.cfg, "r", []any{now.Add(-threshold)})
-		err = runAlert(`SELECT r.id, w.name, r.environment, r.started_at FROM runs r JOIN workflows w ON w.id = r.workflow_id
-			WHERE r.status IN ('queued', 'running', 'waiting') AND r.started_at < $1`+where+` ORDER BY r.started_at LIMIT 200`, args,
-			func(id uuid.UUID, wf, env string, at time.Time) Alert {
-				return Alert{Kind: r.kind, Dedup: id.String(), Title: fmt.Sprintf("%s has been running over %s in %s", wf, howLong(threshold), env),
-					Body: fmt.Sprintf("%s started on %s and has not finished. Open the run to see what it is waiting for.", wf, lagosTime(at)), Link: a.link("/runs/" + id.String()), Detail: runDetail(id, wf, env)}
-			})
+		// One that only waits for a person's yes or no is not slow, and says so.
+		const waits = `(r.status = 'waiting' AND EXISTS (SELECT 1 FROM approvals ap WHERE ap.run_id = r.id AND ap.status = 'open'))`
+		slow := func(only, title, body string) error {
+			return runAlert(`SELECT r.id, w.name, r.environment, r.started_at FROM runs r JOIN workflows w ON w.id = r.workflow_id
+			WHERE r.status IN ('queued', 'running', 'waiting') AND `+only+` AND r.started_at < $1`+where+` ORDER BY r.started_at LIMIT 200`, args,
+				func(id uuid.UUID, wf, env string, at time.Time) Alert {
+					return Alert{Kind: r.kind, Dedup: id.String(), Title: fmt.Sprintf(title, wf, howLong(threshold), env),
+						Body: fmt.Sprintf(body, wf, lagosTime(at)), Link: a.link("/runs/" + id.String()), Detail: runDetail(id, wf, env)}
+				})
+		}
+		if err = slow(`NOT `+waits, "%s has been running over %s in %s", "%s started on %s and has not finished. Open the run to see what it is waiting for."); err == nil {
+			err = slow(waits, "%s has waited for an approval over %s in %s", "%s started on %s and goes on once a person says yes or no. Nothing is wrong with it. Whoever may approve it can answer under Approvals.")
+		}
 	case StuckApproval:
 		where, args := filters(r.cfg, "r", []any{now.Add(-threshold)})
 		rows, qerr := tx.Query(ctx, `SELECT ap.run_id, ap.step_id, COALESCE(NULLIF(taskiem_step_name(wv.definition, ap.step_id), ''), ap.step_id), w.name, r.environment, ap.requested_at, COALESCE(ap.role, ap.policy, '') FROM approvals ap

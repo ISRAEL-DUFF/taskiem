@@ -5,7 +5,7 @@
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import type { WorkflowDefinition } from "@sdk/wd";
-import { get, type WorkflowSummary } from "../api";
+import { get, post, type WorkflowSummary } from "../api";
 import { useAuth } from "../auth";
 import { stepTitle } from "../builder/look";
 import { FormView } from "../forms/FormView";
@@ -13,7 +13,8 @@ import { RowTable } from "../frame";
 import { Icon } from "../icons";
 import { DEVICE_TYPES, FIELD_TYPES, embedSnippet, fieldTypeOf, labelOf, pagesOf, type FormSchema, type FormTriggerConfig } from "../lib/forms";
 import { formEditor } from "../lib/formList";
-import { EmptyState, ErrorBox, Modal, PageHeader, Skeleton, fmtTime, useLoad } from "../ui";
+import { linkRows, type SentLink } from "../lib/formlinks";
+import { EmptyState, ErrorBox, Modal, PageHeader, Skeleton, fmtTime, useAction, useLoad } from "../ui";
 import { toast } from "../toast";
 import { ACCESS, Copy, FormBadge, FormSettings, MakeLinks, formLink, respondentText, useDeleteForm, useFormStatus, useRestoreForm, type FormInfo, type FormSubmission } from "./Forms";
 import { KeepLeavers } from "./StorefrontLeft";
@@ -213,6 +214,7 @@ function OneForm({ form: f, sites, onChange }: { form: FormInfo; sites?: string[
                     Make links
                   </button>
                 )}
+                {can("form.links") && <SentLinks key={String(links)} form={f} />}
               </>
             ) : link ? (
               <>
@@ -287,6 +289,44 @@ function OneForm({ form: f, sites, onChange }: { form: FormInfo; sites?: string[
       {settings && <FormSettings form={f} onClose={() => setSettings(false)} onSaved={() => (setSettings(false), onChange())} />}
       {links && <MakeLinks form={f} onClose={() => setLinks(false)} />}
     </>
+  );
+}
+
+/** The one-time links made so far: who has not used theirs, and a way to stop
+ * one sent to the wrong person. The links themselves are never shown again. */
+function SentLinks({ form: f }: { form: FormInfo }) {
+  const { data, error, reload } = useLoad(() => get<{ links: SentLink[] }>(`/v1/forms/${f.id}/links`), [f.id]);
+  const act = useAction();
+  const rows = linkRows(data?.links ?? [], fmtTime);
+  const stop = (ids: string[], title: string) => {
+    if (!confirm(`Stop ${ids.length === 1 ? "this link" : `these ${ids.length} links`} (${title})? ${ids.length === 1 ? "It opens" : "They open"} the form no more, and cannot be started again.`)) return;
+    void act.run(async () => {
+      await post(`/v1/forms/${f.id}/links/stop`, { links: ids });
+      reload();
+    }, ids.length === 1 ? "Link stopped" : "Links stopped");
+  };
+  if (error) return <ErrorBox error={error} />;
+  if (rows.length === 0) return null;
+  return (
+    <div data-testid="sent-links">
+      <h3>Links you made</h3>
+      <ErrorBox error={act.error} />
+      <ul className="plain-list">
+        {rows.map((r) => (
+          <li key={r.id} className="row">
+            <span className="grow">
+              {r.title}
+              <span className="hint block">{r.says}</span>
+            </span>
+            {r.waiting.length > 0 && (
+              <button className="small" disabled={act.busy} aria-label={`Stop: ${r.title}`} onClick={() => stop(r.waiting, r.title)}>
+                Stop
+              </button>
+            )}
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 

@@ -4,7 +4,7 @@
 // a test's result, each value's sample too, for "What came in".
 import type { Step, WorkflowDefinition } from "@sdk/wd";
 import type { JSONSchema } from "../api";
-import { earlierSteps, outputShape, sourcesFor, valueSource, type CapabilityLike, type Source } from "../lib/plaincanvas";
+import { earlierSteps, outputShape, partSources, sourcesFor, valueSource, type CapabilityLike, type Source } from "../lib/plaincanvas";
 import { listAt, locate } from "../lib/flow";
 import { MAYBE } from "../lib/plaincanvas";
 
@@ -122,7 +122,12 @@ export function withStarted(sources: Source[], trigger: { type: string; config?:
   const sample = (result?.trigger ?? {}) as { body?: unknown; fields?: unknown };
   const keysOf = (v: unknown) => (v && typeof v === "object" && !Array.isArray(v) ? Object.keys(v) : []);
   const fields = keysOf(sample.fields).length ? keysOf(sample.fields) : trigger?.type === "capability_event" ? PAYMENT_FIELDS : [];
-  const started = [...(hearsTransfers(trigger) ? MONEY_IN : fields.map((k) => fieldSource("fields", k))), ...keysOf(sample.body).map((k) => fieldSource("body", k))];
+  const started = [...(hearsTransfers(trigger) ? MONEY_IN : fields.map((k) => fieldSource("fields", k))), ...keysOf(sample.body).flatMap((k) => {
+    // A customer, or who sent the email, is also offered part by part.
+    const v = (sample.body as Record<string, unknown>)[k];
+    const f = fieldSource("body", k);
+    return [f, ...partSources(f.label, `trigger.body.${k}`, keysOf(v).filter((n) => !v || typeof (v as Record<string, unknown>)[n] !== "object").map((n) => [n, n.replaceAll("_", " ")]))];
+  })];
   const item = sources.filter((s) => /\bitem\b/.test(s.expr) && !s.expr.startsWith("=steps."));
   return [...item, ...started, ...sources.slice(item.length)];
 }

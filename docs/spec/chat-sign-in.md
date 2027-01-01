@@ -69,9 +69,9 @@ single sign-on.
 1. `/login` has a second way in: **Sign in with WhatsApp or Telegram**. The person
    types their phone number, in any form `whatsapp.Normalise` reads, with the
    deployment's default country.
-2. `POST /v1/auth/chat/start` with `{phone}`. The answer is always the same: "If this
-   number is on a Taskiem account, we have sent a code to it on WhatsApp or
-   Telegram." The answer does not depend on whether there is an account (§7).
+2. `POST /v1/auth/chat/start` with `{phone}`. The answer is always the same: "If a
+   Taskiem account can sign in with this number, a code is on its way to it on
+   WhatsApp or Telegram.", and when none comes. The answer does not depend on whether there is an account (§7).
 3. If the number is on an account (§4.2), a six-digit code goes to that person's
    chat (§4.3).
 4. The page asks for the code. `POST /v1/auth/chat/verify` with `{phone, code}` starts

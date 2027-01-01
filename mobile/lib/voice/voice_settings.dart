@@ -157,9 +157,9 @@ class _VoiceSettingsPageState extends State<VoiceSettingsPage> {
             inset: 56,
             lead: _manages ? null : const Padding(padding: EdgeInsets.only(bottom: 4), child: TkQuiet('Those who manage the business change these.')),
             children: [
-              row('Use your voice', 'For everyone in the business', 'b-mic', 'on', on, always: true),
+              row('Use your voice', 'For everyone but those who work only the order desk', 'b-mic', 'on', on, always: true),
               row('Record at once', 'No tap needed · paying always asks', 'b-bolt', 'at_once', atOnce),
-              row('Remind me in the evening', 'After closing, if I have a question', 'b-bell', 'remind_evening', evening),
+              row('Remind me in the evening', 'After closing, if I have a question. On or off for everyone', 'b-bell', 'remind_evening', evening),
               row('Bring notes back on their day', 'Shows on Today that morning', 'b-note', 'bring_back', back),
             ],
           ),
@@ -527,8 +527,9 @@ const voiceLanguageNames = {'en': 'English', 'pcm': 'Pidgin', 'yo': 'Yorùbá', 
 /// each language on or off with its state (ready, or beta while native
 /// speakers check it), and the one Taskiem answers in. The owner changes them; anyone else is told so.
 class VoiceLanguagesPage extends StatefulWidget {
-  const VoiceLanguagesPage({super.key, required this.auth});
+  const VoiceLanguagesPage({super.key, required this.auth, this.backLabel = 'Back to voice'});
   final Auth auth;
+  final String backLabel;
 
   @override
   State<VoiceLanguagesPage> createState() => _VoiceLanguagesPageState();
@@ -614,8 +615,8 @@ class _VoiceLanguagesPageState extends State<VoiceLanguagesPage> {
     );
     return TkPageScreen(
       title: 'Languages',
-      backLabel: 'Back to voice',
-      description: 'The languages I hear and answer in. In a language still in beta, more of what you say waits for you to check.',
+      backLabel: widget.backLabel,
+      description: 'The languages I hear and answer in. In Yorùbá, Hausa and Igbo, more of what you say waits for you to check.',
       children: [
         if (_error != null) TkErrorBox(_error!),
         if (l == null && _error == null) const TkLoading(label: 'Loading…'),
@@ -630,7 +631,7 @@ class _VoiceLanguagesPageState extends State<VoiceLanguagesPage> {
                   final on = mine.contains(e.key);
                   return TkListRow(
                     title: e.value,
-                    sub: e.key == 'en' || reviewed.contains(e.key) ? 'Ready' : 'Beta: more waits for you to check',
+                    sub: e.key == 'en' || reviewed.contains(e.key) ? 'Ready' : (e.key == 'pcm' ? 'Beta: a sale is recorded at once, as in English' : 'Beta: more waits for you to check'),
                     subLines: 2,
                     leading: const SizedBox.shrink(),
                     trailing: always ? const TkEndWords('Always on') : TkSwitch(label: e.value, on: on, onChanged: edit ? (v) => turn(e.key, v) : null),

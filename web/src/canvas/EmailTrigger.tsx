@@ -1,7 +1,7 @@
 // The email trigger (decision 0038): who it takes mail from and whether it
 // keeps attachments, the workflow's address, a guide to forwarding mail
 // there, and what has arrived.
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { get, post, type EmailEndpoint } from "../api";
 import { useAdvanced, useAuth } from "../auth";
@@ -47,13 +47,8 @@ export function EmailAddressCard({ workflow }: { workflow: string }) {
   const advanced = useAdvanced();
   const { can } = useAuth();
   const nav = useNavigate();
-  // Polls while it waits for the first email, so it shows as it arrives.
-  const [waiting, setWaiting] = useState(true);
-  const data = useLoad(() => get<{ endpoints: EmailEndpoint[]; receiving: boolean }>(`/v1/workflows/${workflow}/email`), [workflow], waiting);
-  const arrived = data.data?.endpoints.some((e) => e.messages.length > 0) ?? false;
-  useEffect(() => {
-    if (arrived) setWaiting(false);
-  }, [arrived]);
+  // Read again while the page is open, so each email shows as it arrives.
+  const data = useLoad(() => get<{ endpoints: EmailEndpoint[]; receiving: boolean }>(`/v1/workflows/${workflow}/email`), [workflow], true);
   const act = useAction();
   const [note, setNote] = useState("");
   const [copied, setCopied] = useState(false);

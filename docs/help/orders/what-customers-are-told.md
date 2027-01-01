@@ -43,7 +43,7 @@ This page lists each message, word for word in English, with when it goes and ho
 
 Taskiem sends these messages by itself. There is no page where you write or change their words, and an order's page does not list the messages that were sent.
 
-- **Web:** for a customer who ordered in a chat, open **Chat** and then the customer's conversation. The messages are there. The language is in **Settings**, **Secrets & settings**, **Voice**, **Languages**.
+- **Web:** for a customer who ordered in a chat, open **Chat** and then the customer's conversation. The messages are there. The language is in **Settings**, **Languages**.
 - **Phone:** for a customer who ordered in a chat, open the customer's conversation in your chats. To choose the language, tap the microphone in the middle of the bar at the bottom, then **Settings**, **Languages**. If you have no microphone there, use the web.
 - **Chat:** type `order` and the order number in your chat with Taskiem to see where the order is.
 
@@ -226,7 +226,7 @@ You cannot rate by replying to the message. Open the link.
 - **Starts as:** English.
 - **When you change it:** new messages go in that language. Messages already sent stay as they were.
 - **Who can change it:** an owner or an admin.
-- **Where:** on the web, **Settings**, **Secrets & settings**, **Voice**, **Languages**. On the phone, your **You** page, **Voice**, **Languages**.
+- **Where:** on the web, **Settings**, **Languages**. On the phone, your **You** page, **Voice**, **Languages**.
 
 ### Answer their own questions at once
 

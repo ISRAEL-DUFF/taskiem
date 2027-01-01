@@ -194,6 +194,8 @@ export interface PeopleCard {
   paid?: boolean;
   paid_at?: string;
   paid_by_me?: boolean;
+  /** In a group, who else marked it, by the name you see them by. */
+  paid_by?: string;
   /** A shared basket (ordering together, 5b C): read live by its id. */
   basket_id?: string;
   /** A share sent from a basket: who it is for (in a group). */
@@ -303,10 +305,10 @@ export const ACCEPT_WORDS =
 export const CONTACT_NAME_MOST = 80;
 
 /** Who marked a share paid, on its card; [other] is the chat's other person,
- * by the name shown (none in a group, where any member may). */
-export function paidByWords(card: Pick<PeopleCard, "paid" | "paid_by_me">, other?: string): string {
+ * by the name shown (in a group, where any member may, the card says). */
+export function paidByWords(card: Pick<PeopleCard, "paid" | "paid_by_me" | "paid_by">, other?: string): string {
   if (!card.paid || card.paid_by_me === undefined) return "";
-  return `Marked paid by ${card.paid_by_me ? "you" : other || "someone else"}`;
+  return `Marked paid by ${card.paid_by_me ? "you" : other || card.paid_by || "someone else"}`;
 }
 
 /** What the report sheet asks consent for (§8.3). */

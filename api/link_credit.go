@@ -235,8 +235,12 @@ func (s *Server) creditTold(ctx context.Context, seller uuid.UUID, o links.Order
 				tr(l, "order.link.over_limit", "reference", o.Reference, "business", whatsapp.SafeText(name), "limit", invoicing.Naira(c.LimitKobo),
 					"owed", invoicing.Naira(c.BalanceKobo))
 		}
+		words := "order.link.within_limit"
+		if !o.ByItself() {
+			words = "order.link.within_limit_asks" // it still waits for the seller
+		}
 		return tr(l, "order.link.within_limit_title", "reference", o.Reference),
-			tr(l, "order.link.within_limit", "reference", o.Reference, "business", whatsapp.SafeText(name))
+			tr(l, words, "reference", o.Reference, "business", whatsapp.SafeText(name))
 	}, nil, nil)
 	if !c.Over {
 		return

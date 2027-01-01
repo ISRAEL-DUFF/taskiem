@@ -440,6 +440,9 @@ func TestStatusPage(t *testing.T) {
 		// A deposit said as one, with the rest (shopping plan D4).
 		{OrderState{Status: "awaiting_payment", Kind: "order", TotalKobo: 450200, DueKobo: 450200, AskedKobo: 135060, PaymentURL: "https://checkout.paystack.test/dep"},
 			[]string{`>Pay ₦1,350.60 deposit</a>`, "The rest, ₦3,151.40 of ₦4,502, is paid when it is ready."}, false},
+		// A commitment fee: the rest is at the door, said once.
+		{OrderState{Status: "awaiting_payment", Kind: "order", Payment: "on_delivery", TotalKobo: 1050000, DueKobo: 1050000, AskedKobo: 100000, PaymentURL: "https://checkout.paystack.test/fee"},
+			[]string{"You pay the rest, ₦9,500 of ₦10,500, when it is delivered."}, false},
 		// A class's first instalment is not a deposit.
 		{OrderState{Status: "awaiting_payment", Kind: "class", TotalKobo: 300000, DueKobo: 300000, AskedKobo: 100000, PaymentURL: "https://checkout.paystack.test/i1"},
 			[]string{`>Pay ₦1,000, the first instalment</a>`, "is paid in your later instalments."}, false},
@@ -1414,6 +1417,14 @@ func TestStatusReceipt(t *testing.T) {
 	}
 	if strings.Contains(body, "Total: ₦3,001") {
 		t.Error("the total is said twice")
+	}
+	// A code's price off is a line of the receipt, so the sum adds up.
+	if strings.Contains(body, "<dt>Discount</dt>") {
+		t.Error("a discount on an order with none")
+	}
+	e.inbox.states[ref] = OrderState{Status: "received", Kind: "order", TotalKobo: 240100}
+	if body := get(e.h, "GET", sfHost, loc).Body.String(); !strings.Contains(body, "<dt>Discount</dt><dd>−₦600</dd>") {
+		t.Error("the receipt does not say what the code took off")
 	}
 	for _, st := range []string{"processing", "price_changed"} {
 		e.inbox.states[ref] = OrderState{Status: st, Kind: "order"}

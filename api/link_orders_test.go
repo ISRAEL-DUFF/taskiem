@@ -133,6 +133,10 @@ func TestLinkedOrders(t *testing.T) {
 	if p := purchase(po); p["seller_status"] != "received" {
 		t.Errorf("the purchase: %v", p)
 	}
+	// By its number, as "orders" lists it.
+	if got := w.say(t, sellerOn, "order "+strings.ToLower(ref)); !strings.Contains(got, ref) || !strings.Contains(got, "10 × Rice") {
+		t.Errorf("the order asked for: %q", got)
+	}
 	// The buyer sees no orders; the seller sees no purchase orders of the buyer's.
 	if got := buyer.must(200, "GET", "/v1/trade-orders", nil)["orders"].([]any); len(got) != 0 {
 		t.Errorf("the buyer's orders: %v", got)

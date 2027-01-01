@@ -193,6 +193,29 @@ func (s *Server) ownStatementWords(ctx context.Context, tx pgx.Tx, tenant uuid.U
 	return nil
 }
 
+// ownStatementLines are ownStatementWords of every movement f finds, by movement: the
+// person's own CSV says what their PDF does.
+func (s *Server) ownStatementLines(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, f moneyreport.Filter) (map[uuid.UUID]string, error) {
+	words := map[uuid.UUID]string{}
+	var after *moneyreport.Cursor
+	for {
+		page, next, err := moneyreport.Movements(ctx, tx, tenant, f, after, 200)
+		if err != nil {
+			return nil, err
+		}
+		if err := s.ownStatementWords(ctx, tx, tenant, page); err != nil {
+			return nil, err
+		}
+		for _, m := range page {
+			words[m.MovementID] = m.Description
+		}
+		if next == nil {
+			return words, nil
+		}
+		after = next
+	}
+}
+
 // statementRef is the reference as a person sees it (empty for Taskiem's own
 // keys, as the app's shownReference).
 func statementRef(ref string) string {

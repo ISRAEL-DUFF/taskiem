@@ -220,10 +220,11 @@ Taskiem sends these to the Taskiem chat, and to one chat app the person linked: 
 | --- | --- | --- |
 | The payroll's card, with "Waiting for approval" | Everybody who may approve payroll | It is worked out for the first time, and again each time it is corrected after somebody sent it back |
 | Such as "Sam Okafor sent back December 2026 payroll: Zainab was on leave" | Whoever prepared it | Somebody rejects it |
+| Such as "December 2026 payroll was approved by Sam Okafor. Nobody is paid until it is locked too." | Everybody else who may approve, in the Taskiem chat only | Somebody approves it in Taskiem |
 | Such as "December 2026 payroll was approved by Sam Okafor in Payrolla." | Everybody who may approve. Whoever prepared it too, if it was sent back | Somebody approves it, sends it back or locks it in Payrolla itself |
 | Such as "December 2026 payroll is locked. Payrolla pays 3 people ₦307,050 on 31 Dec." | Everybody who may approve, and whoever prepared it | It is locked |
 
-The code comes from Payrolla, not from Taskiem. Your staff are told nothing at these steps. No message is sent when somebody approves in Taskiem, so tell the person who will lock it. These messages have no switch of their own.
+The code comes from Payrolla, not from Taskiem. Your staff are told nothing at these steps. 3 days before pay day, and again 1 day before, Taskiem warns those who may approve if the payroll is still not approved or not locked. See Payroll payments (`payroll/payroll-payments`). These messages have no switch of their own.
 
 ## If something goes wrong
 
@@ -262,7 +263,7 @@ If none of these help, press **Help** in Settings or on You, or type `talk to a 
 - It cannot unlock a locked payroll, or take back an approval.
 - It does not approve part of a payroll, or one person.
 - It does not use your passkey or your PIN. It uses the code from Payrolla.
-- It does not remind you again if you forget a payroll that waits.
+- It does not remind you every day of a payroll that waits. It does so 3 days and 1 day before pay day.
 
 ## Questions people ask
 

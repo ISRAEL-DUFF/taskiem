@@ -392,6 +392,9 @@ export function voiceDoneWords(
 ): string {
   if (c.state === "undone" && c.line && !/undone/i.test(c.line))
     return `Undone: ${c.line}`;
+  // Nothing to do on a payment said: it is let go, not still ready.
+  if (c.state === "nothing" && /^ready to /i.test(c.line))
+    return `Let go, nothing was paid: ${c.line.split("\n")[0]?.replace(/^ready to /i, "")}`;
   return c.line || voiceStateWords(c);
 }
 

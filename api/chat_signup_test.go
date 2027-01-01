@@ -355,6 +355,11 @@ func TestChatSignupLimits(t *testing.T) {
 	if got := w.say(t, "+15550002222", "start"); !strings.Contains(got, "not open in your country") {
 		t.Fatalf("country: %q", got)
 	}
+	// Not offered first what is then refused; a customer still may write.
+	if got := w.send(t, "+15550002223", whatsapptest.Text("hello")); len(got) != 1 || !strings.Contains(got[0].Text, "not open in your country") ||
+		fmt.Sprint(buttonIDs(got[0].Buttons)) != "[su:have su:customer]" {
+		t.Fatalf("offered in another country: %+v", got)
+	}
 	w.srv.ChatSignup.Countries = []string{"234", "1"}
 	if got := w.say(t, "+15550002222", "start"); !strings.Contains(got, "Reply *Yes*") {
 		t.Fatalf("a country added: %q", got)
@@ -511,6 +516,19 @@ func TestBindingDormant(t *testing.T) {
 	// Set once from the chat: holding the chat does not replace it.
 	if got := w.say(t, ada, "change pin"); !strings.Contains(got, "You have a PIN already") {
 		t.Fatalf("change pin: %q", got)
+	}
+
+	// A week before it rests, they are told once, in the bell and there.
+	if _, err := w.env.DB.Admin.Exec(ctx, `UPDATE whatsapp_bindings SET last_active_at = now() - interval '84 days' WHERE user_id = $1`, user); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		w.tick(t)
+		w.srv.ResetLimiters() // the sweep runs once an hour
+	}
+	var told int
+	if err := w.env.DB.Admin.QueryRow(ctx, `SELECT count(*) FROM notifications WHERE user_id = $1 AND title LIKE 'Write to Taskiem on WhatsApp by %'`, user).Scan(&told); err != nil || told != 1 {
+		t.Fatalf("told the chat is about to rest: %d %v", told, err)
 	}
 
 	// Silent 91 days: dormant, sent nothing, and asked for the PIN.

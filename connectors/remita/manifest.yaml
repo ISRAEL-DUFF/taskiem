@@ -9,7 +9,7 @@ manifest: connector/v1
 id: remita
 version: 1.0.0
 name: Remita
-description: Remita invoices (RRR) and their status, payment notifications, and Funds Transfer single and bulk payments with status, bank list and name enquiry.
+description: "Make Remita invoices (RRR) and see whether they are paid, hear of payments, and send money to one bank account or many, on Remita."
 category: payments
 kind: rail
 regions: [NG]
@@ -286,6 +286,7 @@ triggers:
   # array is its own event. Run get_invoice before releasing value.
   invoice_payment:
     type: webhook
+    title: "An invoice was paid"
     verify: { scheme: query_secret, query: token, secret_field: callback_token }
     ack: { status: 200, body: Ok, content_type: text/plain }
     events: [payment_notification]

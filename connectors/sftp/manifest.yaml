@@ -13,7 +13,7 @@ manifest: connector/v1
 id: sftp
 version: 1.0.0
 name: SFTP
-description: Upload, download, list, move and delete files on an SFTP server, with the server's host key pinned.
+description: "Send, fetch, list, move and delete files on another company's file server (SFTP), after checking that it is the right server."
 category: storage
 auth:
   type: custom

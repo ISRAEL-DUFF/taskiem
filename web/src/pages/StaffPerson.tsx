@@ -19,7 +19,6 @@ import {
   profileForm,
   profileProblem,
   profileRequest,
-  roleWords,
   rotaWords,
   staffPayFill,
   type PayPer,
@@ -27,6 +26,7 @@ import {
   type StaffFigures,
   type StaffPayAccount,
   type StaffPersonView,
+  removeWords,
 } from "../lib/team";
 import { PaySheet } from "./PaySheet";
 import { InPayrollaCard } from "./Payroll";
@@ -78,7 +78,7 @@ export function StaffPerson({ onChanged }: { /** Beside the list: it is read aga
                 className="danger"
                 disabled={act.busy}
                 onClick={() =>
-                  confirm(`Remove ${name} from the business? They lose ${p.roles.map(roleWords).join(", ")}; what they did stays.`) &&
+                  confirm(removeWords(name, p.roles)) &&
                   void act.run(async () => {
                     await post(`/v1/staff/${encodeURIComponent(user)}/remove`);
                     onChanged?.();

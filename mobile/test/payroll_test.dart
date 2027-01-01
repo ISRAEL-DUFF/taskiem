@@ -19,6 +19,7 @@ import 'package:taskiem/app/config.dart' show taskiemUrl;
 import 'package:taskiem/app/route.dart';
 import 'package:taskiem/app/links.dart' show openOutside;
 import 'package:taskiem/app/session.dart';
+import 'package:taskiem/chat/invoices_page.dart' show shortDayToday;
 import 'package:taskiem/chat/payments_page.dart';
 import 'package:taskiem/chat/payroll_links.dart';
 import 'package:taskiem/chat/payroll_page.dart';
@@ -191,7 +192,10 @@ final _figures = {
 };
 
 void main() {
-  setUpAll(loadFonts);
+  setUpAll(() {
+    shortDayToday = () => DateTime.utc(2026, 12, 1);
+    return loadFonts();
+  });
 
   Future<void> settle(WidgetTester t) async {
     for (var i = 0; i < 8; i++) {
@@ -264,7 +268,7 @@ void main() {
   testWidgets('not connected: payroll runs in Payrolla, and how to connect it; a refusal said in its words', (t) async {
     phone(t);
     final api = _Api();
-    api.routes['GET /v1/payroll'] = (_) => {'connected': false, 'runs': <Object>[]};
+    api.routes['GET /v1/payroll'] = (_) => {'connected': false, 'is_owner': true, 'runs': <Object>[]};
     await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: PayrollPage(auth: api.auth())));
     await settle(t);
     expect(find.text('Pay everyone from here'), findsOneWidget);
@@ -273,6 +277,18 @@ void main() {
     expect(find.text('Connect Payrolla'), findsOneWidget);
     expect(find.text('Staff in Payrolla'), findsNothing);
     await snap(t, 'payroll-not-connected');
+
+    // Somebody else is told whom to ask, with nothing to press.
+    api.routes['GET /v1/payroll'] = (_) => {'connected': false, 'is_owner': false, 'runs': <Object>[]};
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: PayrollPage(key: UniqueKey(), auth: api.auth(owner: false))));
+    await settle(t);
+    expect(find.textContaining('Ask the owner to connect Payrolla.'), findsOneWidget);
+    expect(find.text('Connect Payrolla'), findsNothing);
+    api.routes['GET /v1/payroll'] = (_) => {'connected': false, 'ended': true, 'is_owner': false, 'runs': <Object>[]};
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: PayrollPage(key: UniqueKey(), auth: api.auth(owner: false))));
+    await settle(t);
+    expect(find.text('The owner has been told.'), findsOneWidget);
+    expect(find.text('Reconnect Payrolla'), findsNothing);
 
     const words = 'Your Payrolla key cannot read this: in Payrolla, Settings → Connected apps, make a key with the Read payroll and Read employees permissions and reconnect it in Taskiem.';
     api.routes['GET /v1/payroll'] = (_) => _err(409, 'scope_required', words);
@@ -428,6 +444,35 @@ void main() {
     await settle(t);
     expect(find.text('Salaries'), findsOneWidget);
     expect(find.textContaining('In Payrolla'), findsNothing);
+    expect(find.text('Add to payroll'), findsNothing);
+  });
+
+  testWidgets('a staff member’s page: Add to payroll for one who prepares payroll, saying when they look to be on it already', (t) async {
+    phone(t, 1400);
+    final api = _Api();
+    api.routes['GET /v1/staff/U2'] = (_) => {..._person, 'payrolla': null};
+    api.routes['GET /v1/staff/U2/figures'] = (_) => _figures;
+    api.routes['GET /v1/payroll/team'] = (_) => {
+      'team': <Object>[],
+      'staff': [
+        {'user_id': 'U2', 'name': 'Tunde', 'phone': '+2348031110000', 'on_payroll': {'employee_id': 'e-1', 'name': 'Tunde Bakare', 'by': 'phone'}},
+      ],
+      'may': {'prepare': true, 'approve': false, 'see_pay': true},
+      'connection': 'payrolla',
+    };
+    final auth = api.auth(owner: false);
+    // To see the payroll is not to add to it.
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: StaffPersonPage(auth: auth, user: 'U2')));
+    await settle(t);
+    expect(find.text('Add to payroll'), findsNothing);
+    auth.me = Me.fromJson({...auth.me!.toJson(), 'permissions': ['member.manage', 'payroll.prepare']});
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: StaffPersonPage(key: UniqueKey(), auth: auth, user: 'U2')));
+    await settle(t);
+    await t.tap(find.text('Add to payroll'));
+    await settle(t);
+    expect(find.text('Add someone to payroll'), findsOneWidget);
+    expect(find.text('Looks like Tunde Bakare, already on payroll (same phone)'), findsOneWidget);
+    await snap(t, 'payroll-add-looks-like');
   });
 
   testWidgets('Payments: Payroll beside Pay several people, for those with payroll.read', (t) async {

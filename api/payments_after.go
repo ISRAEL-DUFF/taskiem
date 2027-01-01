@@ -262,6 +262,10 @@ func payeeWordsFor(l lang.Tag, business string, x payment) string {
 	case "failed", "reversed":
 		return tr(l, "wa.pay.payee.back", "business", business, "amount", amount, "date", day)
 	}
+	if x.Purpose == "other" && x.PurposeNote == "" {
+		// Not said what for: not "for other".
+		return tr(l, "wa.pay.payee.paid_plain", "business", business, "amount", amount, "date", day, "last4", last4)
+	}
 	return tr(l, "wa.pay.payee.paid", "business", business, "amount", amount, "for", what, "date", day, "last4", last4)
 }
 

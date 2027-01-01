@@ -51,7 +51,7 @@ Press **Test workflow**, then open a step to see these under **What came in**.
 
 | Name in the step | What it is |
 | --- | --- |
-| **From** | Who sent it: the address and the name, as one piece |
+| **From** | Who sent it: the address and the name, together or each alone |
 | **To**, **Cc**, **Reply to** | The other addresses on it |
 | **Subject** | The subject line |
 | **Date** | When it was sent |

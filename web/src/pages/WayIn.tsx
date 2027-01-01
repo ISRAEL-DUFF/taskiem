@@ -59,6 +59,7 @@ export function CodeField({
   onResend,
   label = "6-digit code",
   sms = true,
+  resend = "whatsapp",
   testCode,
 }: {
   code: string;
@@ -68,6 +69,8 @@ export function CodeField({
   onResend: (via: "whatsapp" | "sms") => void;
   label?: string;
   sms?: boolean;
+  /** How Send a new code sends it: the way the last one went. */
+  resend?: "whatsapp" | "sms";
   /** Staging's test mode: the code itself. */
   testCode?: string;
 }) {
@@ -88,7 +91,7 @@ export function CodeField({
         {left > 0 ? (
           <span>You can ask for a new code in {countdown(left)}.</span>
         ) : (
-          <button type="button" className="link" disabled={busy} onClick={() => onResend("whatsapp")}>
+          <button type="button" className="link" disabled={busy} onClick={() => onResend(resend)}>
             Send a new code
           </button>
         )}
@@ -363,7 +366,7 @@ export function WayIn() {
             });
           }}
         >
-          <CodeField code={code} setCode={setCode} left={left} busy={act.busy || done} onResend={(how) => void act.run(() => send(phone, how), false)} sms={via !== "sms" && !testModeVia(via)} testCode={testCode} />
+          <CodeField code={code} setCode={setCode} left={left} busy={act.busy || done} onResend={(how) => void act.run(() => send(phone, how), false)} sms={via !== "sms" && !testModeVia(via)} resend={via === "sms" ? "sms" : "whatsapp"} testCode={testCode} />
           <ErrorBox error={act.error} />
           <button className="primary" type="submit" disabled={act.busy || done || code.length !== 6}>
             {act.busy || done ? "Checking…" : "Continue"}
@@ -373,6 +376,9 @@ export function WayIn() {
           <button type="button" className="link" onClick={() => again(null)}>
             Use another number
           </button>
+        </p>
+        <p className="hint way-in-other">
+          <Link to={emailLink}>Sign in with email</Link>
         </p>
       </div>
     );

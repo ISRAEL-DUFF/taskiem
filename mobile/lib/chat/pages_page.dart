@@ -487,6 +487,19 @@ class _PageScreenState extends State<PageScreen> {
     }
   }
 
+  /// Pulled down: what tools worked out for the page (kept a minute
+  /// otherwise) is worked out again, as the web's Refresh.
+  Future<void> _workAgain() async {
+    if (_page?.blocks.any((b) => b.fromTool == true) ?? false) {
+      try {
+        await widget.auth.api.refreshPage(name: widget.name);
+      } on Object {
+        // Read as it stands: the page says for itself what is wrong.
+      }
+    }
+    await _load();
+  }
+
   void _set(String id, String v) {
     setState(() => _values[id] = v);
     unawaited(_load());
@@ -1186,7 +1199,7 @@ class _PageScreenState extends State<PageScreen> {
       sub: sole == null ? null : blockHead(sole),
       description: moves ? 'Tap a card to move it to another column.' : null,
       backLabel: widget.backLabel,
-      onRefresh: _load,
+      onRefresh: _workAgain,
       hero: _green(top, board),
       under: tabs == null ? null : _filter(tabs, under: true),
       children: children,

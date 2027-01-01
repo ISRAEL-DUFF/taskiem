@@ -88,7 +88,7 @@ Connecting to Payrolla may not be on yet for every business.
 3. Read the question. It has the name, the amount, the month and what the person takes home now.
 4. Say `yes`. `no` changes nothing.
 
-**What happens next:** you read "Bonus added" or "Deduction added", and the payroll is worked out again. In chat you read what the person takes home now, and what it was. Look at their **Net pay**: a ₦100,000 bonus adds less than ₦100,000 to it, because tax is taken off. A deduction can also lower it by less than you typed. If somebody owes you ₦20,000 exactly, check that the net pay went down by what you agreed.
+**What happens next:** you read "Bonus added" or "Deduction added", and the payroll is worked out again. In chat you read what the person takes home now, and what it was. Look at their **Net pay**: a ₦100,000 bonus adds less than ₦100,000 to it, because tax is taken off. A deduction can also lower it by less than you typed: the form says "Taken off before tax, so their pay falls by a little less than this." If somebody owes you ₦20,000 exactly, check that the net pay went down by what you agreed.
 
 The person is not told. They see it on their payslip, after the payroll is locked.
 

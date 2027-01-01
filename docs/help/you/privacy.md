@@ -35,7 +35,7 @@ It is about businesses. What other people see of you is on another page, Privacy
 ## Where to find it
 
 - **Web:** if you are in a business, press its name at the top of the menu, then **You**. Press **Settings**, go down to **Privacy and your account**, and beside **Privacy** press **See privacy**.
-- **Phone:** if you are in a business, tap **Chats**, the three dots, **Switch to You or a business**, then **You**. Tap the three dots, **Settings**, then **Privacy** under **Businesses**.
+- **Phone:** if you are in a business, tap **Chats**, the three dots, **Switch to You or a business**, then **You**. Tap the three dots, **Settings**, then **Privacy** under **Notifications and privacy**.
 - **Chat:** no. You cannot open it by typing.
 
 ## Who can use it
@@ -81,7 +81,7 @@ Anybody with a Taskiem account, for themselves only. No business can see this pa
 1. On **You**, tap the three dots, **Settings**, then **Privacy**.
 2. Go down to **Businesses that have your number**.
 
-**What happens next:** nothing is sent. The list has only businesses you ordered from or chat with in Taskiem. A business can have your number another way, such as WhatsApp, and not be there.
+**What happens next:** nothing is sent. The list has only businesses you ordered from or chat with in Taskiem. A business can have your number another way, such as WhatsApp or an invoice, and not be there. The page says so too.
 
 **To undo it:** nothing to undo. A business does not leave the list when you archive or block it.
 
@@ -93,7 +93,7 @@ Read this first. After a business erases you, that chat is closed for good. You 
 
 1. On **You**, press **Settings**, then **See privacy**.
 2. Beside the business, press **Ask in the chat**. If you have no chat with it, press **Start a chat**.
-3. Write what you want, such as "Please erase the details you keep about me", and send it.
+3. The start of the message is written for you: "Hello, please erase the details you keep about me:". Finish it and send it.
 
 **On the phone**
 
@@ -103,7 +103,7 @@ Read this first. After a business erases you, that chat is closed for good. You 
 
 **What happens next:** the business reads your message. Sending it erases nothing by itself: an owner of the business has to do it. The page says that, under Nigeria's Data Protection Act, a business must do so, "unless the law makes it keep a record (for tax, say)". This page does not know the number of days the law gives the business. The business's own list of orders and invoices keeps the amounts and dates.
 
-Taskiem does not send you a message when it is done. When you open the chat, the line "This business erased your details from its records, so this conversation is closed." is there in place of the box to write in. You can still read your side of the chat.
+When it is done, your phone or browser with notifications on shows that the business erased your details, and the business leaves the list on this page. When you open the chat, the line "This business erased your details from its records, so this conversation is closed." is there in place of the box to write in. You can still read your side of the chat.
 
 **To undo it:** before it is done, write to the business that you changed your mind. After, nobody can bring it back.
 
@@ -131,7 +131,7 @@ There is nothing to set up on this page. What other people may see is set in Pri
 
 ## Messages it sends
 
-Opening the page sends nothing. The business gets only the message you write. Taskiem sends you no message when a business erases your details.
+Opening the page sends nothing. The business gets only the message you write. When a business erases your details, Taskiem tells you with a notification, if they are on. It sends no SMS or email about it.
 
 ## If something goes wrong
 
@@ -139,7 +139,7 @@ Opening the page sends nothing. The business gets only the message you write. Ta
 | --- | --- | --- |
 | "No business has your number through Taskiem yet." or **None yet** | You have no order and no chat with a business on this account. | Nothing. |
 | "This business erased your details from its records, so this conversation is closed." | An owner of the business erased you. | You can read the chat, but not write or order there any more. For something you still need, use the phone number or address of the business. |
-| The business erased you, but is still on the list | The list still counts the old chat. | Nothing. Open the chat: it says if it is closed. |
+| The business erased you, but is still on the list | It still has an order with your number, or the page was opened before. | Open the page again. Open the chat: it says if it is closed. |
 | An order is gone from **Orders** | The business erased your details. | If the order is not finished, call the business. |
 | "Add your phone number first: businesses need it for your orders and deliveries." | Your account has no phone number. | Add it in **Settings** on **You**. |
 | "This business is not taking messages from you." | The business blocked you, so you cannot ask it there. | Use **Report** in the chat, or call the business. |

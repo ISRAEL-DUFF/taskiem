@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { adLines, averageWords, spentOn, countedFromWords, orderedSide, funnelFormName, funnelSourceName, funnelSteps, funnelWords, overWords, type Funnel, type FunnelStep, cancelWords, codeLine, codeWords, confirmLine, countWords, duration, extraWords, firstCallLine, riderTimeWords, speedTiles, timeWords, failWords, madeWords, pct, rateTiles, rateWords, reasonRows, repeatTile, repeatWords, riderRateWords, topFailWords, mineWords, moneyLines, moneyWords, nothingIn, percentText, rowName, ruleTyped, ruleValue, ruleWords, sourceLink, spendWords, type ProfitFigures, type ProfitRow, type SourceSpend } from "./profit";
+import { spentAlready, adLines, averageWords, spentOn, countedFromWords, orderedSide, funnelFormName, funnelSourceName, funnelSteps, funnelWords, overWords, type Funnel, type FunnelStep, cancelWords, codeLine, codeWords, confirmLine, countWords, duration, extraWords, firstCallLine, riderTimeWords, speedTiles, timeWords, failWords, madeWords, pct, rateTiles, rateWords, reasonRows, repeatTile, repeatWords, riderRateWords, topFailWords, mineWords, moneyLines, moneyWords, nothingIn, percentText, rowName, ruleTyped, ruleValue, ruleWords, sourceLink, spendWords, type ProfitFigures, type ProfitRow, type SourceSpend } from "./profit";
 
 const f = (over: Partial<ProfitFigures> = {}): ProfitFigures => ({
   orders: 100, confirmed: 62, delivered: 41, sales_kobo: 650000, goods_kobo: 400000, delivery_kobo: 200000, adverts_kobo: 150000, commission_kobo: 32500, made_kobo: -132500, ...over,
@@ -261,5 +261,13 @@ describe("from visit to delivered", () => {
     );
     expect(countedFromWords(f(s, "2026-12-20T00:00:00+01:00"), "2026-12-16T00:00:00+01:00")).toBe("Visits are counted from 20 Dec 2026, the day this was turned on, so these figures start that day.");
     expect(countedFromWords(f(s, "2026-12-16T00:00:00+01:00"), "2026-12-16T00:00:00+01:00")).toBe("");
+  });
+  it("finds what is entered already for a day or a month", () => {
+    const of = (id: string, day: string, whole_month: boolean) => ({ id, word: "fb", day, whole_month, amount_kobo: 500000, entered_by: "" });
+    const list = [of("a", "2026-12-20", false), of("b", "2026-12-01", true)];
+    expect(spentAlready(list, "fb", "2026-12-20", false)?.id).toBe("a");
+    expect(spentAlready(list, "fb", "2026-12-01", false)).toBeUndefined();
+    expect(spentAlready(list, "fb", "2026-12-20", true)?.id).toBe("b");
+    expect(spentAlready(list, "ig", "2026-12-20", false)).toBeUndefined();
   });
 });

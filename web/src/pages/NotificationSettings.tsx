@@ -11,6 +11,7 @@ import { onPrefs, readPrefs, writePrefs, playPing } from "../lib/chatNotify";
 import { ChatPush } from "./ChatPush";
 import { useAuth } from "../auth";
 import { areaOn } from "../lib/areas";
+import { isOwner } from "../lib/moneyRecognise";
 import {
   NOTICE_MODES,
   noticeMode,
@@ -217,7 +218,7 @@ export function NotificationSettings() {
       <ErrorBox error={view.error ?? act.error} />
       <section>
         <Items label="Notifications">
-          {groupRows(view.data?.settings).map((r) => (
+          {groupRows(view.data?.settings, isOwner(me?.roles)).map((r) => (
             <Row
               key={r.setting.group}
               icon="bell"

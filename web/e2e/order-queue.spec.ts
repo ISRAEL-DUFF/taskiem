@@ -216,6 +216,8 @@ test("the queue: stages, rows, ticks, Accept, the keys, Decline and Show more", 
   await page.keyboard.press("a");
   await expect(page.getByTestId("queue-notice")).toHaveText("Accepted 1");
   expect(q.sent[1]).toMatchObject({ action: "accept", references: ["OR-0002"] });
+  // The notice comes before the batch has ended: a key pressed until then does nothing.
+  await expect(page.getByTestId("queue-main")).toHaveAttribute("aria-busy", "false");
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("a");
   await expect.poll(() => q.sent.length).toBe(3);

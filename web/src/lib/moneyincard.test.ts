@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  alertsBesides,
   matchBody,
   moneyInLine,
   moneyInQuestion,
@@ -40,6 +41,17 @@ describe("money in, in the chat", () => {
     expect(moneyInLine({ ...card, from: "", state: "none", at: "2026-12-08T10:05:00Z" }, now)).toBe("into Paystack (main) · 8 Dec, 11:05 · fits no invoice");
     expect(moneyInQuestion(sug)).toBe("Is this for INV-0002, ₦85,000 due from L•••?");
     expect(moneyInQuestion({ ...sug, kind: "order", number: "AK-7QX4KD", customer: "" })).toBe("Is this for order AK-7QX4KD, ₦85,000 due?");
+  });
+
+  it("does not ask twice about one payment while its card asks", () => {
+    const alerts = [{ key: "unmatched:e1" }, { key: "unmatched:e2" }, { key: "overdue:i1" }];
+    const at = (state: MoneyInCard["state"]) => [{ kind: "money_in", text: JSON.stringify({ ...card, state }) }, { kind: "text", text: "Hello" }];
+    expect(alertsBesides(alerts, at("ask"))?.map((a) => a.key)).toEqual(["unmatched:e2", "overdue:i1"]);
+    expect(alertsBesides(alerts, at("none"))).toHaveLength(2);
+    // Put off, or answered: the alert is what is left to ask.
+    expect(alertsBesides(alerts, at("later"))).toHaveLength(3);
+    expect(alertsBesides(alerts, undefined)).toHaveLength(3);
+    expect(alertsBesides(undefined, at("ask"))).toBeUndefined();
   });
 
   it("puts the nearest amounts first and keeps two", () => {

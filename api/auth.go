@@ -1116,6 +1116,7 @@ func (s *Server) acceptInvitation(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	s.toldAnswer(ctx, tenant, p.UserID, "", " joined ", "As "+roleWords(roles)+".")
 	out := map[string]any{"tenant_id": tenant, "roles": nonNil(roles)}
 	if p.Personal {
 		// Now a member: the person's own session moves into the business,
@@ -1225,10 +1226,17 @@ func (s *Server) listKeys(w http.ResponseWriter, r *http.Request) {
 		ExpiresAt   time.Time  `json:"expires_at"`
 		LastUsedAt  *time.Time `json:"last_used_at"`
 		RevokedAt   *time.Time `json:"revoked_at"`
+		// The one environment it is limited to; "" for all.
+		Environment string `json:"environment"`
+		// Whose it is: it stops when they leave (resolve).
+		Owner     string `json:"owner"`
+		OwnerLeft bool   `json:"owner_left"`
 	}
 	var out []key
 	err := s.tx(r, func(tx pgx.Tx) error {
-		rows, err := tx.Query(r.Context(), `SELECT id, name, prefix, permissions, expires_at, last_used_at, revoked_at FROM api_keys ORDER BY created_at DESC`)
+		rows, err := tx.Query(r.Context(), `SELECT k.id, k.name, k.prefix, k.permissions, k.expires_at, k.last_used_at, k.revoked_at, COALESCE(k.environment, ''),
+				COALESCE(NULLIF(u.name, ''), u.email, ''), k.owner_id IS NULL OR u.id IS NULL OR u.status <> 'active' OR NOT EXISTS (SELECT 1 FROM memberships m WHERE m.user_id = k.owner_id)
+			FROM api_keys k LEFT JOIN users u ON u.id = k.owner_id ORDER BY k.created_at DESC`)
 		if err != nil {
 			return err
 		}

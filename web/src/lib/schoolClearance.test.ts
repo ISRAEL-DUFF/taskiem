@@ -57,6 +57,7 @@ describe("the words", () => {
   it("builds the list's path", () => {
     expect(clearancePath({})).toBe("/v1/schools/clearance");
     expect(clearancePath({ term: "t1", class: "c1" }, "csv", true)).toBe("/v1/schools/clearance?term=t1&class=c1&format=csv&reveal=true");
+    expect(clearancePath({ class: "c1" }, "csv", false, false)).toBe("/v1/schools/clearance?class=c1&format=csv&amounts=false");
   });
   it("lines up an override", () => {
     expect(overrideLine(override)).toBe("First term 2026/2027: Bereavement in the family (20 Oct 2026 to 11 Dec 2026)");

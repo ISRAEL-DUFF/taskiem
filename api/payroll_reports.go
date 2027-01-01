@@ -200,7 +200,13 @@ func (s *Server) reportsSays(ctx context.Context, p *Principal, err error) error
 		return refusePay(http.StatusConflict, "scope_required", "Ask the owner to allow Read statutory reports in Payrolla.")
 	}
 	conn, _ := s.payrollaConnection(ctx, p.TenantID)
-	return s.payrollaSays(ctx, p, conn, err)
+	err = s.payrollaSays(ctx, p, conn, err)
+	var pr payRefused
+	if errors.As(err, &pr) && pr.code == "payrolla_refused" {
+		// They only opened a page: nothing of theirs was turned down.
+		return refusePay(http.StatusBadGateway, "payrolla_refused", "Payrolla couldn't show this just now. Try again in a minute.")
+	}
+	return err
 }
 
 // getPayrollSettings is GET /v1/payroll/settings: the setup in words.

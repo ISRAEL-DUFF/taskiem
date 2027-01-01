@@ -209,10 +209,10 @@ func (s *Server) sendInvitation(ctx context.Context, email, tenant, partner stri
 
 `, base)
 	}
-	body := fmt.Sprintf(`You are invited to %s on Taskiem%s, as %s.
+	body := fmt.Sprintf(`You are invited to %s on Taskiem%s%s.
 
 %sIf you did not expect this, ignore this email: nothing happens unless you accept.
-`, tenant, via, roleWords(roles), how)
+`, tenant, via, asRoles(roles), how)
 	if err := s.sendMail(ctx, email, "You are invited to "+tenant+" on Taskiem", body); err != nil {
 		s.Logger.Error("invitation email not sent", "err", err)
 		return err

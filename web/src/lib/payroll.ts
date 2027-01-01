@@ -169,6 +169,16 @@ export function suggestionWords(s: NonNullable<PayrollStaffMember["suggested"]>)
   return `Looks like ${s.name} in Payrolla (same ${s.by === "phone" ? "phone number" : "email"})`;
 }
 
+/** Who is still to link: "2 of 5 staff are linked. 3 people in Payrolla are
+ * linked to nobody here." (those who left are not counted). */
+export function linkedCounts(v: Pick<PayrollStaffView, "staff" | "employees">): string {
+  const linked = v.staff.filter((s) => s.payrolla).length;
+  const free = v.employees.filter((e) => e.linked_to === null && e.status !== "TERMINATED").length;
+  const parts = v.staff.length > 0 ? [`${linked} of ${v.staff.length} staff ${linked === 1 ? "is" : "are"} linked.`] : [];
+  if (free > 0) parts.push(`${free === 1 ? "1 person in Payrolla is" : `${free} people in Payrolla are`} linked to nobody here.`);
+  return parts.join(" ");
+}
+
 /** The employees a staff member may be linked to: those not already
  * someone else's, those still employed first. */
 export function choosable(employees: PayrollaEmployee[], user: string): PayrollaEmployee[] {

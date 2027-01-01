@@ -178,7 +178,7 @@ void main() {
     await t.tap(find.bySemanticsLabel(RegExp('^Pay bills from Taskiem')).last);
     await settle(t);
     expect(sent, contains('PUT /v1/bills/pay/settings {"on":false}'));
-    expect(find.text('Off: bills offer Pay by transfer only'), findsOneWidget);
+    expect(find.text('Off: not paid from your wallet; the other ways to pay stay'), findsOneWidget);
     await t.pump(const Duration(seconds: 4));
     await t.tap(find.bySemanticsLabel(RegExp('^Pay bills from Taskiem')).last);
     await settle(t);

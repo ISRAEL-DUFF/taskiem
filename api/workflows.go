@@ -1168,6 +1168,10 @@ type connectorInfo struct {
 	// TriggerOptions are the settings a trigger takes (config.options), as
 	// JSON Schema, for those that declare them.
 	TriggerOptions map[string]json.RawMessage `json:"trigger_options,omitempty"`
+	// TriggerTitles and TriggerEvents are the triggers' titles and the
+	// events each hears, for those whose manifest says them.
+	TriggerTitles map[string]string   `json:"trigger_titles,omitempty"`
+	TriggerEvents map[string][]string `json:"trigger_events,omitempty"`
 	// Capabilities are a rail's (rule 16), sorted; absent for the others.
 	Capabilities []string `json:"capabilities,omitempty"`
 	// OAuthLinkable says whether a connector that declares auth.oauth2
@@ -1203,6 +1207,18 @@ func (s *Server) listConnectors(w http.ResponseWriter, r *http.Request) {
 		}
 		for name, t := range m.Triggers {
 			info.Triggers = append(info.Triggers, name)
+			if t.Title != "" {
+				if info.TriggerTitles == nil {
+					info.TriggerTitles = map[string]string{}
+				}
+				info.TriggerTitles[name] = t.Title
+			}
+			if len(t.Events) > 0 {
+				if info.TriggerEvents == nil {
+					info.TriggerEvents = map[string][]string{}
+				}
+				info.TriggerEvents[name] = t.Events
+			}
 			if len(t.Options) > 0 {
 				if info.TriggerOptions == nil {
 					info.TriggerOptions = map[string]json.RawMessage{}

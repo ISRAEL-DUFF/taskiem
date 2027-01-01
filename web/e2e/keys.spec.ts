@@ -23,13 +23,13 @@ test("encryption keys: rotate the tenant key with step-up, and a customer key is
   const ctx = await browser.newContext();
   const keys = await ctx.newPage();
   await signIn(keys, "keys@e2e.test");
-  await keys.getByRole("link", { name: "Encryption keys" }).click();
+  await keys.goto("/settings/keys");
   await expect(keys.getByRole("heading", { name: "Encryption keys" })).toBeVisible();
-  await expect(keys.getByTestId("keys-summary")).toContainText("wrapped by Taskiem's key");
+  await expect(keys.getByTestId("keys-summary")).toContainText("locked by Taskiem's key");
 
   // Without a second factor, a key change is refused with where to add one.
-  keys.once("dialog", (d) => void d.accept());
-  await keys.getByRole("button", { name: "Rotate tenant key" }).click();
+  // It is not asked "are you sure" first, as there is nothing to say yes to.
+  await keys.getByRole("button", { name: "Change the main key" }).click();
   await expect(keys.getByRole("dialog")).toContainText("add a passkey or an authenticator app");
   await keys.getByRole("dialog").getByRole("button", { name: "Cancel" }).click();
 
@@ -40,15 +40,15 @@ test("encryption keys: rotate the tenant key with step-up, and a customer key is
   const secret = ((await keys.getByTestId("totp-secret").textContent()) ?? "").trim();
   await keys.getByLabel("Code from the app").fill(totp(secret));
   await keys.getByRole("button", { name: "Confirm" }).click();
-  await expect(keys.getByText("An authenticator is enrolled.")).toBeVisible();
+  await expect(keys.getByText("Your authenticator app is set up.")).toBeVisible();
 
-  await keys.getByRole("link", { name: "Encryption keys" }).click();
+  await keys.goto("/settings/keys");
   keys.once("dialog", (d) => void d.accept());
-  await keys.getByRole("button", { name: "Rotate tenant key" }).click();
+  await keys.getByRole("button", { name: "Change the main key" }).click();
   const confirm = keys.getByRole("dialog");
   await confirm.getByLabel("Code from your authenticator app").fill(totp(secret, 1));
   await confirm.getByRole("button", { name: "Confirm", exact: true }).click();
-  await expect(keys.getByRole("status")).toContainText(/Version \d+ is current/);
+  await expect(keys.getByRole("status")).toContainText(/Version \d+ is in use/);
   await expect(keys.getByRole("cell", { name: "current" })).toBeVisible();
 
   // Bring your own key: nothing is saved unless the key works. A plain
@@ -61,6 +61,6 @@ test("encryption keys: rotate the tenant key with step-up, and a customer key is
   await byok.getByTestId("byok-agree").check();
   await byok.getByRole("button", { name: "Verify and use this key" }).click();
   await expect(byok.getByRole("alert")).toContainText("https");
-  await expect(keys.getByTestId("keys-summary")).toContainText("wrapped by Taskiem's key");
+  await expect(keys.getByTestId("keys-summary")).toContainText("locked by Taskiem's key");
   await ctx.close();
 });

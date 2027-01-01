@@ -50,7 +50,7 @@ Taskiem keeps the items and prices as the other tool has them. It does not check
 
 ## Who can use it
 
-Owners and admins, and a person with the **Desk manager** role. A sales person does not see this part of the desk. They see the orders that came, with "From woocommerce", "From file" or "From plain".
+Owners and admins, and a person with the **Desk manager** role. A sales person does not see this part of the desk. They see the orders that came, with "From WooCommerce", "From A file" or "From Another website or tool", and the shop's own number for the order.
 
 It needs the **E-commerce** part, which an owner turns on in **Settings**, **What your business uses**. When that part is off, the links take no orders.
 
@@ -106,8 +106,8 @@ You need somebody who writes code for that website. You make the link, and they 
 1. Open **Desk** and go to **Orders from other tools**.
 2. Press **Add a link for a tool** and type a **Name**.
 3. Under **What sends the orders**, choose **Another tool**, and press **Add**.
-4. Copy the **Link** and the **Secret**, and press **I have copied it**.
-5. Send both to that person, with the part of this page called "For the person who writes the code".
+4. Copy the **Link**, the **Secret** and what is under **How to send an order**, and press **I have copied it**.
+5. Send all three to that person. The part of this page called "For the person who writes the code" says more.
 
 **On the phone**
 
@@ -252,17 +252,17 @@ Taskiem sends no message to the buyer when an order comes in. After that:
 | The order given to them, in their chat | The sales person, if they linked WhatsApp or Telegram | The order reaches the desk | As for any other order |
 | "Ada's Kitchen: Your order AD-UEAQ6S is confirmed. We will deliver it soon." | The buyer | A sales person presses **Confirmed** | As for any other order |
 
-The number in the buyer's message is Taskiem's own, not your website's. Tell your sales people to say your shop's name first when they call.
+The number in the buyer's message is Taskiem's own, not your website's. The order on the desk shows yours too, as "The shop's number: 1045". Tell your sales people to say your shop's name and that number when they call.
 
-The bell tells owners, admins and desk managers when an order from a link could not come in, and why. It also tells them when a WooCommerce order that is here was cancelled, refunded or failed there. Nobody is told when a link stops working. Look at **Last heard from** beside the link now and then.
+Owners, admins and desk managers are told when an order from a link could not come in, and why. They are also told when a WooCommerce order that is here was cancelled, refunded or failed there. It comes in the bell, and in the chat each one linked. Nobody is told when a link stops working. Look at **Last heard from** beside the link now and then.
 
 ## If something goes wrong
 
 | What you see | Why | What to do |
 | --- | --- | --- |
 | The link says "No order yet" | The other tool is not sending, or has the wrong link or secret. | In WooCommerce, check that both webhooks are active, with the right link and secret. If you lost the secret, add a new link. |
-| One WooCommerce order did not come, and others did | It is not yet paid, or was cancelled, refunded or already completed. Or the phone is not a Nigerian mobile number, or there is no name. The bell tells you about the last two. | Look at the order in WooCommerce. If the phone is wrong, get the right number and bring the order in with a file of one row. |
-| The order was cancelled on your website, but it is still on the desk | Taskiem does not cancel it by itself, because a rider may be on the way. The bell tells you. | Open it on the desk and press **Cancelled** too. |
+| One WooCommerce order did not come, and others did | It is not yet paid, or was cancelled, refunded or already completed. Or the phone is not a Nigerian mobile number, or there is no name. You are told about the last two, in the bell and in the chat you linked. | Look at the order in WooCommerce. If the phone is wrong, get the right number and bring the order in with a file of one row. |
+| The order was cancelled on your website, but it is still on the desk | Taskiem does not cancel it by itself, because a rider may be on the way. You are told, in the bell and in the chat you linked. | Open it on the desk and press **Cancelled** too. |
 | The orders came, but not to the desk | The form they join is not on the desk. | Turn the form on under **Order forms** on **Desk**. The ones that came before are in **Orders**. |
 | "the order's signature does not match the secret of this link" (to the other tool) | The secret there is wrong, or belongs to another link. | Put the right secret. If you do not have it, add a new link. |
 | "the file is not a CSV with a first row of column names and at least one order" | It is an Excel file, or it is empty. | Save the sheet as CSV and choose that file. |
@@ -274,7 +274,6 @@ The bell tells owners, admins and desk managers when an order from a link could 
 | "Row 7: The order has no buyer's name." | The name is empty. | Type it. |
 | "already here", but the order is new | Its `ref` was used before, for the same phone number. | Give it a `ref` of its own and bring it in again. |
 | "Another row of this order could not be read, so none of it was brought in." | An order of several rows has a wrong one. | Correct that row and bring the file in again. |
-| A red message stays after a good file | It is from the file before. | Read the line that says how many orders were brought in. |
 | "a business keeps up to 10 links for orders; remove one first" | You have 10 links. | Remove one you no longer use. |
 | No rider is offered the order | No rider covers the area as it is written, such as Surulere. | Open the order and press **Choose the rider**. |
 | There is no **Orders from other tools** on your desk | Your role does not manage the desk. | Ask an owner. |
@@ -307,7 +306,7 @@ No. They are the prices of the other tool, with its delivery fee, tax and discou
 The link alone does nothing, because each order must be signed with the secret. Give the secret only to the person who sets it up. Taskiem never asks you for it.
 
 **How do I see how much my website brings?**
-Open **Profit** and go to **By source**. The orders are under `woocommerce`, `plain` or `file`.
+Open **Profit** and go to **By source**. The orders are under "WooCommerce", "Another website or tool" or "A file". Orders from two WooCommerce shops are counted together.
 
 ## Related
 

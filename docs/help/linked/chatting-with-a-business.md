@@ -172,7 +172,7 @@ Only the person who sent it can edit it, and only for 30 minutes. Cards, voice n
 
 You cannot edit from chat.
 
-**What happens next:** both businesses see the new words and "Edited". Those of them who got it on Telegram or Slack see it change. On WhatsApp they get the new words again, starting "Edited:". A notification they already have keeps the old words.
+**What happens next:** both businesses see the new words and "Edited". Those of them who got it on Telegram or Slack see it change. On WhatsApp they get the new words again, starting "Edited:". The bell in Taskiem shows the new words too. A notification already on a phone keeps the old ones.
 
 **To undo it:** edit it again inside the 30 minutes.
 
@@ -460,7 +460,7 @@ You cannot report a business from chat.
 
 ### Chat tools: Name a business to message it
 
-- **What it does:** turns on the tools button in chats with businesses, and writing `@` and a name to message a business from your chat with Taskiem.
+- **What it does:** turns on the tools button in chats with businesses, with **Their shop**, **Book** and **Make an offer**, and writing `@` and a name to message a business from your chat with Taskiem.
 - **Choices:** on or off.
 - **Starts as:** off for a new business. A delivery business starts with it on.
 - **When you change it:** it changes at once, for everyone in your business.

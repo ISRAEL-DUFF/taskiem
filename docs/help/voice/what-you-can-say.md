@@ -109,10 +109,13 @@ Voice may not be on yet for every business. See Talk to Taskiem (`voice/talk-to-
 | "2 bottles of Coke spoil" | Takes 2 off at once |
 | "lost 1 bottle of Coke" | Takes 1 off at once |
 | "used 2 bottles of Coke" | Takes 2 off at once |
+| "remove 2 bottles of Coke" | Shows the change, then asks. Say "spoil", "lost" or "used" to give the reason |
 | "add 10 bottles of Coke" | Asks "Shall I do it?" first |
 | "count Coke 30" | Shows 66 → 30, then asks. Use it after you count the shelf |
 | "counted 30 bottles of Coke" | Sets Coke to 30 at once |
-| "received 3 bags of onions from Mama Risi at 30,000" | Asks you to check, then adds 3 bags at that cost |
+| "Coke remain 30 bottles" | Shows 66 → 30, then asks |
+| "received 3 bags of onions from Mama Risi at 30,000" | Asks you to check, then adds 3 bags at ₦30,000 each |
+| "received 3 bags of onions for 90,000" | The same: 90,000 is what all 3 cost |
 
 **On the web**
 
@@ -298,10 +301,12 @@ For businesses that use **Schools**.
 | "what sells most" | The five best sellers this week |
 | "how many Coke do I have" | What is left in stock |
 | "how much is jollof rice" | Its price, and how many are left |
-| "who are my riders" | Your riders, and who is free |
+| "who are my riders", "who is free among my riders" | Your riders, and who is free |
+| "what is low in stock" | What is running out |
+| "what did you record last" | The last thing Taskiem wrote down for you |
 | "what bookings do I have today" | Today's bookings |
 | "what did I say about the fridge" | Your notes about it |
-| "open voice settings", "open payroll" | A button that opens the page |
+| "open voice settings", "open payroll" | A button that opens the page. In chat, a link |
 
 **On the web**
 
@@ -382,7 +387,7 @@ Nothing else on this page sends a message.
 | "Accept order … first" | You gave a rider an order you have not accepted | Accept the order, then say it again |
 | "Your stock of … was not lowered" | You sold something you keep in stock, but it is not in your products. The sale is recorded | Say the words it shows, such as "used 2 Fanta" |
 | "How many bottles is 1 carton?" | You count it in bottles, and Taskiem does not know the size of a carton | Say it again in bottles, or send the size in the words it shows, then say it again |
-| "Which order do you mean?" | Two customers with that first name have orders | Tap the right one. If you cannot tell them apart, open Orders and read the number |
+| "Which order do you mean?" | Two customers with that first name have orders | Tap the right one. If two orders look the same, each also shows its amount and when it came |
 | "I can't find an open order for Funke. Is it one of these?" | No open order has that name, or it was heard wrong | Tap the order if it is there. If not, look for it on the Orders page |
 | "Add this product?" and you meant a sale | Taskiem took your sale for a new product | Do not press **Yes**. Say it again and begin with "sold" |
 | "zobo is not in your products yet, so it has no price." | "same for" needs a price it knows | Say the whole sale with the amount |

@@ -590,6 +590,98 @@ func (s *Server) mintFormLinks(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, map[string]any{"links": out})
 }
 
+// listFormLinks are a form's one-time links, newest first (at most 1,000):
+// whom each is for, masked as when it was made, and whether it is still
+// waiting. The links themselves are kept only as hashes and never shown.
+func (s *Server) listFormLinks(w http.ResponseWriter, r *http.Request) {
+	if s.Forms == nil {
+		s.fail(w, r, pgx.ErrNoRows)
+		return
+	}
+	type link struct {
+		ID        uuid.UUID  `json:"id"`
+		To        string     `json:"to,omitempty"`
+		State     string     `json:"state"`
+		CreatedAt time.Time  `json:"created_at"`
+		ExpiresAt time.Time  `json:"expires_at"`
+		UsedAt    *time.Time `json:"used_at,omitempty"`
+	}
+	out := []link{}
+	err := s.tx(r, func(tx pgx.Tx) error {
+		f, err := s.getForm(r.Context(), tx, chi.URLParam(r, "id"))
+		if err != nil {
+			return err
+		}
+		rows, err := tx.Query(r.Context(), `SELECT id, bound_view, CASE WHEN used_at IS NOT NULL THEN 'used' WHEN expires_at > now() THEN 'waiting' ELSE 'ended' END,
+			created_at, expires_at, used_at FROM form_links WHERE endpoint_id = $1 ORDER BY created_at DESC, id LIMIT 1000`, f.ID)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var l link
+			var view []byte
+			if err := rows.Scan(&l.ID, &view, &l.State, &l.CreatedAt, &l.ExpiresAt, &l.UsedAt); err != nil {
+				return err
+			}
+			if view != nil {
+				var v forms.LinkView
+				if err := s.Forms.Keys.Open(forms.LinkViewAAD(l.ID.String()), view, &v); err != nil {
+					return err
+				}
+				l.To = v.Hint
+			}
+			out = append(out, l)
+		}
+		return rows.Err()
+	})
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"links": out})
+}
+
+// stopFormLinks stops links of a form that are still waiting: they end now,
+// as if their days were over. Used and ended ones stay as they are.
+func (s *Server) stopFormLinks(w http.ResponseWriter, r *http.Request) {
+	if s.Forms == nil {
+		s.fail(w, r, pgx.ErrNoRows)
+		return
+	}
+	var req struct {
+		Links []uuid.UUID `json:"links"`
+	}
+	if err := decodeBody(r, &req); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if len(req.Links) < 1 || len(req.Links) > 500 {
+		writeErr(w, http.StatusBadRequest, "choose 1 to 500 links")
+		return
+	}
+	var n int64
+	err := s.tx(r, func(tx pgx.Tx) error {
+		f, err := s.getForm(r.Context(), tx, chi.URLParam(r, "id"))
+		if err != nil {
+			return err
+		}
+		tag, err := tx.Exec(r.Context(), `UPDATE form_links SET expires_at = now() WHERE endpoint_id = $1 AND id = ANY($2) AND used_at IS NULL AND expires_at > now()`, f.ID, req.Links)
+		if err != nil {
+			return err
+		}
+		if n = tag.RowsAffected(); n == 0 {
+			return nil
+		}
+		return auditTx(r, tx, "form.links_stopped", "form:"+f.PublicID, map[string]any{"count": n})
+	})
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"stopped": n})
+}
+
 type submissionOut struct {
 	ID         uuid.UUID      `json:"id"`
 	Reference  string         `json:"reference"`

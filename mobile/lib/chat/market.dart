@@ -100,11 +100,11 @@ String kmShort(double? km) => kmWords(km).replaceFirst(' away', '');
 /// the phone's own question (`people_place.dart`), a test gives its own.
 PlaceFinder marketPlaceFinder = const DevicePlaceFinder();
 
-/// Where the person is, for Discover's market: asked of the phone only
-/// when they open Discover with no area chosen or pick Nearest, read once
-/// and kept while the app runs. Refused, off or not found: nothing is said
-/// and nothing is asked again while the app runs; the market shows its
-/// best matches, with no km. Never sent for a business: Find a business's
+/// Where the person is, for Discover's market: the phone asks them only when
+/// they pick Nearest, which says what it is for. Opening Discover with no
+/// area chosen reads it only where the phone allows it already. Read once and
+/// kept while the app runs. Refused, off or not found: the market shows its
+/// best matches, with no km, and Nearest tries again. Never sent for a business: Find a business's
 /// server reckons from the business's own place.
 class MarketPlace {
   MarketPlace._();
@@ -115,13 +115,20 @@ class MarketPlace {
   /// Where the person is, when known.
   static DiscoverLocation? get known => _at;
 
-  /// Asks the phone, once.
+  /// Asks the phone.
   static Future<DiscoverLocation?> find() {
-    if (_at != null || _gaveUp) return Future.value(_at);
-    return _asking ??= _ask();
+    if (_at != null) return Future.value(_at);
+    return _asking ??= _read();
   }
 
-  static Future<DiscoverLocation?> _ask() async {
+  /// Reads it where that asks the person nothing; once it could not be
+  /// found, not again (Nearest does).
+  static Future<DiscoverLocation?> findQuietly() async {
+    if (_at != null || _gaveUp || !await marketPlaceFinder.allowed()) return _at;
+    return find();
+  }
+
+  static Future<DiscoverLocation?> _read() async {
     try {
       final h = await marketPlaceFinder.here();
       _at = DiscoverLocation(lat: h.lat, lng: h.lng);

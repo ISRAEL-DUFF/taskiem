@@ -1194,7 +1194,7 @@ class _CustomerScreenState extends State<CustomerScreen> {
         BubbleHold(label: 'Message from the customer', onHold: (_) => _sel.hold(m.id), child: bubble),
         // A typed question answered at once.
         if (voice == null && v.answered.isNotEmpty)
-          Padding(padding: const EdgeInsets.fromLTRB(4, 2, 4, 0), child: Text('Answered at once: ${v.answered}', style: tkText(size: 12.5, lineHeight: 1.35, color: t.muted))),
+          Padding(padding: const EdgeInsets.fromLTRB(4, 2, 4, 0), child: Text('Answered at once: ${answeredShort(v.answered)}', style: tkText(size: 12.5, lineHeight: 1.35, color: t.muted))),
         if (v.order != null)
           VoiceOrderCard(
             order: v.order!,
@@ -1208,7 +1208,7 @@ class _CustomerScreenState extends State<CustomerScreen> {
                 if (!mounted) return '';
                 shop = await pickOneOf(
                   context,
-                  title: 'Where will they pick it up?',
+                  title: 'Pick up from',
                   icon: 'b-store',
                   choices: [for (final p in shops) ('${p['id']}', '${p['name'] ?? ''}', '${p['address'] ?? ''}'.trim())],
                 );

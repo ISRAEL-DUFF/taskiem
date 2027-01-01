@@ -384,7 +384,7 @@ class Auth extends ChangeNotifier {
   /// server's sentence, the same for any number.
   Future<String> sendCode(String phone) async {
     final r = await api.chatSigninStart(body: ChatSigninStartRequest(phone: phone));
-    return r.status ?? 'If this number is on a Taskiem account, we have sent a code to it on WhatsApp or Telegram.';
+    return r.status ?? 'If a Taskiem account can sign in with this number, a code is on its way to it on WhatsApp or Telegram.';
   }
 
   /// Signs in with the code.

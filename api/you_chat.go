@@ -135,6 +135,10 @@ var youPayWords = regexp.MustCompile(`^(send|pay|transfer|buy|airtime|data|recha
 // youOrderWords ask where the person's own order is.
 var youOrderWords = regexp.MustCompile(`\b(my orders?|where is my order|where's my order|track (my )?order|order status)\b`)
 
+// youPinWords ask for the person's PIN, which is set in Settings and never
+// typed in a chat.
+var youPinWords = regexp.MustCompile(`^(please )?((set|change|reset|forgot|i forgot|remove) )?((my|a|the) )?pin( code)?$`)
+
 // youMoneyWords answers "balance" and "my account number" on You, in any
 // language the person writes (lang.MatchYou: the word lists' You words):
 // the wallet's, or how to open it.
@@ -144,12 +148,8 @@ func (s *Server) youMoneyWords(ctx context.Context, c *chat, text string) (bool,
 		return false, nil
 	}
 	balance := ask == lang.YouBalance
-	var m *receiveMoney
-	if err := s.tenantTx(ctx, c.tenant.ID, func(tx pgx.Tx) error {
-		var err error
-		m, err = loadReceiveMoney(ctx, tx, c.tenant.ID)
-		return err
-	}); err != nil {
+	m, err := s.youWalletRow(ctx, c)
+	if err != nil {
 		return true, err
 	}
 	if m == nil {
@@ -166,6 +166,31 @@ func (s *Server) youMoneyWords(ctx context.Context, c *chat, text string) (bool,
 		return true, c.say(ctx, s, c.t("wa.receive.balance_unknown"))
 	}
 	return true, c.say(ctx, s, c.t("wa.receive.balance", "amount", invoicing.Naira(available)))
+}
+
+// youWalletRow is the wallet of the person whose You chat this is, nil
+// before they open it.
+func (s *Server) youWalletRow(ctx context.Context, c *chat) (m *receiveMoney, err error) {
+	err = s.tenantTx(ctx, c.tenant.ID, func(tx pgx.Tx) error {
+		m, err = loadReceiveMoney(ctx, tx, c.tenant.ID)
+		return err
+	})
+	return m, err
+}
+
+// sayNoRail answers a payment or a purchase that nothing can carry: on You,
+// before the person's wallet is open, how to open it; else words.
+func (s *Server) sayNoRail(ctx context.Context, c *chat, words string) error {
+	if c.p != nil && c.p.you {
+		m, err := s.youWalletRow(ctx, c)
+		if err != nil {
+			return err
+		}
+		if m == nil {
+			words = c.t("you.chat.no_wallet")
+		}
+	}
+	return c.say(ctx, s, words)
 }
 
 // youBusinessIntents are the word lists' commands only a business has:
@@ -370,6 +395,9 @@ func (s *Server) waYouCommand(ctx context.Context, c *chat) (err error) {
 		}
 	} else if done, err := s.youMoneyWords(ctx, c, text); done || err != nil {
 		return err
+	}
+	if youPinWords.MatchString(cmd) {
+		return c.say(ctx, s, c.t("you.chat.pin"))
 	}
 	if youOrderWords.MatchString(cmd) || matched && m.Intent == lang.IntentOrders {
 		return c.say(ctx, s, c.t("you.chat.orders"))

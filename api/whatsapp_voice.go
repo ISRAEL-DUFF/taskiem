@@ -117,7 +117,11 @@ func (s *Server) waVoice(ctx context.Context, c *chat) error {
 		s.chatVoiceGiveBack(ctx, c, heard)
 		return refuse("failed", "provider_error", c.t("voice.failed"), dur, len(audio.Data))
 	}
-	text, _ := voiceNoPin(got.Text)
+	text, hid := voiceNoPin(got.Text)
+	if hid {
+		// A PIN or a code is heard in the recording: not kept (voice_pin.go).
+		s.dropChatVoice(ctx, c)
+	}
 	if utf8.RuneCountInString(text) > voiceMaxTranscript {
 		text = string([]rune(text)[:voiceMaxTranscript])
 	}
@@ -148,8 +152,16 @@ func (s *Server) waVoice(ctx context.Context, c *chat) error {
 	if say != "" {
 		c.note += "\n" + say
 	}
+	if hid {
+		c.note += "\n" + voicePinSay
+	}
 	if text == "" {
 		return s.waSay(ctx, c.ch, c.addr, c.tenant.Name, c.note)
+	}
+	if line, kept, err := s.chatVoiceNote(ctx, c, text); err != nil {
+		return err
+	} else if kept {
+		return c.say(ctx, s, line)
 	}
 	c.in.Text, c.in.Type, c.in.Media, c.in.Reply = text, "text", nil, ""
 	if err := s.waCommand(ctx, c); err != nil {

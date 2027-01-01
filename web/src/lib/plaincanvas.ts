@@ -4,6 +4,7 @@
 // turns into the definition's cron or expression and is read back from
 // it; what cannot be read back is left to Advanced.
 import type { JSONSchema } from "../api";
+import { plainOutput } from "./capwords";
 
 // --- Schedules ---
 
@@ -170,7 +171,7 @@ export function outputShape(s: StepLike, connectors: ConnectorLike[], capabiliti
     case "connector":
       return connectors.find((x) => x.ref === s.connector)?.actions[s.action ?? ""]?.output;
     case "capability":
-      return capabilities.find((x) => x.name === s.uses)?.output as JSONSchema | undefined;
+      return plainOutput(capabilities.find((x) => x.name === s.uses)?.output as JSONSchema | undefined);
     case "ai":
       return c?.output_schema;
     case "form":
@@ -182,15 +183,23 @@ export function outputShape(s: StepLike, connectors: ConnectorLike[], capabiliti
 /** A value by its path (steps.pay.output.amount_kobo): an amount kept in kobo is offered in naira. */
 export const valueSource = (from: string, path: string, k: string, p?: JSONSchema): Source =>
   k.endsWith("_kobo")
-    ? { label: `${from}: ${words(k.replace(/_kobo$/, ""))} (₦)`, expr: `=double(${path}) / 100.0`, number: true }
+    ? { label: `${from}: ${p?.title && !/kobo/i.test(p.title) ? p.title : words(k.replace(/_kobo$/, ""))} (₦)`, expr: `=double(${path}) / 100.0`, number: true }
     : { label: `${from}: ${p?.title ?? words(k)}`, expr: `=${path}`, number: isNumber(p) };
+
+/** The parts of one piece (a customer's name and phone), each alone. One that
+ * is not there (a customer with no email) gives nothing, and no error. */
+export const partSources = (label: string, path: string, parts: [name: string, words: string][]): Source[] =>
+  parts.filter(([n]) => /^[a-z_]+$/.test(n)).map(([n, w]) => ({ label: `${label}, ${w.charAt(0).toLowerCase() + w.slice(1)}`, expr: `=${path}.?${n}.orValue('')` }));
 
 /** The values a step can use: what started the run and what the steps before it gave. */
 export function sourcesFor(def: DefLike, id: string, connectors: ConnectorLike[], templates: CallableLike[] = [], capabilities: CapabilityLike[] = []): Source[] {
   const out: Source[] = [];
   const props = (def.inputs?.schema as JSONSchema | undefined)?.properties ?? {};
   for (const [k, s] of Object.entries(props)) {
-    out.push({ label: `What was filled in: ${s.title ?? words(k)}`, expr: `=trigger.body.${k}`, number: isNumber(s) });
+    const from = def.trigger?.type === "storefront" ? "The order" : "What was filled in";
+    if (def.trigger?.type === "storefront" && k.endsWith("_kobo")) out.push(valueSource(from, `trigger.body.${k}`, k));
+    out.push({ label: `${from}: ${s.title ?? words(k)}`, expr: `=trigger.body.${k}`, number: isNumber(s) });
+    out.push(...partSources(`${from}: ${s.title ?? words(k)}`, `trigger.body.${k}`, Object.entries(s.properties ?? {}).map(([n, p]) => [n, p.title ?? words(n)])));
   }
   for (const s of earlierSteps(def.steps, id)) {
     const from = `From “${stepWords(s)}”`;

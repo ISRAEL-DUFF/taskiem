@@ -3,16 +3,20 @@ import { Link } from "react-router-dom";
 import { del, get, patch, put, uploadFile } from "../api";
 import { useAuth } from "../auth";
 import { Icon } from "../icons";
+import { useLeaveWarning } from "../lib/leave";
 import {
+  areasOver,
   MAX_ABOUT,
   MAX_AREA,
   MAX_CAPTION,
+  MAX_DELIVERY_AREAS,
   MAX_NAME,
   MAX_TAGLINE,
   MAX_VEHICLE,
   moved,
   photoSrc,
   profileLetter,
+  SHOWN_PHOTOS,
   sameAreas,
   splitAreas,
   stepTo,
@@ -128,6 +132,8 @@ export function BusinessProfilePage() {
   const [uploading, setUploading] = useState(0);
   const logoInput = useRef<HTMLInputElement>(null);
   const photoInput = useRef<HTMLInputElement>(null);
+  // The names of the photos chosen beyond the room there was.
+  const [leftOut, setLeftOut] = useState<string[]>([]);
   useEffect(() => {
     let live = true;
     get<BusinessProfile>("/v1/business-profile").then(
@@ -178,6 +184,8 @@ export function BusinessProfilePage() {
       !sameAreas(words.delivery_areas, data.delivery_areas) ||
       words.categories.join(",") !== (data.categories ?? []).join(","));
 
+  useLeaveWarning(dirty && manage);
+  const over = form.delivers ? areasOver(form.areasLine) : 0;
   const apply = (next: BusinessProfile) => setData(next);
   const save = () =>
     void act.run(
@@ -196,6 +204,7 @@ export function BusinessProfilePage() {
     );
   };
   const dropLogo = () =>
+    confirm("Remove the logo? Your card shows a letter until you add another.") &&
     void act.run(
       async () =>
         apply(await del<BusinessProfile>("/v1/business-profile/logo")),
@@ -204,6 +213,8 @@ export function BusinessProfilePage() {
   const addPhotos = async (files: FileList | null) => {
     if (!files || files.length === 0) return;
     const list = Array.from(files).slice(0, Math.max(0, max - gallery.length));
+    const left = Array.from(files).slice(list.length).map((f) => f.name);
+    setLeftOut(left);
     setUploading(list.length);
     for (const f of list) {
       const ok = await act.run(
@@ -239,6 +250,7 @@ export function BusinessProfilePage() {
     );
   };
   const remove = (g: GalleryPhoto) =>
+    confirm("Remove this photo? To have it back, you add it again.") &&
     void act.run(
       async () =>
         apply(
@@ -521,6 +533,11 @@ export function BusinessProfilePage() {
                     }
                     data-testid="profile-delivery-areas"
                   />
+                  {over > 0 && (
+                    <span className="warn" role="status" data-testid="profile-areas-over">
+                      {MAX_DELIVERY_AREAS} areas at most: take {over} out to save.
+                    </span>
+                  )}
                 </label>
               </>
             )}
@@ -528,7 +545,7 @@ export function BusinessProfilePage() {
               <button
                 type="button"
                 className="tk-btn primary tk-p-save"
-                disabled={act.busy || !dirty || form.about.length > MAX_ABOUT}
+                disabled={act.busy || !dirty || over > 0 || form.about.length > MAX_ABOUT}
                 onClick={save}
                 data-testid="profile-save"
               >
@@ -650,6 +667,16 @@ export function BusinessProfilePage() {
               <p className="tk-p-note">
                 Show your shop, your products and your team. Other businesses
                 see a letter until you add one.
+              </p>
+            )}
+            {leftOut.length > 0 && (
+              <p className="tk-p-note" role="status" data-testid="profile-left-out">
+                No room for {leftOut.join(", ")}: {max} photos at most.
+              </p>
+            )}
+            {gallery.length > SHOWN_PHOTOS && (
+              <p className="tk-p-note" data-testid="profile-shown">
+                Others see the first {SHOWN_PHOTOS}. Move the ones you want seen to the front.
               </p>
             )}
             {manage && gallery.length >= max && (

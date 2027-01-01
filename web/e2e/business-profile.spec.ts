@@ -212,6 +212,7 @@ test("photos: added, counted, captioned, put in order, removed; twelve at most; 
   // Typing a caption and going straight to Remove: the caption's save (on
   // leaving the box) must not swallow the click.
   await page.getByLabel("Caption for photo 2").fill("Delete me");
+  page.once("dialog", (d) => void d.accept());
   await page.getByRole("button", { name: "Remove photo 2" }).click();
   await expect
     .poll(() => log.slice(-2).join("|"))

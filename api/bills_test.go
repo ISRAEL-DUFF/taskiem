@@ -296,7 +296,7 @@ func TestBillPay(t *testing.T) {
 	if b := buyer.must(200, "GET", "/v1/bills/"+yid, nil); b["status"] != "part_paid" || b["due_kobo"] != float64(2750000) || b["uncounted_kobo"] != float64(1000000) {
 		t.Errorf("part-paid, part sent: %v", b)
 	}
-	if e := buyer.must(400, "POST", "/v1/bills/"+yid+"/pay", map[string]any{"amount_kobo": 3000000}); !strings.Contains(e["error"].(string), "2750000") {
+	if e := buyer.must(400, "POST", "/v1/bills/"+yid+"/pay", map[string]any{"amount_kobo": 3000000}); !strings.Contains(e["error"].(string), "₦27,500") {
 		t.Errorf("more than is left: %v", e)
 	}
 	if p := buyer.must(202, "POST", "/v1/bills/"+yid+"/pay", nil)["payment"].(map[string]any); p["amount_kobo"] != float64(2750000) {
@@ -840,6 +840,25 @@ func TestBillPaymentSettledByItsMoney(t *testing.T) {
 	if _, err := payments.FinishBillPayment(ctx, buyerT, uuid.MustParse(payD), "paid", ""); err != nil {
 		t.Fatal(err)
 	}
+	uncounted := func() []any {
+		list, _ := buyer.must(200, "GET", "/v1/bills/"+d["id"].(string), nil)["uncounted"].([]any)
+		return list
+	}
+	// Offered once the supplier has had three days to count it.
+	if u := uncounted(); len(u) != 0 {
+		t.Errorf("offered too soon: %v", u)
+	}
+	if _, err := w.env.DB.Admin.Exec(ctx, `UPDATE bill_payments SET sent_at = now() - interval '4 days' WHERE id = $1`, payD); err != nil {
+		t.Fatal(err)
+	}
+	if u := uncounted(); len(u) != 1 || u[0].(map[string]any)["payment_id"] != payD {
+		t.Fatalf("the bill offers no confirming: %v", u)
+	}
+	defer func() {
+		if u := uncounted(); len(u) != 0 {
+			t.Errorf("confirmed and still offered: %v", u)
+		}
+	}()
 	if p := buyer.must(200, "POST", "/v1/bills/"+d["id"].(string)+"/payments/"+payD+"/confirm-pair", nil); p["paired_at"] == nil || p["status"] != "paid" {
 		t.Errorf("confirmed by the API: %v", p)
 	}

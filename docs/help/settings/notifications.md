@@ -35,7 +35,7 @@ Your choices are yours alone, for the business you are in. They change nothing f
 - **The bell**: the list of notifications at the top on the web. Its number counts what you have not read, and what waits for your yes or no.
 - **Approval**: something that waits for your yes or no, such as a payment.
 - **Run**: one time that an automatic job, called a workflow, did its work.
-- **Setup problem**: something only the business can fix, such as a website address that stopped working.
+- **Things to put right**: what only the business can fix, such as a website address that stopped working.
 - **Device**: a phone or a browser where you turned notifications on.
 - **For You**: notifications about chats with businesses you buy from, not about your own business.
 
@@ -167,16 +167,16 @@ There is no bell. Open **Today** to see what needs you.
 
 The first six are only on the web. They are for this business, and for you alone.
 
-### Failed runs
+### Automatic jobs that fail
 
 - **What it does:** tells you when an automatic job failed, or needs a person to check it.
 - **Choices:** **On WhatsApp or Telegram**, **By email**, each on or off.
 - **Starts as:** both on.
 - **When you change it:** it holds from the next failure. You hear at most once an hour about the same workflow. Email comes only if it did not go to your chat.
-- **Who can change it:** everybody sees the boxes, but **only owners get the message**. Whoever started or published the job sees it in the bell.
+- **Who can change it:** owners. Nobody else has these boxes, because only owners are sent it. Whoever started or published the job sees it in the bell.
 - **Where:** web only. **Settings**, **Notifications**.
 
-### Setup problems
+### Things to put right
 
 - **What it does:** tells you when something needs fixing, such as a website address, a connection or stock that is low.
 - **Choices:** **On WhatsApp or Telegram**, **By email**, each on or off.
@@ -185,7 +185,7 @@ The first six are only on the web. They are for this business, and for you alone
 - **Who can change it:** everybody. Most of these go to owners. Some go to the one person they are for, such as somebody asked to look into missing money.
 - **Where:** web only. **Settings**, **Notifications**.
 
-### Your runs that finish
+### Jobs you started that finish
 
 - **What it does:** tells you when an automatic job you started yourself has finished.
 - **Choices:** **On WhatsApp or Telegram**, **By email**, each on or off.
@@ -272,9 +272,9 @@ The first six are only on the web. They are for this business, and for you alone
 - **Choices:** each on or off.
   - **Businesses you work with**: messages from linked businesses.
   - **Customers**: when a customer writes.
-  - **Orders and money**: new orders, bills, payments and reminders.
+  - **Orders and money**: new orders, bills, payments and reminders, and a task or a delivery given to you.
   - **Approvals**: when something waits for your yes or no.
-  - **Alerts**: everything else in the bell. **A task or a delivery given to you is here.**
+  - **Alerts**: everything else in the bell.
 - **Starts as:** all on for owners and admins. For everybody else, all on except **Alerts**.
 - **When you change it:** it holds at once, on that device only.
 - **Who can change it:** everybody. You do not see a kind your role has nothing to do with.
@@ -297,9 +297,12 @@ The first six are only on the web. They are for this business, and for you alone
 | A linked business writes | Those who can chat with linked businesses | Yes | **Businesses you work with** | Yes | No |
 | Something needs an OK | Those who can give it | Yes | **Approvals** | Yes | No |
 | A bill comes | Those who can manage invoices and linked businesses | Yes | **Orders and money** | Yes | No |
-| A task is given to you | You | Yes | **Alerts** | Yes | No |
+| A task or a delivery is given to you | You | Yes | **Orders and money** | Yes | No |
 | A run failed | Owners, and whoever started or published it | Yes | **Alerts** | Owners only | Owners, if not on chat |
 | A run you started finished | You | Yes | No | If you ticked it | If you ticked it |
+| Your Taskiem plan is due, unpaid or paid | Owners | Yes | **Alerts** | If **Things to put right** is ticked for chat | Only when it is not paid, or was late |
+| An API key ends within 7 days, or stopped because its maker left | Owners | Yes | **Alerts** | If you ticked it | If you ticked it, and it did not go to your chat |
+| You have not written to Taskiem on WhatsApp or Telegram for 83 days | You | Yes | **Alerts** | Yes | If you ticked it, and it did not go to your chat |
 | A setup problem | Mostly owners | Yes | **Alerts** | If you ticked it | If you ticked it, and it did not go to your chat |
 
 Only the rows about runs and setup problems follow the boxes at the top of the page. To hear less about the others, change what your device tells you, or mute the chat. **Muting a chat holds for everybody in your business**: nobody is told of new messages there, in the bell either. Messages on your linked chat about bills, tasks and approvals cannot be turned off.
@@ -317,7 +320,7 @@ Changing a setting sends nothing to anybody.
 | "To get notifications on an iPhone, add Taskiem to your Home Screen first" | Tap Share, then **Add to Home Screen**, and open Taskiem from there. |
 | "Notifications could not be turned on. Try again in a moment." | Check your internet, then try again. |
 | **Notifications when Taskiem is closed**, or **Notifications** on the phone, is not there | Phone and browser notifications are not on yet for your Taskiem. Use your linked chat. |
-| You are not told of tasks or deliveries on your phone | Turn on **Alerts** under **What this phone tells you**. |
+| You are not told of tasks or deliveries on your phone | Turn on **Orders and money** under **What this phone tells you**. |
 | Notifications stopped on one device | You signed out there, or it could not be reached for three days. Turn the switch on again. |
 | You hear on one phone and not another | Each phone and browser is turned on by itself. |
 | You work in two businesses and only one tells you | Notifications are for each business. Switch to the other and turn them on. |

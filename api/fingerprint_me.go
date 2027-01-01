@@ -331,6 +331,7 @@ func (s *Server) putMeFingerprint(w http.ResponseWriter, r *http.Request) {
 
 // removeMeFingerprint is DELETE /v1/me/fingerprint/{id}: that phone no
 // longer pays by fingerprint. No proof: removing only takes a way away.
+// They are told, in case it was not them.
 func (s *Server) removeMeFingerprint(w http.ResponseWriter, r *http.Request) {
 	p := principalFrom(r.Context())
 	if !fingerprintPerson(w, p) {
@@ -354,5 +355,6 @@ func (s *Server) removeMeFingerprint(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	s.tellAccount(r.Context(), p.UserID, subjectAccount, "account.told.fingerprint_removed", "name", whatsapp.SafeText(*name))
 	w.WriteHeader(http.StatusNoContent)
 }

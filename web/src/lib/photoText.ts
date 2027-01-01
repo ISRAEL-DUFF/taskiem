@@ -104,10 +104,27 @@ export function tidyLines(text: string): string {
     .join("\n");
 }
 
+/** A list where each person takes the same few lines, such as a name, then
+ * a number, then a bank, with each person put on one line, as the list is
+ * read. Words laid out any other way stay as they are. */
+export function onePersonALine(words: string): string {
+  const lines = tidyLines(words).split("\n");
+  const numbers = lines.flatMap((l, i) => (/^[\d -]+$/.test(l) && l.replace(/\D/g, "").length === 10 ? [i] : []));
+  const each = lines.length / numbers.length;
+  if (numbers.length === 0 || !Number.isInteger(each) || each < 2 || each > 4) return words;
+  const at = numbers[0] ?? 0;
+  if (at >= each || numbers.some((n, i) => n !== at + i * each)) return words;
+  // Another line with a whole account number in it is somebody of its own.
+  if (lines.some((l, i) => !numbers.includes(i) && tenDigits(l))) return words;
+  return numbers.map((_, i) => lines.slice(i * each, (i + 1) * each).join(", ")).join("\n");
+}
+
 /** For tests: read photos with this instead. */
 export function setPhotoTextReader(r: PhotoTextReader | null) {
   reader = r ?? tesseract;
 }
 
-/** The words under a photo's button: said wherever a photo is read. */
+/** The words under a photo's button, where Taskiem's AI may read what this
+ * device cannot (photoAI.ts aiOn); else [readHereOnly]. */
 export const readOnDevice = "What this device can't read, Taskiem's AI may. The photo is not kept.";
+export const readHereOnly = "Read on this device only. The photo is not sent or kept.";

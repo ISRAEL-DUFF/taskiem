@@ -346,6 +346,11 @@ func (s *Server) getChatBriefing(w http.ResponseWriter, r *http.Request) {
 	}
 	if p.Can(PermTableRead) && s.Stock.Ready() {
 		if items, err := s.alertStockItems(ctx, p.TenantID); err == nil {
+			// As the low-stock cards count them: not what is on order already.
+			if items, err = s.lowNotOrdered(ctx, p.TenantID, items); err != nil {
+				s.fail(w, r, err)
+				return
+			}
 			n := len(lowByProduct(items))
 			out.Low = &n
 		}
@@ -810,6 +815,22 @@ func (s *Server) waHowDidWeDo(ctx context.Context, c *chat, cmd string) (bool, e
 		}
 	}
 	return true, nil
+}
+
+// lowNotOrdered leaves out what is low but on an open order already, and
+// sizes no longer sold, as lowStockCards does.
+func (s *Server) lowNotOrdered(ctx context.Context, tenant uuid.UUID, items []stock.Item) ([]stock.Item, error) {
+	var onOrder map[string]string
+	if err := db0(ctx, s, tenant, func(tx pgx.Tx) error {
+		var err error
+		onOrder, err = stock.OnOrderRefsTx(ctx, tx, tenant)
+		return err
+	}); err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(slices.Clone(items), func(it stock.Item) bool {
+		return it.Low() && (it.OnOrderRef(onOrder) != "" || !it.Available && it.VariantOf != "")
+	}), nil
 }
 
 // lowByProduct names what is low as the low-stock cards do: an item by

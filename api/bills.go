@@ -115,6 +115,15 @@ func (s *Server) getBill(w http.ResponseWriter, r *http.Request) {
 		if b.Pending, approval, err = billPendingTx(r.Context(), tx, x); err != nil {
 			return err
 		}
+		if principalFrom(r.Context()).Can(PermInvoiceManage) {
+			list, err := links.UnpairedOfBillTx(r.Context(), tx, x.ID)
+			if err != nil {
+				return err
+			}
+			for _, p := range list {
+				b.Uncounted = append(b.Uncounted, billUncounted{PaymentID: p.ID, AmountKobo: p.AmountKobo, SentAt: p.SentAt})
+			}
+		}
 		// Paying bills waits for a second person to approve publishing it
 		// (four eyes, bill_pay_on.go): the bill says whom, and offers no
 		// way from the wallet meanwhile.
@@ -635,7 +644,7 @@ func (s *Server) tellPeopleSent(ctx context.Context, tenant uuid.UUID, pick func
 			return err
 		}
 		title, body := words(lang.EN)
-		if err := notices.AddTx(ctx, tx, tenant, users, notices.Notice{Kind: notices.Setup, Title: title, Body: body, Link: link, Group: group}); err != nil {
+		if err := notices.AddTx(ctx, tx, tenant, users, notices.Notice{Kind: notices.Setup, Title: title, Body: bellText(body), Link: link, Group: group}); err != nil {
 			return err
 		}
 		for _, channel := range []string{"whatsapp", "telegram", "slack"} {
@@ -676,6 +685,15 @@ func (s *Server) tellPeopleSent(ctx context.Context, tenant uuid.UUID, pick func
 		}
 	}
 }
+
+// bellText is a chat message's words as the bell shows them: without the
+// stars that make a word bold in a chat.
+func bellText(s string) string {
+	// Twice: two bold words side by side share the space between them.
+	return boldRe.ReplaceAllString(boldRe.ReplaceAllString(s, "$1$2$3"), "$1$2$3")
+}
+
+var boldRe = regexp.MustCompile(`(^|[^\pL\pN*])\*([^\s*](?:[^*\n]*[^\s*])?)\*($|[^\pL\pN*])`)
 
 // tellNotice tells the other side's people what a notice says, and puts
 // it in both sides' conversation as a card on the bill (L3); from is the

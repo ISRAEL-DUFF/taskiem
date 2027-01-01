@@ -115,6 +115,8 @@ export interface TradeOrder {
   /** It takes the buyer past the credit limit we give them (L5): not
    * accepted by itself; we may still accept it. */
   over_limit_at?: string;
+  /** When the buyer's offer, or our price back, lapses (a deal). */
+  deal_until?: string | null;
   accepted_at?: string;
   delivered_at?: string;
   created_at: string;
@@ -156,12 +158,18 @@ export function tradeStatus(s: TradeStatus, paid = false): { label: string; tone
   }
 }
 
+/** Whether the buyer's offer has lapsed (engine/links/deals.go lapsed): it is
+ * answered with a price of ours, never accepted. */
+export function offerLapsed(o: Pick<TradeOrder, "status"> & { deal_until?: string | null; lines?: Pick<TradeLine, "priced_by">[] }, now = Date.now()): boolean {
+  return o.status === "received" && !!o.deal_until && new Date(o.deal_until).getTime() < now && !!o.lines?.some((l) => l.priced_by === "offer");
+}
+
 /** The steps the seller may take on an order in its status. */
-export function sellerSteps(o: Pick<TradeOrder, "status" | "cancel_asked_at" | "short_at" | "short_agreed_at">) {
+export function sellerSteps(o: Pick<TradeOrder, "status" | "cancel_asked_at" | "short_at" | "short_agreed_at" | "deal_until"> & { lines?: TradeLine[] }) {
   const live = o.status === "accepted" || o.status === "ready" || o.status === "dispatched" || o.status === "arrived";
   const unpaid = o.status === "awaiting_payment";
   return {
-    accept: o.status === "received",
+    accept: o.status === "received" && !offerLapsed(o),
     change: o.status === "received" || o.status === "changed",
     decline: o.status === "received" || o.status === "changed",
     ready: o.status === "accepted",
@@ -195,7 +203,7 @@ export function stepsFor(o: Parameters<typeof sellerSteps>[0] & Pick<TradeOrder,
  * set the prices: what is theirs to do, and what an owner or admin does. */
 export function handlerAsk(o: TradeOrder): string {
   const can = stepsFor(o, false);
-  if (o.status === "received" && !can.accept) return `${o.buyer_name} proposed a price on it, so an owner or admin accepts it. You can decline it.`;
+  if (o.status === "received" && !can.accept && !offerLapsed(o)) return `${o.buyer_name} proposed a price on it, so an owner or admin accepts it. You can decline it.`;
   if (o.status === "received" && !can.change && !o.later?.not_given) return sellerAsk(o).replace("Accept it, change it, or decline it.", "Accept it, or decline it.");
   const all = sellerSteps(o);
   return sellerAsk(o) + (all.keep || all.agree ? " An owner or admin answers this." : "");
@@ -203,6 +211,7 @@ export function handlerAsk(o: TradeOrder): string {
 
 /** What still needs the seller, in words; empty when nothing does. */
 export function sellerAsk(o: TradeOrder): string {
+  if (offerLapsed(o)) return "Their offer has lapsed, so it cannot be accepted. Press Change to send them your price, or decline it.";
   // To be paid later by a business we do not let: what accepting it means.
   if (o.status === "received" && o.later?.not_given)
     return "You have not let them pay later. Accept it and they get the goods first, then pay you. Or change it, or decline it.";
@@ -227,7 +236,7 @@ export function sellerAsk(o: TradeOrder): string {
 }
 
 /** The seller's side of a purchase order to a linked supplier, in words. */
-export function sellerLine(p: Pick<Purchase, "supplier" | "seller_status" | "link_id" | "cancel_asked_at" | "pay" | "later" | "pay_ways"> & { status?: string; not_told?: boolean; lines?: PurchaseLine[] }): string {
+export function sellerLine(p: Pick<Purchase, "supplier" | "seller_status" | "link_id" | "cancel_asked_at" | "pay" | "later" | "pay_ways" | "offer" | "deal_until"> & { status?: string; not_told?: boolean; lines?: PurchaseLine[] }): string {
   if (!p.link_id) return purchaseWrong(p);
   // Written, and not sent: how it is paid once it is.
   if (p.status === "drafted" && !p.seller_status) return draftPays(p.pay_ways);
@@ -246,6 +255,7 @@ export function sellerLine(p: Pick<Purchase, "supplier" | "seller_status" | "lin
     case "received":
       return p.cancel_asked_at ? "" : `${p.supplier} has it, and has not answered yet.`;
     case "changed":
+      if (priceLapsed(p)) return `The price ${p.supplier} sent back has lapsed. Ask them to send it again, or cancel the order.`;
       return `${p.supplier} asks to change it.`;
     case "accepted":
     case "awaiting_payment":
@@ -263,13 +273,19 @@ export function sellerLine(p: Pick<Purchase, "supplier" | "seller_status" | "lin
   }
 }
 
+/** Whether the supplier's price in answer to our offer has lapsed
+ * (engine/links/orders.go AcceptChangeTx): it is asked for again. */
+export function priceLapsed(p: Pick<Purchase, "seller_status" | "offer" | "deal_until">, now = Date.now()): boolean {
+  return p.seller_status === "changed" && !!p.offer && !!p.deal_until && new Date(p.deal_until).getTime() < now;
+}
+
 /** What the buyer may do on a purchase order to a linked supplier. */
-export function buyerSteps(p: Pick<Purchase, "status" | "seller_status" | "link_id" | "cancel_asked_at" | "short_at" | "change">) {
+export function buyerSteps(p: Pick<Purchase, "status" | "seller_status" | "link_id" | "cancel_asked_at" | "short_at" | "change" | "offer" | "deal_until">) {
   const open = p.status === "sent" || p.status === "confirmed";
   const proposed = !!p.link_id && p.status === "drafted" && p.seller_status === "proposed";
   return {
     confirmProposed: proposed,
-    acceptChange: !!p.link_id && open && p.seller_status === "changed" && !!p.change,
+    acceptChange: !!p.link_id && open && p.seller_status === "changed" && !!p.change && !priceLapsed(p),
     cancel: proposed || (!!p.link_id && open && !p.cancel_asked_at && p.seller_status !== "delivered"),
     allCame: allCameOpen(p),
     // A dispute still, once the day passed or All came was pressed.

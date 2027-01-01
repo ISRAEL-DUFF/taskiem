@@ -15,6 +15,7 @@ import {
   type InboundHook,
 } from "../lib/deskMore";
 import type { Sellable } from "../lib/sell";
+import { toast } from "../toast";
 import { ErrorBox, Field, Items, Modal, Row, fmtTime, useAction, useLoad } from "../ui";
 
 // More on the order desk (docs/ecommerce.md): what a form offers beyond
@@ -63,18 +64,20 @@ export function FormMoreSheet({ form, onClose, onDone }: { form: DeskForm; onClo
       >
         <fieldset className="profit-rule">
           <legend>An extra</legend>
-          <p className="sub">One more product offered as a tick box under the form's packages, at a price of its own.</p>
+          <p className="sub">{form.packages ? "One more product offered as a tick box under the form's packages, at a price of its own." : "This is for a form that sells in packages, and this one has none, so buyers would never see it."}</p>
+          {(form.packages || item !== "" || form.extra) && (
           <Field label="The extra product">
             <select value={item} onChange={(e) => setItem(e.target.value)}>
               <option value="">No extra</option>
               {!known && <option value={item}>The product chosen before</option>}
-              {list.map((x) => (
+              {(form.packages ? list : list.filter((x) => x.id === item)).map((x) => (
                 <option key={x.id} value={x.id}>
                   {x.name}
                 </option>
               ))}
             </select>
           </Field>
+          )}
           {item !== "" && (
             <>
               <Field label="Its price with an order (₦)" hint={extraProblem || undefined}>
@@ -125,6 +128,7 @@ export function DeskCodes() {
   const codeRow = (code: string) => went.data?.profit.codes?.find((r) => r.key === code);
   const names = useSourceNames(true);
   const [adding, setAdding] = useState(false);
+  const [changing, setChanging] = useState<DiscountCode | null>(null);
   const act = useAction();
   const codes = view.data?.codes;
   const save = (c: DiscountCode, active: boolean) =>
@@ -146,6 +150,7 @@ export function DeskCodes() {
               <Row key={c.code} icon="tag" title={c.code} tone={state.tone === "ok" ? "ok" : "muted"} testid="desk-code" side={<span className={`badge sf-status ${state.tone}`}>{state.label}</span>} sub={
                   <>
                     <span className="sub">{codeWords(c, undefined, names)}</span>
+                    {state.label === "Used up" && <span className="sub">Each order sent counts, called or not. One that is cancelled gives its use back.</span>}
                     {codeLine(codeRow(c.code), 30) && (
                       <span className="sub" data-testid="desk-code-went">
                         {codeLine(codeRow(c.code), 30)}
@@ -153,6 +158,9 @@ export function DeskCodes() {
                     )}
                   </>
                 }>
+                <button type="button" className="small" disabled={act.busy} aria-label={`Change ${c.code}`} onClick={() => setChanging(c)}>
+                  Change
+                </button>
                 <button type="button" className="small" disabled={act.busy} aria-label={c.active ? `Switch off ${c.code}` : `Switch on ${c.code}`} onClick={() => save(c, !c.active)}>
                   {c.active ? "Switch off" : "Switch on"}
                 </button>
@@ -179,11 +187,14 @@ export function DeskCodes() {
           </button>
         </p>
       )}
-      {adding && (
+      {(adding || changing) && (
         <AddCode
-          onClose={() => setAdding(false)}
+          key={changing?.code ?? "new"}
+          had={changing ?? undefined}
+          onClose={() => (setAdding(false), setChanging(null))}
           onDone={() => {
             setAdding(false);
+            setChanging(null);
             view.reload();
           }}
         />
@@ -192,12 +203,13 @@ export function DeskCodes() {
   );
 }
 
-function AddCode({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
-  const [code, setCode] = useState("");
-  const [kind, setKind] = useState<"percent" | "amount">("percent");
-  const [raw, setRaw] = useState("");
-  const [lastDay, setLastDay] = useState("");
-  const [uses, setUses] = useState("");
+/** A code added, or one changed: its word stays, and what it is not asked here. */
+function AddCode({ had, onClose, onDone }: { had?: DiscountCode; onClose: () => void; onDone: () => void }) {
+  const [code, setCode] = useState(had?.code ?? "");
+  const [kind, setKind] = useState<"percent" | "amount">(had?.kind ?? "percent");
+  const [raw, setRaw] = useState(had ? String(had.value / 100) : "");
+  const [lastDay, setLastDay] = useState(had?.last_day ?? "");
+  const [uses, setUses] = useState(had?.max_uses ? String(had.max_uses) : "");
   const act = useAction();
   const wordProblem = codeProblem(code);
   const value = codeValue(kind, raw);
@@ -205,19 +217,22 @@ function AddCode({ onClose, onDone }: { onClose: () => void; onDone: () => void 
   const usesProblem = uses.trim() !== "" && !(Number.isInteger(usesN) && usesN > 0) ? "Enter a whole number, or leave it empty for no limit." : "";
   const ok = code.trim() !== "" && !wordProblem && raw.trim() !== "" && !value.problem && !usesProblem;
   return (
-    <Modal title="Add a discount code" onClose={onClose}>
+    <Modal title={had ? `Change ${had.code}` : "Add a discount code"} onClose={onClose}>
       <form
         onSubmit={(e) => {
           e.preventDefault();
           void act.run(async () => {
-            await post("/v1/desk/codes", { code: code.trim(), kind, value: value.value, last_day: lastDay || null, max_uses: uses.trim() ? usesN : null });
+            const set = { code: code.trim(), kind, value: value.value, last_day: lastDay || null, max_uses: uses.trim() ? usesN : null };
+            await post("/v1/desk/codes", had ? { ...set, items: had.items, source: had.source, active: had.active } : { ...set, new: true });
             onDone();
-          }, "Added. Turn on codes for a form under More on this form.");
+          }, had ? "Changed. Orders that used it before keep what came off." : "Added. Turn on codes for a form under More on this form.");
         }}
       >
+        {!had && (
         <Field label="The code" hint={wordProblem || "What buyers type, such as SAVE10."}>
           <input type="text" value={code} maxLength={20} autoCapitalize="characters" autoComplete="off" onChange={(e) => setCode(e.target.value.toUpperCase())} required />
         </Field>
+        )}
         <Field label="What it takes off">
           <select value={kind} onChange={(e) => setKind(e.target.value as "percent" | "amount")}>
             <option value="percent">A percent of the goods</option>
@@ -239,7 +254,7 @@ function AddCode({ onClose, onDone }: { onClose: () => void; onDone: () => void 
             Cancel
           </button>
           <button type="submit" className="primary" disabled={act.busy || !ok}>
-            Add
+            {had ? "Save" : "Add"}
           </button>
         </div>
       </form>
@@ -257,8 +272,12 @@ export function DeskInbound({ forms }: { forms: DeskForm[] }) {
   const hooks = view.data?.hooks;
   const bring = (file: File | undefined) => {
     if (!file) return;
+    setResult(null);
     void act.run(async () => {
-      setResult(await uploadFile<ImportResult>("/v1/desk/orders/import", new Blob([await file.text()], { type: "text/csv" })));
+      const out = await uploadFile<ImportResult>("/v1/desk/orders/import", new Blob([await file.text()], { type: "text/csv" }));
+      setResult(out);
+      // In place of the word of a file refused a moment before.
+      toast(importWords(out));
     }, false);
   };
   return (
@@ -331,11 +350,12 @@ export function DeskInbound({ forms }: { forms: DeskForm[] }) {
         <Modal title="Your link is ready" onClose={() => setMade(null)}>
           <p>
             {made.hook.kind === "woocommerce"
-              ? "In WooCommerce, open Settings, then Advanced, and add two new deliveries: one for the topic Order created and one for Order updated. Give both this link as the delivery URL and this secret. The E-commerce guide has each step."
-              : "Give the link and the secret to whoever set up your other tool, with the E-commerce guide, which says how an order is sent."}
+              ? "In WooCommerce, open Settings, then Advanced, and add two new deliveries: one for the topic Order created and one for Order updated. Give both this link as the delivery URL and this secret."
+              : "Give the link, the secret and the words under them to whoever set up your other tool. They say how an order is sent."}
           </p>
           <ShownWhole label="Link" value={made.hook.url} testid="desk-hook-url" />
           <ShownWhole label="Secret" value={made.secret} hint="Copy it now. It is not shown again." testid="desk-hook-secret" />
+          {made.hook.kind === "plain" && <ShownWhole label="How to send an order" value={HOW_TO_SEND} testid="desk-hook-how" />}
           <div className="row-actions">
             <button type="button" className="primary" onClick={() => setMade(null)}>
               I have copied it
@@ -346,6 +366,25 @@ export function DeskInbound({ forms }: { forms: DeskForm[] }) {
     </section>
   );
 }
+
+/** What the person who set up the other tool needs, to copy (docs/ecommerce.md). */
+const HOW_TO_SEND = `POST each order to the link as JSON, with this header:
+X-Taskiem-Signature: sha256=<hex>
+where <hex> is the HMAC-SHA256 of the body, made with the secret.
+
+{
+  "ref": "1045",
+  "name": "Bola Ade",
+  "phone": "08031234567",
+  "address": "12 Allen Avenue",
+  "area": "Ikeja",
+  "note": "Call first",
+  "paid": false,
+  "delivery_kobo": 150000,
+  "lines": [{ "name": "Ear cleaner", "quantity": 2, "price_kobo": 600000 }]
+}
+
+Amounts are in kobo; price_kobo is the price of one. The same ref sent twice is one order.`;
 
 /** A value to copy, shown whole on any screen (wrapped, never scrolled or
  * selected), with its own Copy button. */

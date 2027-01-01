@@ -143,7 +143,7 @@ None. Adding or removing a host is written in the **Audit log**.
 | It says a redirect "is not on the allow-list" | The system sent the call on to another name. | Add that name too, if you trust it. |
 | **Allowed hosts** is not on the page | The technical parts are off, or you are not an owner or an admin. | Ask an owner or an admin. |
 
-The page also says "Private and metadata addresses are always refused." A system that only works inside your office cannot be reached. Ask your technical person to give it a public address.
+The page also says "Private and metadata addresses are always refused." A system that only works inside your office cannot be reached, and **Allow host** says so for an address such as `192.168.1.10`. Ask your technical person to give it a public address.
 
 ## What it does not do
 

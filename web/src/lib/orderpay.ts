@@ -291,7 +291,7 @@ function laterCard(card: DocCard, other: string, current?: DocCard): Pick<PayCar
     // Moved on since: it waits for nothing here.
     const moved = !!current && current.event !== card.event;
     const over = l.over_kobo ?? 0;
-    const why = !seller || moved ? "" : over > 0 ? `it is ${naira(over)} over their limit` : card.waits ? waitsWords(card.waits) : "";
+    const why = !seller || moved ? "" : over > 0 ? "it is over their limit" : card.waits ? waitsWords(card.waits) : "";
     return { title: seller ? `${other} sent order ${ref}` : `You sent order ${ref}`, sub: say(`to pay later${why ? `. It waits for you: ${why}` : ""}`) };
   }
   if (!["accept", "auto_accepted", "change_accepted", "confirmed"].includes(card.event)) return undefined;

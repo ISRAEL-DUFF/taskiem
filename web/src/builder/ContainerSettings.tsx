@@ -68,7 +68,7 @@ export function ContainerSettings({ step, sources, onChange }: { step: Step; sou
         <Field label="For each item in">
           <ValuePicker label="For each item in" sources={sources} value={c.items} onChange={(items) => onChange({ ...step, config: { ...c, items } } as Step)} />
         </Field>
-        <Field label="At most at once" hint="How many items it works on at the same time">
+        <Field label="At most at once" hint="How many items it works on at the same time. 1 is one after another, which is also what nothing set means; a new step starts at 5.">
           <input type="number" min={1} max={50} value={c.max_concurrency ?? 1} onChange={(e) => onChange({ ...step, config: { ...c, max_concurrency: Math.max(1, Number(e.target.value) || 1) } } as Step)} />
         </Field>
       </>

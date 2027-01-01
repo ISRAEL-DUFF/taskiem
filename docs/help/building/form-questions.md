@@ -198,7 +198,7 @@ All of these are on the web, on the form's **Settings** tab. An owner, an admin 
 | **Date and time** | Both | Both |
 | **Choice** | Buttons to pick one. With more than six choices, a list | One of your choices |
 | **Several choices** | Boxes to tick | Any of your choices |
-| **Yes or no** | One box to tick. Not ticked counts as No | Nothing: even when **Required**, it can be left as No. If people must pick one, use **Choice** with Yes and No |
+| **Yes or no** | One box to tick, where not ticked counts as No. When **Required** is on: Yes and No, and they must pick one | When **Required** is on, that one was picked |
 | **Consent** | A box with the words they agree to | It must be ticked, even if **Required** is off |
 | **File** | A button to choose a file | The kind and the size. At most 10 files in one form |
 | **Hidden** | Nothing | |
@@ -321,7 +321,7 @@ What you may see while you change the form. Until you put it right, the top of t
 | "a form needs a title" | **Form title** is empty | Type one |
 | "a form needs at least one question: add one" | The form has no question | Add one |
 | "a form never asks for passwords, PINs, card details or one-time codes" | The question's name is like one of those | Remove the question. A form may not ask for them |
-| "looks like an identifier: mark it with its x-pii category so it is sealed" | It asks for something like a BVN or an account number | Choose the kind under **Personal data** |
+| "looks like a private number: choose which under Personal data, so it is locked away" | It asks for something like a BVN or an account number | Choose the kind under **Personal data** |
 | "may be asked only on a link or members form, or a public form with verify on" | Anybody could open the form and be asked for a BVN, a NIN or something like it | Remove the question. Or choose a code under **Check who they are**, or another choice under **Who can fill it in** |
 | "Letters, digits and _, starting with a letter." | The **Name** has a space or a sign | Change it |
 | "Another question has that name." | Two questions have the same **Name** | Change one |

@@ -441,8 +441,20 @@ func TestCustomerDoorErasedCustomer(t *testing.T) {
 	if c := tolu.must(200, "GET", "/v1/me/chats/"+id, nil); c["closed"] != nil {
 		t.Fatalf("closed before the erasure: %v", c)
 	}
+	if p := toJSON(tolu.must(200, "GET", "/v1/me/privacy", nil)["businesses"]); !strings.Contains(p, id) {
+		t.Fatalf("before the erasure: %s", p)
+	}
+	pushed := pushesOn(t, w.world, tolu, "/tolu")
 	secret := enrol(t, w.owner)
 	w.owner.must(200, "POST", "/v1/pii/erase", map[string]any{"category": "phone", "value": "+2348031120051", "totp": codeAfter(secret, 1)})
+	// They are told, and the business no longer has their number.
+	w.srv.WaitBackground()
+	if p := pushed(); len(p) != 1 || !strings.Contains(p[0], "erased your details") {
+		t.Fatalf("told: %q", p)
+	}
+	if p := toJSON(tolu.must(200, "GET", "/v1/me/privacy", nil)["businesses"]); strings.Contains(p, id) {
+		t.Fatalf("still said to have the number: %s", p)
+	}
 	if n := files(); n != 0 {
 		t.Fatalf("%d files left in the business's storage", n)
 	}

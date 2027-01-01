@@ -646,9 +646,7 @@ func (s *Server) businessHead(ctx context.Context, person uuid.UUID, c *personCh
 			return err
 		}
 		var erased bool
-		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM customer_conversations a JOIN subject_keys k ON k.tenant_id = a.tenant_id
-			AND k.shredded_at IS NOT NULL AND k.subject_id = a.subject_id
-			WHERE a.tenant_id = $1 AND a.person_id = $2 AND a.line = 'app')`, tenant, person).Scan(&erased); err != nil {
+		if err := erasedByTx(ctx, tx, person, tenant, &erased); err != nil {
 			return err
 		}
 		if erased {

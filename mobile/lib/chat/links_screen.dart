@@ -315,7 +315,7 @@ class _LinksScreenState extends State<LinksScreen> {
       _ => null,
     };
     final more = <(String, String, VoidCallback)>[
-      if (l.state == 'asked_us')
+      if (l.state == 'asked_us' || l.state == 'ended')
         (
           'block',
           'Block',

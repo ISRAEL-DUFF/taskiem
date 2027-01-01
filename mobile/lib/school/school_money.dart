@@ -679,11 +679,11 @@ class _ReceiptsPageState extends State<_ReceiptsPageOpen> {
       title: 'Receipts',
       backLabel: _page.student == null ? 'Back to School' : 'Back',
       onRefresh: _load,
-      under: _page.student == null ? TkSearchBox(controller: _find, hint: 'Receipt number', margin: const EdgeInsets.fromLTRB(20, 4, 20, 8)) : null,
+      under: _page.student == null ? TkSearchBox(controller: _find, hint: 'Receipt or admission number', margin: const EdgeInsets.fromLTRB(20, 4, 20, 8)) : null,
       children: [
         if (_error != null) TkErrorBox(_error!),
         if (rows == null && _error == null) const TkLoading(rows: 3, label: 'Loading receipts…'),
-        if (rows != null) TkSection(empty: 'No receipts here yet.', children: [for (final r in rows) _receipt(r)]),
+        if (rows != null) TkSection(empty: _find.text.trim().isEmpty ? 'No receipts here yet.' : 'No receipt has the number “${_find.text.trim()}”, and no student with that admission number has one.', children: [for (final r in rows) _receipt(r)]),
         if (rows != null && rows.length >= _most) TkQuiet('These are the latest $_most.${_page.student == null ? ' Find an older one by its number.' : ''}'),
       ],
     );

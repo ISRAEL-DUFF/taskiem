@@ -45,6 +45,8 @@ export interface DeskOrder {
   /** What a discount code took off; the total is after it. */
   discount_kobo?: number;
   discount_code?: string;
+  /** The order's number in the tool or the file it came from. */
+  outside_ref?: string;
 }
 
 export interface DeskBuyer {
@@ -118,6 +120,21 @@ export const FAIL_WORDS: Record<string, string> = {
 /** How many failed deliveries a sales person may send out again. */
 export const MAX_TRIES = 2;
 
+/** How many calls not reached an order takes: the next one ends it. */
+export const LAST_CALL = 3;
+
+/** What Confirmed did, as a toast says it. */
+export const confirmedWords = (out: { buyer_not_told?: boolean } | undefined) =>
+  out?.buyer_not_told ? "Confirmed. The buyer was not told to pay: you have no way to take the payment yet. Tell them yourself how to pay." : "Confirmed. The customer is told.";
+
+/** Who of the desk's people is given no orders because they are clocked out; "" when nobody is. */
+export function awayWords(people: Pick<DeskPerson, "name" | "away">[]): string {
+  const out = people.filter((p) => p.away);
+  if (out.length === 0) return "";
+  if (out.length === people.length) return "Everyone who works the desk is clocked out. New orders wait here until somebody clocks in, or you give them to a person.";
+  return `Clocked out, so given no new orders: ${out.map((p) => p.name).join(", ")}.`;
+}
+
 /** A delivery that could not be made, in a line. */
 export function deliveryWords(o: Pick<DeskOrder, "delivery" | "delivery_reason" | "delivery_tries">): string {
   if (!o.delivery) return "";
@@ -131,6 +148,7 @@ export function deliveryWords(o: Pick<DeskOrder, "delivery" | "delivery_reason" 
 export function holdWords(o: Pick<DeskOrder, "hold" | "hold_ref" | "hold_count" | "released">): string {
   switch (o.hold) {
     case "again":
+      if (o.released) return `Much like ${o.hold_ref}. A manager said they are two orders.`;
       return `The same order again: see ${o.hold_ref}. Confirming one closes the other.`;
     case "not_taken":
       return `${o.hold_count} orders from this number were not taken before`;
@@ -199,6 +217,15 @@ export function whereWords(o: Pick<DeskOrder, "fulfilment" | "zone" | "source" |
   else if (o.fulfilment === "pickup") parts.push("Pickup");
   if (o.source) parts.push(`From ${o.source_name || sourceName(o.source, names)}`);
   return parts.join(" · ");
+}
+
+/** The shop's own number for an order that came from another tool or a file; "" for the rest. */
+export const outsideWords = (o: Pick<DeskOrder, "outside_ref">) => (o.outside_ref ? `The shop's number: ${o.outside_ref}` : "");
+
+/** What the row's button of an order says. */
+export function openWords(o: Pick<DeskOrder, "state" | "delivery" | "hold" | "released" | "call_at">): string {
+  if (o.delivery === "failed") return "Open and decide";
+  return o.state === "new" && !o.call_at && !(o.hold === "blocked" && !o.released) ? "Open and call" : "Open";
 }
 
 /** How an order is paid, for the call: paid already, or at the door; "" when it is paid after it is confirmed. */

@@ -11,6 +11,7 @@ import (
 	"image/gif"
 	"image/jpeg"
 	"image/png"
+	"strings"
 	"testing"
 )
 
@@ -170,6 +171,16 @@ func TestRefused(t *testing.T) {
 	} {
 		if _, err := processImage(data); !errors.Is(err, ErrImage) {
 			t.Errorf("%s: %v", name, err)
+		}
+	}
+	// What to do is said, in plain words.
+	for want, data := range map[string][]byte{
+		"too large (6000 by 5000). Take a screenshot": pngHeader(6000, 5000),
+		"straight from an iPhone (HEIC)":              []byte("\x00\x00\x00\x18ftypheic\x00\x00\x00\x00mif1heic"),
+		"it is not a photo. Send a JPEG":              []byte("hello, this is only text"),
+	} {
+		if _, err := processImage(data); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("want %q: %v", want, err)
 		}
 	}
 }

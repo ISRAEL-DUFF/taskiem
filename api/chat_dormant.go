@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -12,7 +13,9 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/israel-duff/taskiem/engine/alerts"
 	"github.com/israel-duff/taskiem/engine/db"
+	"github.com/israel-duff/taskiem/engine/storefront"
 	"github.com/israel-duff/taskiem/engine/whatsapp"
 )
 
@@ -309,11 +312,56 @@ func (s *Server) termsLink() string {
 	return "Taskiem's website"
 }
 
+// restingWarn is how many days before a silent chat rests its person is told.
+const restingWarn = 7
+
+// tellResting tells people who only read Taskiem's messages that their chat
+// is about to rest, once per silence, while it still can: on the chat, and
+// in the bell. Any message they send starts the days again.
+func (s *Server) tellResting(ctx context.Context) error {
+	rows, err := s.Store.Pool.Query(ctx, `SELECT channel, user_id, tenant_id, last_active_at, dedup FROM taskiem_bindings_resting_soon($1, $2, 200)`, s.BindingDormantDays, restingWarn)
+	if err != nil {
+		return err
+	}
+	type quiet struct {
+		Channel      string
+		User, Tenant uuid.UUID
+		Last         time.Time
+		Dedup        string
+	}
+	list, err := pgx.CollectRows(rows, pgx.RowToStructByPos[quiet])
+	if err != nil {
+		return err
+	}
+	var errs []error
+	for _, q := range list {
+		app := "WhatsApp"
+		if q.Channel == "telegram" {
+			app = "Telegram"
+		}
+		day := q.Last.AddDate(0, 0, s.BindingDormantDays).In(storefront.Lagos).Format("2 January")
+		al := alerts.Alert{Kind: "chat_resting", Dedup: q.Dedup, Group: q.Channel, Link: "/account",
+			Title: "Write to Taskiem on " + app + " by " + day,
+			Body: fmt.Sprintf("You have not written to Taskiem on %s for %d days. Write anything there, such as menu, by %s. If you do not, Taskiem stops sending you messages there, and you must link it again.",
+				app, int(time.Since(q.Last).Hours()/24), day)}
+		if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{q.Tenant}, func(tx pgx.Tx) error {
+			_, _, err := alerts.TellPeople(ctx, tx, q.Tenant, []uuid.UUID{q.User}, al)
+			return err
+		}); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	return errors.Join(errs...)
+}
+
 // dormantSweep marks silent bindings dormant and removes those dormant a
 // further span, at most once an hour per replica (WhatsAppTick).
 func (s *Server) dormantSweep(ctx context.Context) error {
 	if s.BindingDormantDays <= 0 || !s.limiter("dormant-sweep", time.Hour, 1).Allow() {
 		return nil
+	}
+	if err := s.tellResting(ctx); err != nil {
+		s.Logger.Warn("chat bindings: telling whose chat is about to rest", "err", err)
 	}
 	var dormant, removed int
 	if err := s.Store.Pool.QueryRow(ctx, `SELECT dormant, removed FROM taskiem_bindings_dormant_sweep($1)`, s.BindingDormantDays).Scan(&dormant, &removed); err != nil {

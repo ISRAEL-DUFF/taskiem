@@ -202,7 +202,15 @@ func (s *Server) moneyExportOf(w http.ResponseWriter, r *http.Request, acct *sta
 					return err
 				}
 			}
-			err = moneyreport.ExportLogOf(r.Context(), tx, p.TenantID, from, to, f, &buf)
+			var words map[uuid.UUID]string
+			if acct != nil {
+				sf := f
+				sf.From, sf.To = &from, &to
+				if words, err = s.ownStatementLines(r.Context(), tx, p.TenantID, sf); err != nil {
+					return err
+				}
+			}
+			err = moneyreport.ExportLogSaying(r.Context(), tx, p.TenantID, from, to, f, words, &buf)
 		case kind == "journal":
 			err = moneyreport.ExportJournal(r.Context(), tx, p.TenantID, from, to, &buf)
 		default:

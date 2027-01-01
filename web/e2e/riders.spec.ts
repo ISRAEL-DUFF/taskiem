@@ -57,7 +57,7 @@ test("an owner adds, changes and retires a rider", async ({ page }) => {
   await dialog.getByRole("button", { name: "Add the rider" }).click();
   await expect(dialog).toBeHidden();
   const row = page.getByTestId("rider").filter({ hasText: "Musa Bello" });
-  await expect(row).toContainText("Free");
+  await expect(row).toContainText("Link not tapped");
   await expect(row).toContainText("Lekki · ₦1,000 a delivery · By SMS until they tap the link");
   await axeBoth(page, "/storefront/riders, one rider");
 

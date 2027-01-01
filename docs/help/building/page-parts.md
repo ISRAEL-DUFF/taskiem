@@ -105,7 +105,7 @@ Others see a line in its place, such as "You cannot see orders."
 4. Add more if you need them. A row must agree with all of them.
 5. Save and publish.
 
-**What happens next:** the part counts or lists only those rows. Write the value exactly as it is in the table: "open" and "opened" are not the same.
+**What happens next:** the part counts or lists only those rows. Write the value exactly as it is in the table: "open" and "opened" are not the same. An amount from Taskiem's records, such as an order's **Total**, is typed in naira: 5000 is ₦5,000, and the line beside the box reads it back.
 
 **To undo it:** press **Remove** beside the condition, then save and publish.
 
@@ -258,6 +258,8 @@ On these, a customer's name, phone and email are partly hidden for everybody, an
 | --- | --- |
 | Words | is, is not, has the words, is empty, is not empty |
 | Numbers or dates | is, is not, is more than, is at least, is less than, is at most, is empty, is not empty |
+
+Amounts from Taskiem's records are in naira. A page saved before 31 December 2026 keeps its meaning: there, 5000 meant ₦50, and the box now shows 50. Open the part and check any condition on an amount.
 | Yes or no | is Yes, is No, is empty, is not empty |
 
 A date in a condition is a fixed day. For "this week", use **Only this period**, or **Dates** at the top of the page.

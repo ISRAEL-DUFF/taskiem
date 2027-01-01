@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fromBox, toBox, whoWords, type StaffInvite, type StaffPerson, figureRows, lengthWords, shiftWords, staffTile, emptyStaff, inviteSub, payAccountRequest, payAccountWords, payWords, personSub, profileForm, profileProblem, profileRequest, roleWords, rotaWords, staffPayFill, staffProblem, staffUnpayable, todayWords } from "./team";
+import { fromBox, toBox, whoWords, type StaffInvite, type StaffPerson, figureRows, lengthWords, shiftWords, staffTile, emptyStaff, inviteSub, payAccountRequest, payAccountWords, payWords, mayGiveRole, removeWords, personSub, profileForm, profileProblem, profileRequest, roleWords, rotaWords, staffPayFill, staffProblem, staffUnpayable, todayWords } from "./team";
 
 describe("staff", () => {
   it("says roles as people do", () => {
@@ -10,6 +10,8 @@ describe("staff", () => {
   it("checks the form", () => {
     expect(staffProblem(emptyStaff())).toBe("Give their name.");
     expect(staffProblem({ name: "Tunde", phone: "080", role: "cashier" })).toBe("Give their mobile number, like 0803 123 4567.");
+    // A landline cannot get the message.
+    expect(staffProblem({ name: "Tunde", phone: "01 333 4444", role: "cashier" })).toBe("Give their mobile number, like 0803 123 4567.");
     expect(staffProblem({ name: "Tunde", phone: "0803 123 4567", role: "" })).toBe("Choose what they do.");
     expect(staffProblem({ name: "Tunde", phone: "0803 123 4567", role: "cashier" })).toBeNull();
   });
@@ -163,9 +165,30 @@ describe("staff words", () => {
     const x = { id: "1", name: "Tola", phone: "", roles: ["sales"], inviter: "Ada", created_at: "2026-12-20T10:00:00Z", expires_at: "2026-12-27T10:00:00Z" } as unknown as StaffInvite;
     expect(inviteSub(x)).toContain("not sent yet");
     expect(inviteSub({ ...x, channel: "telegram" })).toContain("Telegram link made");
+    expect(inviteSub({ ...x, channel: "slack", phone: "" })).toContain(" · on Slack · ");
     expect(inviteSub({ ...x, expired: true })).toContain("no answer");
   });
   it("someone with no name is still called something", () => {
     expect(whoWords({ name: "", email: "", phone: "" } as StaffPerson)).toBe("this person");
+  });
+});
+
+describe("roles somebody may give or take", () => {
+  const roles = [
+    { name: "owner", permissions: ["billing.manage", "member.manage"] },
+    { name: "cashier", permissions: ["table.edit"] },
+    { name: "gate", permissions: ["gate.use"] },
+  ];
+  const can = (p: string) => ["member.manage", "table.edit"].includes(p);
+  it("only one that can do no more than they can", () => {
+    expect(mayGiveRole("cashier", roles, can)).toBe(true);
+    expect(mayGiveRole("owner", roles, can)).toBe(false);
+    expect(mayGiveRole("gate", roles, can)).toBe(false);
+    // A business role decides approvals.
+    expect(mayGiveRole("Payroll approver", roles, can)).toBe(false);
+    expect(mayGiveRole("Payroll approver", roles, (p) => can(p) || p === "approval.decide")).toBe(true);
+  });
+  it("Remove says what stops with them", () => {
+    expect(removeWords("Tunde", ["shift_manager"])).toMatch(/^Remove Tunde from the business\? They lose Shift manager; .*tasks that repeat for them stop\..*note the hours/);
   });
 });

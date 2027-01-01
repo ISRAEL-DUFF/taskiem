@@ -110,6 +110,10 @@ describe("a batch", () => {
         issuer: wallet,
       }),
     ).toBe("Every student who can have an account number on iswallet has one or is waiting. 3 students of 3 already have one.");
+    // Nobody has one, and nobody can: not "every student has one".
+    expect(planSummary({ to_issue: 0, already_issued: 0, active: 1, later: 0, cannot: [{ student_id: "s", admission_number: "A", reason: "x" }], issuer: wallet })).toBe(
+      "No student can have an account number on iswallet yet. 1 student cannot be issued yet: see why below.",
+    );
   });
   it("words its progress", () => {
     const j = {

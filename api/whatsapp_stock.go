@@ -306,6 +306,16 @@ func (s *Server) stockChatItems(ctx context.Context, c *chat) (stockShop, []stoc
 	return sh, items, true, nil
 }
 
+// stockChatItemsIfKept is stockChatItems for a chat about what the business
+// buys: one that keeps no stock yet has no items, and buys all the same.
+func (s *Server) stockChatItemsIfKept(ctx context.Context, c *chat) ([]stock.Item, bool, error) {
+	if _, err := s.stockShopOf(s.waTablesCtx(ctx, c), c.tenant.ID); errors.Is(err, errStockOff) {
+		return nil, true, nil
+	}
+	_, items, ok, err := s.stockChatItems(ctx, c)
+	return items, ok, err
+}
+
 // matchStock finds items by name as the storefront's words do, a unit's
 // plural or singular alike.
 func matchStock(items []stock.Item, name string) []stock.Item {

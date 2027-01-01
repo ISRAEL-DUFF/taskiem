@@ -151,14 +151,14 @@ You cannot do this in the chat.
 
 ## Every setting
 
-### AI repair of failed runs
+### Fixes for failed runs
 
 - **What it does:** says if Taskiem looks for a fix when a run fails.
 - **Choices:** on or off.
 - **Starts as:** on, where AI is on.
 - **When you change it:** new failures are not looked at. Boxes that are there stay.
 - **Who can change it:** an owner or an admin.
-- **Where:** no screen has it, on the web, the phone or the chat. Somebody technical can turn it off through the API. If you do not know what this is, you do not need it.
+- **Where:** web, **Settings**, **Secrets & settings**, under **Fixes for failed runs**: **When a run fails, let the AI look for a fix**. It shows only where AI is on.
 
 ## Messages it sends
 

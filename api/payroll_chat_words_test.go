@@ -439,7 +439,7 @@ func TestPayrollChatAccountChangeCode(t *testing.T) {
 		t.Fatalf("stop: %q", s)
 	}
 	// Rejecting: a note needed, no code.
-	if s := said(t, w, adaNum, "reject musa's account change"); s != "To turn it down, say: reject musa's account change, and why." {
+	if s := said(t, w, adaNum, "reject musa's account change"); s != "To turn it down, say: reject musa's account change, and why. They are told the reason." {
 		t.Fatalf("how: %q", s)
 	}
 	if s := said(t, w, adaNum, "reject musa's account change, call musa first"); s != "Rejected. Musa Ali is still paid into their current account." {

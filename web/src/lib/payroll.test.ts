@@ -4,6 +4,7 @@ import {
   countsWords,
   employeeSub,
   frequencyWords,
+  linkedCounts,
   lineState,
   payrollaLinkBody,
   peopleCount,
@@ -14,6 +15,18 @@ import {
   suggestionWords,
   type PayrollLine,
 } from "./payroll";
+
+describe("staff in Payrolla, counted", () => {
+  const staff = (payrolla: boolean) => ({ user_id: "u", name: "Tunde", payrolla: payrolla ? { employee_id: "e1", name: "Tunde" } : null, suggested: null }) as never;
+  const employee = (linked_to: string | null, status = "ACTIVE") => ({ id: "e", name: "E", linked_to, status }) as never;
+  it("says who is linked and who in Payrolla is not", () => {
+    expect(linkedCounts({ staff: [staff(true), staff(false)], employees: [employee("u"), employee(null), employee(null), employee(null, "TERMINATED")] })).toBe(
+      "1 of 2 staff is linked. 2 people in Payrolla are linked to nobody here.",
+    );
+    expect(linkedCounts({ staff: [staff(true), staff(true)], employees: [employee("u")] })).toBe("2 of 2 staff are linked.");
+    expect(linkedCounts({ staff: [], employees: [employee(null)] })).toBe("1 person in Payrolla is linked to nobody here.");
+  });
+});
 
 describe("payroll words", () => {
   it("says a run's status in plain words", () => {

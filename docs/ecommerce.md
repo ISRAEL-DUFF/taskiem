@@ -30,7 +30,7 @@ On the **Desk** page, an owner chooses **Use the order desk** beside an order fo
 | Answer | What happens |
 | --- | --- |
 | **Confirmed** | The order is accepted, exactly as your own Accept does: the customer is told, payment is asked for where the form takes it, and an order for delivery is offered to your riders. |
-| **Not reached** | The order is kept and brought back to them after an hour, then after three hours, then the next morning. After the first, the buyer gets one message saying you tried to call. The fourth time the order lapses as *never reached* and is declined. |
+| **Not reached** | The order is kept and brought back to them after an hour, then after three hours, then the next morning. After the first, the buyer gets one message saying you tried to call. The fourth time, asked first, the order lapses as *never reached* and is declined. |
 | **Not now** | The buyer wants it on a later day (tomorrow to ten days on, and no later than eleven days after the order came). The order is kept and brought back that morning. |
 | **Cancelled** | With a reason: changed their mind, the price, ordered by mistake, wrong number, bought elsewhere already, or a fake order. The order is declined, and the customer is told. |
 
@@ -50,7 +50,7 @@ The order comes back to the sales person who confirmed it, in their chat and und
 - **Try again**: it is offered to the rider again, now or on the morning of a day they pick.
 - **Close it**: the order is cancelled.
 
-After two failed deliveries only a desk manager can send it out again, and the managers are told. With no word for a day, the desk closes it. A closed order whose cancel did not go through is cancelled by the desk later. If a delivery kept for a day cannot be offered to a rider when the day comes, it comes back to its sales person to try again or close.
+A buyer whose order is kept for a day is told the day. A first failure nobody answers for a day is told once more to its sales person and to the managers. After two failed deliveries only a desk manager can send it out again, and the managers are told. With no word for a day, the desk closes it. A closed order whose cancel did not go through is cancelled by the desk later. If a delivery kept for a day cannot be offered to a rider when the day comes, it comes back to its sales person to try again or close.
 
 ## Agents: riders who hold your stock
 
@@ -62,10 +62,10 @@ On the **Agents** page a desk manager:
 
 - **Sends stock** to a rider, with the carrier and waybill number if there is one. It leaves your shelf and is **on the way** until it arrives. The rider gets a card in their chat with **It arrived** and **Not all came**.
 - Records an arrival for a rider who is not on chat, or after **Not all came**: you say how many arrived, and the rest is recorded as a stock loss, on the item and against that rider.
-- **Counts** what a rider holds. Fewer than was thought is a loss against them and comes off the item's count. More is refused: stock reaches a rider by being sent.
-- **Takes stock back** to the shelf.
+- **Counts** what a rider holds. Fewer than was thought is a loss against them and comes off the item's count; the rider is told of a loss. More is refused: stock reaches a rider by being sent.
+- **Takes stock back** to the shelf. A rider who still holds stock, or has some on its way, cannot be retired.
 
-**Who an order goes to.** Where a rider covering the order's area holds some of what it takes, the order is offered only to one who holds all of it. If none holds enough, the order waits and you are told who is short, so you can send stock or name a rider yourself. Where no rider in the area holds any of it, the goods come from your shelf and riders are offered the order in turn as before.
+**Who an order goes to.** Where a rider covering the order's area holds some of what it takes, the order is offered only to one who holds all of it. If none holds enough, the order waits and you are told who is short, so you can send stock or name a rider yourself. It is not offered by itself when the stock arrives. Where no rider in the area holds any of it, the goods come from your shelf and riders are offered the order in turn as before.
 
 **Delivered** by a rider who holds the goods lowers what they hold. An order closed after a failed delivery moves nothing: the goods are still with the rider.
 
@@ -97,7 +97,7 @@ It shows them in total and **by product, by sales person, by area, by rider, by 
 
 **What sales people earn.** Set an amount for each order, or a percent of what the buyer paid, for everyone or for one person (a person's own rule wins). It is earned only on an order that was **delivered and paid for**, never on one that was only confirmed. Profit shows what each earned; paying it is yours to do. A sales person sees their own last 30 days on their desk: their orders, confirmed, delivered, and what they earned.
 
-**Where buyers come from.** Add a source for each advert or marketer ("Facebook December", "Tunde"). Each gets a word and a link to each of your forms that carries it (`?src=facebook-dec`); an order made through the link is counted under the source. Enter what you spent on a source for a day, or for a whole month (a period then counts the month's amount by the share of its days in it). Nothing is read from an advertising account.
+**Where buyers come from.** Add a source for each advert or marketer ("Facebook December", "Tunde"). Each gets a word and a link to each of your forms that carries it (`?src=facebook-dec`); an order made through the link is counted under the source. A source can be renamed; its word and its orders stay. Enter what you spent on a source for a day, or for a whole month (a period then counts the month's amount by the share of its days in it). Nothing is read from an advertising account.
 
 **From visit to delivered.** Profit shows, for each order form on the desk and for each source, how many times the form was opened, how many orders came, and how many of those are confirmed and delivered now, with the share at each step ("of visits, ordered"). A visit is counted on Taskiem's server each time a person's phone or computer opens the form's page from its link: no cookie, no pixel, no script, and nothing about the visitor is kept, only the total for the form, the link's word and the day. Someone who opens the form twice counts twice. Robots and the apps that fetch a link to show its preview (WhatsApp, Facebook, X, Slack, Telegram) are not counted. Orders from other tools never opened a form and are left out. Visits are counted from the day this came to your account; before then the section says so. A desk manager sees it.
 
@@ -110,14 +110,14 @@ Cost, profit, commission rules and spending are for people who may see your busi
 > *Desk:* 6 still to call · slowest first call: Tunde (2h 10m)
 > *Riders:* ₦310k cash out · Musa holding ₦84k for 4 days
 
-On Mondays the same lines are for last week, Monday to Sunday, each figure with its change on the week before ("48 orders (+12%)"), with two more: your best and lowest sales person (by how many of their orders were delivered, among those given at least 10 orders) and your best and worst source (by what each made for every ₦1 spent on its adverts). Owners get all of it; a desk manager who may not see your money gets it without sales, made, adverts and cash; a sales person gets only their own line: the orders given to them, confirmed, delivered and what they earned. Someone who turns the daily summary off under Settings > Notifications gets neither.
+On Mondays the same lines are for last week, Monday to Sunday, each figure with its change on the week before ("48 orders (+12%)"), with two more: your best and lowest sales person (by how many of their orders were delivered, among those given at least 10 orders) and your best and worst source (by what each made for every ₦1 spent on its adverts). Owners get all of it; a desk manager who may not see your money gets it without sales, made, adverts and cash; a sales person gets only their own line: the orders given to them, confirmed, delivered and what they earned. Someone who turns the daily summary off under Settings > Notifications gets neither; a sales person, who has no Settings, turns it off on their desk.
 
 ## More on an order form
 
 On the **Desk**, each order form has **More on this form**:
 
-- **An extra.** One more product offered as a tick box under the form's packages, at a price you set for it there ("Add the carrying case for ₦3,000"). Ticked, it is a line of the order, priced by Taskiem from your published form, and taken from stock as any line is. A form offers one.
-- **Discount codes.** Tick **Ask buyers for a discount code** and the form shows **Have a code?**. You make codes under **Discount codes** on the Desk: a word, a percent or an amount off, a last day and how many orders may use it. A code comes off the goods, never the delivery fee. One that is unknown, off, past its day or used up is refused when the form is sent, and the buyer keeps what they typed. If its last use went to another order in the moment between, the order is kept without it and the buyer is asked to accept the full price, as for a price that changed. An order that did not go ahead gives its use back. A code can be tied to one of your sources, so a marketer's code counts their orders.
+- **An extra.** One more product offered as a tick box under the form's packages (so only on a form that sells in packages), at a price you set for it there ("Add the carrying case for ₦3,000"). Ticked, it is a line of the order, priced by Taskiem from your published form, and taken from stock as any line is. A form offers one.
+- **Discount codes.** Tick **Ask buyers for a discount code** and the form shows **Have a code?**. You make codes under **Discount codes** on the Desk: a word, a percent or an amount off, a last day and how many orders may use it, all but the word changed with **Change**. A code comes off the goods, never the delivery fee. One that is unknown, off, past its day or used up is refused when the form is sent, and the buyer keeps what they typed. If its last use went to another order in the moment between, the order is kept without it and the buyer is asked to accept the full price, as for a price that changed. An order that did not go ahead gives its use back. A code can be tied to one of your sources, so a marketer's code counts their orders.
 - **A commitment fee.** For a form whose buyers may pay at the door: an amount a buyer who chooses to pay on delivery pays when ordering. The order waits for it, reaches your desk once it is paid, and the rider takes the rest at the door. It is off unless you set it, because it lowers how many people order, and it needs a business that may take payment when ordering.
 
 Saving publishes your page again, so buyers see the change at once.
@@ -129,7 +129,7 @@ If you sell on WooCommerce, or keep orders in a sheet, send them to your desk. S
 **A link for a tool.** Under **Orders from other tools**, **Add a link for a tool** gives you an address and a secret, shown once.
 
 - *WooCommerce:* in WooCommerce open **Settings → Advanced → Webhooks**, add two webhooks, one with the topic **Order created** and one with **Order updated**, each with the address as its **Delivery URL** and the secret as its **Secret**. Taskiem takes orders that are *processing* or *on hold*. One still waiting for an online payment is left, and comes with Order updated once it is paid, which is why both are needed. An old order that is already *completed* when Taskiem first hears of it (you edited it) is left, as it needs no call. An order sent many times to one webhook is still one order; two shops, each with its own webhook, may both have an order 1234, and each is its own. The order's total is the shop's own: tax and other charges the shop added are a line of their own, and a coupon's discount comes off. An order Taskiem cannot take (a phone number that is not a Nigerian mobile, no name) is answered with the reason and left, and those who manage the desk are told. An order WooCommerce says is paid is kept as paid, also when it says so after the order was taken; any other is paid on delivery. One cancelled or refunded in the shop after it was taken goes on here until you cancel it: those who manage the desk are told.
-- *Another tool:* `POST` the address with JSON `{"ref", "name", "phone", "address", "area", "note", "paid", "delivery_kobo", "lines": [{"name", "quantity", "price_kobo"}]}` and the header `X-Taskiem-Signature: sha256=<hex>`, the body's HMAC-SHA256 made with the secret.
+- *Another tool:* `POST` the address with JSON `{"ref", "name", "phone", "address", "area", "note", "paid", "delivery_kobo", "lines": [{"name", "quantity", "price_kobo"}]}` and the header `X-Taskiem-Signature: sha256=<hex>`, the body's HMAC-SHA256 made with the secret. The window that shows the secret has these words to copy.
 
 A delivery is trusted by its signature alone. The same order sent twice is one order.
 
@@ -141,13 +141,13 @@ An order is never refused for these; it is marked, and shown below the others.
 
 | Mark | When | What happens |
 | --- | --- | --- |
-| **The same order again** | The same phone ordered the same thing from you in the last day, and that order is still unanswered | Both go to the same sales person. Confirming one closes the other. |
+| **The same order again** | The same phone ordered the same thing from you in the last day, and that order is still unanswered | Both go to the same sales person. Confirming one closes the other, and the buyer is told it was the same order. A manager can say they are two orders, and then neither closes the other. |
 | **Blocked** | The phone is on your blocked list | The order is taken and given to nobody; the form tells the buyer nothing. A manager sees it under **Held** and lets it through. If nobody does in three days it lapses like any unanswered order, and the buyer is then told it was declined. |
 | **Not taken before** | Two or more of the phone's orders ended as never reached, fake, or closed after being refused at the door | The order is given as usual, and its card says how many were not taken. |
 
 ### The blocked list
 
-A desk manager blocks a number from any order (**Block this number**), or by typing it under **Blocked numbers** on the Desk page. The list is your own and is never shared with another business. It keeps no number: each entry is a keyed hash, shown as the order it was blocked from and when. Take an entry off the list at any time.
+A desk manager blocks a number from any order (**Block this number**), or by typing it under **Blocked numbers** on the Desk page. The list is your own and is never shared with another business. It keeps no number: each entry is a keyed hash, shown as the order it was blocked from, or the note typed with it, and when. Take an entry off the list at any time.
 
 ## What a sales person sees
 

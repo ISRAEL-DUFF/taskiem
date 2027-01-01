@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { del, get, post, put } from "../api";
+import { useAuth } from "../auth";
 import { canSubmit, metaLine, statusWords, summaryLine, type TemplatesView, type TemplateView } from "../lib/whatsappTemplates";
 import { ErrorBox, Field, fmtTime, useAction, useLoad, PasswordInput } from "../ui";
 
@@ -12,6 +13,10 @@ interface NumberView {
   status?: string;
   webhook_path?: string;
   flows_endpoint_path?: string;
+  webhook_url?: string;
+  flows_endpoint_url?: string;
+  /** When Meta last brought a message here; absent when none ever came. */
+  last_inbound_at?: string;
   flows_enabled: boolean;
   shared_number?: string;
   created_at?: string;
@@ -28,14 +33,17 @@ export function WhatsAppNumber() {
   const [form, setForm] = useState({ phone_number_id: "", waba_id: "", access_token: "", app_secret: "", verify_token: "", own_app: true });
   const [notice, setNotice] = useState("");
   const act = useAction();
+  const { me } = useAuth();
+  const owner = !!me?.roles?.includes("owner");
   const v = view.data;
   if (!v) return view.error ? <ErrorBox error={view.error} /> : null;
+  const ownApp = owner && form.own_app;
   const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) => setForm({ ...form, [k]: e.target.type === "checkbox" ? e.target.checked : e.target.value });
   return (
     <section className="card" data-testid="whatsapp-own-number">
       <h2 style={{ marginTop: 0 }}>WhatsApp number</h2>
       <p className="hint">
-        Messages to your people come from {v.shared_number ? <strong>{v.shared_number}</strong> : "Taskiem's shared number"} with your organisation's name in
+        Messages to your people come from {v.shared_number ? <strong>{v.shared_number}</strong> : "Taskiem's shared number"} with your business's name in
         brackets, unless you connect your own WhatsApp Business number. Template messages count against your plan's allowance.
       </p>
       <ErrorBox error={act.error} />
@@ -50,15 +58,27 @@ export function WhatsAppNumber() {
           Messages may not go from your number. Meta answered: {v.problem} Put it right in WhatsApp Manager, or disconnect the number and connect it again with a new key.
         </div>
       )}
-      {!v.connected && !v.stopped && <OwnNumberGuide />}
+      {!v.connected && !v.stopped && !owner && (
+        <p data-testid="whatsapp-owner-only">Only an owner can connect a number that is on your own Meta app, which is the usual way. Ask an owner to do it here.</p>
+      )}
+      {!v.connected && !v.stopped && owner && <OwnNumberGuide />}
       {v.connected ? (
         <>
           <p>
             {v.stopped ? "Switched off" : "Connected"}: <strong>{v.display_number}</strong> <span className="hint">(phone number id {v.phone_number_id}, WABA {v.waba_id}{v.created_at && `, since ${fmtTime(v.created_at)}`})</span>
           </p>
+          {!v.stopped &&
+            (v.last_inbound_at ? (
+              <p className="hint">The last message from WhatsApp came {fmtTime(v.last_inbound_at)}.</p>
+            ) : (
+              <div className="warning" role="status" data-testid="whatsapp-nothing-yet">
+                No message has come from WhatsApp to this number yet. Write to it from another phone, then reload this page. If this line stays, the callback address or the verify token at Meta is wrong, and your customers' messages do not reach you.
+              </div>
+            ))}
           <p className="hint">
-            In your Meta app, set the webhook callback to <code>{v.webhook_path}</code> and the WhatsApp Flows endpoint to <code>{v.flows_endpoint_path}</code> on
-            Taskiem's channel address{v.own_app ? ", with the verify token you entered" : ""}. Publish the <code>taskiem_inputs</code> and <code>taskiem_pin</code> Flows
+            In your Meta app, set the webhook callback to <code>{v.webhook_url ?? v.webhook_path}</code> and the WhatsApp Flows endpoint to <code>{v.flows_endpoint_url ?? v.flows_endpoint_path}</code>
+            {!v.webhook_url && " on Taskiem's channel address (ask Taskiem for it)"}
+            {v.own_app ? ", with the verify token you entered" : ""}. Publish the <code>taskiem_inputs</code> and <code>taskiem_pin</code> Flows
             and the templates in your WhatsApp Business Account.
           </p>
           <button className="danger" disabled={act.busy} onClick={() => confirm("Disconnect this number? Messages go from the shared number again.") && void act.run(async () => (await del("/v1/whatsapp/number"), view.reload()), "Disconnected")}>
@@ -82,7 +102,7 @@ export function WhatsAppNumber() {
             )
               return;
             void act.run(async () => {
-              const out = await put<NumberView>("/v1/whatsapp/number", form);
+              const out = await put<NumberView>("/v1/whatsapp/number", { ...form, own_app: ownApp });
               setNotice(out.flows_key_error ?? "");
               setForm({ ...form, access_token: "", app_secret: "", verify_token: "" });
               view.reload();
@@ -101,9 +121,9 @@ export function WhatsAppNumber() {
             <PasswordInput what="key" value={form.access_token} onChange={set("access_token")} autoComplete="off" required />
           </Field>
           <label className="row">
-            <input type="checkbox" checked={form.own_app} onChange={set("own_app")} /> The number is on our own Meta app
+            <input type="checkbox" checked={ownApp} disabled={!owner} onChange={set("own_app")} /> The number is on our own Meta app
           </label>
-          {form.own_app && (
+          {ownApp && (
             <div className="row">
               <Field label="App secret">
                 <PasswordInput what="key" value={form.app_secret} onChange={set("app_secret")} autoComplete="off" required />
@@ -129,14 +149,15 @@ function Templates() {
   const act = useAction();
   const v = view.data;
   if (!v) return view.error ? <ErrorBox error={view.error} /> : null;
+  const waiting = v.templates.filter(canSubmit);
   const submit = (t: TemplateView) =>
     void act.run(async () => (await post(`/v1/whatsapp/number/templates/${encodeURIComponent(t.name)}/submit`), view.reload()), `Submitted ${t.name} to Meta`);
   return (
     <div data-testid="whatsapp-templates">
       <h3>Templates</h3>
       <p className="hint">
-        WhatsApp delivers a message outside a person's 24-hour window only as a template Meta approved in your WhatsApp Business Account. Submit each one from
-        here (the token needs whatsapp_business_management), or in WhatsApp Manager under the same name; Meta's answer arrives by itself, and <strong>Check now</strong> asks
+        A person who has not written to you in the last 24 hours can only be sent a message whose wording Meta approved in your WhatsApp Business Account: a
+        template. "Outside the window" below means after those 24 hours. Submit them from here (the token needs whatsapp_business_management), or in WhatsApp Manager under the same name; Meta's answer arrives by itself, and <strong>Check now</strong> asks
         at once.
       </p>
       <p data-testid="whatsapp-templates-summary">{summaryLine(v)}</p>
@@ -145,13 +166,29 @@ function Templates() {
         <button disabled={act.busy} onClick={() => void act.run(async () => (await post("/v1/whatsapp/number/templates/check"), view.reload()), "Checked with Meta")}>
           Check now
         </button>
+        {waiting.length > 1 && (
+          <button
+            data-testid="whatsapp-submit-all"
+            disabled={act.busy}
+            onClick={() =>
+              void act.run(async () => {
+                try {
+                  for (const t of waiting) await post(`/v1/whatsapp/number/templates/${encodeURIComponent(t.name)}/submit`);
+                } finally {
+                  view.reload();
+                }
+              }, `Submitted ${waiting.length} templates to Meta`)
+            }
+          >
+            Submit all {waiting.length}
+          </button>
+        )}
       </div>
       <table>
         <thead>
           <tr>
-            <th>Template</th>
+            <th>Message</th>
             <th>Status</th>
-            <th>Sent when</th>
             <th />
           </tr>
         </thead>
@@ -159,7 +196,10 @@ function Templates() {
           {v.templates.map((t) => (
             <tr key={t.name} data-testid={`whatsapp-template-${t.name}`}>
               <td>
-                <code>{t.name}</code>
+                {t.purpose}
+                <div className="hint">
+                  <code>{t.name}</code>
+                </div>
               </td>
               <td>
                 <span data-testid="status">{statusWords(t.status)}</span>
@@ -167,7 +207,6 @@ function Templates() {
                 <MetaCategory t={t} />
                 {t.checked_at && <div className="hint">checked {fmtTime(t.checked_at)}</div>}
               </td>
-              <td className="hint">{t.purpose}</td>
               <td>
                 {canSubmit(t) && (
                   <button disabled={act.busy} onClick={() => submit(t)}>

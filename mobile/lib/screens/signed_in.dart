@@ -25,6 +25,7 @@ import '../chat/pick_problem.dart' show openPhoneSettings;
 import '../kit/icon.dart' show TkIcon;
 import '../kit/look.dart' show TkCallout, TkFace, TkSquare;
 import '../kit/open.dart';
+import '../chat/groups.dart' show askSure;
 import '../kit/open_money.dart' show TkGoes, TkQuiet, showTkOpenSheet;
 import '../kit/open_settings.dart';
 import '../kit/sheet.dart' show TkCta, TkSheet;
@@ -37,12 +38,12 @@ import '../kit/mobile.dart';
 import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'settings_more.dart';
-import 'sign_in_way.dart' show SignInWayCallout, needsSignInWay;
+import 'sign_in_way.dart' show SignInWayCallout, SignInWayScreen, needsSignInWay;
 import 'switcher.dart' show lockWords, showSwitcher;
 import 'you_fingerprint.dart' show FingerprintScreen;
 import 'you.dart' show ChangeNumberScreen;
 import 'you_pin.dart' show PinScreen;
-import '../voice/voice_settings.dart' show VoiceSettingsPage;
+import '../voice/voice_settings.dart' show VoiceLanguagesPage, VoiceSettingsPage;
 import '../voice/voice_sign_out.dart' show signOutAsking;
 
 class SignedInScreen extends StatefulWidget {
@@ -242,7 +243,7 @@ class _SignedInScreenState extends State<SignedInScreen> {
                     onTap: () => unawaited(showAppLock(context, prefs, widget.unlocker)),
                   ),
                 ),
-                _Appearance(prefs: prefs),
+                TkAppearanceRow(prefs: prefs),
               ],
             ],
           ),
@@ -269,6 +270,16 @@ class _SignedInScreenState extends State<SignedInScreen> {
                 );
               },
             ),
+            // Typed at sign-up and never confirmed: sent again, or put right.
+            if (widget.auth.me?.user case final u? when u.email != null && u.emailPlaceholder != true && u.emailVerified == false)
+              TkListRow(
+                title: 'Confirm your email',
+                sub: '${u.email} is not confirmed yet',
+                subLines: 2,
+                icon: 'b-mail',
+                trailing: const TkGoes(),
+                onTap: () => _open(SignInWayScreen(auth: widget.auth, email: true, backLabel: 'Back to Settings')),
+              ),
             if (keys != null)
               TkListRow(
                 title: 'Passkeys',
@@ -353,6 +364,9 @@ class _SignedInScreenState extends State<SignedInScreen> {
             inset: 56,
             children: [
               TkListRow(title: 'Talking to Taskiem', sub: 'On or off, and its recordings', icon: 'b-mic', trailing: const TkGoes(), onTap: () => _open(VoiceSettingsPage(auth: widget.auth))),
+              // What Taskiem answers in, on the chat apps too, voice on or off.
+              if (widget.auth.can('secret.manage'))
+                TkListRow(title: 'Languages', sub: 'What Taskiem hears and answers in', icon: 'b-globe', trailing: const TkGoes(), onTap: () => _open(VoiceLanguagesPage(auth: widget.auth, backLabel: 'Back to Settings'))),
             ],
           ),
         // Customers chatting in the app (taskiem-for-everyone §8.2): the chat
@@ -422,8 +436,8 @@ class _SignedInScreenState extends State<SignedInScreen> {
 }
 
 /// Appearance: light, dark or as this phone, chosen on a sheet.
-class _Appearance extends StatelessWidget {
-  const _Appearance({required this.prefs});
+class TkAppearanceRow extends StatelessWidget {
+  const TkAppearanceRow({super.key, required this.prefs});
   final Prefs prefs;
 
   @override
@@ -459,7 +473,7 @@ class _AppearanceSheet extends StatelessWidget {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              for (final e in _Appearance._names.entries) ...[
+              for (final e in TkAppearanceRow._names.entries) ...[
                 if (e.key != ThemeChoice.light) const SizedBox(width: 16),
                 Expanded(
                   child: TkLookChoice(
@@ -514,6 +528,15 @@ class _PhonesPageState extends State<_PhonesPage> {
   }
 
   Future<void> _remove(Phone p) async {
+    final yes = await askSure(
+      context,
+      title: 'Sign out ${p.name}?',
+      body: 'Taskiem closes on that phone. Whoever has it must sign in again.',
+      ok: 'Sign out',
+      danger: true,
+      icon: 'b-device',
+    );
+    if (!yes || !mounted) return;
     try {
       await widget.auth.api.removeDevice(id: p.id);
       await _load();
@@ -661,6 +684,7 @@ class NotificationsPage extends StatelessWidget {
               children: [turn('b-chat', kindWords[youKind]!.$1, 'When a business you buy from answers you, on You. They come here while you work in a business too.', n.youOn, n.setYou)],
             ),
           _devices(n.personal ? 'Your other devices' : 'Your other devices here', others, n.remove),
+          if (!n.personal) const TkQuiet('What Taskiem sends you on WhatsApp, Telegram and by email is chosen on the web, in Settings, Notifications.'),
           if (!n.personal) _devices('Your devices for You', (n.youView?.devices ?? const <PushDevice>[]).where((d) => d.id != n.youMine?.id).toList(), n.removeYou),
         ].nonNulls,
       ],
@@ -693,8 +717,13 @@ const noGoogleWords = 'This phone cannot get Taskiem’s notifications (it has n
 /// the person's passkeys, and adding one on this phone. Opened where the
 /// server has passkeys on.
 class PasskeysPage extends StatefulWidget {
-  const PasskeysPage({super.key, required this.auth});
+  const PasskeysPage({super.key, required this.auth, this.step = false});
   final Auth auth;
+
+  /// The business opens only with a passkey and this person has none
+  /// (me.enrol_passkey): one is added, then signed in with, before anything
+  /// else opens. The web's EnrolPasskey.
+  final bool step;
 
   @override
   State<PasskeysPage> createState() => _PasskeysPageState();
@@ -748,6 +777,11 @@ class _PasskeysPageState extends State<PasskeysPage> {
       };
       await addPasskey(widget.auth, proof);
       _proof.clear();
+      if (widget.step) {
+        if (mounted) setState(() => _added = true);
+        await signInWithPasskey(widget.auth);
+        return;
+      }
       await _load();
       // me.factors now has a passkey.
       await widget.auth.refreshMe();
@@ -764,20 +798,54 @@ class _PasskeysPageState extends State<PasskeysPage> {
     if (mounted) setState(() => _busy = false);
   }
 
+  // As a step: added, but not signed in with yet.
+  bool _added = false;
+
+  Future<void> _go(Future<void> Function() f) async {
+    setState(() => (_busy = true, _error = null));
+    try {
+      await f();
+    } on PasskeyCancelled {
+      // Closed the phone's sheet.
+    } on Object catch (e) {
+      _error = errorWords(e);
+    }
+    if (mounted) setState(() => _busy = false);
+  }
+
   @override
   Widget build(BuildContext context) => TkOpen(child: Builder(builder: _page));
 
   Widget _page(BuildContext context) {
     final look = TkLook.of(context);
     final keys = _keys;
+    if (widget.step && _added) {
+      return TkPageScreen(
+        title: 'Passkeys',
+        back: false,
+        children: [
+          const TkPageSays('Your passkey is added', icon: 'b-key', line: 'Sign in with it now to open your business.'),
+          if (_error != null) TkErrorBox(_error!),
+          TkCta(label: _busy ? 'Signing in…' : 'Sign in with your passkey', onTap: _busy ? null : () => _go(() => signInWithPasskey(widget.auth))),
+          TkMiddleWords('Sign out', quiet: true, onTap: _busy ? null : () => unawaited(signOutAsking(context, widget.auth))),
+        ],
+      );
+    }
     return TkPageScreen(
       title: 'Passkeys',
+      back: !widget.step,
       backLabel: 'Back to Settings',
       children: [
-        const TkQuiet('Sign in and approve with your phone’s fingerprint, face or screen lock instead of a password. The same passkey works on the web.'),
+        if (widget.step)
+          TkPageSays(
+            'Add a passkey first',
+            icon: 'b-key',
+            line: '${(widget.auth.me?.tenantName ?? '').isEmpty ? 'This business' : widget.auth.me!.tenantName} opens only with a passkey: your phone’s fingerprint, face or screen lock.${_phoneCan ? '' : ' This phone cannot make one, so add it on the web, on a computer or another phone.'}',
+          ),
+        if (!widget.step) const TkQuiet('Sign in and approve with your phone’s fingerprint, face or screen lock instead of a password. The same passkey works on the web.'),
         if (keys == null && _error == null) const TkLoading(label: 'Loading your passkeys…'),
         if (keys != null) ...[
-          TkSection(
+          if (!widget.step) TkSection(
             title: 'Yours',
             count: keys.length,
             inset: 56,
@@ -803,6 +871,8 @@ class _PasskeysPageState extends State<PasskeysPage> {
             ),
         ],
         if (_error != null && (keys == null || !_phoneCan)) TkErrorBox(_error!),
+        if (widget.step) TkMiddleWords('Back to your own chats', onTap: _busy ? null : () => _go(widget.auth.switchToYou)),
+        if (widget.step) TkMiddleWords('Sign out', quiet: true, onTap: _busy ? null : () => unawaited(signOutAsking(context, widget.auth))),
       ],
     );
   }

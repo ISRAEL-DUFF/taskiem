@@ -211,7 +211,7 @@ void main() {
     expect(find.text('1 thing saved'), findsOneWidget);
     expect(find.text('Not checked yet'), findsOneWidget);
     expect(find.text('@ada · The bank did not answer.'), findsOneWidget);
-    expect(find.text('Check names on the Saved page.'), findsOneWidget);
+    expect(find.text('Their names are checked with the bank when an owner or admin opens the Saved page.'), findsOneWidget);
     expect(find.text('Saved already, skipped'), findsOneWidget);
     expect(find.text('@mum'), findsOneWidget);
     expect(find.text('Not saved yet'), findsOneWidget);

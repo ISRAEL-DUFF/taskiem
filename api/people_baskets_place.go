@@ -488,7 +488,14 @@ func (s *Server) payBasketShare(w http.ResponseWriter, r *http.Request) {
 			if err := s.enterOrderTx(ctx, tx, person, b.Business, *b.Reference, "customer.pay"); err != nil {
 				return err
 			}
-			var err error
+			hows, err := s.payHowTx(ctx, tx, b.Business, []string{*b.Reference})
+			if err != nil {
+				return err
+			}
+			// As the order's own page: no pay page that cannot take money.
+			if hows[*b.Reference].how == payHowTold {
+				return customerSendErr{http.StatusConflict, "This order can't be paid in the app. They will tell you how to pay."}
+			}
 			link, due, err = s.payLinkTx(ctx, tx, b.Business, *b.Reference)
 			return err
 		})

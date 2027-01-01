@@ -131,7 +131,7 @@ You cannot remove it in chat.
 3. If Taskiem asks for your passkey, use it. It shows the number.
 4. Press **Check with the bank and save**.
 
-Without a passkey it says "Add a passkey to use a saved account here." It fills the bank only, and you type the number. A person with no business cannot add a passkey today, so type the number.
+Without a passkey it fills the bank only, and you type the number. It says "Add a passkey to use a saved account here.", or, for a person with no business, who cannot add a passkey today, "Type the account number".
 
 **On the phone**
 

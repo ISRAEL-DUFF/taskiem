@@ -29,7 +29,7 @@ func TestYouSignOutEverywhere(t *testing.T) {
 	}
 	other.must(200, "GET", "/v1/me", nil)
 	say(map[string]any{"text": "sign out everywhere"})
-	if r := say(map[string]any{"text": "yes"}); !strings.Contains(r, "2 session(s) ended") {
+	if r := say(map[string]any{"text": "yes"}); !strings.Contains(r, "Places signed out: 2.") {
 		t.Fatalf("yes: %q", r)
 	}
 	other.must(401, "GET", "/v1/me", nil)

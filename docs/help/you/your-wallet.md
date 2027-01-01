@@ -179,7 +179,7 @@ Chat does not list them. Type `balance` for the total.
 
 ### Get a statement
 
-The statement has your name, bank and account number, every movement between two days, and the total in, out and fees. It does not show an opening or closing balance. The PDF says who money came in from, where the bank said, and where each payment went. The CSV does not.
+The statement has your name, bank and account number, every movement between two days, and the total in, out and fees. It does not show an opening or closing balance. It says who money came in from, where the bank said, and where each payment went.
 
 **On the web**
 

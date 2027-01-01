@@ -720,8 +720,9 @@ func (p Payload) For(t Target) Payload {
 		case KindRequest:
 			p.Title, p.Body = "Taskiem", "You have a new message request"
 		case KindGroup:
-			// Which groups a person is in is theirs too.
-			p.Title, p.Body = "Taskiem", "New message in a group"
+			// Which groups a person is in is theirs too. A message, or that
+			// they were added, let in, or someone waits.
+			p.Title, p.Body = "Taskiem", "Something new in a group"
 		case KindGroupInvite:
 			p.Title, p.Body = "Taskiem", "You were invited to a group"
 		default:

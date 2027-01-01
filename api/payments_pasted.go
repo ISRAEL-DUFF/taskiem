@@ -28,23 +28,30 @@ var pastedNotWords = []string{"save", "keep", "call", "phone", "whatsapp", "text
 // no question and no word saying it is something else. ok is false for
 // anything more.
 func pastedAccount(text string) (saved.Reading, bool) {
+	r, amount, ok := readPasted(text)
+	return r, ok && !amount
+}
+
+// readPasted is pastedAccount with an amount allowed among the details
+// ("0912345678 GTBank Sade Bello 3k"), and whether there is one.
+func readPasted(text string) (_ saved.Reading, amount, ok bool) {
 	text = strings.TrimSpace(text)
 	if text == "" || strings.Contains(text, "?") || strings.Contains(text, "@") {
-		return saved.Reading{}, false
+		return saved.Reading{}, false, false
 	}
 	an := understanding.Read(text, understanding.Options{})
 	rd := an.Fill(understanding.PayAccount)
 	number, bank := rd.Get("account_number"), rd.Get("bank")
-	if !rd.Found || number == "" || bank == "" || rd.Get("amount") != "" || slices.Contains(rd.Unsure, "account_number") || slices.Contains(rd.Unsure, "bank") {
-		return saved.Reading{}, false
+	if !rd.Found || number == "" || bank == "" || slices.Contains(rd.Unsure, "account_number") || slices.Contains(rd.Unsure, "bank") || slices.Contains(rd.Unsure, "amount") {
+		return saved.Reading{}, false, false
 	}
 	if an.Says(pastedNotWords...) || len(an.All(understanding.KindPhone)) > 0 || len(an.All(understanding.KindAccount)) > 1 {
-		return saved.Reading{}, false
+		return saved.Reading{}, false, false
 	}
 	// A few words no reader placed (a name the readers did not take, a
 	// label): more is a sentence about something else.
 	if len(an.Leftover()) > 3 {
-		return saved.Reading{}, false
+		return saved.Reading{}, false, false
 	}
 	r := saved.Read(text)
 	if r.Kind != saved.KindBankAccount || r.Details["account_number"] != number {
@@ -54,8 +61,31 @@ func pastedAccount(text string) (saved.Reading, bool) {
 	if r.Details["bank_name"] == "" {
 		r.Details["bank_name"] = bank
 	}
-	return r, true
+	return r, rd.Get("amount") != "", true
 }
+
+// pastedAsSend is account details with an amount as the words that pay
+// them: "0912345678 GTBank Sade Bello 3k" as "send 3k to 0912345678 GTBank
+// Sade Bello"; false when no word, or more than one, could be the amount.
+func pastedAsSend(text string) (string, bool) {
+	words := ""
+	for _, at := range pastedWord.FindAllStringIndex(text, -1) {
+		word := strings.Trim(text[at[0]:at[1]], ",.;:")
+		if len(digitsOf(word)) >= 10 {
+			continue // the account number
+		}
+		if _, ok := parseKobo(word); !ok {
+			continue
+		}
+		if words != "" {
+			return "", false // two that could be it: which is not guessed
+		}
+		words = "send " + word + " to " + strings.TrimSpace(text[:at[0]]+strings.TrimLeft(text[at[1]:], " \t"))
+	}
+	return words, words != ""
+}
+
+var pastedWord = regexp.MustCompile(`\S+`)
 
 // waPayPastedAccount answers account details sent with nothing else: the
 // name checked with the bank, and how much and what for asked, with
@@ -65,8 +95,16 @@ func (s *Server) waPayPastedAccount(ctx context.Context, c *chat, text string) (
 	if c.p == nil || c.in.Reply != "" || c.in.Forwarded || c.state != stateIdle || !c.p.Can(PermMoneyPay) {
 		return false, nil
 	}
-	r, ok := pastedAccount(text)
+	r, amount, ok := readPasted(text)
 	if !ok {
+		return false, nil
+	}
+	if amount {
+		// How much is said too: read as "send 22k to" the details would
+		// be, and only made ready, as every payment by chat.
+		if words, ok := pastedAsSend(text); ok {
+			return s.waPayCommand(ctx, c, words)
+		}
 		return false, nil
 	}
 	return true, s.payAskWith(ctx, c, r, "wa.pay.pasted.ask")

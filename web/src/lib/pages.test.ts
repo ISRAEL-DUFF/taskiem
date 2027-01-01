@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { missingRoleWords, moneyExample, moneyIn, moneyPatch, moneyUnit, readChoices, recordMoney, rolesMissing, canSort, columnOf, columnsFor, conditionCount, filterFits, importWords, pageFileName, readPageFile, versionTitle, filtersParam, freeId, grouped, keptFilters, layout, move, newPart, partWords, publishWords, rowsWord, toneClass, viewWithFilters, whoWords, withUses, type DrawnFilter, type DrawnPage, type DrawnPart, type PageDoc, type PageDetail, type PageVersion } from "./pages";
+import { conditionInNaira, nairaKept, nairaTyped, missingRoleWords, moneyExample, moneyIn, moneyPatch, moneyUnit, readChoices, recordMoney, rolesMissing, canSort, columnOf, columnsFor, conditionCount, filterFits, importWords, pageFileName, readPageFile, versionTitle, filtersParam, freeId, grouped, keptFilters, layout, move, newPart, partWords, publishWords, rowsWord, toneClass, viewWithFilters, whoWords, withUses, type DrawnFilter, type DrawnPage, type DrawnPart, type PageDoc, type PageDetail, type PageVersion } from "./pages";
 import type { Table } from "./tables";
 
 const tickets: Table = {
@@ -186,6 +186,25 @@ describe("pages", () => {
     const v: PageVersion = { version: 3, published_by: "Ada", published_at: "", summary: "", changes: [], roles: [], who: "", current: true };
     expect(versionTitle(v)).toBe("Version 3 (what people see now)");
     expect(versionTitle({ ...v, current: false })).toBe("Version 3");
+  });
+
+  it("types a condition on Taskiem's own amounts in naira, and keeps it in kobo as saved pages have it", () => {
+    const orders = { name: "records:orders", columns: [] } as unknown as Parameters<typeof conditionInNaira>[0];
+    const own = { name: "jobs", columns: [] } as unknown as Parameters<typeof conditionInNaira>[0];
+    expect(conditionInNaira(orders, "total")).toBe(true);
+    expect(conditionInNaira(orders, "status")).toBe(false);
+    expect(conditionInNaira(own, "total")).toBe(false); // a business's own table: as typed in it
+    // "More than 5000" is ₦5,000.
+    expect(nairaTyped("5000")).toBe(500000);
+    expect(nairaTyped("₦5,000.50")).toBe(500050);
+    expect(nairaTyped("19.99")).toBe(1999);
+    expect(nairaTyped("")).toBe("");
+    expect(nairaTyped("lots")).toBe("lots"); // the server says it is no number
+    // A page saved with 5000 before this still means ₦50, and now says so.
+    expect(nairaKept(5000)).toBe("50");
+    expect(nairaTyped(nairaKept(5000))).toBe(5000);
+    expect(nairaKept(500050)).toBe("5000.5");
+    expect(nairaKept("")).toBe("");
   });
 
   it("offers a column's order only where the server says this viewer may", () => {

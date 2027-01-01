@@ -428,5 +428,5 @@ Rows whose home is another list, kept here so that nothing is lost.
 | Your suppliers, by typing | Screen | In the chat with Taskiem | In the chat with Taskiem | Type `suppliers` | `stock/suppliers.md` | Written | `chat:buying.list` |
 | Say goods came from a supplier, by typing | Action | In the chat with Taskiem | In the chat with Taskiem | Type `received 50 cartons of indomie` | `stock/orders-to-suppliers.md` | Written | `chat:buying.got` |
 | Say you paid a supplier, by typing | Action | In the chat with Taskiem | In the chat with Taskiem | Type `paid Dangote 425,000 transfer` | `stock/orders-to-suppliers.md` | Written | `chat:buying.pay` |
-| Add a supplier by typing | Action | In the chat with Taskiem | In the chat with Taskiem | Type `add supplier Dangote Depot 0803 123 4567 for rice` | `stock/suppliers.md` | Written | `chat:buying.add` |
+| Add a supplier by typing | Action | In the chat with Taskiem | In the chat with Taskiem | Type `add supplier Dangote Depot 0803 123 4567` | `stock/suppliers.md` | Written | `chat:buying.add` |
 | Send one order to a saved place, by typing (linked suppliers only) | Action | In the chat with Taskiem | In the chat with Taskiem | Type `deliver P-7QX4KD to @warehouse` | `stock/orders-to-suppliers.md` | Written | `chat:buying.deliver` |

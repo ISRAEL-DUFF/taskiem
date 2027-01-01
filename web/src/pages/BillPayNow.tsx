@@ -32,6 +32,8 @@ import {
   underWay,
   walletWay,
   WALLET_WAY_WORDS,
+  WALLET_SHORT_TITLE,
+  walletShortWords,
   type PayNowOut,
 } from "../lib/billPayNow";
 import { naira } from "../lib/invoices";
@@ -182,6 +184,8 @@ export function useBillWallet(bill: Bill, onAnswer: (out: PayNowOut, b: Bill) =>
   const proof = proofWay(r?.step_up ?? [], passkeysSupported());
   const amount = quote?.due_kobo ?? 0;
   const fee = r ? payNowFee(r) : 0;
+  // Read, and less than it takes: it would only be refused.
+  const short = balance !== null && balance < amount + fee;
   const transferOpen = quote?.transfer?.state === "open" || quote?.transfer?.state === "asking";
   const view =
     quote && r ? (
@@ -217,10 +221,12 @@ export function useBillWallet(bill: Bill, onAnswer: (out: PayNowOut, b: Bill) =>
                   <dt>Wallet now</dt>
                   <dd data-testid="bill-pay-balance">{naira(balance)}</dd>
                 </div>
-                <div>
-                  <dt>After paying</dt>
-                  <dd data-testid="pay-balance-after">{naira(balance - amount - fee)}</dd>
-                </div>
+                {!short && (
+                  <div>
+                    <dt>After paying</dt>
+                    <dd data-testid="pay-balance-after">{naira(balance - amount - fee)}</dd>
+                  </div>
+                )}
               </>
             )}
           </dl>
@@ -230,7 +236,12 @@ export function useBillWallet(bill: Bill, onAnswer: (out: PayNowOut, b: Bill) =>
             <b>{TRANSFER_OPEN_TITLE}.</b> {TRANSFER_OPEN_WORDS}
           </div>
         )}
-        {proof.pin ? (
+        {short && (
+          <div className="pay-warn warn" role="alert" data-testid="bill-pay-short">
+            <b>{WALLET_SHORT_TITLE}.</b> {walletShortWords(amount + fee - balance)}
+          </div>
+        )}
+        {short ? null : proof.pin ? (
           <form
             className="pay-code"
             onSubmit={(e) => {
@@ -272,7 +283,7 @@ export function useBillWallet(bill: Bill, onAnswer: (out: PayNowOut, b: Bill) =>
       <button type="button" className="tk-btn soft" onClick={close} disabled={busy}>
         Cancel
       </button>
-      {proof.pin ? (
+      {short ? null : proof.pin ? (
         <button
           type="button"
           className="tk-cta"

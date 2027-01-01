@@ -19,7 +19,7 @@ import {
 import { feeInput, feeKobo, type StorefrontAction } from "../lib/orders";
 import { formatPrice } from "../lib/storefront";
 import { bankOf, type Bank } from "../lib/receiveMoney";
-import type { RidersView } from "../lib/riders";
+import { NOT_TAPPED, notTapped, type RidersView } from "../lib/riders";
 import {
   PAYOUT_STATUS,
   WEEKDAYS,
@@ -93,6 +93,8 @@ export function OrderDelivery({
     [ref],
   );
   useLiveRefresh(view.reload);
+  const { can } = useAuth();
+  const manages = can("storefront.manage");
   const [choosing, setChoosing] = useState(false);
   const [said, setSaid] = useState("");
   const act = useAction();
@@ -231,7 +233,7 @@ export function OrderDelivery({
               </button>
             </>
           )}
-          {cur && cur.status === "delivered" && !cur.fee_paid && (
+          {manages && cur && cur.status === "delivered" && !cur.fee_paid && (
             <>
               {/* The rider is paid per delivery, on the business's word (chat-riders phase 4). */}
               <button
@@ -398,7 +400,10 @@ function ChooseRider({
               letter={r.name}
               title={r.name}
               sub={
-                <span className="sub">{r.zones.join(", ") || "All areas"}</span>
+                <span className="sub">
+                  {r.zones.join(", ") || "All areas"}
+                  {notTapped(r) && <span className="block">{NOT_TAPPED}</span>}
+                </span>
               }
             >
               <button
@@ -484,11 +489,16 @@ export function StorefrontDeliveries() {
     : `/v1/deliveries${day ? `?day=${day}` : ""}`;
   const view = useLoad(() => get<{ deliveries: Delivery[] }>(path), [path]);
   useLiveRefresh(view.reload);
+  // How orders are offered, and turning deliveries on, are for who manages the shop.
+  const { can } = useAuth();
+  const manages = can("storefront.manage");
   const [settings, setSettings] = useState(false);
   const on = useLoad(
     () =>
-      get<{ on: boolean; workflow_id: string | null }>("/v1/dispatch/workflow"),
-    [],
+      manages
+        ? get<{ on: boolean; workflow_id: string | null }>("/v1/dispatch/workflow")
+        : Promise.resolve(undefined),
+    [manages],
   );
   // A workflow the business made itself is replaced only once the owner says so.
   const turnOnDeliveries = async () => {
@@ -561,7 +571,7 @@ export function StorefrontDeliveries() {
         title="Deliveries"
         description="Your riders' deliveries: who has each order, how far it got, and how it was paid at the door."
         actions={
-          !off && (
+          !off && manages && (
             <button type="button" onClick={() => setSettings(true)}>
               How orders are offered
             </button>
@@ -1056,6 +1066,7 @@ function RemitModal({
       <form
         onSubmit={(e) => {
           e.preventDefault();
+          if (!confirm(`Record that ${owed.rider} handed in ${formatPrice(feeKobo(amount))} in cash? It cannot be undone here.`)) return;
           void act.run(
             async () => (
               await post(`/v1/riders/${owed.rider_id}/remit`, {

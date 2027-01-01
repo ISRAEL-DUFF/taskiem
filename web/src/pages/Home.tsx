@@ -301,7 +301,8 @@ export function Home() {
       </div>
     </section>
   );
-  const running = (
+  // For those who may see the workflows: it was empty, its link refused.
+  const running = can("workflow.read") && (
     <section className="panel" aria-labelledby="running">
       <div className="panel-head">
         <h2 id="running">Running for you</h2>
@@ -494,8 +495,8 @@ function Count({ value, money }: { value: number; money?: boolean }) {
   return <>{money ? formatPrice(n) : n}</>;
 }
 
-/** A Needs you row's title: the step's name, with the amount when the approval names one. */
+/** A Needs you row's title: the step's name, with the amount when the approval names one and the name does not. */
 function approvalTitle(step: string, subject: unknown): string {
   const w = subjectWords(subject);
-  return w.amount ? `${step} ${w.amount}` : step;
+  return w.amount && !step.includes(w.amount) ? `${step} ${w.amount}` : step;
 }

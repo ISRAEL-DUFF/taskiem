@@ -92,9 +92,12 @@ export function PaymentsPage({ openId, changed = 0, beside }: { openId?: string;
       <button type="button" className="primary" onClick={open("person")} data-testid="pay-someone">
         Pay someone
       </button>
-      <button type="button" onClick={open("account")} data-testid="pay-account">
-        Pay an account number
-      </button>
+      {/* Staff pay saved accounts only: a number typed is the owner's to pay. */}
+      {(owner || you) && (
+        <button type="button" onClick={open("account")} data-testid="pay-account">
+          Pay an account number
+        </button>
+      )}
       <button type="button" onClick={(e) => setBuying(e.currentTarget.getBoundingClientRect())} data-testid="pay-bills">
         Airtime, data and bills
       </button>
@@ -212,7 +215,7 @@ function LimitsCard() {
       {!limits.data && !limits.error && <Skeleton rows={2} label="Loading the limits…" />}
       {limits.data && roles.data && names.length === 0 && (
         <p className="hint" data-testid="pay-limits-none">
-          Only owners may pay. To let a role pay, allow it to pay people under <Link to="/members">Members</Link>, then set its limit here.
+          Only owners may pay. To let a role pay, open <Link to="/members">Members</Link>, press New role, or Edit beside one of your own, and tick "Pay people". Then set its limit here.
         </p>
       )}
       {limits.data && names.length > 0 && (

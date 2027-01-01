@@ -334,6 +334,8 @@ describe("theirErrorWords", () => {
   it("says a tool not offered to customers, one gone, too many tries, and the rest as a start", () => {
     expect(theirErrorWords(new ApiError(409, "This can't be done from here.", [], { not_offered: true }))).toBe("This can't be done from here. Ask them here in the chat.");
     expect(theirErrorWords(new ApiError(404, "no tool /x", []))).toBe("This isn't available any more.");
+    const wait = "You have used this business's tools 3 times just now. You can use one again in 12 minutes.";
+    expect(theirErrorWords(new ApiError(429, wait, []))).toBe(wait);
     expect(theirErrorWords(new ApiError(429, "slow down", []))).toBe("Too many tries just now. Try again in a while.");
     expect(theirErrorWords(new ApiError(403, "This business is not taking messages from you.", [], { blocked: true }))).toBe("This business is not taking messages from you.");
     expect(theirErrorWords(new ApiError(409, "that confirmation has expired; start the tool again", [], {}))).toBe("That confirmation has expired; start the tool again");

@@ -66,7 +66,7 @@ class _Api {
       'tenant_name': 'Mama’s Kitchen',
       'personal': false,
       'roles': [if (owner) 'owner' else 'cashier'],
-      'permissions': ['money.pay'],
+      'permissions': ['money.pay', 'storefront.manage'],
       'auth_method': 'phone',
       'user': {'id': 'u1', 'name': 'Ada Obi', 'email': 'ada@example.com', 'phone': '+2348031230000'},
       'businesses': <Object>[],

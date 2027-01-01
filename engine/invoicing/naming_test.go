@@ -19,6 +19,10 @@ func TestAccountName(t *testing.T) {
 		// 36 runes in full: the school's last word goes.
 		{"Greenfield Court Academy", "Ebube Eze", 31, "GREENFIELD COURT / EBUBE EZE", true, false},
 		{"Greenfield Court Academy", "Ebube Eze", 24, "GREENFIELD / EBUBE EZE", true, false},
+		// Never half a sentence: a joining word goes with what it joined.
+		{"Sunrise Nursery and Primary School", "Ada Obi", 31, "SUNRISE NURSERY / ADA OBI", true, false},
+		{"School of the Future", "Ada Obi", 24, "SCHOOL / ADA OBI", true, false},
+		{"School of the Future", "Ada Obi", 31, "SCHOOL OF THE FUTURE / ADA OBI", false, false},
 		// Then the one word is cut.
 		{"Greenfield Court Academy", "Ebube Eze", 18, "GREENF / EBUBE EZE", true, false},
 		// A long child's name keeps whole; the school shrinks around it.

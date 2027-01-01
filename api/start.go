@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -86,6 +87,38 @@ func workflowsName(person string) string {
 	return person + tail
 }
 
+// freeWorkflowsName is workflowsName for one more workspace of person's:
+// "Chioma Eze's workflows 2" when they are in one of that name already, so
+// that no two read the same in their list; "" when the plain name is free.
+func (s *Server) freeWorkflowsName(ctx context.Context, person uuid.UUID) (string, error) {
+	in, err := s.userTenants(ctx, person)
+	if err != nil || len(in) == 0 {
+		return "", err
+	}
+	var plain string
+	var taken []string
+	err = db.InTenantTx(ctx, s.Store.Pool, in, func(tx pgx.Tx) error {
+		if err := tx.QueryRow(ctx, `SELECT name FROM users WHERE id = $1`, person).Scan(&plain); err != nil {
+			return err
+		}
+		plain = workflowsName(plain)
+		rows, err := tx.Query(ctx, `SELECT name FROM tenants WHERE id = ANY ($1) AND starts_with(name, $2)`, in, plain)
+		if err != nil {
+			return err
+		}
+		taken, err = pgx.CollectRows(rows, pgx.RowTo[string])
+		return err
+	})
+	if err != nil || !slices.Contains(taken, plain) {
+		return "", err
+	}
+	for n := 2; ; n++ {
+		if name := plain + " " + strconv.Itoa(n); !slices.Contains(taken, name) {
+			return name, nil
+		}
+	}
+}
+
 // startAreasTx writes the areas a new tenant starts with, as the business's
 // own choice (every part a row): Schools through its own switch, and a
 // delivery business's set-up when kinds names delivery.
@@ -113,13 +146,13 @@ func (s *Server) startSomething(w http.ResponseWriter, r *http.Request) {
 	p := principalFrom(r.Context())
 	tok := sessionToken(r)
 	if p.UserID == uuid.Nil || p.KeyID != uuid.Nil || p.Agent != nil || p.EndUser != nil || p.AuthMethod == "" || tok == "" {
-		writeErr(w, http.StatusForbidden, "only a signed-in person starts a business or workflows")
+		writeErr(w, http.StatusForbidden, "Only a signed-in person starts a business or workflows")
 		return
 	}
 	if p.AuthMethod == "sso" {
 		// As for switching: single sign-on vouches for a person in one
 		// business only.
-		writeJSON(w, http.StatusConflict, map[string]any{"error": "you signed in with your organisation's single sign-on: sign in another way to start something", "sign_in": true})
+		writeJSON(w, http.StatusConflict, map[string]any{"error": "You signed in with your company's single sign-on. Sign in another way to start something", "sign_in": true})
 		return
 	}
 	var req struct {
@@ -137,13 +170,21 @@ func (s *Server) startSomething(w http.ResponseWriter, r *http.Request) {
 	switch req.Kind {
 	case areas.TenantWorkflows:
 		if req.Kinds != nil && len(*req.Kinds) > 0 {
-			writeErr(w, http.StatusBadRequest, "workflows start with every part of the business off: start a business to choose what it does")
+			writeErr(w, http.StatusBadRequest, "Workflows start with every part of the business off: start a business to choose what it does")
 			return
 		}
 		if strings.TrimSpace(req.Name) != "" {
 			n, ok := plainName(req.Name, 2, 80)
 			if !ok {
-				writeErr(w, http.StatusBadRequest, "the name needs 2 to 80 characters, and no links or email addresses")
+				writeErr(w, http.StatusBadRequest, "The name needs 2 to 80 characters, and no links or email addresses")
+				return
+			}
+			name = n
+		}
+		if name == "" {
+			n, err := s.freeWorkflowsName(r.Context(), p.UserID)
+			if err != nil {
+				s.fail(w, r, err)
 				return
 			}
 			name = n
@@ -152,13 +193,13 @@ func (s *Server) startSomething(w http.ResponseWriter, r *http.Request) {
 	case areas.TenantBusiness:
 		n, ok := plainName(req.Name, 2, 80)
 		if !ok {
-			writeErr(w, http.StatusBadRequest, "the business name needs 2 to 80 characters, and no links or email addresses")
+			writeErr(w, http.StatusBadRequest, "The business name needs 2 to 80 characters, and no links or email addresses")
 			return
 		}
 		name = n
 		if req.Kinds != nil {
 			if len(*req.Kinds) == 0 {
-				writeErr(w, http.StatusBadRequest, "say what the business does (shop, service, delivery or school), or start workflows instead")
+				writeErr(w, http.StatusBadRequest, "Say what the business does (shop, service, delivery or school), or start workflows instead")
 				return
 			}
 			var err error
@@ -180,7 +221,7 @@ func (s *Server) startSomething(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if today >= startPerDay {
-		writeErr(w, http.StatusTooManyRequests, "you have started the most businesses and workspaces for one day: try again tomorrow")
+		writeErr(w, http.StatusTooManyRequests, "You have started 5 today, the most in one day. Try again tomorrow")
 		return
 	}
 	// The onboarding source follows the person, not how they came in: one
@@ -228,10 +269,10 @@ func (s *Server) startSomething(w http.ResponseWriter, r *http.Request) {
 	tenant, _, err := s.makeBusiness(ctx, nb)
 	switch {
 	case errors.Is(err, errStartLimit):
-		writeErr(w, http.StatusTooManyRequests, "you have started the most businesses and workspaces for one day: try again tomorrow")
+		writeErr(w, http.StatusTooManyRequests, "You have started 5 today, the most in one day. Try again tomorrow")
 		return
 	case errors.Is(err, errSessionEnded):
-		writeErr(w, http.StatusUnauthorized, "this session has ended: sign in again")
+		writeErr(w, http.StatusUnauthorized, "This session has ended. Sign in again")
 		return
 	case err != nil && tenant == uuid.Nil:
 		s.fail(w, r, err)

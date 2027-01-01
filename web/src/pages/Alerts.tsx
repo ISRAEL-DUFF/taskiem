@@ -51,6 +51,7 @@ export function Alerts() {
   const [notice, setNotice] = useState("");
   const chans = channels.data?.channels ?? [];
   const name = (id: string) => chans.find((c) => c.id === id)?.name ?? "deleted";
+  const [changing, setChanging] = useState("");
   // Not theirs to see: the refusal alone, not a page that cannot be used.
   if (channels.error && !channels.data)
     return (
@@ -125,7 +126,7 @@ export function Alerts() {
                 key={r.id}
                 testid="rule"
                 icon="alerts"
-                tone={r.enabled ? undefined : "muted"}
+                tone={r.enabled ? (r.channel_ids.length ? undefined : "warn") : "muted"}
                 title={r.name}
                 side={
                   <label className="inline switch-label">
@@ -133,6 +134,7 @@ export function Alerts() {
                       type="checkbox"
                       aria-label={`Rule ${r.name} on`}
                       checked={r.enabled}
+                      disabled={r.channel_ids.length === 0}
                       onChange={(e) => void act.run(async () => (await put(`/v1/alerts/rules/${r.id}`, { name: r.name, kind: r.kind, config: r.config, channel_ids: r.channel_ids, enabled: e.target.checked }), rules.reload()), "Saved")}
                     />
                     On
@@ -142,10 +144,15 @@ export function Alerts() {
                   <span className="sub">
                     {KIND_LABELS[r.kind] ?? r.kind}
                     {r.config.threshold && ` ${r.config.threshold}`}
-                    {r.config.environment && ` · ${r.config.environment}`} · to {r.channel_ids.map(name).join(", ")}
+                    {r.config.environment && ` · ${r.config.environment}`} · {r.channel_ids.length ? `to ${r.channel_ids.map(name).join(", ")}` : "it tells nobody: press Change and tick a channel"}
                   </span>
                 }
               >
+                {chans.length > 0 && (
+                  <button onClick={() => setChanging(r.id)}>
+                    Change<span className="sr-only"> {r.name}</span>
+                  </button>
+                )}
                 <button className="danger" onClick={() => void act.run(async () => (await del(`/v1/alerts/rules/${r.id}`), rules.reload()), "Rule deleted")}>
                   Delete
                 </button>
@@ -153,7 +160,7 @@ export function Alerts() {
             ))}
           </ul>
         )}
-        {chans.length > 0 ? <AddRule channels={chans} onAdded={rules.reload} /> : <p className="hint">Add a channel first.</p>}
+        {chans.length > 0 ? <AddRule key={changing} rule={rules.data?.rules.find((r) => r.id === changing)} channels={chans} onAdded={() => (setChanging(""), rules.reload())} onCancel={() => setChanging("")} /> : <p className="hint">Add a channel first.</p>}
       </section>
         </div>
         <div>
@@ -241,29 +248,33 @@ function AddChannel({ onAdded }: { onAdded: (signingKey?: string) => void }) {
   );
 }
 
-function AddRule({ channels, onAdded }: { channels: Channel[]; onAdded: () => void }) {
+/** A new rule, or with rule, the one being changed. */
+function AddRule({ channels, rule, onAdded, onCancel }: { channels: Channel[]; rule?: Rule; onAdded: () => void; onCancel: () => void }) {
   const envs = useEnvironments();
-  const [name, setName] = useState("");
-  const [kind, setKind] = useState("run_failed");
-  const [env, setEnv] = useState("");
-  const [threshold, setThreshold] = useState("");
-  const [picked, setPicked] = useState<string[]>([]);
+  const [name, setName] = useState(rule?.name ?? "");
+  const [kind, setKind] = useState(rule?.kind ?? "run_failed");
+  const [env, setEnv] = useState(rule?.config.environment ?? "");
+  const [threshold, setThreshold] = useState(rule?.config.threshold ?? "");
+  const [picked, setPicked] = useState<string[]>((rule?.channel_ids ?? []).filter((id) => channels.some((c) => c.id === id)));
   const act = useAction();
   return (
     <form
       onSubmit={(e) => {
         e.preventDefault();
         void act.run(async () => {
-          await post("/v1/alerts/rules", { name, kind, config: { environment: env || undefined, threshold: threshold || undefined }, channel_ids: picked });
+          const config = { workflow_id: rule?.config.workflow_id, environment: env || undefined, threshold: threshold || undefined };
+          if (rule) await put(`/v1/alerts/rules/${rule.id}`, { name, kind, config, channel_ids: picked, enabled: rule.enabled });
+          else await post("/v1/alerts/rules", { name, kind, config, channel_ids: picked });
           setName("");
           setPicked([]);
           onAdded();
-        }, "Rule added");
+        }, rule ? "Saved" : "Rule added");
       }}
     >
+      {rule && <h3>Change {rule.name}</h3>}
       <div className="row" style={{ alignItems: "flex-end" }}>
         <Field label="Rule name">
-          <input value={name} onChange={(e) => setName(e.target.value)} required />
+          <input value={name} onChange={(e) => setName(e.target.value)} required autoFocus={!!rule} />
         </Field>
         <Field label="When">
           <select value={kind} onChange={(e) => (setKind(e.target.value), setThreshold(""))}>
@@ -299,8 +310,13 @@ function AddRule({ channels, onAdded }: { channels: Channel[]; onAdded: () => vo
           </label>
         ))}
         <button type="submit" disabled={act.busy || picked.length === 0}>
-          Add rule
+          {rule ? "Save rule" : "Add rule"}
         </button>
+        {rule && (
+          <button type="button" onClick={onCancel}>
+            Cancel
+          </button>
+        )}
       </div>
       <ErrorBox error={act.error} />
     </form>

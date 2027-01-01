@@ -71,7 +71,7 @@ Your email must be confirmed first.
 3. Tap **Open**. In Telegram, press **Start**.
 4. Come back to Taskiem and tap **Done**.
 
-If a passkey is the only way you have to prove it is you, the phone says "This needs your passkey. Do it on the web, where Taskiem asks for it."
+If a passkey is the only way you have to prove it is you, your phone asks for it when you go on.
 
 **In chat**
 
@@ -107,7 +107,7 @@ You cannot change the account in chat.
 
 ### Wake an account that is resting
 
-An account rests when you have not written to Taskiem from it for 90 days. Reading Taskiem's messages does not count: you must write. While it rests, Taskiem sends it nothing about your business and does nothing you type there.
+An account rests when you have not written to Taskiem from it for 90 days. Reading Taskiem's messages does not count: you must write. A week before, Taskiem tells you there and in the bell to write something. While it rests, Taskiem sends it nothing about your business and does nothing you type there.
 
 **On the web**
 
@@ -182,7 +182,7 @@ Nobody in the business is sent a message when you link or unlink. The **Audit lo
 | What you see | Why | What to do |
 | --- | --- | --- |
 | "enter your password to confirm it is you" | The password is empty or wrong. | Type it again, or choose a new one from the sign-in page. |
-| "confirm your email first, with the link we sent you (or ask for a new one), then try again" | Your email is not confirmed. | Find our first email and press its link. For a new one, open **Get started** at the top of the menu, and press **Send the link again**. |
+| "confirm your email first, with the link we sent you (or ask for a new one), then try again" | Your email is not confirmed. | Find our first email and press its link. For a new one, press **Send me a new link** under these words. |
 | "too many links asked for; wait a few minutes" or "too many links this hour; try again later" | You asked for more than 5 links. | Wait, then ask once. |
 | "That link has expired or was already used." | More than 10 minutes passed, or the link was opened before. | Get a new link in Taskiem. |
 | "This Telegram account is linked to another Taskiem account. Unlink it there first." | That Telegram is on another account, perhaps an older one of yours. | Unlink it on that account. Then get a new link: this one is used up. |

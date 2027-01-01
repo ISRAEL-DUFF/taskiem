@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { agentAway, agentSub, agentsFirst, cashAgeWords, cashProblem, cashWithRiders, lateDaysProblem, lateDaysWords, lateWords, type RiderCashAges, holdingWords, nairaShort, owedNow, owedWords, quantityWords, sendProblem, sendingWords, sendingsFor, statementLines, typedKobo, type Agent, type AgentHolding, type AgentStatement, type StockSending } from "./agents";
+import { sentWords, lossAsk, agentAway, agentSub, agentsFirst, cashAgeWords, cashProblem, cashWithRiders, lateDaysProblem, lateDaysWords, lateWords, type RiderCashAges, holdingWords, nairaShort, owedNow, owedWords, quantityWords, sendProblem, sendingWords, sendingsFor, statementLines, typedKobo, type Agent, type AgentHolding, type AgentStatement, type StockSending } from "./agents";
 
 const holding = (over: Partial<AgentHolding>): AgentHolding => ({ rider_id: "r", stock_item_id: "i", item: "Ear cleaner", count: 0, on_way: 0, lost: 0, ...over });
 const agent = (name: string, holdings: AgentHolding[] = [], zones: string[] = []): Agent => ({ id: name, name, zones, active: true, holdings, keeps_fee: false, owed_kobo: 0 });
@@ -100,5 +100,11 @@ describe("cash with riders", () => {
     expect(lateDaysProblem("3")).toBe("");
     expect(lateDaysProblem("")).toBe("");
     for (const bad of ["0", "31", "1.5", "two", "-1"]) expect(lateDaysProblem(bad)).toBe("Enter a whole number of days, 1 to 30.");
+  });
+  it("says who was not told, and asks before a loss", () => {
+    expect(sentWords({ told: true }, "Musa")).toBe("Sent. It is on the way until they say it arrived.");
+    expect(sentWords({ told: false }, "Bayo")).toContain("Bayo is on no chat app yet");
+    expect(lossAsk(2, { item: "Ear cleaner", unit: "pack" }, "Musa")).toMatch(/^Record 2 packs? × Ear cleaner as lost with Musa\?/);
+    expect(agentAway({ active: true, retired: true })).toBe("Retired");
   });
 });

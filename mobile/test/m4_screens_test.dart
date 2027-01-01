@@ -30,7 +30,7 @@ import 'looks.dart';
 import 'package:taskiem/kit/kit.dart' show TkAppLook;
 import 'package:taskiem/kit/open.dart' show TkOpen;
 import 'package:taskiem/kit/open_money.dart' show showTkOpenSheet;
-import 'support.dart' show loadFonts;
+import 'support.dart' show loadFonts, snap;
 
 http.Response _json(Object body, [int status = 200]) => http.Response(jsonEncode(body), status, headers: {'content-type': 'application/json; charset=utf-8'});
 
@@ -101,6 +101,33 @@ void main() {
     expect(find.text('Ada’s Tecno'), findsOneWidget);
     expect(phone.asked, hasLength(1));
     await t.pump(const Duration(seconds: 5)); // the toast goes
+  });
+
+  testWidgets('a business that opens only with a passkey: one is added, then signed in with', (t) async {
+    t.view.physicalSize = const Size(390, 844);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final phone = FakePasskeys();
+    passkeys = phone;
+    final server = FakeServer();
+    server.answers['GET /v1/me/passkeys'] = () => _json({'passkeys': <Object>[]});
+    const options = {'publicKey': {'challenge': 'c', 'rpId': 'taskiem.example'}};
+    server.answers['POST /v1/me/passkeys/options'] = () => _json(options);
+    server.answers['POST /v1/me/passkeys'] = () => _json({'id': 'new', 'name': 'Ada’s Tecno', 'synced': true}, 201);
+    server.answers['POST /v1/auth/passkey/options'] = () => _json(options);
+    server.answers['POST /v1/auth/passkey'] = () => _json({'token': 'tok-passkey'});
+    final auth = _auth(server, {'password': true});
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: PasskeysPage(auth: auth, step: true)));
+    await settle(t);
+    expect(find.textContaining('Ada Foods opens only with a passkey'), findsOneWidget);
+    expect(find.text('Back to your own chats'), findsOneWidget);
+    await snap(t, 'passkey-step');
+    await t.enterText(find.byType(EditableText), 'my password');
+    await t.tap(find.text('Add a passkey on this phone'));
+    await settle(t);
+    expect(server.calls.firstWhere((c) => c.path == '/v1/me/passkeys/options').body, {'password': 'my password'});
+    expect(server.calls.where((c) => c.path == '/v1/auth/passkey'), hasLength(1));
+    expect(auth.transport.token, 'tok-passkey');
   });
 
   testWidgets('Passkeys on a phone that cannot use them: said ahead, nothing to press', (t) async {

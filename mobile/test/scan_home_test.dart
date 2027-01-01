@@ -90,6 +90,9 @@ void main() {
     ], recent: const ['tool:tickets', 'invoice']);
     expect([for (final i in phone.items) i.title], ['Scan a code', 'Open tickets', 'Count an item', 'Leave left']);
     expect([for (final i in phone.items) i.type], ['scan:biz-a', 'tool:biz-a:tickets', 'tool:biz-a:count-item', 'tool:biz-a:leave']);
+    // Someone who may not start what a code opens: no Scan.
+    await s.show('biz-a', const [], scan: false);
+    expect(phone.items, isEmpty);
     phone.tapped!('tool:biz-a:expense');
     expect(readShortcut(s.take()!), (business: 'biz-a', tool: 'expense'));
     expect(s.take(), isNull, reason: 'once');

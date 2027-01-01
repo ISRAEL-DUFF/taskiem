@@ -10,6 +10,7 @@ import {
   proofWay,
   routeWords,
   underWay,
+  walletShortWords,
   walletWay,
   WALLET_TO_WALLET,
   WALLET_WAY_WORDS,
@@ -120,4 +121,8 @@ describe("pay-now's answer, in words", () => {
   it("the first payment says paying bills is now on", () => {
     expect(payNowSaid({ state: "paid", turned_on: true }, b).words).toBe("Paid. Paying bills from your wallet is now on. Change it in Money › Bills.");
   });
+});
+
+describe("a wallet with less than the bill", () => {
+  it("says how much more to add", () => expect(walletShortWords(500000)).toBe("Add ₦5,000 to it, then pay this."));
 });

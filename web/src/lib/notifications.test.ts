@@ -7,9 +7,18 @@ describe("notification settings", () => {
       { group: "failures", chat: true, email: true },
       { group: "finished", chat: false, email: false },
     ]);
-    expect(rows.map((r) => r.title)).toEqual(["Failed runs", "Your runs that finish"]);
-    expect(rows[1]?.email?.label).toBe("Your runs that finish by email");
-    expect(rows[0]?.chat.label).toBe("Failed runs on WhatsApp or Telegram");
+    expect(rows.map((r) => r.title)).toEqual(["Automatic jobs that fail", "Jobs you started that finish"]);
+    expect(rows[1]?.email?.label).toBe("Jobs you started that finish by email");
+    expect(rows[0]?.chat.label).toBe("Automatic jobs that fail on WhatsApp or Telegram");
+  });
+
+  it("asks only an owner about failed runs, which nobody else is sent", () => {
+    const all = [
+      { group: "failures", chat: true, email: true },
+      { group: "finished", chat: false, email: false },
+    ];
+    expect(groupRows(all, false).map((r) => r.title)).toEqual(["Jobs you started that finish"]);
+    expect(groupRows(all, true)).toHaveLength(2);
   });
 
   it("names the money group's two summaries and says owners get them", () => {

@@ -773,6 +773,10 @@ func (s *Schools) UndoReading(ctx context.Context, tx pgx.Tx, tenant, id uuid.UU
 	if err != nil {
 		return Reading{}, err
 	}
+	before, err := subjectsIn(ctx, tx, tenant, f.term.ID, f.class.ClassID)
+	if err != nil {
+		return Reading{}, err
+	}
 	changes, _ := json.Marshal([]SubjectChange{{Subject: f.subject.Name, Changed: len(students)}})
 	h := sha256.Sum256([]byte("reading undone:" + id.String()))
 	upload := newID()
@@ -800,6 +804,9 @@ func (s *Schools) UndoReading(ctx context.Context, tx pgx.Tx, tenant, id uuid.UU
 		return Reading{}, err
 	}
 	rec.state = ReadingUndone
+	if err := tellNotReady(ctx, tx, tenant, f, before, v.UserID); err != nil {
+		return Reading{}, err
+	}
 	return s.readingOut(ctx, tx, tenant, rec)
 }
 

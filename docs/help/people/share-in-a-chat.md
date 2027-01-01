@@ -159,6 +159,8 @@ This tells the person exactly where you are. Send it only to somebody you trust.
 | Somebody else's order | Only what was shared | Nothing more |
 | A place | A point on the map | Find your way there |
 
+If you have no chat with that business yet, Taskiem asks first and says what it will see: your name and phone number. Until you press **Start the chat**, it is told nothing.
+
 **To undo it:** there is nothing to undo. The person who sent it is not told that you opened it.
 
 ## Every setting

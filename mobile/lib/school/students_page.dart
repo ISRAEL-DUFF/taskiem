@@ -194,7 +194,7 @@ class _StudentsPageState extends State<_StudentsPageOpen> with SchoolClasses {
       under: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          TkSearchBox(controller: _q, hint: 'Admission number or name', margin: const EdgeInsets.fromLTRB(20, 4, 20, 4)),
+          TkSearchBox(controller: _q, hint: _auth.mayReveal ? 'Admission number or name' : 'Admission number', margin: const EdgeInsets.fromLTRB(20, 4, 20, 4)),
           TkChips<String>(
             label: 'Show',
             opens: const {pick},
@@ -222,7 +222,9 @@ class _StudentsPageState extends State<_StudentsPageOpen> with SchoolClasses {
               children: [
                 tkOnLine(Text('$_total ${_total == 1 ? 'student' : 'students'}${_auth.mayReveal ? '' : ' · names hidden'}', style: tkText(size: 15, color: t.muted))),
                 TkSection(
-                  empty: _q.text.trim().isEmpty ? 'No students here yet.' : 'No student matches “${_q.text.trim()}”.',
+                  empty: _q.text.trim().isEmpty
+                      ? 'No students here yet.'
+                      : (_auth.mayReveal ? 'No student matches “${_q.text.trim()}”.' : 'No admission number matches “${_q.text.trim()}”. Names are hidden from you, so a name finds nobody: ask an owner for the child’s admission number.'),
                   children: [
                     for (final x in s)
                       TkListRow(
@@ -416,6 +418,95 @@ class _AddStudentSheetState extends State<AddStudentSheet> with TkSending {
   }
 }
 
+// --- Correcting one ---
+
+/// A student's name, admission number or date of birth, put right. Only what
+/// changed is sent; a name hidden from this person starts empty, and left
+/// empty stays as it is (the web's CorrectStudent).
+class CorrectStudentSheet extends StatefulWidget {
+  const CorrectStudentSheet({super.key, required this.auth, required this.student});
+  final Auth auth;
+  final Map<String, dynamic> student;
+
+  @override
+  State<CorrectStudentSheet> createState() => _CorrectStudentSheetState();
+}
+
+class _CorrectStudentSheetState extends State<CorrectStudentSheet> with TkSending {
+  bool get _shown => widget.auth.mayReveal;
+  late final String _wasName = _shown ? str(widget.student['name']) : '';
+  late final String _wasAdm = str(widget.student['admission_number']);
+  late final String _wasBorn = _shown ? str(widget.student['date_of_birth']) : '';
+  late final _name = TextEditingController(text: _wasName);
+  late final _adm = TextEditingController(text: _wasAdm);
+  late DateTime? _born = DateTime.tryParse(_wasBorn);
+
+  @override
+  void initState() {
+    super.initState();
+    for (final c in [_name, _adm]) {
+      c.addListener(() => setState(() {}));
+    }
+  }
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _adm.dispose();
+    super.dispose();
+  }
+
+  Map<String, dynamic> get _changes => {
+    if (_name.text.trim().isNotEmpty && _name.text.trim() != _wasName) 'name': _name.text.trim(),
+    if (_adm.text.trim() != _wasAdm) 'admission_number': _adm.text.trim(),
+    if (_born != null && dayKey(_born!) != _wasBorn) 'date_of_birth': dayKey(_born!),
+  };
+
+  bool get _ready => _changes.isNotEmpty && _adm.text.trim().isNotEmpty && (_wasName.isEmpty || _name.text.trim().isNotEmpty);
+
+  Future<void> _save() => sending(() async {
+    await widget.auth.transport.send('PATCH', '$schoolApi/students/${Uri.encodeComponent(str(widget.student['id']))}', body: _changes);
+    return 'Details corrected';
+  });
+
+  @override
+  Widget build(BuildContext context) => TkFormSheet(
+    fit: true,
+    title: 'Correct the details',
+    crumb: nameOr(widget.student),
+    wrong: error,
+    action: busy ? 'Saving…' : 'Save',
+    onAction: busy || !_ready ? null : _save,
+    secondUnder: true,
+    second: 'Cancel',
+    onSecond: () => Navigator.of(context).pop(),
+    children: [
+      TkFormGroup(
+        children: [
+          TkKitField(label: 'Name', hint: _shown ? null : 'Hidden from you. Leave it empty to keep it.', child: TkTextBox(controller: _name, max: 120)),
+          TkKitField(label: 'Admission number', child: TkTextBox(controller: _adm, max: 40, voice: false)),
+          TkKitField(
+            label: 'Date of birth',
+            hint: 'A report card a family was already sent, and the name a bank shows on an account number, keep the old name.',
+            field: false,
+            child: TkPickBox(
+              label: 'Date of birth',
+              icon: 'b-calendar',
+              shown: _born == null ? (_shown ? 'Choose a day' : 'Kept as it is') : '${dayWords(dayKey(_born!), weekday: false)} ${_born!.year}',
+              empty: _born == null,
+              onTap: () async {
+                final now = DateTime.now();
+                final d = await showDatePicker(context: context, initialDate: _born ?? DateTime(now.year - 10), firstDate: DateTime(now.year - 30), lastDate: now);
+                if (d != null && mounted) setState(() => _born = d);
+              },
+            ),
+          ),
+        ],
+      ),
+    ],
+  );
+}
+
 // --- One student ---
 
 class StudentPage extends StatelessWidget {
@@ -554,14 +645,19 @@ class _StudentPageState extends State<_StudentPageOpen> {
       title: nameOr(s),
       note: studentLine(s),
       subLines: 2,
-      icons: const {'class': 'b-swap', 'status': 'b-person', 'family': 'b-family'},
+      icons: const {'details': 'b-note', 'class': 'b-swap', 'status': 'b-person', 'family': 'b-family'},
       choices: [
+        const ('details', 'Correct the details', 'The name, admission number or date of birth'),
         const ('class', 'Move to another class', 'From today; an invoice already sent stays as it is'),
         const ('status', 'Change the status', 'Active, withdrawn or graduated'),
         if (s['family'] != null) const ('family', 'Change family', 'To a brother’s or sister’s'),
       ],
     );
     if (!mounted || pick == null) return;
+    if (pick == 'details') {
+      await _sheet(CorrectStudentSheet(auth: _auth, student: s));
+      return;
+    }
     if (pick == 'family') {
       await _sheet(JoinFamilySheet(auth: _auth, student: s));
       return;

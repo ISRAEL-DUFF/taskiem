@@ -13,7 +13,7 @@
     {"name": "roles", "type": "roles", "title": "Who can use it", "description": "The roles whose people may use it from the chat; owners always may. It reads your table, so keep it to those who may see it.", "required": false, "default": ["owner", "admin"], "example": ["owner", "admin"]},
     {"name": "table", "type": "string", "title": "Table", "description": "The table it counts.", "required": false, "default": "sales", "example": "sales", "pattern": "^[a-z][a-z0-9_]{0,62}$", "picker": "table"},
     {"name": "title_column", "type": "string", "title": "Each row shows", "description": "The column each row of the list is named by.", "required": false, "default": "what", "example": "what", "picker": "column", "from": "table"},
-    {"name": "amount_column", "type": "string", "title": "Adds up", "description": "The column of amounts it adds up.", "required": false, "default": "amount", "example": "amount", "picker": "column", "from": "table"},
+    {"name": "amount_column", "type": "string", "title": "Adds up", "description": "The column of amounts it adds up, in naira.", "required": false, "default": "amount", "example": "amount", "picker": "column", "from": "table"},
     {"name": "send_time", "type": "time", "title": "Time", "description": "When the report is sent each day, Lagos time.", "required": false, "default": "19:00", "example": "19:00"},
     {"name": "role", "type": "string", "title": "Who hears it", "description": "The role whose members get the report.", "required": false, "default": "owner", "example": "owner", "picker": "role"}
   ],
@@ -41,7 +41,7 @@
     },
     "steps": [
       {"id": "today", "type": "connector", "name": "Read today's rows", "connector": "xenibase@1", "action": "read_rows", "connection": "data_tables",
-       "input": {"table": "{{table}}", "filters": [{"column": "created_at", "op": "gte", "value": "=run.started_at.substring(0, 10)"}], "order": [{"column": "created_at", "desc": true}], "limit": 200}}
+       "input": {"table": "{{table}}", "filters": [{"column": "created_at", "op": "gte", "value": "=string(timestamp(run.started_at) + duration('1h')).substring(0, 10) + 'T00:00:00+01:00'"}], "order": [{"column": "created_at", "desc": true}], "limit": 200}}
     ],
     "settings": {"timeout": "5m"}
   },
@@ -56,10 +56,12 @@
       "trigger": {"type": "schedule", "config": {"cron": "{{send_time:minute}} {{send_time:hour}} * * *", "timezone": "Africa/Lagos"}},
       "steps": [
         {"id": "today", "type": "connector", "name": "Read today's rows", "connector": "xenibase@1", "action": "read_rows", "connection": "data_tables",
-         "input": {"table": "{{table}}", "filters": [{"column": "created_at", "op": "gte", "value": "=run.started_at.substring(0, 10)"}], "limit": 1000}},
-        {"id": "tell", "type": "connector", "name": "Tell the team today's count and total", "connector": "notify@1", "action": "tell", "needs": ["today"],
+         "input": {"table": "{{table}}", "filters": [{"column": "created_at", "op": "gte", "value": "=string(timestamp(run.started_at) + duration('1h')).substring(0, 10) + 'T00:00:00+01:00'"}], "limit": 1000}},
+        {"id": "total", "type": "transform", "name": "Add up the amounts", "needs": ["today"],
+         "config": {"output": {"naira": "=string(int(sum(steps.today.output.rows.map(r, {{amount_column}} in r ? double(r[{{amount_column}}]) : 0.0))))"}}},
+        {"id": "tell", "type": "connector", "name": "Tell the team today's count and total", "connector": "notify@1", "action": "tell", "needs": ["today", "total"],
          "input": {"to": "role", "role": "{{role}}", "title": "Today",
-           "message": "=string(size(steps.today.output.rows)) + ' today, ' + string(sum(steps.today.output.rows.map(r, {{amount_column}} in r ? double(r[{{amount_column}}]) : 0.0))) + ' in all.'",
+           "message": "=string(size(steps.today.output.rows)) + ' today, ₦' + (size(steps.total.output.naira) > 9 ? steps.total.output.naira.substring(0, size(steps.total.output.naira) - 9) + ',' : '') + (size(steps.total.output.naira) > 6 ? steps.total.output.naira.substring(size(steps.total.output.naira) > 9 ? size(steps.total.output.naira) - 9 : 0, size(steps.total.output.naira) - 6) + ',' : '') + (size(steps.total.output.naira) > 3 ? steps.total.output.naira.substring(size(steps.total.output.naira) > 6 ? size(steps.total.output.naira) - 6 : 0, size(steps.total.output.naira) - 3) + ',' + steps.total.output.naira.substring(size(steps.total.output.naira) - 3) : steps.total.output.naira) + ' in all.'",
            "buttons": [{"label": "See the list", "tool": "{{command}}"}]}}
       ],
       "settings": {"timeout": "15m"}

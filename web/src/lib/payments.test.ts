@@ -21,7 +21,6 @@ import {
   purposeWords,
   type Payment,
 } from "./payments";
-import { setYouMoney } from "./youMoney";
 
 const base: Payment = {
   id: "p1",
@@ -168,12 +167,17 @@ describe("what the person confirming sees", () => {
     expect(w.map((x) => x.key)).toEqual(["changed", "again", "first"]);
     expect(w[0]?.tone).toBe("danger");
     expect(w[0]?.words).toContain("Not the account you paid Bayo Rice Mills before (GTBank ••6789)");
-    expect(w[0]?.words).toContain("The owner's OK is asked for a changed account.");
-    // On You there is no owner.
-    setYouMoney(true);
-    expect(payWarnings({ ...base, changed_account: true })[0]?.words).toMatch(/on a number you know before paying\.$/);
-    setYouMoney(false);
+    // An owner's own passkey is the OK: nothing waits.
+    expect(w[0]?.words).toMatch(/on a number you know before paying\.$/);
     expect(w[1]?.words).toBe("You paid Bayo Rice Mills ₦45,000 in the last day. Pay again only if you mean to.");
+  });
+  it("says before staff confirm that it will wait for an owner, and why", () => {
+    const w = payWarnings({ ...base, status: "prepared", account_name: "BAYO RICE MILLS", will_wait: "limit,first" });
+    expect(w.at(-1)).toEqual({
+      key: "waits",
+      tone: "warn",
+      words: "When you confirm it, it waits for an owner's OK: it is over your limit, and the business never paid this account before.",
+    });
   });
   it("says when the bank's name shares nothing with the name it was saved under", () => {
     const bola = { ...base, saved_id: "s1", payee: "Bola", account_name: "ADA OBI STORES", first_payment: true };
@@ -242,6 +246,6 @@ describe("limits", () => {
 describe("the fields of the two ways in", () => {
   it("match the chat's catalogue", () => {
     expect(PAY_FIELDS.person.map((f) => `${f.key}:${f.kind}`)).toEqual(["who:payee", "amount:money", "for:choice", "note:text"]);
-    expect(PAY_FIELDS.account.map((f) => `${f.key}:${f.kind}`)).toEqual(["number:account", "bank:bank", "amount:money", "for:choice"]);
+    expect(PAY_FIELDS.account.map((f) => `${f.key}:${f.kind}`)).toEqual(["number:account", "bank:bank", "amount:money", "for:choice", "note:text"]);
   });
 });

@@ -48,7 +48,7 @@ func TestChatSignIn(t *testing.T) {
 	start := func(phone string) {
 		t.Helper()
 		out := anon.must(202, "POST", "/v1/auth/chat/start", map[string]any{"phone": phone})
-		if !strings.Contains(out["status"].(string), "If this number is on a Taskiem account") {
+		if !strings.Contains(out["status"].(string), "If a Taskiem account can sign in with this number") {
 			t.Fatalf("start: %v", out)
 		}
 		w.srv.WaitBackground()
@@ -157,7 +157,7 @@ func TestChatSignIn(t *testing.T) {
 	w.say(t, ada, "no")
 	web.must(200, "GET", "/v1/me", nil)
 	w.say(t, ada, "sign out everywhere")
-	if r := w.say(t, ada, "yes"); !strings.Contains(r, "2 session(s) ended") {
+	if r := w.say(t, ada, "yes"); !strings.Contains(r, "Places signed out: 2.") {
 		t.Fatalf("sign out everywhere: %q", r)
 	}
 	web.must(401, "GET", "/v1/me", nil)
@@ -165,6 +165,15 @@ func TestChatSignIn(t *testing.T) {
 	w.say(t, ada, "sign out everywhere")
 	if r := w.say(t, ada, "yes"); !strings.Contains(r, "not signed in on the web anywhere") {
 		t.Fatalf("again: %q", r)
+	}
+
+	// The fourth link in an hour is not "wait a minute": a minute is not enough.
+	var fourth string
+	for range 4 {
+		fourth = w.say(t, ada, "sign in")
+	}
+	if !strings.Contains(fourth, "wait an hour") || signinLinkRe.MatchString(fourth) {
+		t.Fatalf("a fourth link: %q", fourth)
 	}
 }
 

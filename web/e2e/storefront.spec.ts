@@ -112,6 +112,7 @@ test("an owner sets up the question form and finds the orders", async ({ page })
   await page.getByRole("navigation", { name: "Storefront" }).getByRole("link", { name: "Orders" }).click();
   await expect(page).toHaveURL(/\/orders/);
   await page.getByRole("link", { name: "All customer orders" }).click();
+  await expect(page).toHaveURL(/\/storefront\/orders/);
   await expect(page.getByRole("heading", { name: "Orders", exact: true })).toBeVisible();
   await expect(page.getByText("No orders yet.")).toBeVisible();
   await page.getByLabel("Show").selectOption("All");

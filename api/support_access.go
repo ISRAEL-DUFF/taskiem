@@ -185,6 +185,15 @@ func (s *Server) waAccess(ctx context.Context, c *chat) (bool, error) {
 	if tenant == nil {
 		return true, c.say(ctx, s, c.t("access.over"))
 	}
+	// The answer is about the business asked about: its name leads it.
+	var name string
+	if err := s.tenantTx(ctx, *tenant, func(tx pgx.Tx) error {
+		return tx.QueryRow(ctx, `SELECT name FROM tenants WHERE id = $1`, *tenant).Scan(&name)
+	}); err != nil {
+		return true, err
+	}
+	defer func(was string) { c.tenant.Name = was }(c.tenant.Name)
+	c.tenant.Name = name
 	do := "refuse"
 	if answer == "yes" {
 		do = "allow"
@@ -205,5 +214,11 @@ func (s *Server) waAccess(ctx context.Context, c *chat) (bool, error) {
 		return true, c.say(ctx, s, c.t("access.refused"))
 	}
 	return true, c.say(ctx, s, c.t("access.allowed", "name", whatsapp.SafeText(v.By), "until", v.EndsAt.In(lagos()).Format("Mon 2 Jan, 15:04"),
-		"link", strings.TrimRight(s.PublicURL, "/")+supportAccessPath))
+		"link", s.supportAccessLink(*tenant)))
+}
+
+// supportAccessLink opens the page for the business asked about, whichever
+// one the owner is in (the web asks to move to it first).
+func (s *Server) supportAccessLink(tenant uuid.UUID) string {
+	return strings.TrimRight(s.PublicURL, "/") + supportAccessPath + "?business=" + tenant.String()
 }

@@ -131,8 +131,10 @@ var (
 )
 
 var (
-	orderCmd  = regexp.MustCompile(`^order ` + bookingRef + `(?: (ready|on the way|delivered|collected|done|complete|completed))?$`)
-	closeShop = regexp.MustCompile(`(?i)^\s*close (?:my )?shop\b\s*(.*)$`)
+	orderCmd = regexp.MustCompile(`^order ` + bookingRef + `(?: (ready|on the way|delivered|collected|done|complete|completed))?$`)
+	// linkedOrderCmd shows a linked business's order, P-7QX4KD.
+	linkedOrderCmd = regexp.MustCompile(`^order (p-[a-z0-9]{6})$`)
+	closeShop      = regexp.MustCompile(`(?i)^\s*close (?:my )?shop\b\s*(.*)$`)
 )
 
 // waShopCommand acts on a storefront command; false when cmd is not one.
@@ -248,6 +250,11 @@ func (s *Server) waShopCommand(ctx context.Context, c *chat, text, cmd string) (
 		m := orderCashUndoCmd.FindStringSubmatch(cmd)
 		ref := strings.ToUpper(m[1])
 		do = func() error { return s.waOrderCashUndo(ctx, c, ref, m[2]) }
+	case s.Orders != nil && linkedOrderCmd.MatchString(cmd):
+		// A linked business's order, as "orders" lists it: shown.
+		need = PermOrders
+		ref := strings.ToUpper(linkedOrderCmd.FindStringSubmatch(cmd)[1])
+		do = func() error { return s.waShopOrder(ctx, c, ref) }
 	case s.Orders != nil && orderCmd.MatchString(cmd):
 		need = PermOrders
 		m := orderCmd.FindStringSubmatch(cmd)

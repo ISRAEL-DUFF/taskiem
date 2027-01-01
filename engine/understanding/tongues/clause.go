@@ -47,9 +47,13 @@ func (c *clause) own() bool {
 // with what is shown: whoever said it says whether it changes anything.
 func (c *clause) whole() bool {
 	c.unknown = ""
-	for _, p := range c.ps {
+	for i, p := range c.ps {
 		if p.used {
 			continue
+		}
+		if p.tag == "x" && (i > 0 && c.ps[i-1].used && strings.EqualFold(c.ps[i-1].text, p.text) ||
+			i+1 < len(c.ps) && c.ps[i+1].used && strings.EqualFold(c.ps[i+1].text, p.text)) {
+			continue // a name said double: "moi moi"
 		}
 		if p.tag != "x" || p.en == "day" || c.unknown != "" || len(c.ps) < 5 {
 			return false

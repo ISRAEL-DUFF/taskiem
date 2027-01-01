@@ -199,14 +199,24 @@ func TestPasskeyResetStaysInTenant(t *testing.T) {
 	acme.must(201, "POST", "/v1/members", map[string]any{"email": "ada@acme.test", "password": testPassword, "roles": []string{"approver"}})
 	ada := w.login(t, "ada@acme.test", testPassword)
 	addPasskey(t, ada, "Phone")
+	mail := opsMail(w)
+	w.srv.PublicURL = "https://taskiem.test"
+	if _, err := w.env.DB.Admin.Exec(context.Background(), `UPDATE users SET email_verified_at = now() WHERE email = 'ada@acme.test'`); err != nil {
+		t.Fatal(err)
+	}
 	acme.must(204, "DELETE", "/v1/members/"+memberID(t, acme, "ada@acme.test")+"/passkeys", nil) // hers alone
+	// She is told: she may not have asked for it.
+	w.srv.WaitBackground()
+	if s := strings.Join(mail.all(), "\n"); !strings.Contains(strings.ToLower(s), "a passkey was removed") {
+		t.Errorf("not told of her passkeys removed: %q", s)
+	}
 	key := addPasskey(t, w.login(t, "ada@acme.test", testPassword), "Phone")
 
 	evil := w.tenant(t, "Evil", "owner@evil.test")
 	evil.must(201, "POST", "/v1/members", map[string]any{"email": "ada@acme.test", "roles": []string{"viewer"}})
 	pk := w.passkeyLogin(t, key, 200)
 	pk.must(200, "POST", "/v1/me/invitations/"+tenantOf(t, evil)+"/accept", nil)
-	if st, body := evil.do("DELETE", "/v1/members/"+memberID(t, evil, "ada@acme.test")+"/passkeys", nil); st != 403 || !strings.Contains(toJSON(body), "another organisation") {
+	if st, body := evil.do("DELETE", "/v1/members/"+memberID(t, evil, "ada@acme.test")+"/passkeys", nil); st != 403 || !strings.Contains(toJSON(body), "another business") {
 		t.Fatalf("reset of someone who also belongs elsewhere: %d %v", st, body)
 	}
 	w.passkeyLogin(t, key, 200)

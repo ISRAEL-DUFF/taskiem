@@ -139,6 +139,13 @@ func nextOccurrence(v time.Time, yearly bool, after time.Time) (time.Time, bool)
 	return d, true
 }
 
+// everyYear says whether a date comes round each year by itself: a
+// person's birthday, kept as the day they were born. A reminder of it once
+// is of the next one.
+func everyYear(x savedRow, field string) bool {
+	return x.Kind == saved.KindPerson && field == "birthday"
+}
+
 // remindDay is the day it is in Lagos at now, as a date.
 func remindDay(now time.Time) time.Time {
 	l := now.In(lagosTZ)
@@ -229,6 +236,10 @@ func (s *Server) waRemindSet(ctx context.Context, c *chat, text, typed string) (
 	}
 	got, err := s.savedFind(ctx, c, name)
 	if err != nil || len(got) == 0 {
+		if err == nil && c.p.you && remindDue.MatchString(text) {
+			// On You nothing else reads the words: what is missing is said.
+			return true, c.say(ctx, s, c.t("wa.saved.share_none", "name", name))
+		}
 		// No saved thing by the name: the words go on (a workflow, maybe).
 		return err != nil, err
 	}
@@ -323,7 +334,7 @@ func (s *Server) waRemindSet(ctx context.Context, c *chat, text, typed string) (
 			return err
 		}
 		var ok bool
-		if date, on, ok = nextReminder(v, yearly, before, told, today); !ok {
+		if date, on, ok = nextReminder(v, yearly || everyYear(x, f.key), before, told, today); !ok {
 			passed = true
 			return nil
 		}
@@ -418,6 +429,69 @@ type savedReminderView struct {
 	yearly      bool
 	before      int
 	sensitive   bool
+}
+
+// savedReminderOut is a reminder of the person asking on a saved thing's
+// own page.
+type savedReminderOut struct {
+	// Field is the date's own words ("Insurance due", "Birthday").
+	Field string `json:"field"`
+	// Day is the day they are told; "" when the date is sealed.
+	Day        string `json:"day,omitempty"`
+	Yearly     bool   `json:"yearly"`
+	DaysBefore int    `json:"days_before"`
+}
+
+// withReminders puts on views (list, in its order) the reminders of the
+// person asking, and how many there are in all.
+func withReminders(ctx context.Context, tx pgx.Tx, o savedOwner, list []savedRow, views []savedView) error {
+	ids := make([]uuid.UUID, len(list))
+	at := make(map[uuid.UUID]int, len(list))
+	for i, x := range list {
+		ids[i], at[x.ID] = x.ID, i
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	type rem struct {
+		object, user uuid.UUID
+		field        string
+		on           time.Time
+		yearly       bool
+		before       int
+	}
+	rows, err := tx.Query(ctx, `SELECT object_id, tell_user, field, remind_on, yearly, days_before FROM saved_reminders WHERE object_id = ANY($1) ORDER BY remind_on, field`, ids)
+	if err != nil {
+		return err
+	}
+	got, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (rem, error) {
+		var x rem
+		return x, r.Scan(&x.object, &x.user, &x.field, &x.on, &x.yearly, &x.before)
+	})
+	if err != nil {
+		return err
+	}
+	for _, r := range got {
+		i, ok := at[r.object]
+		if !ok {
+			continue
+		}
+		views[i].Reminded++
+		if r.user != o.by {
+			continue
+		}
+		out := savedReminderOut{Field: r.field, Day: r.on.Format(time.DateOnly), Yearly: r.yearly, DaysBefore: r.before}
+		for _, d := range savedDates(list[i], nil) {
+			if d.key == r.field {
+				if out.Field = d.label; d.sensitive {
+					out.Day = ""
+				}
+				break
+			}
+		}
+		views[i].Reminders = append(views[i].Reminders, out)
+	}
+	return nil
 }
 
 // remindersOf are the person's reminders on what they reach: their own,
@@ -650,7 +724,7 @@ func (s *Server) savedReminderDue(ctx context.Context, o savedOwner, id uuid.UUI
 		if err != nil {
 			return end()
 		}
-		on, ok := nextOccurrence(v, yearly, after)
+		on, ok := nextOccurrence(v, yearly || everyYear(x, field), after)
 		if !ok {
 			return end()
 		}

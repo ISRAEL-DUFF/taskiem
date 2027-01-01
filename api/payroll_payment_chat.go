@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"math"
 	"regexp"
 	"slices"
 	"strings"
@@ -47,7 +48,7 @@ import (
 var (
 	payrollPayNowWords = regexp.MustCompile(`(?i)^\s*pay\s+(?:the\s+)?(?:payroll|salaries)\s+now\s*[.!]?\s*$`)
 	payrollRetryWords  = regexp.MustCompile(`(?i)^\s*pay\s+(?:the\s+)?failed\s+(?:ones|salaries|salary|payments|pay)\s+again\s*[.!]?\s*$`)
-	payslipWords       = regexp.MustCompile(`(?i)^\s*(?:show\s+(?:me\s+)?)?my\s+pay\s?slip(s)?\s*[.?!]?\s*$`)
+	payslipWords       = regexp.MustCompile(`(?i)^\s*(?:show\s+(?:me\s+)?)?my\s+pay(?:\s?slip(s)?)?\s*[.?!]?\s*$`)
 )
 
 // payrollPayPick finds the newest payroll to pay now (locked, not paid
@@ -69,7 +70,7 @@ func (s *Server) payrollPayPick(ctx context.Context, c *chat, action string) err
 	for _, r := range runs {
 		want := r.Status == "LOCKED"
 		if action == payrolla.ActionRetryFailed {
-			want = r.Status == "PARTIALLY_COMPLETED"
+			want = r.Status == "PARTIALLY_COMPLETED" || r.Status == "FAILED"
 		}
 		if !want {
 			continue
@@ -229,6 +230,9 @@ func queuePayrollNewsTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, users 
 		if err != nil {
 			return queued, err
 		}
+		if news.Event == "approved_here" {
+			first = "" // on Taskiem alone (payrollTellApproved)
+		}
 		for _, ch := range []string{"web", first} {
 			if ch == "" {
 				continue
@@ -243,6 +247,33 @@ func queuePayrollNewsTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, users 
 		}
 	}
 	return queued, nil
+}
+
+// payrollTellApproved tells the others who may approve that p approved a
+// run in Taskiem: it pays nobody until one of them, or p, locks it. (One
+// approved in Payrolla is told of by payrollaRunHeard.) In their Taskiem
+// conversation only: a decision made elsewhere sends nothing new to
+// WhatsApp, and Telegram's and Slack's card is changed in place; the
+// morning check tells everyone on their chat app when pay day is near and
+// it is still not locked. Once a run, and again when it was sent back in
+// between; a failure is logged, never the approval's.
+func (s *Server) payrollTellApproved(ctx context.Context, p *Principal, r payrolla.Run, run string) {
+	news := payrollNews{Run: run, Period: periodWords(r.PeriodStart, r.PeriodEnd), Event: "approved_here", By: cutRunes(s.actingName(ctx, p), 120)}
+	if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{p.TenantID}, func(tx pgx.Tx) error {
+		n, err := sentBackTimes(ctx, tx, p.TenantID, run)
+		if err != nil {
+			return err
+		}
+		users, err := holdersTx(ctx, tx, PermPayrollApprove)
+		if err != nil {
+			return err
+		}
+		users = slices.DeleteFunc(users, func(u uuid.UUID) bool { return u == p.UserID })
+		_, err = queuePayrollNewsTx(ctx, tx, p.TenantID, users, news, fmt.Sprintf("approved_here:%s:%d", run, n))
+		return err
+	}); err != nil {
+		s.Logger.Warn("payroll: telling of an approval", "tenant", p.TenantID, "err", err)
+	}
 }
 
 // lowerFirst is "account closed" from Payrolla's "Account closed".
@@ -280,12 +311,19 @@ func (s *Server) paymentNewsWords(ctx context.Context, l lang.Tag, p *Principal,
 		}
 		return tr(l, "payroll.told."+news.Event, "period", period, "date", dayWords(r.PayDate), "available", invoicing.Naira(f.AvailableKobo),
 			"needed", invoicing.Naira(needed), "short", invoicing.Naira(needed-f.AvailableKobo)), nil, true
+	case "still3", "still1":
+		// Pay day is near, and nothing is paid before it is locked.
+		id := map[string]string{"COMPUTED": "payroll.told.not_approved", "APPROVED": "payroll.told.not_locked"}[r.Status]
+		if id == "" {
+			return "", nil, false
+		}
+		return tr(l, id, "period", period, "date", dayWords(r.PayDate)), nil, true
 	case "paid":
 		lines, err := cl.Lines(ctx, r.ID)
 		if err != nil {
 			return "", nil, false
 		}
-		var who []string
+		var who, back []string
 		failed := 0
 		for _, ln := range lines {
 			st := lineState(ln.DisbursementStatus)
@@ -296,6 +334,9 @@ func (s *Server) paymentNewsWords(ctx context.Context, l lang.Tag, p *Principal,
 				failed++
 			}
 			n := runLineName(ln)
+			if st == "returned" {
+				back = append(back, n)
+			}
 			if reason := lowerFirst(ln.Reason); reason != "" {
 				n += " (" + reason + ")"
 			}
@@ -309,8 +350,13 @@ func (s *Server) paymentNewsWords(ctx context.Context, l lang.Tag, p *Principal,
 		if failed > 0 && p.Can(PermPayrollApprove) && (channel == "whatsapp" || channel == "telegram") {
 			buttons = []whatsapp.Button{{ID: payrollPrefix + "f:" + r.ID, Title: tr(l, "payroll.button.retry")}}
 		}
-		return tr(l, "payroll.told.paid_some", "period", period, "paid", fmt.Sprint(total-len(who)), "total", fmt.Sprint(total), "n", fmt.Sprint(len(who)),
-			"who", whatsapp.SafeText(strings.Join(who, ", "))), buttons, true
+		words := tr(l, "payroll.told.paid_some", "period", period, "paid", fmt.Sprint(total-len(who)), "total", fmt.Sprint(total), "n", fmt.Sprint(len(who)),
+			"who", whatsapp.SafeText(strings.Join(who, ", ")))
+		if len(back) > 0 {
+			// Paying again does not send these: what to do instead.
+			words += " " + tr(l, "payroll.told.returned", "who", whatsapp.SafeText(strings.Join(back, ", ")))
+		}
+		return words, buttons, true
 	}
 	return "", nil, false
 }
@@ -403,6 +449,9 @@ func (s *Server) runPayrollFunds(ctx context.Context) {
 // one day that the wallet does not cover is told, once each, to those who
 // may approve and whoever prepared it (GET /connect/funding against its
 // total and those of the payrolls paying on or before its date, together).
+// It tells them too, on the same days, of a payroll nobody has approved or
+// locked yet, which would pay nobody; and of one whose every payment
+// failed, which Payrolla has no event for.
 // Only connections made in one step are checked. It replaces the payrolla-payday-check template's comparison
 // with another connection's balance for businesses on this connection.
 // It answers how many warnings it queued.
@@ -452,9 +501,50 @@ func (s *Server) payrollFundsFor(ctx context.Context, tenant uuid.UUID, today ti
 	if !conn.oauth() {
 		return 0, nil
 	}
-	runs, err := cl.Runs(ctx, "APPROVED,LOCKED", 20)
+	runs, err := cl.Runs(ctx, "COMPUTED,APPROVED,LOCKED,FAILED", 40)
 	if err != nil {
 		return 0, err
+	}
+	queued := 0
+	for _, r := range runs {
+		pay, err := time.ParseInLocation("2006-01-02", r.PayDate, lagos())
+		if err != nil {
+			continue
+		}
+		days := int(math.Round(pay.Sub(today).Hours() / 24))
+		news := payrollNews{Run: r.ID, Period: periodWords(r.PeriodStart, r.PeriodEnd)}
+		var key string
+		switch {
+		case (r.Status == "COMPUTED" || r.Status == "APPROVED") && (days == 3 || days == 1):
+			news.Event = fmt.Sprintf("still%d", days)
+			key = news.Event + ":" + r.ID
+		case r.Status == "FAILED" && days <= 0 && days >= -7:
+			news.Event, key = "paid", "paid:failed:"+r.ID
+		default:
+			continue
+		}
+		var told bool
+		if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
+			if news.Event == "paid" {
+				// Told already where Payrolla said the run ended.
+				var said bool
+				if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM whatsapp_outbox WHERE tenant_id = $1 AND kind = $2 AND reach_reference LIKE '%"run":"' || $3 || '"%"event":"paid"%')`,
+					tenant, outboxPayroll, r.ID).Scan(&said); err != nil || said {
+					return err
+				}
+			}
+			users, err := payrollTellWhoTx(ctx, tx, tenant, r.ID)
+			if err != nil {
+				return err
+			}
+			told, err = queuePayrollNewsTx(ctx, tx, tenant, users, news, key)
+			return err
+		}); err != nil {
+			return queued, err
+		}
+		if told {
+			queued++
+		}
 	}
 	// The payrolls still to be paid from the wallet, by pay date: each
 	// needs what it pays and what every payroll paying on or before its
@@ -483,14 +573,13 @@ func (s *Server) payrollFundsFor(ctx context.Context, tenant uuid.UUID, today ti
 		dues = append(dues, due{run: r, pay: pay, days: days})
 	}
 	if !slices.ContainsFunc(dues, func(d due) bool { return d.days == 3 || d.days == 1 }) {
-		return 0, nil
+		return queued, nil
 	}
 	slices.SortStableFunc(dues, func(a, b due) int { return a.pay.Compare(b.pay) })
 	f, err := cl.Funding(ctx)
 	if err != nil {
-		return 0, err
+		return queued, err
 	}
-	queued := 0
 	for _, d := range dues {
 		if d.days != 3 && d.days != 1 {
 			continue

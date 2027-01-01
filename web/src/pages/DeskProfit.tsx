@@ -28,6 +28,7 @@ import {
   ruleValue,
   ruleWords,
   sourceLink,
+  spentAlready,
   spendWords,
   timeWords,
   topFailWords,
@@ -46,6 +47,7 @@ import {
   type ProfitRow,
   type ProfitView,
   type ReasonShare,
+  type SourceSpend,
   type SourcesView,
 } from "../lib/profit";
 import { RowTable } from "../frame";
@@ -552,11 +554,13 @@ function Sources({ money, onChange }: { money: boolean; onChange: () => void }) 
   const view = useLoad(() => get<SourcesView>("/v1/desk/sources"), []);
   const [adding, setAdding] = useState(false);
   const [spending, setSpending] = useState<DeskSource | null>(null);
+  const [renaming, setRenaming] = useState<DeskSource | null>(null);
   const act = useAction();
   const data = view.data;
   const done = () => {
     setAdding(false);
     setSpending(null);
+    setRenaming(null);
     view.reload();
     onChange();
   };
@@ -612,6 +616,9 @@ function Sources({ money, onChange }: { money: boolean; onChange: () => void }) 
                     Enter spending
                   </button>
                 )}
+                <button type="button" className="small" aria-label={`Rename ${s.name}`} onClick={() => setRenaming(s)}>
+                  Rename
+                </button>
                 {money && (
                   <button
                     type="button"
@@ -638,24 +645,26 @@ function Sources({ money, onChange }: { money: boolean; onChange: () => void }) 
         </p>
       )}
       {adding && <AddSource onClose={() => setAdding(false)} onDone={done} />}
-      {spending && <EnterSpend source={spending} onClose={() => setSpending(null)} onDone={done} />}
+      {renaming && <AddSource source={renaming} onClose={() => setRenaming(null)} onDone={done} />}
+      {spending && <EnterSpend source={spending} spend={data?.spend ?? []} onClose={() => setSpending(null)} onDone={done} />}
     </section>
   );
 }
 
-function AddSource({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
-  const [name, setName] = useState("");
-  const [marketer, setMarketer] = useState(false);
+/** A source added, or one renamed: its word, and so its links and orders, stay. */
+function AddSource({ source, onClose, onDone }: { source?: DeskSource; onClose: () => void; onDone: () => void }) {
+  const [name, setName] = useState(source?.name ?? "");
+  const [marketer, setMarketer] = useState(source?.marketer ?? false);
   const act = useAction();
   return (
-    <Modal title="Add a source" onClose={onClose}>
+    <Modal title={source ? `Rename ${source.name}` : "Add a source"} onClose={onClose}>
       <form
         onSubmit={(e) => {
           e.preventDefault();
           void act.run(async () => {
-            await post("/v1/desk/sources", { name, marketer });
+            await post("/v1/desk/sources", source ? { word: source.word, name, marketer } : { name, marketer });
             onDone();
-          }, "Added. Copy its link and use it in the advert.");
+          }, source ? "Renamed. Its link and its orders are the same." : "Added. Copy its link and use it in the advert.");
         }}
       >
         <Field label="Name" hint="What you call it: Facebook December, or a marketer's name.">
@@ -674,7 +683,7 @@ function AddSource({ onClose, onDone }: { onClose: () => void; onDone: () => voi
             Cancel
           </button>
           <button type="submit" className="primary" disabled={act.busy || !name.trim()}>
-            Add
+            {source ? "Save" : "Add"}
           </button>
         </div>
       </form>
@@ -682,7 +691,7 @@ function AddSource({ onClose, onDone }: { onClose: () => void; onDone: () => voi
   );
 }
 
-function EnterSpend({ source, onClose, onDone }: { source: DeskSource; onClose: () => void; onDone: () => void }) {
+function EnterSpend({ source, spend, onClose, onDone }: { source: DeskSource; spend: SourceSpend[]; onClose: () => void; onDone: () => void }) {
   const today = new Date(Date.now() + 3600000).toISOString().slice(0, 10);
   const [day, setDay] = useState(today);
   const [month, setMonth] = useState(false);
@@ -691,16 +700,20 @@ function EnterSpend({ source, onClose, onDone }: { source: DeskSource; onClose: 
   const act = useAction();
   const kobo = typedKobo(amount);
   const ok = /^[₦,\d\s]+(\.\d{1,2})?$/.test(amount.trim()) && kobo > 0;
+  // One amount is kept for a day or a month: a second is added to it, or takes its place.
+  const had = spentAlready(spend, source.word, day, month);
+  const enter = (amount_kobo: number, how: string, said: string) =>
+    act.run(async () => {
+      await postOnce(`/v1/desk/sources/${source.word}/spend`, `${key}-${how}-${amount_kobo}`, { day, whole_month: month, amount_kobo });
+      onDone();
+    }, said);
   return (
     <Modal title={`Spending on ${source.name}`} onClose={onClose}>
       <p>What you paid for this advert or to this marketer. It is taken off what the source made.</p>
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          void act.run(async () => {
-            await postOnce(`/v1/desk/sources/${source.word}/spend`, key, { day, whole_month: month, amount_kobo: kobo });
-            onDone();
-          }, "Entered.");
+          void enter(kobo + (had?.amount_kobo ?? 0), "add", had ? "Added to what was entered." : "Entered.");
         }}
       >
         <Field label={month ? "A day in the month" : "Day"}>
@@ -716,13 +729,23 @@ function EnterSpend({ source, onClose, onDone }: { source: DeskSource; onClose: 
         <Field label="Amount spent (₦)" hint={amount.trim() !== "" && !ok ? "Enter an amount in naira." : undefined}>
           <input type="text" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} required />
         </Field>
+        {had && (
+          <p className="warning" role="note">
+            {nairaShort(had.amount_kobo)} is entered already for this {month ? "month" : "day"}. Add this to it{ok ? `, which makes ${nairaShort(had.amount_kobo + kobo)}` : ""}, or put this in its place.
+          </p>
+        )}
         <ErrorBox error={act.error} />
         <div className="row-actions">
           <button type="button" onClick={onClose}>
             Cancel
           </button>
+          {had && (
+            <button type="button" disabled={act.busy || !ok || !day} onClick={() => void enter(kobo, "replace", "Entered in place of the amount before.")}>
+              Replace it
+            </button>
+          )}
           <button type="submit" className="primary" disabled={act.busy || !ok || !day}>
-            Enter
+            {had ? "Add to it" : "Enter"}
           </button>
         </div>
       </form>

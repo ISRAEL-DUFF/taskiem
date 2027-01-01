@@ -486,8 +486,13 @@ func (s *Server) namedFind(ctx context.Context, c *chat, n namedSaid, said bool)
 	choose := func(from []namedOne) {
 		for _, x := range from[:min(len(from), namedAsked)] {
 			label := x.o.Reference
-			if a := x.about(n.Of.Terms); a != "" {
+			a := x.about(n.Of.Terms)
+			if a != "" {
 				label += refSep + a
+			}
+			if slices.ContainsFunc(from, func(y namedOne) bool { return y.o.Reference != x.o.Reference && y.about(n.Of.Terms) == a }) {
+				// The same name and the same things: when it came, and how much.
+				label += refSep + naira(x.o.TotalKobo) + ", " + x.o.CreatedAt.In(storefront.Lagos).Format("Mon 15:04")
 			}
 			out.Choices = append(out.Choices, namedChoice{label, n.command(x, now)})
 		}

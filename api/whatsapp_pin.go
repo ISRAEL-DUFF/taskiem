@@ -163,7 +163,7 @@ func (s *Server) setWhatsAppPin(w http.ResponseWriter, r *http.Request) {
 }
 
 // removeWhatsAppPin removes the caller's PIN (no proof: it only takes a
-// way to approve away).
+// way to approve away), and tells them, in case it was not them.
 func (s *Server) removeWhatsAppPin(w http.ResponseWriter, r *http.Request) {
 	p := principalFrom(r.Context())
 	if p.UserID == uuid.Nil || p.EndUser != nil {
@@ -183,5 +183,6 @@ func (s *Server) removeWhatsAppPin(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	s.tellAccount(r.Context(), p.UserID, subjectAccount, "account.told.pin_removed")
 	w.WriteHeader(http.StatusNoContent)
 }

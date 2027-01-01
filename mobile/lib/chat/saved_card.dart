@@ -166,7 +166,7 @@ Future<void> saveSavedCard(BuildContext context, Auth auth, SavedCard c, {bool m
   mine = mine || !auth.can('saved.manage');
   final api = SavedApi(auth, mine);
   final done = c.kind == 'bank_account'
-      ? (await showTkOpenSheet<String>(context, (_) => SavedAccountSheet(api: api, checks: false, start: c))) != null
+      ? (await showTkOpenSheet<String>(context, (_) => SavedAccountSheet(api: api, checks: !api.mine, start: c))) != null
       // A made-up kind's card is kept as a text of its lines: the receiver
       // has no such kind.
       : (await showTkOpenSheet<bool>(context, (_) => SavedThingSheet(api: api, kind: c.kind == 'custom' ? 'text' : c.kind, start: c))) == true;

@@ -64,14 +64,19 @@ String stateLine(Map<String, dynamic> r) {
   if (r['active'] != true) return 'On leave';
   if (p['state'] == 'off') return 'Off';
   if (p['state'] == 'busy') return _str(p['until']).isNotEmpty ? 'Busy till ${lagosTime(_str(p['until']))}' : 'Busy';
-  return 'Free';
+  // Reached by SMS alone, they can be told of an order and cannot take it.
+  return notTapped(r) ? 'Link not tapped' : 'Free';
 }
+
+/// riders.ts notTapped: they have not tapped the link for riders, so an
+/// offer cannot be accepted. One linked by their own business takes it there.
+bool notTapped(Map<String, dynamic> r) => r['reached'] == 'sms' && _str(r['link_id']).isEmpty;
 
 /// riders.ts stateTone.
 CardTone stateTone(Map<String, dynamic> r) {
   final s = ((r['presence'] as Map?) ?? const {})['state'];
   if (r['active'] != true || s == 'off') return CardTone.plain;
-  return s == 'busy' ? CardTone.warn : CardTone.lime;
+  return s == 'busy' || notTapped(r) ? CardTone.warn : CardTone.lime;
 }
 
 /// riders.ts riderSub.

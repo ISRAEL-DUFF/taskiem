@@ -65,11 +65,11 @@ If you made your account with an email, confirm that email first.
 2. Beside **API keys**, press **New API key**.
 3. In **Name**, write what it is for, such as "Shop website stock".
 4. In **Environment**, choose **prod only** for your real business.
-5. Under **Permissions**, tick only what the system needs. `run.read` and `run.start` start ticked. Untick them if it does not need them.
+5. Under **Permissions**, tick only what the system needs. Each one says what it lets the key do. `run.read` and `run.start` start ticked. Untick them if it does not need them.
 6. Press **Create**.
 7. **Copy the key now.** It says "Copy it now; it is not shown again." Then press **Done**.
 
-**What happens next:** The key is in the list, with its name, its first letters, the day it expires, when it was last used and what it may do. It works at once. **It stops by itself after 90 days**, and the form does not say so. Write the day down.
+**What happens next:** The key is in the list, with its name, its first letters, who made it, the environment it is for, the day it expires, when it was last used and what it may do. It works at once. **It stops by itself after 90 days.** Write the day down.
 
 **To undo it:** revoke the key.
 
@@ -138,14 +138,14 @@ You choose these when you make the key. You cannot change them after: make a new
 
 ## Messages it sends
 
-Nothing is sent when a key is made, used or revoked. **Nobody is told before a key ends**, unless your business has set up an alert for it. Making and revoking a key are written in **Audit log**.
+Nothing is sent when a key is made, used or revoked. Owners are told in the bell 7 days before a key ends, and when a key stops because the person who made it left. They also get it on WhatsApp, Telegram or by email, as they chose under **Notifications**, **Things to put right**. A key that nobody used for 90 days is left out. Making and revoking a key are written in **Audit log**.
 
 ## If something goes wrong
 
 | What you see | Why, and what to do |
 | --- | --- |
 | You closed the page before you copied the key | It cannot be shown again. Revoke it and make a new one. |
-| The system says "authentication required" | The key was revoked, its 90 days ended, it was copied wrongly, or the person who made it left the business. Make a new key. |
+| The system says "authentication required" | The key was revoked, its 90 days ended, it was copied wrongly, or the person who made it left the business. The list says when the maker has left. Make a new key. |
 | The system says "requires" and a code, such as "requires member.manage" | The key does not have that permission, or the person who made it lost it. Make a new key with it. |
 | The system says "approvals are decided by people, not API keys" | A key cannot say yes to anything. A person must do it. |
 | "confirm your email address first: open the link we sent you, or ask for a new one from Get started" | Confirm your email, then make the key. |
@@ -158,7 +158,7 @@ Nothing is sent when a key is made, used or revoked. **Nobody is told before a k
 - A key does not sign a person in, and you cannot open Taskiem with it.
 - A key has no notifications of its own.
 - You cannot see the whole key again, change it, or make it last longer than its day.
-- The list does not say who made each key, or which environment it is for. Put that in the name.
+- It cannot change what a key may do, or how long it lasts. Make a new key.
 
 ## Questions people ask
 

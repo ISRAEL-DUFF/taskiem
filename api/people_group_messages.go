@@ -187,6 +187,9 @@ func (s *Server) groupMessagesTx(ctx context.Context, tx pgx.Tx, person, group u
 				mine = append(mine, m.id)
 			}
 		}
+		if m.paidAt != nil && m.paidBy != nil {
+			people = append(people, *m.paidBy)
+		}
 		if m.ev != nil && !taskiemEvent(m.ev) {
 			people = append(people, m.ev.Actor)
 			if m.ev.Target != nil {
@@ -269,6 +272,9 @@ func (s *Server) groupMessagesTx(ctx context.Context, tx pgx.Tx, person, group u
 			if m.paidAt != nil && m.paidBy != nil {
 				by := *m.paidBy == person
 				v.Card.PaidByMe = &by
+				if !by {
+					v.Card.PaidBy = names[*m.paidBy]
+				}
 			}
 		}
 		// A saved thing's card: masked in its sender's view.

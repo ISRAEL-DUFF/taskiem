@@ -5,6 +5,7 @@ import {
   cashWords,
   withSaid,
   questionFor,
+  riderRef,
   riderGroups,
   riderQuestion,
   riderRowSub,
@@ -279,6 +280,11 @@ describe("a rider's voice note", () => {
     expect(questionFor(which, "TK-Q7R8")).toBe(true);
     expect(questionFor({ delivery_ref: "TK-L4M5" }, "TK-Q7R8")).toBe(false);
     expect(questionFor({ delivery_ref: "TK-Q7R8" }, "TK-Q7R8")).toBe(true);
+    // The rider's own order of it ends in "-D": the same delivery.
+    expect(questionFor({ delivery_ref: "TK-Q7R8" }, "TK-Q7R8-D")).toBe(true);
+    expect(riderRef("TK-Q7R8-D")).toBe("TK-Q7R8");
+    expect(riderRef("TK-Q7R8-D4K")).toBe("TK-Q7R8");
+    expect(riderRef("TK-Q7R8")).toBe("TK-Q7R8");
   });
 
   it("reads typed cash as the answer's words", () => {

@@ -14,6 +14,7 @@ import {
   riderGroups,
   riderHeld,
   riderQuestion,
+  riderRef,
   riderRowSub,
   riderStepAt,
   riderStepWord,
@@ -294,7 +295,7 @@ export function PhotoSheet({
       const form = new FormData();
       form.append("photo", file);
       await postForm(`${orderPath(o.id)}/${cash ? "cash" : "delivered"}`, form);
-      onDone(`Delivered ${o.order_reference}${cash ? ", cash received" : ""}`);
+      onDone(`Delivered ${riderRef(o.order_reference)}${cash ? ", cash received" : ""}`);
     }, false);
   };
   return (
@@ -343,7 +344,7 @@ export function CouldNotSheet({
   onWhy: (reason: string) => void;
 }) {
   return (
-    <Modal title={`Why could you not deliver ${o.order_reference}?`} onClose={onClose}>
+    <Modal title={`Why could you not deliver ${riderRef(o.order_reference)}?`} onClose={onClose}>
       <p className="hint">
         {o.buyer_name} is told, and says whether it goes out again.
       </p>
@@ -399,7 +400,7 @@ export function RiderDeliveriesList({
               to={`/trade-orders/${encodeURIComponent(o.id)}`}
               icon={key === "done" ? "check" : "package"}
               tone={key === "done" ? "ok" : o.status === "arrived" ? "warn" : undefined}
-              title={`${o.order_reference} · ${o.buyer_name}`}
+              title={`${riderRef(o.order_reference)} · ${o.buyer_name}`}
               sub={riderRowSub(o)}
               side={
                 key === "done" ? (
@@ -474,7 +475,7 @@ export function RiderDeliveryPage({
   const photoAsked = params.get("photo") === "1";
   const [photo, setPhoto] = useState(false);
   const [couldNot, setCouldNot] = useState(false);
-  useVoicePlace(deliveryPlace(o.order_reference));
+  useVoicePlace(deliveryPlace(riderRef(o.order_reference)));
   useHeard(reload);
   // Delivered said by voice waits for the photo, at the door or still
   // on the way (needs_photo): Take the photo is offered either way.
@@ -503,28 +504,28 @@ export function RiderDeliveryPage({
   const next = short
     ? undefined
     : waitsPhoto
-    ? { s: "delivered", word: "Take the photo", line: `Delivered ${o.order_reference}` }
+    ? { s: "delivered", word: "Take the photo", line: `Delivered ${riderRef(o.order_reference)}` }
     : o.status === "received"
-      ? { s: "accept", word: "Accept", line: `Taking ${o.order_reference}` }
+      ? { s: "accept", word: "Accept", line: `Taking ${riderRef(o.order_reference)}` }
       : o.status === "accepted"
-        ? { s: "picked_up", word: "Picked up", line: `Picked up ${o.order_reference}` }
+        ? { s: "picked_up", word: "Picked up", line: `Picked up ${riderRef(o.order_reference)}` }
         : o.status === "dispatched"
-          ? { s: "arrived", word: "At the door", line: `At the door with ${o.order_reference}` }
+          ? { s: "arrived", word: "At the door", line: `At the door with ${riderRef(o.order_reference)}` }
           : takeCash
-            ? { s: "cash", word: "Cash received", line: `Delivered ${o.order_reference}, cash received` }
+            ? { s: "cash", word: "Cash received", line: `Delivered ${riderRef(o.order_reference)}, cash received` }
           : o.status === "arrived"
-            ? { s: "delivered", word: "Delivered", line: `Delivered ${o.order_reference}` }
+            ? { s: "delivered", word: "Delivered", line: `Delivered ${riderRef(o.order_reference)}` }
             : undefined;
   const cant = async () => {
     if (
       await confirm({
-        title: `Pass on ${o.order_reference}?`,
+        title: `Pass on ${riderRef(o.order_reference)}?`,
         body: "It goes to another rider.",
         ok: "Can't take it",
         danger: true,
       })
     )
-      step("cant", `Passed on ${o.order_reference}`);
+      step("cant", `Passed on ${riderRef(o.order_reference)}`);
   };
   const notHome = async () => {
     const who = c?.name || "The customer";
@@ -535,19 +536,19 @@ export function RiderDeliveryPage({
         ok: "Tell them",
       })
     )
-      step("not_home", `${o.order_reference}: ${who} told you’re at the door · ${o.buyer_name} told`);
+      step("not_home", `${riderRef(o.order_reference)}: ${who} told you’re at the door · ${o.buyer_name} told`);
   };
   const tookCash = async () => {
     if (
       !(await confirm({
         title: `You took ${naira(cash)} in cash?`,
-        body: `It marks ${o.order_reference} delivered and paid. You hand the cash to ${o.buyer_name}.`,
+        body: `It marks ${riderRef(o.order_reference)} delivered and paid. You hand the cash to ${o.buyer_name}.`,
         ok: "Cash received",
       }))
     )
       return;
     if (proof) setPhoto(true);
-    else step("cash", `Delivered ${o.order_reference}, cash received`);
+    else step("cash", `Delivered ${riderRef(o.order_reference)}, cash received`);
   };
   return (
     <>
@@ -556,7 +557,7 @@ export function RiderDeliveryPage({
           Deliveries
         </Link>
       </p>
-      <PageHeader title={o.order_reference} />
+      <PageHeader title={riderRef(o.order_reference)} />
       <p className="hint rider-sub">
         {o.buyer_name} · fee {naira(o.total_kobo)}
       </p>
@@ -589,7 +590,7 @@ export function RiderDeliveryPage({
         </ol>
       )}
       <ErrorBox error={act.error} />
-      <RiderQuestions of={o.order_reference} onAnswered={reload} />
+      <RiderQuestions of={riderRef(o.order_reference)} onAnswered={reload} />
       <NotHome o={o} />
       {short && (
         <div className="warning" role="note" data-testid="rider-short">
@@ -669,7 +670,7 @@ export function RiderDeliveryPage({
       <RiderSaid
         said={o.said}
         business={o.buyer_name}
-        reference={o.order_reference}
+        reference={riderRef(o.order_reference)}
         onWrong={reload}
       />
       {(next || short) && (
@@ -750,7 +751,7 @@ export function RiderDeliveryPage({
           busy={act.busy}
           onClose={() => setCouldNot(false)}
           onWhy={(reason) =>
-            step("could_not", `${o.buyer_name} is told you could not deliver ${o.order_reference}`, { reason })
+            step("could_not", `${o.buyer_name} is told you could not deliver ${riderRef(o.order_reference)}`, { reason })
           }
         />
       )}

@@ -166,6 +166,26 @@ export function feeRowsProblem(rows: FeeRow[]): string | null {
   return null;
 }
 
+/** Whether the rows say something else than they did; an empty row added counts for nothing. */
+export function feeRowsChanged(rows: FeeRow[], start: FeeRow[]): boolean {
+  const said = (xs: FeeRow[]) => JSON.stringify(feeRowsRequest(xs).items.map((x, i) => [x, xs.filter((r) => r.name.trim() || r.amount.trim())[i]?.amount.trim()]));
+  return said(rows) !== said(start);
+}
+
+/** What is asked before a class is saved with nothing every student pays; undefined when there is something. */
+export function noFeesAsk(rows: FeeRow[], cls: string): { title: string; body: string; ok: string; cancel: string } | undefined {
+  if (feeRowsTotals(rows).required > 0) return undefined;
+  const some = feeRowsRequest(rows).items.length > 0;
+  return {
+    title: `Save ${cls} with ${some ? "only optional items" : "no fees"}?`,
+    body: some
+      ? "No item is for every student. A student who takes none of them gets no invoice for the term."
+      : `Nobody in ${cls} is invoiced for the term while it has no fees.`,
+    ok: some ? "Save it so" : "Save with no fees",
+    cancel: "Keep editing",
+  };
+}
+
 /** The PUT /v1/schools/terms/{id}/fees/{class} body. */
 export function feeRowsRequest(rows: FeeRow[]): { items: { id?: string; name: string; amount_kobo: number; kind: FeeKind; pass_through_for?: string }[] } {
   return {

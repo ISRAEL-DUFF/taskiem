@@ -165,6 +165,8 @@ export function Workflows() {
   );
 }
 
+const dayWords = (ago: number) => (ago === 0 ? "today" : ago === 1 ? "yesterday" : `${ago} days ago`);
+
 /** Runs per day over the last two weeks, today last and darker. */
 function RecentBars({ days }: { days: number[] }) {
   const top = Math.max(1, ...days);
@@ -172,7 +174,7 @@ function RecentBars({ days }: { days: number[] }) {
   return (
     <span className="bars" role="img" aria-label={total === 0 ? "No runs in the last 14 days" : `${total} runs in the last 14 days`}>
       {days.map((n, i) => (
-        <span key={i} className={i === days.length - 1 ? "today" : ""} style={{ height: n === 0 ? 2 : 4 + Math.round((16 * n) / top) }} />
+        <span key={i} title={`${n} ${n === 1 ? "run" : "runs"} ${dayWords(days.length - 1 - i)}`} className={i === days.length - 1 ? "today" : ""} style={{ height: n === 0 ? 2 : 4 + Math.round((16 * n) / top) }} />
       ))}
     </span>
   );

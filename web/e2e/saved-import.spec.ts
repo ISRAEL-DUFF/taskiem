@@ -174,7 +174,7 @@ test("a file read again, too big, in UTF-16, and what a plan and saving say", as
   await sheet.getByRole("button", { name: "Save 1 thing" }).click();
   await expect(sheet.getByTestId("import-status")).toHaveText("Saved 1 thing: @chi-stores. 1 was saved already: skipped. 1 line is not saved yet: send the file again.");
   await expect(sheet.getByTestId("import-unchecked")).toContainText("The bank did not answer.");
-  await expect(sheet).toContainText("Check names on the Saved page.");
+  await expect(sheet).toContainText("Their names are checked with the bank when an owner or admin opens the Saved page.");
   await expect(sheet.getByTestId("import-skipped")).toHaveText("@dayo");
   await expect(sheet.getByTestId("import-left")).toContainText("Line 4: @tola");
   await axeBoth(page, "saved, with lines skipped and left", 390);

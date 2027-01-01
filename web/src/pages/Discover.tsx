@@ -137,7 +137,7 @@ function useOpenChat() {
   const openChat = async (p: { business: string; name: string; chat?: string }, tool?: "shop" | "book") => {
     if (!p.chat && !(await confirm(firstChatAsk(p.name)))) return;
     const to = chatPath(p, tool);
-    nav(to.to, to.tool ? { state: { tool: to.tool } } : undefined);
+    nav(to.to, { state: { tool: to.tool, asked: !p.chat } });
   };
   return { openChat, sure: node };
 }

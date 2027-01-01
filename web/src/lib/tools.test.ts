@@ -97,6 +97,9 @@ describe("the chat's tools", () => {
     expect(toolsFor(() => true, "", ["owner"]).map((t) => t.key)).not.toContain(
       "handover",
     );
+    // Typed, an owner finds it; not someone who may not hand over.
+    expect(toolsFor(() => true, "hand", ["owner"]).map((t) => t.key)).toEqual(["handover"]);
+    expect(toolsFor(can, "hand", ["viewer"])).toEqual([]);
     expect(
       toolsFor(() => true, "", ["cashier", "admin"]).length,
     ).toBeGreaterThan(5);

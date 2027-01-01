@@ -29,7 +29,7 @@ const (
 var Widths = []int{2000, 800, 320}
 
 // ErrImage wraps every refusal of an image.
-var ErrImage = errors.New("media: not a usable image")
+var ErrImage = errors.New("media: this photo cannot be used")
 
 // rendition is one stored size of an image.
 type rendition struct {
@@ -50,18 +50,21 @@ func processImage(data []byte) ([]rendition, error) {
 	switch sniffed {
 	case "image/jpeg", "image/png", "image/webp":
 	default:
-		return nil, fmt.Errorf("%w: a %s file; send a JPEG, PNG or WebP photo", ErrImage, sniffed)
+		if len(data) > 12 && string(data[4:8]) == "ftyp" {
+			return nil, fmt.Errorf("%w: it is not a JPEG, PNG or WebP photo, as photos straight from an iPhone (HEIC) are not. Take a screenshot of it and send that", ErrImage)
+		}
+		return nil, fmt.Errorf("%w: it is not a photo. Send a JPEG, PNG or WebP photo", ErrImage)
 	}
 	cfg, format, err := image.DecodeConfig(bytes.NewReader(data))
 	if err != nil {
-		return nil, fmt.Errorf("%w: %w", ErrImage, err)
+		return nil, fmt.Errorf("%w: the file is damaged (%w). Choose another", ErrImage, err)
 	}
 	if cfg.Width < 1 || cfg.Height < 1 || cfg.Width*cfg.Height > MaxPixels {
-		return nil, fmt.Errorf("%w: %d by %d pixels is more than %d million", ErrImage, cfg.Width, cfg.Height, MaxPixels/1_000_000)
+		return nil, fmt.Errorf("%w: it is too large (%d by %d). Take a screenshot of it and send that, or set your camera to a smaller size", ErrImage, cfg.Width, cfg.Height)
 	}
 	img, _, err := image.Decode(bytes.NewReader(data))
 	if err != nil {
-		return nil, fmt.Errorf("%w: %w", ErrImage, err)
+		return nil, fmt.Errorf("%w: the file is damaged (%w). Choose another", ErrImage, err)
 	}
 	if format == "jpeg" {
 		img = orient(img, jpegOrientation(data))

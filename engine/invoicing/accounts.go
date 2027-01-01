@@ -763,6 +763,12 @@ func (s *Invoices) NoteUnavailable(ctx context.Context, tenant, invoice uuid.UUI
 	s.noteUnavailable(ctx, Request{Tenant: tenant, Invoice: invoice, Kind: kind}, cause)
 }
 
+// NoteOrderUnavailable is NoteUnavailable for a shop's order, for a caller
+// of IssueForOrder that answers the customer itself.
+func (s *Invoices) NoteOrderUnavailable(ctx context.Context, tenant, order uuid.UUID, kind string, cause error) {
+	s.noteUnavailable(ctx, Request{Tenant: tenant, Order: &order, Kind: kind}, cause)
+}
+
 // noteUnavailable records that a request found no payments connection able
 // to do it, so the page can say so instead of looking as if nothing
 // happened, and tells the business once (PayUnavailable). Anything else

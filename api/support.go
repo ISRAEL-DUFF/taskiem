@@ -14,6 +14,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/ops"
@@ -258,11 +259,17 @@ func (s *Server) addSupport(ctx context.Context, person uuid.UUID, id int64, cli
 	return nil
 }
 
-// supportFail answers a refusal in its words: ours, or the database's.
+// supportFail answers a refusal in its words: ours, or the database's. The
+// person reads them as they are, so they start as a sentence does.
 func (s *Server) supportFail(w http.ResponseWriter, r *http.Request, err error) {
 	var said refusal
 	if errors.As(err, &said) {
-		writeErr(w, http.StatusUnprocessableEntity, said.Error())
+		writeErr(w, http.StatusUnprocessableEntity, upperFirst(said.Error()))
+		return
+	}
+	var pe *pgconn.PgError
+	if errors.As(err, &pe) && pe.Code == "55000" {
+		writeErr(w, http.StatusConflict, upperFirst(pe.Message)+".")
 		return
 	}
 	s.opsDBFail(w, r, err)

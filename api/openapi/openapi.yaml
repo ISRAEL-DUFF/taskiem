@@ -9227,7 +9227,7 @@ paths:
       tags:
       - Schools
       summary: List receipts
-      description: Newest first, at most limit (default 100); filtered by student, term or invoice (ids) or found by number. Each carries its verification link. Names masked unless ?reveal=true with pii.reveal (audited).
+      description: Newest first, at most limit (default 100); filtered by student, term or invoice (ids) or found by number (the whole number, its last figures, or the admission number of the student). Each carries its verification link. Names masked unless ?reveal=true with pii.reveal (audited).
       security:
       - sessionCookie: []
       - sessionToken: []
@@ -10181,7 +10181,7 @@ paths:
       tags:
       - Schools
       summary: The clearance list
-      description: 'Every student enrolled in the term (?term=, the current one by default; 409 when none is current and no term is named), of one class with ?class=, each cleared, partly paid or not paid by the rule (docs/schools.md#clearance): cleared when the term''s invoices are paid in full, an approved payment plan is in good standing, or an override is in force; partly paid when some money was counted but a balance is left (never cleared); not paid otherwise; a student with no invoice is cleared only when their class has nothing required. Computed as it is read, stored nowhere. The balance is shown (this route needs school.read); ?format=csv answers the same rows as a file. Names masked unless ?reveal=true with pii.reveal (audited).'
+      description: 'Every student enrolled in the term (?term=, the current one by default; 409 when none is current and no term is named), of one class with ?class=, each cleared, partly paid or not paid by the rule (docs/schools.md#clearance): cleared when the term''s invoices are paid in full, an approved payment plan is in good standing, or an override is in force; partly paid when some money was counted but a balance is left (never cleared); not paid otherwise; a student with no invoice is cleared only when their class has nothing required. Computed as it is read, stored nowhere. The balance is shown (this route needs school.read); ?format=csv answers the same rows as a file, and with ?amounts=false without the balance, for a teacher. Names masked unless ?reveal=true with pii.reveal (audited).'
       security:
       - sessionCookie: []
       - sessionToken: []
@@ -10203,6 +10203,10 @@ paths:
         schema:
           type: string
           enum: [csv]
+      - name: amounts
+        in: query
+        schema:
+          type: boolean
       - name: reveal
         in: query
         schema:
@@ -13813,6 +13817,8 @@ paths:
                         amount_kobo: {type: integer}
                         name: {type: string}
                         payee: {type: string}
+                        purpose: {type: string, description: 'What the line says it is for (… for wages); absent when it does not say.'}
+                        purpose_note: {type: string}
                         problem: {type: string}
         default:
           $ref: '#/components/responses/Error'
@@ -29284,6 +29290,9 @@ paths:
                   lapsed:
                     type: boolean
                     description: The buyer was not reached once too often, and the order lapsed as never reached.
+                  buyer_not_told:
+                    type: boolean
+                    description: Confirmed, but the buyer is sent nothing - they are to pay now, and the business has no way to take the money. Call them.
         default:
           $ref: '#/components/responses/Error'
   /v1/desk/orders/{reference}/give:
@@ -29537,6 +29546,9 @@ paths:
                 properties:
                   blocked:
                     type: boolean
+                  already:
+                    type: boolean
+                    description: The number was on the list before, so nothing was added.
         default:
           $ref: '#/components/responses/Error'
   /v1/desk/blocked/{id}:
@@ -29600,8 +29612,11 @@ paths:
                     type: array
                     items:
                       type: object
-                      required: [id, name, zones, active, holdings, keeps_fee, owed_kobo, days_left]
+                      required: [id, name, zones, active, retired, holdings, keeps_fee, owed_kobo, days_left]
                       properties:
+                        retired:
+                          type: boolean
+                          description: No longer a rider. Listed while they still have stock, some on the way to them, or cash to send back.
                         days_left:
                           type: array
                           description: How long what they hold lasts at their own pace - what they delivered of it in the 14 whole Lagos days before today (ecommerce §10.4).
@@ -29758,8 +29773,11 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [sending]
+                required: [sending, told]
                 properties:
+                  told:
+                    type: boolean
+                    description: The rider was sent its card, with It arrived. false for one on no chat app, or one it could not be sent to - the business records the arrival.
                   sending:
                     $ref: '#/components/schemas/StockSending'
         default:
@@ -30865,7 +30883,7 @@ paths:
       tags:
       - E-commerce
       summary: Make or change a discount code
-      description: A code is 3 to 20 letters and numbers, kept in capitals. Sent again with the same word, it is changed. Audited (desk.code_set).
+      description: A code is 3 to 20 letters and numbers, kept in capitals. Sent again with the same word, it is changed; with new true it is refused instead (409). Audited (desk.code_set).
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -30913,6 +30931,9 @@ paths:
                 active:
                   type: boolean
                   description: true when left out.
+                new:
+                  type: boolean
+                  description: The code is meant to be a new one - 409 when the business has one of that word.
       responses:
         '200':
           description: The code
@@ -31268,6 +31289,67 @@ paths:
                     type: string
                   why:
                     type: string
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/desk/briefing:
+    get:
+      operationId: getDeskBriefing
+      tags:
+      - E-commerce
+      summary: Whether the caller gets the morning summary
+      description: Whether the caller is sent the desk's morning summary on the chat they linked. Their own setting; a person's, never an API key's (403).
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: desk.work|desk.manage
+      responses:
+        '200':
+          description: The switch
+          content:
+            application/json:
+              schema:
+                type: object
+                required: ['on']
+                properties:
+                  'on':
+                    type: boolean
+        default:
+          $ref: '#/components/responses/Error'
+    put:
+      operationId: putDeskBriefing
+      tags:
+      - E-commerce
+      summary: Turn one's own morning summary on or off
+      description: The daily summary's switch of Settings, Notifications, for the caller alone. Audited (desk.briefing_set).
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: desk.work|desk.manage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: ['on']
+              additionalProperties: false
+              properties:
+                'on':
+                  type: boolean
+      responses:
+        '200':
+          description: The switch as set
+          content:
+            application/json:
+              schema:
+                type: object
+                required: ['on']
+                properties:
+                  'on':
+                    type: boolean
         default:
           $ref: '#/components/responses/Error'
   /v1/desk/people:
@@ -32262,6 +32344,109 @@ paths:
                         expires_at:
                           type: string
                           format: date-time
+        default:
+          $ref: '#/components/responses/Error'
+    get:
+      operationId: listFormLinks
+      tags:
+      - Forms
+      summary: The one-time links of a form
+      description: Newest first, at most 1,000. Whom each is for (masked) and whether it is waiting, used or ended (its days are over, or it was stopped). The links themselves are never shown again.
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: form.links
+      x-taskiem-all-environments: true
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The links
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [links]
+                properties:
+                  links:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, state, created_at, expires_at]
+                      properties:
+                        id:
+                          type: string
+                          format: uuid
+                        to:
+                          type: string
+                        state:
+                          type: string
+                          enum: [waiting, used, ended]
+                        created_at:
+                          type: string
+                          format: date-time
+                        expires_at:
+                          type: string
+                          format: date-time
+                        used_at:
+                          type: string
+                          format: date-time
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/forms/{id}/links/stop:
+    post:
+      operationId: stopFormLinks
+      tags:
+      - Forms
+      summary: Stop one-time links
+      description: The links that are still waiting end now and open the form no more. Used and ended ones stay as they are.
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: form.links
+      x-taskiem-all-environments: true
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [links]
+              properties:
+                links:
+                  type: array
+                  minItems: 1
+                  maxItems: 500
+                  items:
+                    type: string
+                    format: uuid
+      responses:
+        '200':
+          description: How many were stopped
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [stopped]
+                properties:
+                  stopped:
+                    type: integer
         default:
           $ref: '#/components/responses/Error'
   /v1/forms/{id}/view:
@@ -34554,6 +34739,31 @@ paths:
                 $ref: '#/components/schemas/Error'
         default:
           $ref: '#/components/responses/Error'
+  /v1/billing/card:
+    delete:
+      operationId: removeBillingCard
+      tags:
+      - Billing
+      summary: Remove the saved card
+      description: Each bill is paid by hand from then on. The plan and what is owed stay as they are.
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: billing.manage
+      x-taskiem-all-environments: true
+      responses:
+        '204':
+          description: Done
+        '409':
+          description: No card is saved, or billing is off.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        default:
+          $ref: '#/components/responses/Error'
   /v1/billing/checkout:
     post:
       operationId: billingCheckout
@@ -35884,7 +36094,7 @@ paths:
       tags:
       - Payments
       summary: 'Payroll → Team'
-      description: 'P4b-2: everyone in Payrolla (read from Payrolla when the page opens; nothing kept), those who left last, each with their account masked (the bank, its name for the account, the last four digits), a waiting account change, the staff member they are in Taskiem, and their monthly pay to those with `payroll.read` or `payroll.prepare` (which comes with it). `staff` are the business''s people not yet in Payrolla, for Add to payroll (to `payroll.prepare`). `may` says what this person may do. Refusals in words: 409 `reconnect`, `scope_required`.'
+      description: 'P4b-2: everyone in Payrolla (read from Payrolla when the page opens; nothing kept), those who left last, each with their account masked (the bank, its name for the account, the last four digits), a waiting account change, the staff member they are in Taskiem, and their monthly pay to those with `payroll.read` or `payroll.prepare` (which comes with it). `staff` are the business''s people not linked to anyone in Payrolla, for Add to payroll (to `payroll.prepare`); `on_payroll` is the employee one looks to be. `may` says what this person may do. Refusals in words: 409 `reconnect`, `scope_required`.'
       security:
       - sessionCookie: []
       - sessionToken: []
@@ -35914,6 +36124,15 @@ paths:
                         name: {type: string}
                         email: {type: string}
                         phone: {type: string}
+                        on_payroll:
+                          type: object
+                          description: 'The employee they look to be, already on payroll and linked to nobody: link them (Staff in Payrolla) instead of adding them again.'
+                          additionalProperties: false
+                          required: [employee_id, name, by]
+                          properties:
+                            employee_id: {type: string}
+                            name: {type: string}
+                            by: {type: string, enum: [email, phone, name]}
                   may: {$ref: '#/components/schemas/PayrollTeamMay'}
                   connection: {type: string}
         default:
@@ -52311,8 +52530,8 @@ paths:
                           format: uuid
                         channel:
                           type: string
-                          enum: [whatsapp, telegram]
-                          description: telegram is a link the inviter passes on, which Taskiem cannot send again.
+                          enum: [whatsapp, telegram, slack]
+                          description: telegram is a link the inviter passes on and slack a message there; Taskiem sends only whatsapp again.
                         expired:
                           type: boolean
                           description: It ran out in the last two weeks with no answer.
@@ -52843,6 +53062,10 @@ paths:
                   format: uuid
                 to_role:
                   type: string
+                due_at:
+                  type: string
+                  format: date-time
+                  description: A new time for it, later than now; the time it had stays when there is none.
       responses:
         '200':
           description: The task
@@ -56131,7 +56354,7 @@ paths:
         in: query
         schema:
           type: string
-        description: Only runs with this correlation key (exact match), the correlation of the signal the run last waited on
+        description: Only runs with this correlation key (exact match), the correlation of the signal the run last waited on; or, for 8 characters, the run whose id ends in them (the reference on a customers' tool's answer), of the last 90 days
       - name: before
         in: query
         schema:
@@ -58416,7 +58639,7 @@ paths:
       tags:
       - Saved
       summary: A passkey challenge for one saved thing
-      description: 'WebAuthn assertion options for the person''s passkeys, good only for one operation on one saved thing: `saved.change` (its account) or `saved.reveal` (its number in full). 409 `no_passkey` without one; 403 without saved.manage.'
+      description: 'WebAuthn assertion options for the person''s passkeys, good only for one operation on one saved thing: `saved.change` (its account) or `saved.reveal` (its number in full). 409 `no_passkey` without one (with `no_business` for a person in no business, who cannot add one yet); 403 without saved.manage.'
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -67882,6 +68105,9 @@ components:
           description: What a discount code took off; the total is after it
         discount_code:
           type: string
+        outside_ref:
+          type: string
+          description: Its number in the tool or the file it came from; absent for an order of the business's own forms.
         ordered_at:
           type: string
           format: date-time
@@ -67954,6 +68180,9 @@ components:
           type: integer
           format: int64
           description: What a buyer paying on delivery pays when ordering; 0 for none.
+        packages:
+          type: boolean
+          description: The form sells in packages. Its extra shows under them, and on no other form.
         pay_on_delivery:
           type: boolean
           description: Buyers may pay at the door, which a commitment fee needs.
@@ -71339,12 +71568,24 @@ components:
             - expires_at
             - last_used_at
             - revoked_at
+            - environment
+            - owner
+            - owner_left
             properties:
               id:
                 type: string
                 format: uuid
               name:
                 type: string
+              owner:
+                type: string
+                description: The name of the person who made it.
+              environment:
+                type: string
+                description: The one environment it is limited to, such as prod; empty for all.
+              owner_left:
+                type: boolean
+                description: Whether they have left the business, which stops the key.
               prefix:
                 type: string
                 description: The key's first characters, to recognise it.
@@ -74277,6 +74518,9 @@ components:
         awaits_your_ok:
           type: boolean
           description: 'Confirmed by you, and its run still waits for your own OK, which did not reach it: confirm it again (POST /v1/payments/{id}/confirm) to give it.'
+        will_wait:
+          type: string
+          description: 'Not confirmed yet: why the owner''s OK is asked once you confirm it, comma-separated as needs_ok (limit, changed, first); absent when it goes at once.'
         smart:
           type: object
           additionalProperties: false
@@ -79044,6 +79288,9 @@ components:
           format: date-time
         paid_by_me:
           type: boolean
+        paid_by:
+          type: string
+          description: In a group, marked paid by someone else there, the name you see them by.
         basket_id:
           type: string
           format: uuid
@@ -79896,6 +80143,28 @@ components:
             at:
               type: [string, 'null']
               format: date-time
+        reminders:
+          type: array
+          description: The reminders you set on its dates (GET lists and one thing only); absent when there are none.
+          items:
+            type: object
+            additionalProperties: false
+            required: [field, yearly, days_before]
+            properties:
+              field:
+                type: string
+                description: The date's own words (Insurance due, Birthday).
+              day:
+                type: string
+                format: date
+                description: The day you are told; absent when the date is kept sealed.
+              yearly:
+                type: boolean
+              days_before:
+                type: integer
+        reminded:
+          type: integer
+          description: How many reminders there are on it in all, everybody's; removing it ends them. Absent when there are none.
         to_change:
           type: boolean
           description: The person may change or remove it.
@@ -84200,6 +84469,22 @@ components:
           items:
             type: string
             enum: [transfer, taskiem, checkout, wallet_now, wallet_approval]
+        uncounted:
+          type: array
+          description: 'GET /v1/bills/{id} only, for those who may pay bills: payments that reached the supplier three days ago or more and are not counted towards their invoice; one that was for this bill is confirmed with POST /v1/bills/{id}/payments/{payment}/confirm-pair'
+          items:
+            type: object
+            additionalProperties: false
+            required: [payment_id, amount_kobo, sent_at]
+            properties:
+              payment_id:
+                type: string
+                format: uuid
+              amount_kobo:
+                type: integer
+              sent_at:
+                type: string
+                format: date-time
         id:
           type: string
           format: uuid
@@ -87632,6 +87917,18 @@ components:
           - 'null'
           items:
             type: string
+        trigger_titles:
+          type: object
+          description: The triggers' titles in plain words, by trigger, for those that have one.
+          additionalProperties:
+            type: string
+        trigger_events:
+          type: object
+          description: The events a trigger hears, by trigger, for those that name them.
+          additionalProperties:
+            type: array
+            items:
+              type: string
         trigger_options:
           type: object
           description: For a trigger that needs settings (a trigger's config.options), their JSON Schema, by trigger.
@@ -90471,6 +90768,9 @@ components:
           description: Built-in roles first, then custom roles.
           items:
             $ref: '#/components/schemas/Role'
+        own_roles:
+          type: boolean
+          description: Whether the plan includes roles of the business's own.
       additionalProperties: false
     RoleRequest:
       type: object
@@ -92023,6 +92323,15 @@ components:
           description: Where Meta sends the number's webhooks, relative to the edge host.
         flows_endpoint_path:
           type: string
+        webhook_url:
+          type: string
+          description: The same address whole, to paste at Meta; absent while the deployment has no public address for webhooks.
+        flows_endpoint_url:
+          type: string
+        last_inbound_at:
+          allOf:
+          - $ref: '#/components/schemas/Timestamp'
+          description: When a message last came in to the number; absent until one has.
         flows_enabled:
           type: boolean
         shared_number:

@@ -34,6 +34,11 @@ describe("Settings' own menu", () => {
     expect(side).not.toContain("/settings/voice");
   });
 
+  it("puts the saved accounts in the side menu of who has no Secrets & settings", () => {
+    expect(settingsSide(settingsGroups(me({ roles: ["cashier"] }), none)).map((e) => e.to)).toEqual(["/settings/notifications", "/settings/saved"]);
+    expect(settingsSide(settingsGroups(me(), all)).map((e) => e.to)).not.toContain("/settings/saved");
+  });
+
   it("knows a settings page by its address", () => {
     for (const p of ["/settings", "/settings/voice", "/audit", "/reports"]) expect(inSettings(p, me()), p).toBe(true);
     for (const p of ["/settingsx", "/reports-old", "/home", "/money"]) expect(inSettings(p, me()), p).toBe(false);

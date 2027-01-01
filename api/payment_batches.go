@@ -855,9 +855,14 @@ type batchLine struct {
 	BankName      string `json:"bank_name,omitempty"`
 	AmountKobo    int64  `json:"amount_kobo,omitempty"`
 	Name          string `json:"name,omitempty"`
-	// Payee: the business's saved account with that number, by name.
-	Payee   string `json:"payee,omitempty"`
-	Problem string `json:"problem,omitempty"`
+	// Payee: the business's saved account with that number, by name, or the
+	// one the line names ("@bayo 45k").
+	Payee string `json:"payee,omitempty"`
+	// What the line says it is for ("… for wages"); both "" when it does
+	// not say.
+	Purpose     string `json:"purpose,omitempty"`
+	PurposeNote string `json:"purpose_note,omitempty"`
+	Problem     string `json:"problem,omitempty"`
 }
 
 // readBatchList is POST /v1/payment-batches/read {text}: a pasted list,
@@ -906,6 +911,27 @@ func (s *Server) readBatchLines(ctx context.Context, p *Principal, text string) 
 	out := make([]batchLine, 0, len(lines))
 	for i, l := range lines {
 		bl := batchLine{Line: i + 1, Text: l}
+		// "… for wages" at its end is what it is for, never part of a name;
+		// "45k for Chidi 0123456789" says who instead.
+		if f := payLineFor.FindStringSubmatch(l); f != nil && strings.ContainsAny(f[1], "0123456789") && !payDigitRun.MatchString(f[2]) {
+			l = f[1]
+			bl.Purpose, bl.PurposeNote, _ = readPurpose(f[2])
+		}
+		// "@bayo 45k": a saved account by its name.
+		if nm := payNameLine.FindStringSubmatch(l); nm != nil && len(digitsOf(payDigitRun.FindString(nm[2]))) < 10 {
+			name, err := saved.Name(nm[1])
+			if err != nil {
+				bl.Problem = err.Error()
+				out = append(out, bl)
+				continue
+			}
+			bl.Payee = name
+			if bl.AmountKobo = lineAmount(nm[2]); bl.AmountKobo == 0 {
+				bl.Problem = "How much? No amount on this line (like 45k)."
+			}
+			out = append(out, bl)
+			continue
+		}
 		// Each line read by the understanding engine, as a line of a list
 		// to pay: ten digits on it are its account unless a word says they
 		// are a reference.
@@ -934,6 +960,8 @@ func (s *Server) readBatchLines(ctx context.Context, p *Principal, text string) 
 			}
 		}
 		if number == "" {
+			// What it does say is kept, so only the account is left to type.
+			bl.Name, bl.AmountKobo = lineName(l, ""), lineAmount(l)
 			bl.Problem = "No account number of 10 digits on this line."
 			out = append(out, bl)
 			continue
@@ -995,6 +1023,26 @@ func (s *Server) readBatchLines(ctx context.Context, p *Principal, text string) 
 		return nil, err
 	}
 	return out, nil
+}
+
+// lineAmount is a list's line's amount when it has no account number: as
+// a message says it, else its one figure ("Musa 5000").
+func lineAmount(line string) int64 {
+	if k := readPayAmount(line, ""); k > 0 {
+		return k
+	}
+	var one int64
+	for _, w := range strings.Fields(line) {
+		k, ok := parseKobo(strings.Trim(w, ",.;:-–"))
+		if !ok || k <= 0 || len(digitsOf(w)) > 9 {
+			continue
+		}
+		if one != 0 {
+			return 0
+		}
+		one = k
+	}
+	return one
 }
 
 // lineName is the words of a list's line that are not its number, bank or

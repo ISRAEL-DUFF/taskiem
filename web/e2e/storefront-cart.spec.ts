@@ -201,3 +201,18 @@ for (const look of LOOKS) {
     expect(errors).toEqual([]);
   });
 }
+
+test("the word of the link that brought them goes with them to Checkout", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const site = await shop(page.request, "clean");
+  // An advert's link to the home page: an item is looked at, then ordered.
+  await page.goto(site + "/?src=ig-ad1");
+  await page.locator('a.item-open[href="/i/2"]').click();
+  await expect(page).toHaveURL(site + "/i/2");
+  await page.goto(site + "/");
+  await page.getByRole("button", { name: /^Add( to bag)? Puff-puff$/ }).click();
+  await page.locator("a.sticky").click();
+  await page.getByRole("dialog").getByRole("link", { name: "Checkout" }).click();
+  await expect(page).toHaveURL(/[?&]src=ig-ad1(&|$)/);
+  await expect(page.locator('input[name="src"]').first()).toHaveValue("ig-ad1");
+});

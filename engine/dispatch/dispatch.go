@@ -23,6 +23,7 @@ import (
 	"log/slog"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/google/uuid"
@@ -105,6 +106,10 @@ type Dispatch struct {
 	// could not be made and why (the order desk: desk_work.go); nil where
 	// nothing listens.
 	CouldNot func(ctx context.Context, tenant uuid.UUID, ord storefront.Order, x Delivery, reason string)
+	// RiderPaid is told, after its transaction, that a run paid a rider net
+	// to their bank account, after owed (cash they still held) was taken
+	// off; nil where nothing listens.
+	RiderPaid func(ctx context.Context, tenant, rider uuid.UUID, net, owed int64)
 	// StatusLink is an order's status page, where the customer rates the
 	// delivery; "" leaves it out.
 	StatusLink func(ctx context.Context, tenant uuid.UUID, reference string) string
@@ -710,6 +715,7 @@ func (d *Dispatch) askOwner(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, or
 		return err
 	}
 	var lines []string
+	short, reached := 0, 0 // riders of the area who hold too little of the goods; and who could have been asked
 	for _, r := range list {
 		if !covers(r, ord.Zone) {
 			continue
@@ -727,6 +733,10 @@ func (d *Dispatch) askOwner(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, or
 			state += ", holds the goods"
 		case h.Some:
 			state += ", holds some of the goods but not enough: send them stock"
+			short++
+		}
+		if has[r.ID].Enough {
+			reached++
 		}
 		lines = append(lines, r.Name+": "+state)
 	}
@@ -738,10 +748,17 @@ func (d *Dispatch) askOwner(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, or
 	kind := AlertAsk
 	if why == "no_rider" {
 		title, kind = "No rider took "+ord.Reference+where, AlertNoRider
+		if short > 0 && reached == 0 {
+			// Nobody was asked: who holds the goods holds too few.
+			title = "No rider" + where + " has enough stock for " + ord.Reference
+		}
 	}
 	body := strings.Join(lines, "\n")
 	if body == "" {
 		body = "No rider covers this area yet. Add one under Storefront > Riders."
+	}
+	if short > 0 && reached == 0 {
+		body += "\n\nThe order is not offered by itself when their stock arrives: open it then and press Offer to a free rider."
 	}
 	body += "\n\nReply: order " + ord.Reference + " to <rider's name>"
 	var n int
@@ -901,6 +918,9 @@ func (d *Dispatch) press(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, x Del
 		}
 		if x.Status == "picked_up" || x.Status == "arrived" {
 			return t, nil, fmt.Errorf("%w: %s is with you already: take it back to the business, or call them", ErrMove, ord.Reference)
+		}
+		if x.Status == "accepted" {
+			return t, nil, fmt.Errorf("%w: you took %s already: call the business, and they give it to someone else", ErrMove, ord.Reference)
 		}
 		if x.Status != "offered" {
 			return t, nil, fmt.Errorf("%w: the offer for %s has passed", ErrMove, ord.Reference)
@@ -1637,7 +1657,7 @@ func (d *Dispatch) tellCustomer(ctx context.Context, tenant uuid.UUID, ord store
 		if step == storefront.StepOnTheWay {
 			// One "on its way" whoever says it first: the business's move
 			// (api tellMoved) or the rider's pickup.
-			k = "step:" + step + ":" + ord.Reference
+			k = "" // NotifyStep's own: one a trip
 		}
 		_, err = d.Orders.NotifyStep(ctx, tenant, ord.Reference, step, text, "", k)
 	} else {
@@ -1645,6 +1665,9 @@ func (d *Dispatch) tellCustomer(ctx context.Context, tenant uuid.UUID, ord store
 	}
 	if errors.Is(err, sender.ErrInvalid) || errors.Is(err, sender.ErrAllowance) || errors.Is(err, sender.ErrRecipientLimit) {
 		d.log().Warn("dispatch: the customer was not told", "reference", ord.Reference, "err", err)
+		if miss, ok := ctx.Value(toldKey{}).(*atomic.Bool); ok {
+			miss.Store(true)
+		}
 		return nil
 	}
 	return err

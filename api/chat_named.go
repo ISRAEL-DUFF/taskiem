@@ -233,6 +233,9 @@ func nmDoes(re, do string, of int) namedShape {
 // nmTo does one thing to one order, with a rider: groups of and rider.
 func nmTo(re, do string, of, rider int) namedShape {
 	return namedShape{nmRe(re), func(m []string) (namedSaid, bool) {
+		if nmMoney.MatchString(m[of]) || rider > 0 && nmMoney.MatchString(m[rider]) {
+			return namedSaid{}, false // "send 45k to @chidi for delivery": a payment
+		}
 		o, ok := namedPhrase(m[of])
 		if !ok || o.Booking {
 			return namedSaid{}, false
@@ -249,6 +252,10 @@ func nmTo(re, do string, of, rider int) namedShape {
 		return n, ok
 	}}
 }
+
+// nmMoney is an amount and nothing else ("45k", "₦45,000", "5000 naira"): it
+// names no order and no rider.
+var nmMoney = regexp.MustCompile(`(?i)^\s*(?:(?:₦|#|ngn|n)\s*\d[\d,.]*\s*(?:k|m|thousand|million)?|\d[\d,.]*\s*(?:k|m|thousand|million|naira|ngn)(?:\s*naira)?)\s*$`)
 
 // nmTheirOrder does one thing to someone's order: "Bola has paid for her
 // order". Group who is theirs, what the phrase ("her order"), "" for none.
@@ -277,7 +284,7 @@ var namedShapes = []namedShape{
 	nmOrders(`how\s+many\s+(?:(?:new|total)\s+)?orders?(?:\s+(?:(?:did|have|do|don|has|we've|i've)\s+)?(?:`+nmWe+`\s+)?(?:don\s+)?(?:get|got|gotten|receive|received|have|had|make|made|come|came|collect(?:ed)?|take|took)(?:\s+in)?)?(?:\s+(?:for|in))?\s+`+nmSpan+`\??`, "orders $1", "read", "orders.open"),
 	nmOrders(`how\s+many\s+(?:(?:new|open|pending)\s+)?orders?(?:\s+(?:(?:do|have)\s+)?`+nmWe+`\s+(?:have|get|got)|\s+(?:are|is|dey|remain|remaining)(?:\s+(?:there|open|pending|waiting|left|ground))?|\s+left)?(?:\s+now)?\??`, "orders open", "read", "orders.open"),
 
-	nmOrders(`(?:who|which\s+(?:of\s+(?:my|our|the)\s+)?riders?|which\s+one\s+of\s+(?:my|our|the)\s+riders)(?:\s+(?:is|are|dey))?\s+(?:free|available|around|on\s+ground|idle)(?:\s+(?:now|today|to\s+(?:deliver|go|carry|ride|take|collect)(?:\s+(?:it|an\s+order|orders|the\s+order|this(?:\s+order)?))?|for\s+(?:a\s+)?deliver(?:y|ies)))*\??|(?:is\s+(?:there\s+)?|are\s+(?:there\s+)?|do\s+`+nmWe+`\s+have\s+)?(?:any|a)\s+(?:free|available)\s+riders?(?:\s+now)?\??|(?:is|are)\s+any\s+(?:of\s+(?:my|our)\s+)?riders?\s+(?:free|available|around)(?:\s+now)?\??|any\s+riders?\s+(?:free|available|around|dey)(?:\s+now)?\??|(?:are\s+)?(?:my|our|the)\s+riders\s+(?:free|available|around)(?:\s+now)?\??|who\s+(?:can|fit|go\s+fit)\s+(?:deliver|carry|take|go\s+(?:and\s+)?deliver)(?:\s+(?:it|an\s+order|orders|the\s+order|this(?:\s+order)?|now|today))*\??|free\s+riders?`, "free riders", "read", "riders.list"),
+	nmOrders(`(?:who|which\s+(?:of\s+(?:my|our|the)\s+)?riders?|which\s+one\s+of\s+(?:my|our|the)\s+riders)(?:\s+(?:is|are|dey))?\s+(?:free|available|around|on\s+ground|idle)(?:\s+(?:now|today|to\s+(?:deliver|go|carry|ride|take|collect)(?:\s+(?:it|an\s+order|orders|the\s+order|this(?:\s+order)?))?|for\s+(?:a\s+)?deliver(?:y|ies)|(?:among|amongst|of|from)\s+(?:(?:all|my|our|the)\s+)*riders))*\??|(?:is\s+(?:there\s+)?|are\s+(?:there\s+)?|do\s+`+nmWe+`\s+have\s+)?(?:any|a)\s+(?:free|available)\s+riders?(?:\s+now)?\??|(?:is|are)\s+any\s+(?:of\s+(?:my|our)\s+)?riders?\s+(?:free|available|around)(?:\s+now)?\??|any\s+riders?\s+(?:free|available|around|dey)(?:\s+now)?\??|(?:are\s+)?(?:my|our|the)\s+riders\s+(?:free|available|around)(?:\s+now)?\??|who\s+(?:can|fit|go\s+fit)\s+(?:deliver|carry|take|go\s+(?:and\s+)?deliver)(?:\s+(?:it|an\s+order|orders|the\s+order|this(?:\s+order)?|now|today))*\??|free\s+riders?`, "free riders", "read", "riders.list"),
 	nmOrders(`(?:show(?:\s+me)?|list|see|who\s+are)\s+(?:(?:all|my|our|the)\s+)*riders\??|which\s+riders\s+do\s+`+nmWe+`\s+have\??`, "riders", "read", "riders.list"),
 	nmOrders(`(?:(?:show(?:\s+me)?|list|see|what|which|how\s+many|what\s+are)\s+)(?:(?:all|my|our|the)\s+)*deliver(?:y|ies)(?:\s+(?:do|did)\s+`+nmWe+`\s+(?:have|make|do)|\s+(?:are|dey)(?:\s+(?:there|out|pending|left|on\s+the\s+way))?)?(?:\s+(?:for\s+)?today)?\??|(?:which|what)\s+orders?\s+(?:is|are|dey)\s+(?:out|on\s+the\s+way|on\s+the\s+road|with\s+(?:my\s+|the\s+|our\s+)?riders?|out\s+for\s+delivery)(?:\s+now)?\??|how\s+(?:are|is|far\s+with)\s+(?:(?:my|our|the|today's)\s+)*deliver(?:y|ies)(?:\s+going)?(?:\s+today)?\??|(?:any|which)\s+(?:late\s+)?deliver(?:y|ies)\s+(?:is\s+|are\s+|dey\s+)?(?:late|pending|delayed)\??|any\s+late\s+deliver(?:y|ies)\??`, "deliveries", "read", "riders.today"),
 	nmOrders(`(?:offer|give|send)\s+(?:all|every)\s+(?:(?:my|our|the|new)\s+)*orders?\s+to\s+(?:(?:my|our|the)\s+)?riders?(?:\s+(?:from\s+now(?:\s+on)?|automatically|by\s+itself))?|(?:let|make)\s+(?:(?:my|our|the)\s+)?riders\s+(?:take|carry|get|see)\s+(?:all|every)\s+(?:(?:my|our|the|new)\s+)*orders?`, "turn on deliveries", "waiting", "riders.auto"),

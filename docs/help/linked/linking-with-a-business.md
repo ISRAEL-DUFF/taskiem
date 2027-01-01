@@ -216,7 +216,7 @@ Type `links`, then tap **Decline** under the request.
 
 **In chat**
 
-Type `links`, then tap **Block** under the request. It does not ask again.
+Type `links`, then tap **Block** under the request. If the business already buys from you and orders are open, Taskiem says which ones end and asks once more.
 
 **What happens next:** their requests no longer reach you, and they are not told. The business stays in **Linked businesses** as **Blocked**.
 
@@ -323,7 +323,7 @@ Nobody is told when a request is declined, blocked, taken back, or passes 30 day
 | What it says | What to do |
 | --- | --- |
 | "Linked businesses is not turned on for your business." | An owner turns it on under **Settings**, **What your business uses**, on the web. |
-| "No business found for" and the name | They may not let others find them, or you spelt the name another way. Ask for their link or QR code, or use their phone number. If you ended a link with them before, look in **Find a business**. |
+| "No business found for" and the name | They may not let others find them, or you spelt the name another way. Ask for their link or QR code, or use their phone number. A business whose link with you ended is found by its name, with **Request link**. |
 | "that is enough link requests for today; try again tomorrow" | You sent 20 requests today. Requests to numbers and page addresses are counted apart from the others. Try tomorrow. |
 | "the link cannot be answered that way now" | Someone answered it already, or it was taken back. Load the page again. |
 | "This link does not open a business you can link with. It may be your own, or mistyped." | Ask the business to send its link again. |
@@ -342,7 +342,7 @@ Nobody is told when a request is declined, blocked, taken back, or passes 30 day
 - It does not let you change how you trade after you ask.
 - It does not cancel orders or invoices when a link ends.
 - It does not take a business marked **Link ended** off your list.
-- It does not let you block a business while you are linked with it. End the link first. **Block** shows only on a request, so you can block it if it asks again.
+- It does not let you block a business while you are linked with it. End the link first. **Block** then shows beside it in **Linked businesses**.
 - It does not let you withdraw a request, unblock, end a link or get your QR code by typing in chat.
 
 ## Questions people ask

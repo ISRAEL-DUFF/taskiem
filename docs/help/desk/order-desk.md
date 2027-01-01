@@ -26,7 +26,7 @@ You do not set this up. It works like this for every business.
 
 - An order goes to the sales person with the fewest orders waiting for an answer. If two have the same, it goes to the one who has waited longest for one.
 - Orders are given to people with the **Sales person** role, or with a role you made that works the desk but does not manage it.
-- **Clocking in counts.** If nobody on the desk clocks in, everybody gets orders. Once anyone on the desk has clocked in, for the next 14 days only those who are clocked in get new orders. So either all of them clock in and out, or none.
+- **Clocking in counts.** If nobody on the desk clocks in, everybody gets orders. Once anyone on the desk has clocked in, for the next 14 days only those who are clocked in get new orders. So either all of them clock in and out, or none. A line above the orders tells managers who is clocked out and gets none.
 - When nobody can take an order, it waits on the desk as **Given to nobody yet**. It is given by itself once somebody can take it. A manager can also call the buyer and answer it.
 - When the sales person does not open an order in 30 minutes, it passes to the next person, between 8am and 8pm. It goes round once. Then it stays, and a manager must give it out.
 - When a person may no longer work the desk, their unanswered orders are given to others.
@@ -110,11 +110,11 @@ You cannot do this by typing.
 
 **In chat**
 
-Type `add Bisi 0803 777 1201 as sales`, with your person's name and number. Taskiem asks "Invite Bisi (+2348037771201) to Ada's Kitchen as sales?" Tap **Yes**. Write "sales", not "sales person".
+Type `add Bisi 0803 777 1201 as sales`, with your person's name and number. Taskiem asks "Invite Bisi (+2348037771201) to Ada's Kitchen as sales?" Tap **Yes**. "as sales person" works too.
 
 **What happens next:** they get a WhatsApp message and join from it. Once they have joined, new orders come to them by themselves.
 
-**To undo it:** take them off your team, or take the role from them. Orders they have not answered go to the next person, and managers are told in the bell.
+**To undo it:** take them off your team, or take the role from them. Orders they have not answered go to the next person, and managers are told, in the bell and in their chat.
 
 ### Open an order and call the buyer
 
@@ -131,7 +131,7 @@ The list refreshes by itself.
 **On the phone**
 
 1. Open the app. It opens on **Desk**, on **To call**.
-2. Tap **Refresh** to see new orders. The page does not refresh by itself.
+2. New orders show by themselves, within half a minute. You can also tap **Refresh**.
 3. Tap the order. Tap the number, where it says **Tap to call**.
 4. Tap the answer the buyer gave you.
 
@@ -145,7 +145,7 @@ The buyer's name and number are on the card, with a link to write to them on Wha
 
 ### Get your orders in WhatsApp or Telegram
 
-This is for a sales person who does not get the cards yet. If you joined the business from a WhatsApp message, that number is linked already. You link on the web, in any browser.
+This is for a sales person who does not get the cards yet. If you joined the business from a WhatsApp message, that number is linked already.
 
 **On the web**
 
@@ -156,7 +156,9 @@ This is for a sales person who does not get the cards yet. If you joined the bus
 
 **On the phone**
 
-The app has no page for it. Use the phone's browser.
+1. On **Desk**, go down to **Get your orders in your chat**, and tap **WhatsApp** or **Telegram**.
+2. For WhatsApp, type **Your WhatsApp number** and **Your password**, and tap **Send a code**. Then type the code that comes.
+3. For Telegram, type your password and tap **Link Telegram**, then follow the link.
 
 **In chat**
 
@@ -164,7 +166,29 @@ You cannot start it by typing.
 
 **What happens next:** each new order given to you comes there within a minute. Orders you already had are not sent again. They are on your Desk.
 
-**To undo it:** open **Get your orders in your chat** again and press **Unlink** beside the number. The orders still show on your Desk.
+**To undo it:** open **Get your orders in your chat** again and unlink the number there. The orders still show on your Desk.
+
+### Stop or start your morning summary
+
+This is for a person who is only a sales person. Everybody else has the switch in **Settings**, **Notifications**.
+
+**On the web**
+
+1. On your Desk page, open **Get your orders in your chat**.
+2. Take the tick off **Send me the morning summary**. It saves at once.
+
+**On the phone**
+
+1. On **Desk**, go down to **Get your orders in your chat**.
+2. Turn off **Morning summary**.
+
+**In chat**
+
+You cannot do this by typing.
+
+**What happens next:** the summary no longer comes. Your orders still come to your chat.
+
+**To undo it:** turn it on again in the same place.
 
 ### See how the desk is doing
 
@@ -219,9 +243,9 @@ You cannot ask for them by typing. They come in the morning summary.
 ## Messages it sends
 
 - **A new order**, to its sales person: "New order AD-AV4BME" in the bell. On WhatsApp, Telegram or Slack, if they linked it, a card with what was ordered, the total, the buyer's name and number, and the buttons **Confirmed**, **Not reached** and **More**. A person with another role too, and no such chat, gets the card in their chat with Taskiem. A person who is only a sales person has no bell, so without a linked chat they get no message at all. They must look at their Desk.
-- **Order passed on**, to managers: "Tunde did not open it in 30 minutes. It is now with Sade." It is in the bell, and on their phone if notifications for alerts are on.
+- **Order passed on**, to managers: "Tunde did not open it in 30 minutes. It is now with Sade." It is in the bell and in the chat each manager linked, and on their phone if notifications for alerts are on.
 - **Order given on**, to managers: a person may no longer work the desk, and who has the order now. It is in the bell in the same way.
-- **The morning summary**, from 7:00, on WhatsApp or Telegram, to owners, desk managers and sales people who linked one. For managers it has orders to call, the slowest first call, yesterday's orders, adverts, cash with riders and what is running out. A sales person's says how many orders they were given, how many were confirmed and delivered, and their commission. On Mondays it is about the week. Money lines go only to those who may see money, and what is running out only to those who manage stock. To stop it, turn off **Daily money summary** in **Settings**, **Notifications**. A person who is only a sales person has no Settings page, so they cannot turn it off.
+- **The morning summary**, from 7:00, on WhatsApp or Telegram, to owners, desk managers and sales people who linked one. For managers it has orders to call, the slowest first call, yesterday's orders, adverts, cash with riders and what is running out. A sales person's says how many orders they were given, how many were confirmed and delivered, and their commission. On Mondays it is about the week. Money lines go only to those who may see money, and what is running out only to those who manage stock. To stop it, turn off **Daily money summary** in **Settings**, **Notifications**. A person who is only a sales person turns it off on their Desk, under **Get your orders in your chat**.
 
 - **Order AD-AV4BME has nobody to call the buyer**, to managers: no sales person can take it now. Answer it yourself, or give it to somebody.
 - **Order AD-AV4BME is held**, to managers: it came from a number on your blocked list.
@@ -231,7 +255,7 @@ You cannot ask for them by typing. They come in the morning summary.
 
 | What it says | What to do |
 | --- | --- |
-| "Nobody works the desk yet. Add a member with the Sales person role, or orders wait here for you." | Add a sales person: in the menu, under Team, choose **Staff**. The link in this line goes to a settings page where you cannot add one. |
+| "Nobody works the desk yet. Add a member with the Sales person role, or orders wait here for you." | Add a sales person: in the menu, under Team, choose **Staff**. The link in this line opens **Members & keys**, where you can add one too. |
 | "You have no order form yet. Turn on orders for your shop or a page first." | Make an order form first, then come back to **Desk**. |
 | "E-commerce is not turned on for your business." | An owner presses **Turn it on**. |
 | "E-commerce is not turned on for this business. An owner turns it on in Settings." | You are a sales person, and the owner turned the desk off. Ask them. |

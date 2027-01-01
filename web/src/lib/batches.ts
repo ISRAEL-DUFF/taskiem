@@ -12,7 +12,9 @@ import {
   payAmountKobo,
   paymentStatus,
   purposeOf,
+  purposeWords,
   type Payment,
+  type PaymentPurpose,
 } from "./payments";
 
 /** Up to this many people a batch (the server's limit). */
@@ -73,6 +75,9 @@ export interface BatchLine {
   name?: string;
   /** The business's saved account with that number, by name. */
   payee?: string;
+  /** What the line says it is for ("… for wages"). */
+  purpose?: PaymentPurpose;
+  purpose_note?: string;
   problem?: string;
 }
 
@@ -151,9 +156,10 @@ export function rowFromStaff(p: { user_id: string; name: string; email?: string;
  * is said, to fix in the row. */
 export function rowFromLine(l: BatchLine): DraftRow {
   const amount = amountTyped(l.amount_kobo);
+  const what = l.purpose === "other" ? (l.purpose_note ?? "") : l.purpose ? purposeWords({ purpose: l.purpose, purpose_note: "" }).toLowerCase() : "";
   // Saved already: paid as the saved account (its bank is known).
   if (l.payee)
-    return { key: nextKey(), kind: "saved", who: l.name || `@${l.payee}`, sub: l.bank_name ? `@${l.payee} · ${l.bank_name}` : `@${l.payee}`, payee: l.payee, amount, for: "" };
+    return { key: nextKey(), kind: "saved", who: l.name || `@${l.payee}`, sub: l.bank_name ? `@${l.payee} · ${l.bank_name}` : `@${l.payee}`, payee: l.payee, amount, for: what, problem: l.problem };
   return {
     key: nextKey(),
     kind: "account",
@@ -162,7 +168,7 @@ export function rowFromLine(l: BatchLine): DraftRow {
     number: l.account_number ?? "",
     bank: l.bank_name ?? "",
     amount,
-    for: "",
+    for: what,
     problem: l.problem,
   };
 }
@@ -334,6 +340,13 @@ export function listWords(b: Pick<PaymentBatch, "status" | "waiting" | "failed" 
 
 /** The ids a confirm is for: the rows prepared, as the person sees them. */
 export const preparedIds = (b: Pick<PaymentBatch, "payments">) => b.payments.filter((x) => x.status === "prepared").map((x) => x.id);
+
+/** The batch with the payments the owner just gave the OK for shown as
+ * sending: each reads as waiting for some seconds, until its run takes it. */
+export function withOkGiven<T extends Pick<PaymentBatch, "payments">>(b: T, given: Set<string>): T {
+  if (given.size === 0) return b;
+  return { ...b, payments: b.payments.map((x) => (x.status === "waiting_ok" && given.has(x.id) ? { ...x, status: "sending" as const } : x)) };
+}
 
 /** The ids an OK is for: the rows waiting, as the owner sees them. */
 export const waitingIds = (b: Pick<PaymentBatch, "payments">) => b.payments.filter((x) => x.status === "waiting_ok").map((x) => x.id);

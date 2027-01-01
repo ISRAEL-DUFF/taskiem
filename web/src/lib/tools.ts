@@ -636,7 +636,8 @@ export function toolsFor(
     (t) =>
       can(t.perm) &&
       (!t.deliversOnly || delivers) &&
-      (only ? only.has(t.key) : !t.staffOnly) &&
+      // The handover, for those with every tool, is found by typing it.
+      (only ? only.has(t.key) : !t.staffOnly || (q !== "" && (can("invoice.manage") || can("storefront.manage")))) &&
       (q === "" ||
         t.title
           .toLowerCase()

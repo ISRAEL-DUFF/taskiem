@@ -163,6 +163,10 @@ func TestPlatformLedPublishOpensRequest(t *testing.T) {
 	if len(gl.Repo.Requests) != 1 {
 		t.Fatalf("%d merge requests", len(gl.Repo.Requests))
 	}
+	// Its versions are still published here, so it is not "from Git".
+	if envs := toJSON(owner.must(200, "GET", "/v1/environments", nil)["environments"]); strings.Contains(envs, `"git":true`) || !strings.Contains(envs, `"git":false`) {
+		t.Errorf("a platform-led environment: %v", envs)
+	}
 	mr := gl.Repo.Requests[0]
 	if mr.Base != "main" || mr.Head != "taskiem/wf_payEmployees-v1" || mr.Title != "Publish Pay v1" {
 		t.Errorf("request: %+v", mr)

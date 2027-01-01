@@ -126,12 +126,25 @@ type riderSaid struct {
 	done bool
 }
 
+// riderNoPhone is someone who does not pick their phone: "Emeka is not
+// picking his phone".
+const riderNoPhone = `(?:\bnot|n't)\s+picking\s+(?:up\s+)?(?:(?:his|her|their|the|my|our)\s+)?(?:phone|call)s?\b|\bno\s+(?:dey\s+)?pick\s+(?:(?:him|her|his|the|my|our)\s+)?(?:phone|call)s?\b`
+
+var (
+	// riderNoPhoneWho is who does not pick it, when it is a name.
+	riderNoPhoneWho = regexp.MustCompile(`\b([a-z][a-z'-]+)\s+(?:is\s+|are\s+|was\s+|dey\s+)?(?:` + riderNoPhone + `)`)
+	// riderCouldNot is a delivery that could not be made: asked why, by the
+	// rider's own Could not deliver, never marked by the words alone.
+	riderCouldNot = regexp.MustCompile(`\b(?:could\s+not|couldn'?t|can'?t|cannot|can\s+not|no\s+fit)\s+deliver\b|\bcustomer\s+(?:has\s+|have\s+|don\s+|just\s+)?(?:refused?|rejected?|no\s+gree|(?:has\s+|have\s+|get\s+)?no\s+(?:get\s+)?money|does\s*n'?t\s+want|no\s+want)\b` +
+		`|\b(?:refused|rejected)\s+(?:it|am|the\s+(?:order|food|package|parcel|goods|delivery)|to\s+(?:take|collect|accept|pay))\b`)
+)
+
 var riderStepWords = []struct {
 	action string
 	re     *regexp.Regexp
 }{
 	{dispatch.NotHome, regexp.MustCompile(`\bnot\s+(?:at\s+)?home\b|\b(?:no\s*one|nobody|no\s+body)\s+(?:is\s+|dey\s+)?(?:answering|picking|at\s+home|home|there|for\s+house)\b` +
-		`|\bcustomer\s+(?:no\s+dey|(?:is\s+)?not\s+(?:there|around|picking|answering|reachable)|isn'?t\s+(?:there|home|around|picking|answering))\b|\bnot\s+answering\b|\bno\s+dey\s+(?:house|home)\b|\bnobody\s+dey\b`)},
+		`|\bcustomer\s+(?:no\s+dey|(?:is\s+)?not\s+(?:there|around|picking|answering|reachable)|isn'?t\s+(?:there|home|around|picking|answering))\b|\bnot\s+answering\b|\bno\s+dey\s+(?:house|home)\b|\bnobody\s+dey\b|` + riderNoPhone)},
 	{dispatch.Cant, regexp.MustCompile(`\b(?:can'?t|cannot|can\s+not|no\s+fit)\s+(?:take|do|carry|make)\b`)},
 	{dispatch.Accept, regexp.MustCompile(`\b(?:i'?ll|i\s+will|i\s+go)\s+(?:take|carry)\b|\baccept(?:ed)?\b`)},
 	{dispatch.Delivered, regexp.MustCompile(`\bdelivered\b|\bdeliver\s+am\b|\bdropped(?:\s+(?:it|off|am))?\b|\bdon\s+(?:deliver|drop)\b|\bhanded\s+(?:it\s+)?over\b|\bgave\s+(?:it\s+)?to\s+(?:the\s+)?customer\b`)},
@@ -225,6 +238,9 @@ func readRiderWords(words string) (riderSaid, bool) {
 			rs.not = rs.not || riderNot(w, at)
 		}
 	}
+	if (rs.action == "" || rs.not) && rs.cashKobo == 0 && riderCouldNot.MatchString(w) {
+		rs.action, rs.not, rs.done = dispatch.Failed, true, false
+	}
 	if rs.action == "" {
 		if rs.cashKobo == 0 {
 			return rs, false
@@ -238,10 +254,21 @@ func readRiderWords(words string) (riderSaid, bool) {
 	for _, sw := range riderStepWords {
 		w = sw.re.ReplaceAllString(w, " ")
 	}
+	if rs.action == dispatch.Failed {
+		w = riderCouldNot.ReplaceAllString(w, " ")
+	}
 	rs.names = strings.Join(strings.Fields(w), " ")
 	rs.refLike = riderRefLike.MatchString(w)
+	if m := riderNoPhoneWho.FindStringSubmatch(rs.rest); rs.action == dispatch.NotHome && m != nil && !riderNobody[m[1]] {
+		// A name that is none of the customers': asked, never taken for the
+		// only one at the door.
+		rs.refLike = true
+	}
 	return rs, true
 }
+
+// riderNobody are the words before "not picking" that name nobody.
+var riderNobody = map[string]bool{"customer": true, "he": true, "she": true, "they": true, "client": true, "buyer": true, "is": true, "am": true, "and": true, "but": true, "person": true, "who": true, "still": true}
 
 // riderCompact is words as letters and figures only, upper case: a
 // reference spelled ("Q 7 R 8") reads as one.
@@ -333,6 +360,8 @@ func riderWhich(action string) string {
 		return "rider.voice.which_arrived"
 	case dispatch.NotHome:
 		return "rider.voice.which_not_home"
+	case dispatch.Failed:
+		return "rider.voice.which_failed"
 	}
 	return "rider.voice.which_delivered"
 }
@@ -650,7 +679,10 @@ func (s *Server) voiceRider(ctx context.Context, j voiceJob) (voiceEnd, bool) {
 		!finished {
 		return voiceEnd{}, false
 	}
-	end := voiceEnd{words: j.words, action: "delivery." + rs.action}
+	// What was said, as it was said: never the words read again with an
+	// answer in them.
+	said := riderHeard(ctx, j.words)
+	end := voiceEnd{words: said, action: "delivery." + rs.action}
 	p, err := s.voicePrincipal(ctx, j)
 	if err != nil || !p.Can(PermOrders) {
 		end.state, end.line = "answered", "You can't move deliveries here: ask the owner"
@@ -658,7 +690,7 @@ func (s *Server) voiceRider(ctx context.Context, j voiceJob) (voiceEnd, bool) {
 	}
 	l := s.chooseLang(ctx, j.tenant, webAddr(j.user), j.words)
 	end.lang = l.Tag
-	if rs.not {
+	if rs.not && rs.action != dispatch.Failed {
 		// Said not to have happened: nothing moves and nobody is told.
 		end.state, end.line = "answered", tr(l.Tag, "rider.voice.not_yet")
 		return end, true
@@ -692,6 +724,12 @@ func (s *Server) voiceRider(ctx context.Context, j voiceJob) (voiceEnd, bool) {
 	dv := &VoiceDelivery{Ref: job.ref, Business: job.business, Area: job.area, Step: rs.action}
 	end.delivery = dv
 	end.answer = &VoiceAnswer{See: "delivery", SeeQuery: "ref=" + job.ref}
+	if rs.action == dispatch.Failed {
+		// Marked by the rider's own tap, with why: never by the words alone.
+		end.madeKind, end.madeID, end.delivery = "", nil, nil
+		end.state, end.line = "answered", tr(l.Tag, "rider.voice.failed_tap", "reference", job.ref)
+		return end, true
+	}
 	delivering := rs.action == dispatch.Delivered || rs.action == dispatch.Cash
 	// Delivered where the business asks for a photo waits for the photo,
 	// the cash checked first: voice never skips proof.
@@ -708,7 +746,7 @@ func (s *Server) voiceRider(ctx context.Context, j voiceJob) (voiceEnd, bool) {
 				// Short: the business is told now, as without a photo;
 				// nothing recorded, and the photo then takes the step.
 				out, _, err := s.Dispatch.RiderSay(ctx, j.tenant, job.order.String(), dispatch.SayIn{Action: dispatch.Delivered, CashKobo: rs.cashKobo, Short: true,
-					Said: dispatch.Said{Words: j.words, CommandID: &j.id, Channel: channel}})
+					Said: dispatch.Said{Words: said, CommandID: &j.id, Channel: channel}})
 				if err != nil {
 					return s.voiceRiderRefused(end, l.Tag, err), true
 				}
@@ -736,7 +774,7 @@ func (s *Server) voiceRider(ctx context.Context, j voiceJob) (voiceEnd, bool) {
 		return end, true
 	}
 	in := dispatch.SayIn{Action: rs.action, CashKobo: rs.cashKobo, Short: rs.short, AskCash: true,
-		Said: dispatch.Said{Words: j.words, CommandID: &j.id, Channel: channel}}
+		Said: dispatch.Said{Words: said, CommandID: &j.id, Channel: channel}}
 	if in.Action == dispatch.Cash {
 		in.Action = dispatch.Delivered
 	}
@@ -759,6 +797,10 @@ func (s *Server) voiceRider(ctx context.Context, j voiceJob) (voiceEnd, bool) {
 	if dv.Step == dispatch.Cash {
 		dv.Step = dispatch.Delivered
 	}
+	if out.NotTold {
+		dv.Told = ""
+	}
+	s.riderAsksSettle(ctx, j.tenant, j.id)
 	if out.Step != "" && p != nil {
 		if diary := voiceRiderDiary(out, job.ref); diary != "" {
 			s.diaryChange(ctx, p, diary)
@@ -770,7 +812,20 @@ func (s *Server) voiceRider(ctx context.Context, j voiceJob) (voiceEnd, bool) {
 // voiceRiderLine is a rider's word as the quiet line says it, and the
 // state: recorded when it did something, answered when nothing new.
 func voiceRiderLine(l lang.Tag, ref string, out dispatch.SayOut) (string, string) {
+	state, line := voiceRiderDid(l, ref, out)
+	if out.NotTold {
+		// Their message could not go: said, so the rider or the business
+		// tells them.
+		line = strings.TrimSpace(line + "\n" + tr(l, "rider.voice.not_told", "customer", voiceOr(out.Told, "The customer"), "business", out.Business))
+	}
+	return state, line
+}
+
+func voiceRiderDid(l lang.Tag, ref string, out dispatch.SayOut) (string, string) {
 	told := voiceOr(out.Told, "the customer")
+	if out.NotTold && out.Step != dispatch.NotHome {
+		told = out.Business
+	}
 	switch out.Step {
 	case dispatch.PickedUp:
 		return "recorded", tr(l, "rider.voice.picked_up", "reference", ref, "told", told)
@@ -856,6 +911,73 @@ func (s *Server) voiceRiderRefused(end voiceEnd, l lang.Tag, err error) voiceEnd
 		end.q = voiceQuestion{ask: "words", text: "I couldn't do that just now. Tell me again what you said?"}
 	}
 	return end
+}
+
+// riderHeardKey carries what a rider said, as said, when it is read again
+// with the answer to its question in it.
+type riderHeardKey struct{}
+
+// riderHeard is what the rider said, of the words being read.
+func riderHeard(ctx context.Context, words string) string {
+	if h, _ := ctx.Value(riderHeardKey{}).(string); h != "" {
+		return h
+	}
+	return words
+}
+
+// riderTail is what a question's button adds to the words said: the
+// delivery chosen, the cash put right.
+var riderTail = regexp.MustCompile(`(?i)(?:\s+[a-z]{1,8}-[a-z0-9]{4,12}(?:-d\w{0,2})?)?(?:\s+collected\s+[\d,.]+(?:\s+short)?)?$`)
+
+// riderAsksSettle closes a rider business's "which one?" questions that wait
+// for nothing any more: none of the deliveries they offered is at a step
+// the word moves from (docs/spec/voice.md §33). not is the one being read.
+func (s *Server) riderAsksSettle(ctx context.Context, tenant, not uuid.UUID) {
+	if s.Store == nil {
+		return
+	}
+	err := db.InTenantTx(context.WithoutCancel(ctx), s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
+		rows, err := tx.Query(ctx, `SELECT id, coalesce(action, '') FROM voice_commands WHERE tenant_id = $1 AND made_kind = $2 AND made_id IS NULL
+			AND state = 'unsorted' AND ask = 'delivery' AND id <> $3 ORDER BY said_at LIMIT 50`, tenant, voiceRiderKind, not)
+		if err != nil {
+			return err
+		}
+		type asked struct {
+			id     uuid.UUID
+			action string
+		}
+		list, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (asked, error) {
+			var x asked
+			return x, r.Scan(&x.id, &x.action)
+		})
+		if err != nil || len(list) == 0 {
+			return err
+		}
+		orders, err := links.ListOrdersTx(ctx, tx, true, 200)
+		if err != nil {
+			return err
+		}
+		jobs := riderLinkedJobs(orders)
+		for _, x := range list {
+			said, err := s.voiceSaidTx(ctx, tx, tenant, x.id)
+			if err != nil {
+				return err
+			}
+			open := riderAt(jobs, strings.TrimPrefix(x.action, "delivery."))
+			if slices.ContainsFunc(said.Choices, func(c VoiceChoice) bool {
+				return slices.ContainsFunc(open, func(j riderJob) bool { return strings.EqualFold(j.ref, c.Value) })
+			}) {
+				continue
+			}
+			if _, err := tx.Exec(ctx, `UPDATE voice_commands SET state = 'nothing', ask = NULL, sorted_at = now(), updated_at = now() WHERE tenant_id = $1 AND id = $2 AND state = 'unsorted'`, tenant, x.id); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		s.Logger.Warn("voice: a rider's questions no longer asked", "tenant", tenant, "err", err)
+	}
 }
 
 // voiceRiderAnswered is the words read again once a rider's question is
@@ -1279,7 +1401,8 @@ func (s *Server) riderVoiceNote(ctx context.Context, ch chatChannel, wa *whatsap
 		}
 		return say("rider.voice.off", "business", business)
 	}
-	if !s.limiter("rider-voice:"+addr, 30*time.Second, 10).Allow() {
+	// A few deliveries' steps one after another, never refused as too many.
+	if !s.limiter("rider-voice:"+addr, 10*time.Second, 20).Allow() {
 		return say("voice.too_many")
 	}
 	data, _, _, err := s.fetchMedia(ctx, &chat{ch: ch, wa: wa, addr: addr, in: in}, in.Media, voiceMaxBytes)
@@ -1369,7 +1492,7 @@ func (s *Server) riderWords(ctx context.Context, ch chatChannel, channel, addr s
 		heard()
 		return say("rider.voice.not_understood")
 	}
-	if rs.not {
+	if rs.not && rs.action != dispatch.Failed {
 		heard()
 		return say("rider.voice.not_yet")
 	}
@@ -1409,10 +1532,15 @@ func (s *Server) riderWords(ctx context.Context, ch chatChannel, channel, addr s
 			// The words read again with the one chosen, as the app's tap.
 			choices = append(choices, riderChoice{label: m.ref, words: words + " " + m.ref})
 		}
-		return true, s.riderAsk(ctx, ch, channel, addr, tenant, strings.Join(lines, "\n"), choices)
+		return true, s.riderAsk(ctx, ch, channel, addr, tenant, strings.Join(lines, "\n"), tr(l, "rider.voice.say_again", "example", choices[0].words), choices)
+	}
+	if rs.action == dispatch.Failed {
+		// Their Could not deliver: asked why, nothing moved until answered.
+		heard()
+		return true, s.riderAct(ctx, ch, addr, job.tenant, job.delivery, dispatch.Failed)
 	}
 	in2 := dispatch.SayIn{Action: rs.action, CashKobo: rs.cashKobo, Short: rs.short, AskCash: true,
-		Said: dispatch.Said{Words: words, Channel: channel, Seconds: seconds}}
+		Said: dispatch.Said{Words: riderHeard(ctx, words), Channel: channel, Seconds: seconds}}
 	if in2.Action == dispatch.Cash {
 		in2.Action = dispatch.Delivered
 	}
@@ -1435,7 +1563,9 @@ func (s *Server) riderWords(ctx context.Context, ch chatChannel, channel, addr s
 		if cd.SaidKobo == 0 {
 			text = tr(l, "rider.voice.cash_ask_none", "reference", cd.Reference, "due", storefront.FormatNaira(cd.DueKobo))
 		}
-		return true, s.riderAsk(ctx, ch, channel, addr, job.tenant, text, choices)
+		// Another amount: said or typed, as the app's Type it.
+		text += "\n" + tr(l, "rider.voice.cash_other", "example", cd.Reference+" collected 5,000")
+		return true, s.riderAsk(ctx, ch, channel, addr, job.tenant, text, "", choices)
 	case errors.Is(err, dispatch.ErrMove), errors.Is(err, storefront.ErrDecision):
 		return say("rider.refused", "reason", dispatchWords(err))
 	case errors.Is(err, dispatch.ErrNoDelivery):

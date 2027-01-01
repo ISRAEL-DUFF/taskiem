@@ -5,7 +5,6 @@
 
 import { naira } from "./invoices";
 import type { PaymentBill } from "./billbuy";
-import { youMoneyOn } from "./youMoney";
 
 export type PaymentStatus =
   | "prepared"
@@ -65,6 +64,9 @@ export interface Payment {
   /** Confirmed by you, and its run still waits for your own OK, which did
    * not reach it: confirming it again gives it. */
   awaits_your_ok?: boolean;
+  /** Not confirmed yet: why the owner's OK is asked once you confirm it
+   * (as needs_ok); absent when it goes at once. */
+  will_wait?: string;
   /** The fee quoted before paying; null when the fee shows after. */
   fee_quote_kobo?: number | null;
   /** "wallet": Taskiem wallet to Taskiem wallet, at once, no fee. */
@@ -357,7 +359,7 @@ export function payBody(
 }
 
 export interface PayWarning {
-  key: "changed" | "other_name" | "first" | "again" | "unchecked";
+  key: "changed" | "other_name" | "first" | "again" | "unchecked" | "waits";
   tone: "danger" | "warn";
   words: string;
 }
@@ -390,7 +392,7 @@ export function payWarnings(x: Payment): PayWarning[] {
     out.push({
       key: "changed",
       tone: "danger",
-      words: `Not the account you paid ${x.payee} before (${x.bank_name} ${x.account}). Call them on a number you know before paying.${youMoneyOn() ? "" : " The owner's OK is asked for a changed account."}`,
+      words: `Not the account you paid ${x.payee} before (${x.bank_name} ${x.account}). Call them on a number you know before paying.`,
     });
   if (x.status === "prepared" && x.saved_id && x.account_name && (x.first_payment || x.changed_account) && !sharesWord(x.payee, x.account_name))
     out.push({
@@ -419,22 +421,34 @@ export function payWarnings(x: Payment): PayWarning[] {
       words:
         "The bank could not name this account. Check the number with them.",
     });
+  // Staff: said before they confirm, so nobody promises it went.
+  if (x.status === "prepared" && x.will_wait)
+    out.push({
+      key: "waits",
+      tone: "warn",
+      words: `When you confirm it, it waits for an owner's OK: ${okWhys(x.will_wait, "your").join(", and ")}.`,
+    });
   return out;
 }
 
-/** Why a payment waits for the owner: "over the limit", "a changed account". */
-export function needsOkWords(needs: string): string {
-  const why = needs
+/** Why the owner's OK is asked, one of each. */
+function okWhys(needs: string, whose: string): string[] {
+  return needs
     .split(",")
     .map(
       (n) =>
         ({
-          limit: "it is over the payer's limit",
+          limit: `it is over ${whose} limit`,
           changed: "the account changed since it was last paid",
           first: "the business never paid this account before",
         })[n.trim()],
     )
-    .filter(Boolean);
+    .filter((w): w is string => !!w);
+}
+
+/** Why a payment waits for the owner: "over the limit", "a changed account". */
+export function needsOkWords(needs: string): string {
+  const why = okWhys(needs, "the payer's");
   return why.length
     ? `It waits for the owner's OK in Approvals: ${why.join(", and ")}.`
     : "It waits for the owner's OK in Approvals.";
@@ -559,6 +573,12 @@ export const PAY_FIELDS: Record<"person" | "account", PayField[]> = {
     { key: "bank", label: "Which bank is it with?", kind: "bank" },
     { key: "amount", label: "How much?", kind: "money" },
     FOR,
+    {
+      key: "note",
+      label: "A few words for their bank statement",
+      kind: "text",
+      optional: true,
+    },
   ],
 };
 

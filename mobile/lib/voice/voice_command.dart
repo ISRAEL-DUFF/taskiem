@@ -494,7 +494,8 @@ class _VoiceCommandPageState extends State<VoiceCommandPage> {
     final figure = c.state == 'answered' ? (c.answer?.figure ?? '') : '';
     final player = c.hasRecording
         ? VoiceRecording(auth: widget.auth, id: c.id, seconds: c.seconds)
-        : Text('The recording is no longer kept.', style: small);
+        // Typed, or made from a note: there never was one of its own.
+        : (c.seconds > 0 ? Text('The recording is no longer kept.', style: small) : null);
     final words = c.words.isEmpty ? (asking ? 'Nothing I could hear' : 'Nothing') : '“${c.words}”';
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
@@ -503,7 +504,7 @@ class _VoiceCommandPageState extends State<VoiceCommandPage> {
         children: [
           // Its length is beside the recording; without one, it is said here.
           Text([whenWords(c.saidAt, widget.now()), if (c.byName.isNotEmpty) c.byName, if (!c.hasRecording && c.seconds > 0) voiceClock(c.seconds)].join(' · '), style: small),
-          if (figure.isEmpty) ...[const SizedBox(height: 18), player],
+          if (figure.isEmpty && player != null) ...[const SizedBox(height: 18), player],
           const SizedBox(height: 18),
           Text(asking ? 'You said' : (c.state == 'note' ? 'What you said' : 'What I heard'), style: small),
           const SizedBox(height: 5),
@@ -523,7 +524,7 @@ class _VoiceCommandPageState extends State<VoiceCommandPage> {
             FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(figure, maxLines: 1, style: tkOpenFigure(size: 38, color: TkPine.white))),
             if (c.answer!.lines.isNotEmpty && c.answer!.lines.first.contains(figure)) Text(answerFigureLine(c.answer!.lines.first, figure), style: small),
             const SizedBox(height: 18),
-            player,
+            ?player,
           ],
         ],
       ),
@@ -703,6 +704,33 @@ class _VoiceCommandPageState extends State<VoiceCommandPage> {
     ];
   }
 
+  /// Who and what it is about: opened, taken off, or joined by hand.
+  Widget _aboutSection(VoiceCommand c, {required bool sorts}) => TkSection(
+      title: 'About',
+      inset: 56,
+      empty: 'Nothing in particular. Notes still turn up in a search.',
+      children: [
+        for (final l in c.links)
+          TkListRow(
+            title: l.name,
+            titleLines: 2,
+            sub: voiceLinkWords(l.kind),
+            // People and businesses by their letters, a product by
+            // its icon.
+            letters: l.kind == 'product' ? null : l.name,
+            icon: l.kind == 'product' ? voiceLinkIcon(l.kind) : null,
+            onTap: () => unawaited(_about(l)),
+            // Remove is heard and pressed on its own.
+            merge: !(sorts && (l.kind == 'customer' || l.kind == 'product')),
+            trailing: sorts && (l.kind == 'customer' || l.kind == 'product')
+                ? TkInWords(label: 'Remove', semantics: 'Remove ${l.name}', size: 15, danger: true, room: const EdgeInsets.symmetric(vertical: 8), onTap: _busy ? null : () => unawaited(_link(l, remove: true)))
+                : const TkGoes(),
+          ),
+        if (c.aboutOn != null) TkListRow(title: voiceDayWords(c.aboutOn!), sub: 'The day it is about', icon: 'b-calendar'),
+        if (sorts) TkListRow(title: 'Join it to a customer or product', titleLines: 2, sub: 'What it is about, chosen by hand', icon: 'b-plus', trailing: const TkGoes(), onTap: _busy ? null : () => unawaited(_join())),
+      ],
+    );
+
   /// The recording, last on the page: saved or shared by whoever may play
   /// it, and, for those who sort it ([sorts]), deleted, its words kept; over
   /// a note's own Delete.
@@ -760,7 +788,9 @@ class _VoiceCommandPageState extends State<VoiceCommandPage> {
     final delivery = voiceIsDelivery(c) ? voiceDeliveryOf(c) : null;
     final deliveryId = madeId ?? delivery?.ref ?? '';
     final run = c.action == 'auto.run';
-    final did = voiceMade(c.line);
+    // Nothing to do on a payment said: it is let go, not still ready.
+    final letGo = c.state == 'nothing' && RegExp('^ready to ', caseSensitive: false).hasMatch(c.line);
+    final did = letGo ? (what: 'Let go, nothing was paid', who: c.line.split('\n').first.replaceFirst(RegExp('^ready to ', caseSensitive: false), ''), amount: '', state: '') : voiceMade(c.line);
 
     // Someone else's (D11): seen and played, sorted only by who said it or
     // who manages the business.
@@ -829,31 +859,7 @@ class _VoiceCommandPageState extends State<VoiceCommandPage> {
                     )
                   : TkListRow(title: c.reason, titleLines: 3, icon: 'b-alert', iconColor: TkLook.of(context).orangeInk),
             if (c.state == 'note')
-              TkSection(
-                title: 'About',
-                inset: 56,
-                empty: 'Nothing in particular. Notes still turn up in a search.',
-                children: [
-                  for (final l in c.links)
-                    TkListRow(
-                      title: l.name,
-                      titleLines: 2,
-                      sub: voiceLinkWords(l.kind),
-                      // People and businesses by their letters, a product by
-                      // its icon.
-                      letters: l.kind == 'product' ? null : l.name,
-                      icon: l.kind == 'product' ? voiceLinkIcon(l.kind) : null,
-                      onTap: () => unawaited(_about(l)),
-                      // Remove is heard and pressed on its own.
-                      merge: !(sorts && (l.kind == 'customer' || l.kind == 'product')),
-                      trailing: sorts && (l.kind == 'customer' || l.kind == 'product')
-                          ? TkInWords(label: 'Remove', semantics: 'Remove ${l.name}', size: 15, danger: true, room: const EdgeInsets.symmetric(vertical: 8), onTap: _busy ? null : () => unawaited(_link(l, remove: true)))
-                          : const TkGoes(),
-                    ),
-                  if (c.aboutOn != null) TkListRow(title: voiceDayWords(c.aboutOn!), sub: 'The day it is about', icon: 'b-calendar'),
-                  if (sorts) TkListRow(title: 'Join it to a customer or product', titleLines: 2, sub: 'What it is about, chosen by hand', icon: 'b-plus', trailing: const TkGoes(), onTap: _busy ? null : () => unawaited(_join())),
-                ],
-              )
+              _aboutSection(c, sorts: sorts)
             else if (c.state == 'needs_photo' && delivery != null && delivery.ref.isNotEmpty)
               TkSection(
                 title: 'Waiting for the photo',
@@ -891,7 +897,7 @@ class _VoiceCommandPageState extends State<VoiceCommandPage> {
                       // "Ready to pay" is the page's own title.
                       sub: [if (did.who != 'ready to pay') did.who, if (c.state != 'held') did.state].where((w) => w.isNotEmpty).join(' · '),
                       amount: did.amount.isEmpty ? null : did.amount,
-                      semanticsLabel: did.what == c.line ? null : c.line,
+                      semanticsLabel: letGo || did.what == c.line ? null : c.line,
                       titleLines: 4,
                       icon: switch (c.state) {
                         'held' => run ? 'b-flow' : (c.action == 'money.invoice' ? 'b-receipt' : 'b-send'),
@@ -908,6 +914,7 @@ class _VoiceCommandPageState extends State<VoiceCommandPage> {
                   }(),
                 ],
               ),
+            if (c.state == 'nothing' && (sorts || c.links.isNotEmpty)) _aboutSection(c, sorts: sorts),
             if (answered) ..._answer(c) else if (_fromNotes.isNotEmpty) _notes(lead: fromNotes && c.line.isNotEmpty ? [c.line] : const []),
             if (cta != null || words.isNotEmpty)
               Column(

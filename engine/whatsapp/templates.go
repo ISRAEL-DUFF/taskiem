@@ -152,7 +152,7 @@ var (
 		Vars:     []string{"business", "message"},
 		Examples: []string{"Dangote Stores", "Musa: Rice is ₦45,000 a bag this week."},
 		Buttons:  []TemplateButton{{Type: "url", Text: "Open", Host: HostApp, Path: "/chat"}},
-		Purpose:  "A message from a linked business in the conversation between them, to the people who write in it, outside the window; {{2}} is the sender's first name and the words on one line (or what was sent: a photo, a voice note, a file), or 'open the chat' when they are not shown.",
+		Purpose:  "A message from a linked business in the conversation between them, to the people who write in it, outside the window: the sender's first name and their words on one line, or what was sent (a photo, a voice note, a file).",
 	}
 	// A business's reply to a customer who wrote to its own number
 	// (chat-five-more-flows.md, customers' conversations), once the 24
@@ -163,14 +163,14 @@ var (
 		Body:     "[{{1}}] Reply to your message: {{2}} Answer here to carry on.",
 		Vars:     []string{"business", "message"},
 		Examples: []string{"Mama Put Kitchen", "Yes, we deliver to Yaba. It is ₦1,500."},
-		Purpose:  "A reply from the business to a customer who wrote to its own number, sent after the 24 hours since they last wrote; {{2}} is the reply on one line.",
+		Purpose:  "A reply from the business to a customer who wrote to its own number, sent after the 24 hours since they last wrote, on one line.",
 	}
 	TplUpdate = Template{
 		Name: "taskiem_update", Category: "UTILITY",
 		Body:     "[{{1}}] Update on {{2}}: {{3}}",
 		Vars:     []string{"tenant", "about", "message"},
 		Examples: []string{"Ada Stores", "your leave request", "Your leave is approved."},
-		Purpose:  "A workflow's message to someone outside the business who asked for updates (notify@1 message): about says what they asked about.",
+		Purpose:  "A workflow's message to someone outside the business who asked for updates, with what they asked about.",
 	}
 	// TplUpdateChat is TplUpdate with a button to chat with the business in
 	// the Taskiem app or the browser (docs/spec/taskiem-for-everyone.md §12):
@@ -182,7 +182,7 @@ var (
 		Vars:     []string{"tenant", "about", "message"},
 		Examples: []string{"Ada Stores", "your order", "Your order is on its way."},
 		Buttons:  []TemplateButton{{Type: "url", Text: "Reply in Taskiem", Host: HostApp, Path: "/m/{{1}}", Var: "chat", Example: "k7m2p9q4wx"}},
-		Purpose:  "An update to someone outside the business, as taskiem_update, from a business that offers its chat link in updates: the button opens its chat link.",
+		Purpose:  "An update to someone outside the business, as the one before, from a business that offers its chat link in updates: the button opens its chat link.",
 	}
 
 	// Money and schools (docs/invoices.md, docs/schools.md): what goes to
@@ -301,7 +301,7 @@ var (
 		Vars:     []string{"tenant", "day", "summary"},
 		Examples: []string{"Bright Stars School", "23 Oct 2026", "₦450,000 in on students (12 payments); matched ₦450,000; not matched ₦0; everything reconciles."},
 		Buttons:  []TemplateButton{{Type: "url", Text: "Open", Host: HostApp, Path: "/schools/overview"}},
-		Purpose:  "A school's daily close to the proprietor, outside the window (the school-daily-close template's notify@1 tell names it as its template).",
+		Purpose:  "A school's daily close to the proprietor, outside the window.",
 		Tell:     true,
 	}
 )

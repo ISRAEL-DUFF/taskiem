@@ -53,6 +53,8 @@ People whose role has "See the payroll" can read the list. They see no buttons, 
 
 Payrolla must be connected first, and connecting may not be on yet for every business.
 
+At the top, the web says how many of your staff are linked, and how many people in Payrolla are linked to nobody here. The phone says so too, at the top and at the bottom.
+
 ## How to
 
 ### Confirm a match that Taskiem found
@@ -157,8 +159,7 @@ If none of these help, press **Help** in Settings or on You, or type `talk to a 
 - It does not change a salary or a bank account.
 - It does not link anybody by itself. Taskiem suggests, and an owner confirms.
 - It does not let one employee be linked to two staff members.
-- It does not read more than 500 employees from Payrolla.
-- It does not show how many are linked on the web. The phone does, with how many employees in Payrolla are not linked.
+- It does not read more than 2,000 employees from Payrolla.
 
 ## Questions people ask
 

@@ -672,14 +672,14 @@ class _HandoverSheetState extends State<_HandoverSheetOpen> with CloseSoon {
                     children: [
                       TkKitField(
                         label: 'Cash counted',
-                        error: counted == -1 ? 'The cash in naira, like 45,000.' : null,
+                        error: counted == -1 ? 'Type only an amount, like 45,000. No minus sign and no letters.' : null,
                         under: counted == -1
                             ? null
                             : Text.rich(
                                 TextSpan(
                                   children: [
                                     if (counted != null) TextSpan(text: cashWords(counted, sold), style: tkStandOut(counted == sold ? t.text : t.danger)),
-                                    TextSpan(text: counted == null ? '${naira(sold)} sold in cash. Take out the change the till started with first.' : ' · ${naira(sold)} sold in cash'),
+                                    TextSpan(text: counted == null ? '${naira(sold)} sold in cash. Take out the change the till started with first. Cash paid for invoices and orders, and cash taken out, are not in this figure: say them in the note.' : ' · ${naira(sold)} sold in cash'),
                                   ],
                                 ),
                                 style: tkText(size: 14, lineHeight: 1.42, color: t.muted),

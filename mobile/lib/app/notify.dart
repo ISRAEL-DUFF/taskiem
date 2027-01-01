@@ -39,7 +39,7 @@ const kindWords = {
   'request': ('Message requests', 'When someone new writes to you first'),
   'business': ('Businesses you work with', 'Messages from linked businesses'),
   'customers': ('Customers', 'When a customer writes'),
-  'orders': ('Orders and money', 'New orders, bills, payments and reminders'),
+  'orders': ('Orders and money', 'New orders, bills, payments, tasks and reminders'),
   'approvals': ('Approvals', 'When something waits for your yes or no'),
   'alerts': ('Alerts', 'Everything else the bell tells you'),
 };

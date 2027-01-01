@@ -455,6 +455,16 @@ class _AddSheetState extends State<_AddSheet> with TkSending {
     });
   }
 
+  /// A term that has not started, taken off with the fees set for it.
+  Future<void> _removeTerm() async {
+    final label = str(widget.term!['name']);
+    if (!await askSure(context, title: 'Remove $label?', icon: 'b-trash', body: 'It has not started, so no student is in it. The fees set for it are lost with it.', ok: 'Remove', cancel: 'Keep', danger: true) || !mounted) return;
+    await sending(() async {
+      await widget.auth.transport.send('DELETE', '$schoolApi/terms/${Uri.encodeComponent(str(widget.term!['id']))}');
+      return '$label removed';
+    });
+  }
+
   Widget _date(String key, String label, {String? hint}) {
     final d = _dates[key];
     return TkKitField(
@@ -480,6 +490,7 @@ class _AddSheetState extends State<_AddSheet> with TkSending {
   Widget build(BuildContext context) {
     final change = widget.term != null || widget.klass != null;
     final empty = widget.klass != null && kobo(widget.klass!['students']) == 0;
+    final planned = widget.term != null && str(widget.term!['state']) == 'planned';
     final title = change ? 'Change ${str(widget.klass?['label'] ?? widget.term?['name'])}' : {'class': 'Add a class', 'term': 'Add a term', 'session': 'Add a session'}[widget.what]!;
     final label = str(widget.sessions.where((s) => str(s['id']) == _session).firstOrNull?['label']);
     return TkFormSheet(
@@ -490,9 +501,9 @@ class _AddSheetState extends State<_AddSheet> with TkSending {
       action: change ? (busy ? 'Saving…' : 'Save') : (busy ? 'Adding…' : (widget.what == 'term' ? 'Add the term' : 'Add $_named'.trim())),
       onAction: busy || !_ready ? null : _save,
       secondUnder: true,
-      second: empty ? 'Remove the class' : 'Cancel',
-      secondDanger: empty,
-      onSecond: empty ? (busy ? null : _remove) : () => Navigator.of(context).pop(),
+      second: empty ? 'Remove the class' : (planned ? 'Remove the term' : 'Cancel'),
+      secondDanger: empty || planned,
+      onSecond: empty || planned ? (busy ? null : (empty ? _remove : _removeTerm)) : () => Navigator.of(context).pop(),
       children: [
         if (widget.what == 'class')
           TkFormGroup(children: [
@@ -668,13 +679,29 @@ class _ClassFeesPageState extends State<_ClassFeesPageOpen> {
     }
   }
 
-  void _save() {
-    final bad = _rows.where((r) => (nairaKobo(r.amount.text) ?? -1) < 0).firstOrNull;
+  Future<void> _save() async {
+    // The server takes no item of ₦0.
+    final bad = _rows.where((r) => (nairaKobo(r.amount.text) ?? 0) <= 0).firstOrNull;
     if (bad != null) {
       setState(() => _error = '${bad.name} needs an amount.');
       return;
     }
-    _put(
+    final name = str(_c?['class']);
+    if (_rows.every((r) => r.optional)) {
+      final none = _rows.isEmpty;
+      if (!await askSure(
+            context,
+            title: 'Save $name with ${none ? 'no fees' : 'only optional items'}?',
+            body: none ? 'Nobody in $name is invoiced for the term while it has no fees.' : 'No item is for every student. A student who takes none of them gets no invoice for the term.',
+            ok: none ? 'Save with no fees' : 'Save it so',
+            cancel: 'Keep editing',
+            icon: 'b-fees',
+          ) ||
+          !mounted) {
+        return;
+      }
+    }
+    await _put(
       () => _page.auth.transport.send('PUT', '$_base/${Uri.encodeComponent(_class)}', body: {
         'items': [
           for (final r in _rows)
@@ -692,7 +719,9 @@ class _ClassFeesPageState extends State<_ClassFeesPageOpen> {
       _changed = true;
       if (got == 'remove' && r != null) {
         _rows.remove(r);
-        r.amount.dispose();
+        // Its box may still be on the screen, with the cursor in it, until
+        // the next picture.
+        WidgetsBinding.instance.addPostFrameCallback((_) => r.amount.dispose());
       } else if (got is _ItemRow && r == null) {
         _rows.add(got..amount.addListener(_touched));
       }
@@ -877,7 +906,7 @@ class _ItemSheetState extends State<_ItemSheet> {
       title: fresh ? 'Add an item' : widget.item!.name,
       crumb: 'Fees for ${widget.of}',
       action: fresh ? 'Add it' : 'Done',
-      onAction: _name.text.trim().isEmpty || (nairaKobo(_amount.text) ?? -1) < 0 ? null : _done,
+      onAction: _name.text.trim().isEmpty || (nairaKobo(_amount.text) ?? 0) <= 0 ? null : _done,
       secondUnder: true,
       second: fresh ? 'Cancel' : 'Remove this item',
       secondDanger: !fresh,

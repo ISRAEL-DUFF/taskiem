@@ -47,12 +47,11 @@ import (
 const waDecisionTTL = 24 * time.Hour
 
 // RunWhatsApp sends approval requests and run outcomes until ctx ends
-// (role api, with the platform number configured).
+// (role api). With no WhatsApp, Telegram or Slack set up it runs all the
+// same: a tool started in the chat with Taskiem on the web or the phone is
+// answered from here too.
 func (s *Server) RunWhatsApp(ctx context.Context) error {
 	s.chatHooks()
-	if len(s.chatChannelsOn()) == 0 {
-		return nil
-	}
 	s.jobBegan(ctx, jobwatch.Chats)
 	for {
 		err := s.WhatsAppTick(ctx)
@@ -411,6 +410,12 @@ func (s *Server) waQueueApproval(ctx context.Context, tenant uuid.UUID, t approv
 				return err
 			}
 			if title == "" {
+				title, body, link, err = paymentNotice(ctx, tx, tenant, t.run)
+				if err != nil {
+					return err
+				}
+			}
+			if title == "" {
 				title, body, link = "Approval waiting: "+name, "Open it to approve or decline.", "/approvals"
 			}
 			return notices.AddTx(ctx, tx, tenant, []uuid.UUID{t.user}, notices.Notice{Kind: notices.Setup, Level: notices.Warning,
@@ -422,6 +427,29 @@ func (s *Server) waQueueApproval(ctx context.Context, tenant uuid.UUID, t approv
 			outboxKey(t.channel, fmt.Sprintf("approval:%s:%s:%d:%s", t.run, t.step, t.level, t.user)))
 		return err
 	})
+}
+
+// paymentNotice is the bell's words for a payment waiting for an OK: who is
+// paid, how much, and who asked; "" for any other run.
+func paymentNotice(ctx context.Context, tx pgx.Tx, tenant, run uuid.UUID) (title, body, link string, err error) {
+	var payee, needs string
+	var kobo int64
+	err = tx.QueryRow(ctx, `SELECT payee_title, amount_kobo, needs_ok FROM payments WHERE tenant_id = $1 AND run_id = $2 AND batch_id IS NULL`, tenant, run).Scan(&payee, &kobo, &needs)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", "", "", nil
+	}
+	if err != nil {
+		return "", "", "", err
+	}
+	by, err := runAsker(ctx, tx, tenant, run)
+	if err != nil {
+		return "", "", "", err
+	}
+	body = "Open it to approve or decline."
+	if by != "" {
+		body = by + " asks. " + body
+	}
+	return "Approval waiting: pay " + payee + " " + invoicing.Naira(kobo), body, "/approvals", nil
 }
 
 // waDrainOutbox sends a tenant's due outbox messages (approval requests,

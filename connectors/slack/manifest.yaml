@@ -384,6 +384,7 @@ triggers:
   # routed by team_id; rule 18).
   events:
     type: webhook
+    title: "Messages and other news in Slack"
     delivery: both
     account_key: '=has(body.team_id) ? body.team_id : ""'
     # Taken away: the app was uninstalled, or its bot token revoked.
@@ -410,6 +411,7 @@ triggers:
   # Repeats are dropped on the body's hash.
   interactions:
     type: webhook
+    title: "Somebody pressed a button in Slack"
     delivery: both
     account_key: '=!has(body.payload) ? "" : string(parseJSON(body.payload).team.id)'
     verify: { scheme: slack_v0, header: X-Slack-Signature, timestamp_header: X-Slack-Request-Timestamp, secret_field: signing_secret }

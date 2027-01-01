@@ -192,7 +192,7 @@ for (const width of [1280, 390])
     for (const w of [
       "Order PO-0006 was accepted by itself",
       "₦56,000 · they pay later, within 30 days",
-      "₦56,000 · to pay later. It waits for you: it is ₦36,000 over their limit",
+      "₦56,000 · to pay later. It waits for you: it is over their limit",
       "₦5,600 · your wallet has ₦1,200. Add ₦4,400 and the refund goes by itself",
       "₦5,600 is back in your wallet",
     ])

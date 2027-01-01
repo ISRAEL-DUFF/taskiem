@@ -342,6 +342,27 @@ func TestCopyAndPastFees(t *testing.T) {
 	})
 }
 
+// A term added by mistake goes, with the fees set for it; one that started
+// stays, and so do its fees.
+func TestRemoveAPlannedTermWithItsFees(t *testing.T) {
+	w := newTermWorld(t)
+	tn := w.env.Tenant
+	w.start(w.first)
+	w.setFees(w.first, w.j1, j1Fees)
+	w.setFees(w.second, w.j1, j1Fees)
+	if err := w.try(func(tx pgx.Tx) error { _, err := w.s.RemoveTerm(ctx, tx, tn, w.first.ID); return err }); !errors.Is(err, schools.ErrState) {
+		t.Fatalf("a started term removed: %v", err)
+	}
+	w.in(func(tx pgx.Tx) error { _, err := w.s.RemoveTerm(ctx, tx, tn, w.second.ID); return err })
+	var fees, terms int
+	if err := w.env.DB.Admin.QueryRow(ctx, `SELECT (SELECT count(*) FROM school_fee_items WHERE term_id = $1), (SELECT count(*) FROM school_terms WHERE tenant_id = $2)`, w.first.ID, tn).Scan(&fees, &terms); err != nil {
+		t.Fatal(err)
+	}
+	if fees != len(j1Fees) || terms != 1 {
+		t.Fatalf("left: %d fees of the term that started, %d terms", fees, terms)
+	}
+}
+
 // An invoice voided can be made again for that student, when a person asks
 // for them and not before; the voided one stays. Sending what was just made
 // leaves the term's other drafts.

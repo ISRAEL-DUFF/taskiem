@@ -5,14 +5,17 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"net/http"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"golang.org/x/time/rate"
 
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/runtime"
@@ -54,6 +57,36 @@ func (s *Server) doorToolLimited(w http.ResponseWriter, person uuid.UUID, chat, 
 	}
 	writeJSON(w, http.StatusTooManyRequests, map[string]any{"error": "Too many tries just now. Try again in a while."})
 	return true
+}
+
+// customerToolRuns is how many tools a person starts with one business: 3 at
+// once, then one more every 20 minutes.
+func (s *Server) customerToolRuns(business, person uuid.UUID) *rate.Limiter {
+	return s.limiter("cust-tool-run:"+business.String()+"/"+person.String(), 20*time.Minute, 3)
+}
+
+// customerToolWait is how long until they may start one, 0 when now.
+func (s *Server) customerToolWait(business, person uuid.UUID) time.Duration {
+	left := s.customerToolRuns(business, person).Tokens()
+	if left >= 1 {
+		return 0
+	}
+	return time.Duration((1 - left) * float64(20*time.Minute))
+}
+
+var errToolWait = errors.New("the person started enough of this business's tools for now")
+
+// toolWaitWords say it, with how long.
+func toolWaitWords(wait time.Duration) string {
+	n := max(int(math.Ceil(wait.Minutes())), 1)
+	return fmt.Sprintf("You have used this business's tools 3 times just now. You can use one again in %s.", minutesWords(n))
+}
+
+func minutesWords(n int) string {
+	if n == 1 {
+		return "1 minute"
+	}
+	return strconv.Itoa(n) + " minutes"
 }
 
 // customerTool is a customers' tool as a customer sees it: no care, no
@@ -161,7 +194,12 @@ func (s *Server) doorToolStart(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var out toolStart
+	var wait time.Duration
 	err = s.doorOnce(ctx, person, chi.URLParam(r, "id"), "customer.tool", map[string]any{"tool": command, "step": "start"}, func(tx pgx.Tx, c personChat) error {
+		// Said before the yes, not after it.
+		if wait = s.customerToolWait(c.Business, person); wait > 0 {
+			return errToolWait
+		}
 		if err := unblockedTx(ctx, tx, c, "use this"); err != nil {
 			return err
 		}
@@ -187,6 +225,10 @@ func (s *Server) doorToolStart(w http.ResponseWriter, r *http.Request) {
 		out = toolStart{Care: wdcheck.CareYes, Confirm: &id, Expires: &until, Values: toolValues(d, req.Input)}
 		return nil
 	})
+	if errors.Is(err, errToolWait) {
+		writeErr(w, http.StatusTooManyRequests, toolWaitWords(wait))
+		return
+	}
 	if err != nil {
 		s.doorToolFail(w, r, err)
 		return
@@ -261,7 +303,11 @@ func (s *Server) doorToolConfirm(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{"run_id": *ran, "created": false})
 		return
 	}
-	if !s.limiter("cust-tool-run:"+business.String()+"/"+person.String(), 20*time.Minute, 3).Allow() || !s.limiter("wa-pub-run-tenant:"+business.String(), 6*time.Second, 30).Allow() {
+	if !s.customerToolRuns(business, person).Allow() {
+		writeErr(w, http.StatusTooManyRequests, toolWaitWords(s.customerToolWait(business, person)))
+		return
+	}
+	if !s.limiter("wa-pub-run-tenant:"+business.String(), 6*time.Second, 30).Allow() {
 		writeJSON(w, http.StatusTooManyRequests, map[string]any{"error": "Too many requests just now. Try again later."})
 		return
 	}

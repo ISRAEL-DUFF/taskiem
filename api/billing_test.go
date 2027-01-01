@@ -136,6 +136,12 @@ func TestBillingAPI(t *testing.T) {
 		t.Fatalf("unknown provider: %d", st)
 	}
 
+	// No card is saved: nothing to remove. Only whoever manages billing asks.
+	if st, out := owner.do("DELETE", "/v1/billing/card", nil); st != 409 || !strings.Contains(toJSON(out), "no card is saved") {
+		t.Fatalf("removing no card: %d %v", st, out)
+	}
+	addMember(t, w, owner, "cashier", "cashier").must(403, "DELETE", "/v1/billing/card", nil)
+
 	// Cancelling, and taking it back.
 	owner.must(200, "POST", "/v1/billing/cancel", nil)
 	owner.must(200, "POST", "/v1/billing/cancel", map[string]any{"resume": true})

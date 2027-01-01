@@ -37,9 +37,15 @@ func payrollWorkers(f *payrollatest.Fake) {
 // linkPayrolla links c to a Payrolla user with one code, through the API.
 func linkPayrolla(t *testing.T, f *payrollatest.Fake, c *client, user string) {
 	t.Helper()
-	sent := c.must(202, "POST", "/v1/payroll/approvers/"+user+"/link", map[string]any{"key": "link-" + user})
+	linkPayrollaAs(t, f, c, user, "link-")
+}
+
+// linkPayrollaAs links with a form's key of its own (linked before).
+func linkPayrollaAs(t *testing.T, f *payrollatest.Fake, c *client, user, key string) {
+	t.Helper()
+	sent := c.must(202, "POST", "/v1/payroll/approvers/"+user+"/link", map[string]any{"key": key + user})
 	c.must(200, "POST", "/v1/payroll/approvers/"+user+"/link/confirm", map[string]any{"challenge_id": sent["challenge"].(map[string]any)["challenge_id"],
-		"code": f.Code(user), "key": "link-c-" + user})
+		"code": f.Code(user), "key": key + "c-" + user})
 }
 
 func lineByName(t *testing.T, view map[string]any, name string) map[string]any {
@@ -88,7 +94,15 @@ func TestPayrollRunInTaskiem(t *testing.T) {
 	cashier := w.member(t, owner, "cashier@amara.test", "cashier")
 	linkPayrolla(t, f, owner, ngoziPy)
 	linkPayrolla(t, f, musa, musaPy)
+	// Femi, an Admin in Payrolla, may approve nothing: no code is sent to
+	// link him. Linked while he was an Approver, he is one no longer.
+	if e := femi.must(403, "POST", "/v1/payroll/approvers/"+femiPy+"/link", map[string]any{"key": "femi-0"}); e["code"] != "not_an_approver" ||
+		!strings.HasPrefix(e["error"].(string), "In Payrolla, Femi Ade can't approve or pay a payroll.") {
+		t.Fatalf("linking an admin: %v", e)
+	}
+	f.SetCanApprove(femiPy, true)
 	linkPayrolla(t, f, femi, femiPy)
+	f.SetCanApprove(femiPy, false)
 
 	page := owner.must(200, "GET", "/v1/payroll", nil)
 	if page["may_prepare"] != true || page["this_month"].(map[string]any)["period"] == "" {
@@ -124,7 +138,7 @@ func TestPayrollRunInTaskiem(t *testing.T) {
 		t.Fatalf("Zainab's line: %v", z)
 	}
 	fund := view["funding"].(map[string]any)
-	if fund["short_by_kobo"].(float64) <= 0 || !strings.Contains(fund["words"].(string), "Your Payrolla wallet has ₦500,000.") || !strings.Contains(fund["words"].(string), "Add money before 30 Nov") {
+	if fund["short_by_kobo"].(float64) <= 0 || !strings.Contains(fund["words"].(string), "Your Payrolla wallet has ₦500,000.") || !strings.Contains(fund["words"].(string), "Add money before "+in2026("30 Nov")) {
 		t.Fatalf("funding: %v", fund)
 	}
 	if may := view["may"].(map[string]any); may["prepare"] != true || may["approve"] != true || may["linked"] != true || view["approval_url"] != nil {
@@ -262,7 +276,7 @@ func TestPayrollRunInTaskiem(t *testing.T) {
 	f.Now = time.Now
 	sent = musa.must(202, "POST", "/v1/payroll/runs/"+run+"/confirmations", map[string]any{"action": "lock", "key": "l-4"})
 	done := musa.must(200, "POST", "/v1/payroll/runs/"+run+"/lock", map[string]any{"challenge_id": sent["challenge"].(map[string]any)["challenge_id"], "code": f.Code(musaPy), "key": "l-5"})
-	if !strings.HasPrefix(done["words"].(string), "Locked. Payrolla pays 2 people ₦") || !strings.HasSuffix(done["words"].(string), " on 30 Nov.") ||
+	if !strings.HasPrefix(done["words"].(string), "Locked. Payrolla pays 2 people ₦") || !strings.HasSuffix(done["words"].(string), " on "+in2026("30 Nov")+".") ||
 		done["payment"].(map[string]any)["status"] != "SCHEDULED" {
 		t.Fatalf("locked: %v", done)
 	}
@@ -275,7 +289,7 @@ func TestPayrollRunInTaskiem(t *testing.T) {
 	if m := lastSent(t, w.graph.Sent(num)); !strings.Contains(m.Text, "November 2026 payroll is locked. Payrolla pays 2 people") {
 		t.Fatalf("told it pays: %+v", m)
 	}
-	if view := musa.must(200, "GET", "/v1/payroll/runs/"+run, nil); view["pays_on"] != "Pays on 30 Nov" {
+	if view := musa.must(200, "GET", "/v1/payroll/runs/"+run, nil); view["pays_on"] != "Pays on "+in2026("30 Nov") {
 		t.Fatalf("pays on: %v", view["pays_on"])
 	}
 
@@ -429,7 +443,7 @@ func TestPayrollRunOnTelegramAndTheWebChat(t *testing.T) {
 	if r := w.say(t, account, f.Code(ngoziPy)); !strings.Contains(r.Text, "Approved. Lock and pay?") {
 		t.Fatalf("approved: %+v", r)
 	}
-	if r := w.say(t, account, "lock payroll"); !strings.Contains(r.Text, "Type it here to lock November 2026 payroll and pay everyone on 30 Nov.") {
+	if r := w.say(t, account, "lock payroll"); !strings.Contains(r.Text, "Type it here to lock November 2026 payroll and pay everyone on "+in2026("30 Nov")+".") {
 		t.Fatalf("lock asked: %+v", r)
 	}
 	code := f.Code(ngoziPy)
@@ -439,4 +453,13 @@ func TestPayrollRunOnTelegramAndTheWebChat(t *testing.T) {
 	if f.RunStatus(run) != "LOCKED" {
 		t.Fatal("not locked")
 	}
+}
+
+// in2026 is a day of 2026 as the product writes it: with its year once the
+// year is over, so a test that fixes the day holds in any year.
+func in2026(day string) string {
+	if time.Now().Year() != 2026 {
+		return day + " 2026"
+	}
+	return day
 }

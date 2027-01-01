@@ -445,7 +445,7 @@ These are choices on each payment. They are not kept for the next one, except th
 - **Starts as:** empty.
 - **When you change it:** it changes this payment only.
 - **Who can change it:** whoever makes the payment.
-- **Where:** web, on **Pay someone**. Phone, **Narration (optional)**. The web's **Pay an account number** does not have it on the **Pay people** page.
+- **Where:** web, on **Pay someone**. Phone, **Narration (optional)**.
 
 ### Tell them in the chat
 
@@ -511,7 +511,7 @@ On the phone, the first screen says **Transfer successful** when the money is se
 
 ### It asks me to confirm again
 
-"Nothing was paid yet: your OK did not reach this payment. Confirm it again." Open the payment on the web and press **Confirm again with your passkey**. The phone has no button for this on a single payment.
+"Nothing was paid yet: your OK did not reach this payment. Confirm it again." Open the payment. On the web, press **Confirm again with your passkey**. On the phone, tap **Confirm it again**.
 
 On the phone, "It may have gone. Taskiem is asked again; it is never sent twice." means the answer was lost on the way. Open the payment and look at it before you do anything else.
 
@@ -541,7 +541,6 @@ It says "Your balance is ₦343,000: ₦557,000 short of ₦900,000. Add money f
 | "The note is too long." | Use fewer words. |
 | "Connect a payments account first: people are paid from it." | An owner opens the Taskiem wallet first: on the web, under Money, choose **Money**, then **Wallet**, then **Turn it on**. The steps are in Receive money (`money/receive-money`). |
 | "You have no rider called 45k." in chat | Taskiem thought you were sending an order. Start with the word pay: `pay @chidi 45k for delivery`. |
-| "There is nothing to pay on this Taskiem." in chat | You typed only `pay`. Type `menu` and choose **Pay**, or type who and how much. |
 
 ### It was refused when I confirmed
 

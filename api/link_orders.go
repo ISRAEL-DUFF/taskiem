@@ -191,7 +191,7 @@ func orderStepAllowed(p *Principal, step string, o links.Order) error {
 		return nil
 	}
 	if !cashierSteps[step] && (step != links.StepChange || !links.IsOffer(o.Lines)) {
-		return fmt.Errorf("%w: %s needs %s", errForbidden, strings.ReplaceAll(step, "_", " "), PermStorefrontManage)
+		return fmt.Errorf("%w: your role cannot do this with an order; ask an owner or an admin", errForbidden)
 	}
 	// A deal (phase 7): an offer is theirs to accept or counter, within
 	// the floor (dealGate, before the step); a buyer's last costs are not.

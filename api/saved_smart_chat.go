@@ -58,6 +58,36 @@ func (s *Server) smartOwners(c *chat) []savedOwner {
 	return out
 }
 
+// smartNotFound says why names cannot be grouped or changed: they are the
+// business's and the person may only use them, else otherwise.
+func (s *Server) smartNotFound(ctx context.Context, c *chat, names []string, otherwise string) error {
+	if c.tenant.ID == uuid.Nil || c.p.Can(PermSavedManage) {
+		return c.say(ctx, s, otherwise)
+	}
+	o := savedOwner{tenant: c.tenant.ID, by: c.p.UserID}
+	theirs := false
+	err := s.savedTx(ctx, o, func(tx pgx.Tx) error {
+		for _, n := range names {
+			_, err := savedNamedTx(ctx, tx, o, n, "", "")
+			if errors.Is(err, pgx.ErrNoRows) {
+				return nil
+			}
+			if err != nil {
+				return err
+			}
+		}
+		theirs = true
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	if theirs {
+		return c.say(ctx, s, c.t("wa.smart.not_yours", "org", whatsapp.SafeText(c.tenant.Name)))
+	}
+	return c.say(ctx, s, otherwise)
+}
+
 // smartOwnerOf is the first owner that has every name, and their things
 // by name; ok false when none has them all.
 func (s *Server) smartOwnerOf(ctx context.Context, c *chat, names []string) (savedOwner, map[string]savedRow, bool, error) {
@@ -139,7 +169,7 @@ func (s *Server) smartGroup(ctx context.Context, c *chat, parts []string, name s
 		return err
 	}
 	if !ok {
-		return c.say(ctx, s, c.t("wa.smart.not_all"))
+		return s.smartNotFound(ctx, c, parts, c.t("wa.smart.not_all"))
 	}
 	for _, n := range parts {
 		if got[n].Kind == saved.KindSmart {
@@ -196,7 +226,7 @@ func (s *Server) smartUngroup(ctx context.Context, c *chat, name string) error {
 		return err
 	}
 	if !ok || got[name].Kind != saved.KindSmart {
-		return c.say(ctx, s, c.t("wa.smart.not_smart", "name", name))
+		return s.smartNotFound(ctx, c, []string{name}, c.t("wa.smart.not_smart", "name", name))
 	}
 	var names []string
 	err = s.savedTx(ctx, o, func(tx pgx.Tx) error {
@@ -234,7 +264,7 @@ func (s *Server) smartChange(ctx context.Context, c *chat, name, part, what, lab
 		return err
 	}
 	if !ok {
-		return c.say(ctx, s, c.t("wa.smart.not_all"))
+		return s.smartNotFound(ctx, c, names, c.t("wa.smart.not_all"))
 	}
 	if name != "" && got[name].Kind != saved.KindSmart {
 		return c.say(ctx, s, c.t("wa.smart.not_smart", "name", name))

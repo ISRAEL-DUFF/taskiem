@@ -15,7 +15,28 @@ export interface SubjectWords {
   rest: [string, string][];
 }
 
-const AMOUNT = ["amount_kobo", "total_kobo", "amount", "total"];
+const AMOUNT = ["amount_kobo", "total_kobo", "total_naira", "amount_naira", "amount", "total"];
+
+/** Why a payment asks for the owner's OK, and what it is for, as the payment
+ * steps' subjects keep them (templates/library/pay-person.json, buy-bill.json). */
+const PAY_WHY: Record<string, string> = {
+  limit: "It is over the limit of the person who asked",
+  changed: "The account changed since it was last paid",
+  first: "Your business never paid this account before",
+};
+const PAY_FOR: Record<string, string> = {
+  bill: "A bill",
+  wages: "Wages",
+  delivery: "A delivery",
+  refund: "A refund",
+  stock: "Stock bought",
+  airtime: "Airtime",
+  data: "Data",
+  electricity: "Electricity",
+  tv: "TV",
+  utilities: "Electricity",
+  subscriptions: "A TV subscription",
+};
 const TO = ["to", "payee", "recipient", "beneficiary", "account_name", "supplier", "customer", "name"];
 const BANK = ["bank", "bank_name"];
 const ACCOUNT = ["account_number", "account", "nuban"];
@@ -24,13 +45,14 @@ const plain = (v: unknown): v is string | number | boolean => typeof v === "stri
 
 /** "amount_kobo" → "Amount", "due_date" → "Due date". */
 export function fieldLabel(key: string): string {
-  const words = key.replace(/_kobo$/, "").replace(/[_-]+/g, " ").trim();
+  const words = key.replace(/_(kobo|naira)$/, "").replace(/[_-]+/g, " ").trim();
   return words ? words.charAt(0).toUpperCase() + words.slice(1) : key;
 }
 
 /** A field's value in words: kobo fields as naira, numbers with separators. */
 export function fieldValue(key: string, v: string | number | boolean): string {
   if (typeof v === "number" && /_kobo$/.test(key)) return formatPrice(v);
+  if (typeof v === "number" && /_naira$/.test(key)) return formatPrice(Math.round(v * 100));
   if (typeof v === "number") return v.toLocaleString("en-NG");
   if (typeof v === "boolean") return v ? "Yes" : "No";
   return v;
@@ -72,8 +94,36 @@ export function subjectWords(subject: unknown): SubjectWords {
     used.add(accKey);
     if (bankKey) used.add(bankKey);
   }
+  // The riders' payout (templates/library/pay-riders-weekly.json): who gets
+  // what, one a line, and who is not paid for want of a bank account.
+  if (typeof s.riders === "number" && typeof s.pay === "string" && "total_naira" in s) {
+    out.to = `${s.riders} ${s.riders === 1 ? "rider" : "riders"}`;
+    out.rest = s.pay.split("; ").filter(Boolean).map((line) => {
+      const [who = "", ...gets] = line.split(": ");
+      return [who, gets.join(": ").replace(/NGN ([\d.]+)/g, (_, n: string) => formatPrice(Math.round(Number(n) * 100)))];
+    });
+    if (typeof s.not_paid === "string" && s.not_paid.trim()) out.rest.push(["Not paid: no bank account yet", s.not_paid]);
+    return out;
+  }
+  // A payment's: its codes in words, and no bare yes or no.
+  const pays = typeof s.needs_ok === "boolean" && typeof s.why === "string";
   for (const [k, v] of Object.entries(s)) {
     if (used.has(k) || !plain(v)) continue;
+    if (pays && k === "needs_ok") continue;
+    if (pays && k === "why") {
+      const why = String(v).split(",").map((n) => PAY_WHY[n.trim()]).filter(Boolean).join(". ");
+      if (why) out.rest.push(["Why it needs an OK", why]);
+      continue;
+    }
+    if (pays && k === "for") {
+      const what = PAY_FOR[String(v)];
+      if (what) out.rest.push(["What for", what]);
+      continue;
+    }
+    if (pays && k === "account_name") {
+      if (v !== "") out.rest.push(["The bank says", String(v)]);
+      continue;
+    }
     out.rest.push([fieldLabel(k), fieldValue(k, v)]);
   }
   return out;

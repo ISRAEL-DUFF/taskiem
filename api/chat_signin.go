@@ -38,8 +38,12 @@ const (
 	signinLinkMaxPerHour = 3
 )
 
-// chatSigninSent is the start's only answer, known number or not.
-const chatSigninSent = "If this number is on a Taskiem account, we have sent a code to it on WhatsApp or Telegram."
+// chatSigninSent is the start's only answer, known number or not: it says
+// why a code may not come, to everybody alike, so it tells nothing of the
+// number.
+const chatSigninSent = "If a Taskiem account can sign in with this number, a code is on its way to it on WhatsApp or Telegram. " +
+	"If none comes in a minute, sign in another way: no code goes to a chat linked less than a day ago, " +
+	"or for an account that signs in only with a passkey or a work account."
 
 // chatCodeWrong is a wrong, expired or locked code's only answer.
 const chatCodeWrong = "That code is not right, or it has expired. Ask for a new one."
@@ -57,7 +61,7 @@ func (s *Server) chatSigninStart(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !s.limiter("chat-signin:"+clientIP(r), time.Hour, 10).Allow() {
-		writeErr(w, http.StatusTooManyRequests, "too many codes asked for; try again later")
+		writeErr(w, http.StatusTooManyRequests, "Too many codes asked for. Wait an hour, then ask again.")
 		return
 	}
 	var req struct {
@@ -72,7 +76,7 @@ func (s *Server) chatSigninStart(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !s.limiter("chat-signin-number:"+number, time.Hour, 5).Allow() {
-		writeErr(w, http.StatusTooManyRequests, "too many codes asked for; try again later")
+		writeErr(w, http.StatusTooManyRequests, "Too many codes asked for. Wait an hour, then ask again.")
 		return
 	}
 	ip, agent := clientIP(r), r.UserAgent()
@@ -589,7 +593,7 @@ func (s *Server) waSignInLink(ctx context.Context, c *chat) error {
 		return err
 	}
 	if !s.limiter("wa-signin:"+c.p.UserID.String(), 10*time.Minute, 3).Allow() {
-		return c.say(ctx, s, c.t("wa.too_fast"))
+		return c.say(ctx, s, c.t("wa.signin.too_many", "link", login))
 	}
 	token := newToken()
 	var issued bool
@@ -598,7 +602,7 @@ func (s *Server) waSignInLink(ctx context.Context, c *chat) error {
 		return err
 	}
 	if !issued {
-		return c.say(ctx, s, c.t("wa.too_fast"))
+		return c.say(ctx, s, c.t("wa.signin.too_many", "link", login))
 	}
 	if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{c.tenant.ID}, func(tx pgx.Tx) error {
 		return waAudit(ctx, tx, c.ch.Name(), c.p, "auth.signin_link", c.p.UserID.String(), nil)

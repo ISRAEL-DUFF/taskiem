@@ -419,6 +419,8 @@ test("a product shared live, a business from Discover, and a 'Your share' card m
   const started = bola.page.waitForRequest((r) => r.url().endsWith("/v1/me/chats") && r.method() === "POST");
   const withAda = bola.page.url();
   await live.getByTestId("people-card-order").click();
+  // A first chat is asked about: the business will see her number.
+  await bola.page.getByRole("button", { name: "Start the chat" }).click();
   expect((await started).postDataJSON()).toEqual({ business_id: tenant, from: "shared" });
   await expect(bola.page).toHaveURL(/\/you\/chats\/[0-9a-f-]{36}$/);
   await expect(bola.page.getByTestId("shop")).toBeVisible();

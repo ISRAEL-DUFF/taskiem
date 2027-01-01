@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { codeOff, codeProblem, codeState, codeValue, codeWords, hookKind, hookWords, importWords, koboTyped, moreWords, type DiscountCode, type FormMore, type InboundHook } from "./deskMore";
 
-const form = (over: Partial<FormMore> = {}): FormMore => ({ front_id: "f", extra: null, codes: false, commitment_kobo: 0, pay_on_delivery: true, ...over });
+const form = (over: Partial<FormMore> = {}): FormMore => ({ front_id: "f", extra: null, codes: false, commitment_kobo: 0, pay_on_delivery: true, packages: true, ...over });
 const code = (over: Partial<DiscountCode> = {}): DiscountCode => ({
   code: "SAVE10", kind: "percent", value: 1000, items: [], last_day: null, max_uses: null, source: "", active: true, uses: 0, created_at: "", ...over,
 });

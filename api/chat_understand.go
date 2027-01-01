@@ -645,7 +645,7 @@ func standsAlone(text string) bool {
 	if _, ok := readPayWords(text); ok {
 		return true
 	}
-	_, ok := pastedAccount(text)
+	_, _, ok := readPasted(text)
 	return ok
 }
 

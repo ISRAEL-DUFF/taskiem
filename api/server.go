@@ -905,6 +905,8 @@ func (s *Server) Handler() http.Handler {
 			r.With(s.need(PermWorkflowPublish), s.tenantWide).Delete("/forms/{id}", s.deleteForm)
 			r.With(s.need(PermWorkflowPublish), s.tenantWide, s.tenantCode).Post("/forms/{id}/restore", s.restoreForm)
 			r.With(s.need(PermFormLinks), s.tenantWide).Post("/forms/{id}/links", s.mintFormLinks)
+			r.With(s.need(PermFormLinks), s.tenantWide).Get("/forms/{id}/links", s.listFormLinks)
+			r.With(s.need(PermFormLinks), s.tenantWide).Post("/forms/{id}/links/stop", s.stopFormLinks)
 			r.With(s.need(PermWorkflowPublish), s.need(PermStorefrontManage), s.tenantWide).Post("/forms/{id}/sell", s.sellFormHandler) // forms_sell.go
 			r.With(s.need(PermStorefrontManage)).Get("/forms/{id}/left", s.getFormLeft)                                                 // storefront_followups.go
 			r.Get("/forms/{id}/view", s.memberForm)

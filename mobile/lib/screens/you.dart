@@ -70,6 +70,7 @@ import 'forgot_password.dart' show ResetPasswordScreen;
 import 'announcement.dart';
 import 'home_tabs.dart';
 import 'second_proof.dart';
+import 'signed_in.dart' show TkAppearanceRow;
 import 'sign_in_way.dart';
 import 'start_something.dart';
 import 'you_links.dart';
@@ -1010,7 +1011,7 @@ class YouSettingsScreen extends StatelessWidget {
               ],
             ),
             TkSection(
-              title: 'Businesses',
+              title: 'Notifications and privacy',
               inset: 56,
               children: [
                 TkListRow(
@@ -1086,6 +1087,7 @@ class YouSettingsScreen extends StatelessWidget {
             TkSection(
               inset: 56,
               children: [
+                if (prefs case final prefs?) TkAppearanceRow(prefs: prefs),
                 TkListRow(title: 'Help', sub: 'Ask a person at Taskiem', icon: 'b-chat', square: look.teal, onTap: () => tkPush<void>(context, HelpScreen(auth: auth, now: now))),
                 TkListRow(title: 'Get a copy of your data', icon: 'b-file', square: look.blue, onTap: () => tkPush<void>(context, DataCopyScreen(auth: auth))),
                 TkListRow(title: 'Sign out', icon: 'b-out', square: look.red, danger: true, chevron: false, onTap: () => signOutAsking(context, auth)),

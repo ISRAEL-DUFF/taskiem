@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
+  areasOver,
   moved,
   photoCount,
   photoSrc,
   profileLetter,
+  splitAreas,
   stepTo,
 } from "./businessProfile";
 
@@ -40,5 +42,14 @@ describe("business profile", () => {
     expect(moved(["a", "b", "c"], 1, -1)).toEqual(["b", "a", "c"]);
     expect(moved(["a", "b", "c"], 1, 1)).toEqual(["a", "c", "b"]);
     expect(moved(["a", "b", "c"], 0, -1)).toEqual(["a", "b", "c"]);
+  });
+});
+
+describe("areasOver", () => {
+  it("counts the areas beyond the most kept", () => {
+    const line = Array.from({ length: 22 }, (_, i) => `Area ${i + 1}`).join(", ");
+    expect(splitAreas(line)).toHaveLength(20);
+    expect(areasOver(line)).toBe(2);
+    expect(areasOver("Lekki, lekki, Ajah")).toBe(0);
   });
 });

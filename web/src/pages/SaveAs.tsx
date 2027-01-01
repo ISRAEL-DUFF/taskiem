@@ -145,7 +145,7 @@ export function useSaveAs({ business = false, onSaved }: { business?: boolean; o
       )}
       {start &&
         (start.kind === "bank_account" ? (
-          <AccountSheet mine={mine} checks={false} start={start} onClose={() => setStart(undefined)} onSaved={(problem) => done(problem ? `Saved. ${problem}` : "Saved")} />
+          <AccountSheet mine={mine} checks={!mine} start={start} onClose={() => setStart(undefined)} onSaved={(problem) => done(problem ? `Saved. ${problem}` : "Saved")} />
         ) : (
           <ThingSheet mine={mine} kind={start.kind === "custom" ? "text" : start.kind} start={start} onClose={() => setStart(undefined)} onSaved={() => done("Saved")} />
         ))}

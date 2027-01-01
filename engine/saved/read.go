@@ -14,7 +14,8 @@ import (
 // number, bank and the name it gives, by label, layout or what is left of
 // the line); a phone, an email and an address (its street, area and
 // landmark) here. The kind they make: a bank account when there is an
-// account number, a place when there is an address, a person when there is
+// account number, an account with a provider when an electricity or TV
+// company and its number are given, a place when there is an address, a person when there is
 // a phone or an email, else a text of the words. Nothing here goes to the
 // AI, and nothing is kept: the person sees it filled in and saves it.
 
@@ -62,6 +63,14 @@ func readNote(text string, taken ...string) string {
 func Read(text string) Reading {
 	text = strings.TrimSpace(text)
 	r := Reading{Details: map[string]string{}}
+	if typ, provider, number, note, ok := readProvider(text); ok {
+		r.Kind = KindProviderAccount
+		r.Details["type"], r.Details["provider"], r.Details["number"] = typ, provider, number
+		if note != "" {
+			r.Details["note"] = note
+		}
+		return r
+	}
 	// A bank account: the engine's reading. A bank it is not sure of (a
 	// misspelling as close to two) is left for the person to pick.
 	if pay := understanding.ReadPayment(text, understanding.Options{}); pay.Found {
@@ -119,6 +128,64 @@ func Read(text string) Reading {
 	r.Kind = KindText
 	r.Details = map[string]string{"body": text}
 	return r
+}
+
+// providers are the companies whose own name in front of a number says it
+// is an account with them: the electricity companies and pay TV.
+var providers = []struct {
+	typ, name string
+	re        *regexp.Regexp
+}{
+	{"electricity", "Ikeja Electric", regexp.MustCompile(`(?i)\b(?:ikeja\s+electric(?:ity)?|ikedc)\b`)},
+	{"electricity", "Eko Electricity", regexp.MustCompile(`(?i)\b(?:eko\s+electric(?:ity)?|ekedc)\b`)},
+	{"electricity", "Abuja Electricity", regexp.MustCompile(`(?i)\b(?:abuja\s+electric(?:ity)?|aedc)\b`)},
+	{"electricity", "Ibadan Electricity", regexp.MustCompile(`(?i)\b(?:ibadan\s+electric(?:ity)?|ibedc)\b`)},
+	{"electricity", "Enugu Electricity", regexp.MustCompile(`(?i)\b(?:enugu\s+electric(?:ity)?|eedc)\b`)},
+	{"electricity", "Port Harcourt Electricity", regexp.MustCompile(`(?i)\b(?:port\s*harcourt\s+electric(?:ity)?|phedc?)\b`)},
+	{"electricity", "Kano Electricity", regexp.MustCompile(`(?i)\b(?:kano\s+electric(?:ity)?|kedco)\b`)},
+	{"electricity", "Kaduna Electric", regexp.MustCompile(`(?i)\bkaduna\s+electric(?:ity)?\b`)},
+	{"electricity", "Jos Electricity", regexp.MustCompile(`(?i)\b(?:jos\s+electric(?:ity)?|jedc?)\b`)},
+	{"electricity", "Benin Electricity", regexp.MustCompile(`(?i)\b(?:benin\s+electric(?:ity)?|bedc)\b`)},
+	{"electricity", "Yola Electricity", regexp.MustCompile(`(?i)\b(?:yola\s+electric(?:ity)?|yedc)\b`)},
+	{"tv", "DStv", regexp.MustCompile(`(?i)\bds\s?tv\b`)},
+	{"tv", "GOtv", regexp.MustCompile(`(?i)\bgo\s?tv\b`)},
+	{"tv", "StarTimes", regexp.MustCompile(`(?i)\bstar\s?times\b`)},
+}
+
+// providerNumber is a meter's or a smartcard's number: 10 to 13 digits on
+// their own, spaced or not.
+var providerNumber = regexp.MustCompile(`\b\d(?:[ -]?\d){9,12}\b`)
+
+// providerFiller are words beside the number that say only what it is.
+var providerFiller = regexp.MustCompile(`(?i)\b(?:prepaid|postpaid|meter|smart\s?card|decoder|iuc|account|number|no|is|the|my|our)\b`)
+
+// readProvider reads words that are only an account with a provider
+// ("Ikeja Electric 45012345678"): one company named, one number, and at
+// most a few words more, kept as its note. Never when a bank is named.
+func readProvider(text string) (typ, provider, number, note string, ok bool) {
+	if BankNamed(text) != "" {
+		return "", "", "", "", false
+	}
+	nums := providerNumber.FindAllString(text, -1)
+	if len(nums) != 1 || readPhone.FindString(text) != "" {
+		return "", "", "", "", false
+	}
+	rest := strings.Replace(text, nums[0], " ", 1)
+	for _, p := range providers {
+		if !p.re.MatchString(rest) {
+			continue
+		}
+		if ok {
+			return "", "", "", "", false // two companies: which is not known
+		}
+		typ, provider, ok = p.typ, p.name, true
+		rest = p.re.ReplaceAllString(rest, " ")
+	}
+	left := strings.Fields(strings.NewReplacer(":", " ", ",", " ", ".", " ").Replace(providerFiller.ReplaceAllString(rest, " ")))
+	if !ok || len(left) > 4 {
+		return "", "", "", "", false
+	}
+	return typ, provider, strings.NewReplacer(" ", "", "-", "").Replace(nums[0]), strings.Join(left, " "), true
 }
 
 // readPlace reads an address: given as one ("Address: …"), or a line

@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
 	"github.com/israel-duff/taskiem/engine/dispatch"
@@ -75,7 +76,7 @@ func (s *Server) deliveryStep(w http.ResponseWriter, r *http.Request, ref links.
 	if (action == dispatch.Delivered || action == dispatch.Cash) && strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/") {
 		r.Body = http.MaxBytesReader(w, r.Body, media.MaxImageBytes+(1<<20))
 		if err := r.ParseMultipartForm(1 << 20); err != nil { //nolint:gosec // the body is bounded by MaxBytesReader above
-			s.fail(w, r, fmt.Errorf("%w: send the photo as a multipart form with a photo field", errBadRequest))
+			s.fail(w, r, fmt.Errorf("%w: no photo came with it; choose the photo again", errBadRequest))
 			return
 		}
 		defer func() { _ = r.MultipartForm.RemoveAll() }()
@@ -118,6 +119,7 @@ func (s *Server) deliveryStep(w http.ResponseWriter, r *http.Request, ref links.
 		s.fail(w, r, orderErr(err))
 		return
 	}
+	s.riderAsksSettle(ctx, p.TenantID, uuid.Nil)
 	if len(photo) > 0 && tap.Moved {
 		// The proof is the business's, in its own storage, as a photo sent
 		// from WhatsApp is.

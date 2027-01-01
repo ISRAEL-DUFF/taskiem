@@ -41,6 +41,7 @@ import 'package:taskiem/screens/you.dart';
 import 'package:taskiem/theme/theme.dart';
 
 import 'looks.dart';
+import 'my_chats_test.dart' as business show chat;
 import 'passkey_test.dart' show FakePasskeys;
 import 'saved_stub.dart' show savedThing;
 import 'support.dart' show heldActions, loadFonts, typePin;
@@ -867,6 +868,34 @@ void main() {
     expect(find.text('Remove it'), findsOneWidget);
     await looks(t, 'your-bank-account');
     await drain(t);
+  });
+
+  testWidgets('a business a friend shared: a first chat is asked about; one they have opens at once', (t) async {
+    phone(t, 860);
+    for (final has in [false, true]) {
+      final api = Api();
+      final opened = <String>[];
+      api.routes['GET /v1/me/people/pc1/messages/k1/card'] = (_) => {
+        'card': {'type': 'business', 'title': 'Mama’s Kitchen', 'business': 'Mama’s Kitchen', 'business_id': 'b1'},
+        'live': {'yours': false, 'business': {'id': 'b1', 'name': 'Mama’s Kitchen', 'area': 'Yaba', 'open_now': true, 'takes_chats': true}},
+      };
+      api.routes['GET /v1/me/chats'] = (_) => {'chats': [if (has) business.chat(id: 'c1')], 'unread': 0};
+      api.routes['POST /v1/me/chats'] = (_) => answer(business.chat(id: 'c9'), 201);
+      await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: const SizedBox()));
+      final at = t.element(find.byType(SizedBox).first);
+      unawaited(showPeopleCard(at, auth: api.auth(), chat: 'pc1', message: 'k1', openBusiness: (id, {notice, draft = '', tool}) async => opened.add(id), openOrder: (_, _) {}));
+      await settle(t);
+      await press(t, find.text('Chat with them'));
+      await settle(t);
+      if (!has) {
+        expect(find.text('Start a chat with Mama’s Kitchen?'), findsOneWidget);
+        expect(api.sent('POST', '/v1/me/chats'), isEmpty, reason: 'the business is told nothing yet');
+        await press(t, find.text('Start the chat'));
+        await settle(t);
+      }
+      expect(opened, [has ? 'c1' : 'c9']);
+      await drain(t);
+    }
   });
 
   testWidgets('cards opened: a product no longer sold, a business, your order and its delivery, one that is not yours', (t) async {

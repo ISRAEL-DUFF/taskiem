@@ -786,7 +786,7 @@ class _PaySheetState extends State<_PaySheet> {
   /// Nothing found on the phone: read by Taskiem's AI (I3), and its words
   /// used the same way.
   Future<void> _fromPhoto() async {
-    final photo = await readPhotoFromPhone(context, title: 'Account details from a photo');
+    final photo = await readPhotoFromPhone(context, title: 'Account details from a photo', ai: _ai);
     if (photo == null || !mounted) return;
     if (await _fill(photo.words) || !mounted) return;
     if (!await _ai.on()) {
@@ -1405,6 +1405,12 @@ class _PaymentSheetState extends State<_PaymentSheet> {
 
   void _done() => Navigator.of(context).pop(_p);
 
+  /// The same payment, its OK given again: never sent twice.
+  Future<void> _confirmAgain() async {
+    final p = await confirmPaymentInApp(context, _auth, _p);
+    if (p != null && mounted) _went(p);
+  }
+
   /// "@adeyemi · GTB ••6789" and Change, under who it goes to.
   Widget _smartLine(PaymentSmart s, Payment p) {
     final t = TkTheme.tokens(context);
@@ -1469,7 +1475,9 @@ class _PaymentSheetState extends State<_PaymentSheet> {
     final warnings = <Widget>[
       if (differs) _warn('b-alert', look.orangeInk, 'The ${_page.saidIn} says ${_page.said.trim()}; the bank says ${(p.accountName as String).trim()}. Check with them before you pay.'),
       if (payNameWarning(p) case final w?) _warn('b-alert', t.danger, w),
-      if (p.changedAccount == true) _warn('b-warn', t.danger, 'The account changed since they were last paid. Check the new number with them by phone first: the owner’s OK is asked before it goes.'),
+      if (p.changedAccount == true) _warn('b-warn', t.danger, 'The account changed since they were last paid. Check the new number with them by phone first.'),
+      // Staff: said before they confirm, so nobody promises it went.
+      if (prepared && (p.willWait ?? '').isNotEmpty) _warn('b-clock', look.orangeInk, 'When you confirm it, it waits for an owner’s OK: ${needsOkWords(p.willWait!)}.'),
       if (p.firstPayment == true) _warn('b-alert', look.orangeInk, 'First payment to this account. Check the account number and name with them before you pay.'),
       if (guess.isNotEmpty && prepared) _warn('b-alert', look.orangeInk, 'The number looks like a $guess number; this buys ${p.bill!.biller}. Check the network before you pay.'),
       if (again && prepared) _warn('b-refund', look.orangeInk, '${_c.againWords ?? 'You paid them $amount in the last day'}. Pay again only if this is a second payment.'),
@@ -1625,6 +1633,9 @@ class _PaymentSheetState extends State<_PaymentSheet> {
     );
     final paid = p.status == 'paid';
     final failed = p.status == 'failed' || p.status == 'reversed';
+    // This person's own OK did not reach it, so nothing was paid: they
+    // confirm it again (the web's payment-awaits).
+    final stuck = p.status == 'sending' && p.awaitsYourOk == true;
     _readAddTo(p, bill);
     // The phone's own Back is Done too: who opened it is told how it stands.
     return PopScope(
@@ -1644,9 +1655,11 @@ class _PaymentSheetState extends State<_PaymentSheet> {
             TkCta(label: 'Share receipt', icon: 'b-share', onTap: _sendReceipt)
           else if (failed)
             TkCta(label: _busy ? 'Checking with the bank…' : 'Try again', onTap: _busy ? null : _tryAgain)
+          else if (stuck)
+            TkCta(label: 'Confirm it again', onTap: _busy ? null : _confirmAgain)
           else
             TkCta(label: 'Done', onTap: _done),
-          if (paid || failed)
+          if (paid || failed || stuck)
             Wrap(
               alignment: WrapAlignment.spaceEvenly,
               children: [
@@ -1671,6 +1684,7 @@ class _PaymentSheetState extends State<_PaymentSheet> {
             ),
           ),
         details,
+        if (stuck) _warn('b-alert', look.orangeInk, 'Nothing was paid yet: your OK did not reach this payment. Confirm it again.'),
         // Gone to a new account whose bank's name is a saved person's:
         // "Add this account to @adeyemi?" (Smartos phase 4).
         if (_addTo != null && _addTo!.payment == p.id && p.status == 'paid') AddToSavedNote(key: ValueKey('add-to ${p.id}'), auth: _auth, offer: _addTo!, onGone: () => setState(() => _addTo = null)),

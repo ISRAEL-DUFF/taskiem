@@ -59,7 +59,7 @@ What stands beside each person:
 To link, you need both of these:
 
 - In Taskiem: you are the owner, or your role has "Approve and pay the payroll". Such a role is one your business makes for itself, which only some plans allow. See Members and roles (`team/members-and-roles`).
-- In Payrolla: an account of your own that can get codes.
+- In Payrolla: an account of your own that can get codes, and may approve or pay. **Link my Payrolla account** does not show beside an Admin, who may do neither.
 
 People with "See the payroll" can read the list but cannot link. You can unlink yourself. Only the owner can unlink somebody else.
 
@@ -109,7 +109,7 @@ You can unlink yourself. The owner can unlink anybody.
 1. Open **Payroll settings** and tap **Unlink** beside the name.
 2. Tap **Unlink** again, or **Keep it**.
 
-**What happens next:** that person cannot approve or pay payroll in Taskiem until they link again. They keep their account in Payrolla and can still use it there. Taskiem does not tell them, so tell them yourself.
+**What happens next:** that person cannot approve or pay payroll in Taskiem until they link again. They keep their account in Payrolla and can still use it there. If you unlinked somebody else, Taskiem tells them, with your name.
 
 **To undo it:** the person links again with a new code. The owner cannot do it for them.
 
@@ -122,8 +122,9 @@ There are no settings here. You are linked to one Payrolla account, or to none, 
 | Message | Who gets it | When |
 | --- | --- | --- |
 | A 6-digit code, from Payrolla | The person whose Payrolla account it is, by text or email. Those who use an authenticator app read it there instead | You press **Send me a code** or **Send a new code** |
+| "Your Payrolla account was unlinked", with who did it | The person who was unlinked, in the bell on the web, and on a linked WhatsApp or Telegram, or else by email | The owner unlinks them |
 
-Taskiem sends nobody a message when an account is linked or unlinked.
+Nobody is told when an account is linked, or when you unlink your own.
 
 ## If something goes wrong
 
@@ -137,7 +138,7 @@ Taskiem sends nobody a message when an account is linked or unlinked.
 | "That code was already used." | Each code works once | Press **Send a new code** |
 | "Payrolla has sent you too many codes. Try again in 10 minutes." | You asked for many codes in a short time | Wait 10 minutes, then ask once |
 | "Payrolla has nowhere to send you a code yet. Ask the owner to add your phone in Payrolla." | Your Payrolla account has no phone for codes | Have your phone added in Payrolla |
-| No **Link my Payrolla account** beside your name | You are linked already, your name says **No phone for codes yet**, or your role may not approve | Look for **Linked to you** first. Then ask the owner |
+| No **Link my Payrolla account** beside your name | You are linked already, your name says **No phone for codes yet**, you can neither approve nor pay in Payrolla, or your role in Taskiem may not approve | Look for **Linked to you** first. Then ask the owner |
 | "You're linked to another Payrolla account. Unlink it first." | You can be linked to one account at a time | Press **Unlink** beside the other one |
 | Your name is not in the list | Payrolla does not have you | Ask the owner to add you in Payrolla |
 | "No one in Payrolla can approve payroll yet." | Nobody has that right there | The owner sets it in Payrolla |

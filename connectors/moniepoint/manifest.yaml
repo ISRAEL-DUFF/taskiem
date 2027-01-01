@@ -12,7 +12,7 @@ manifest: connector/v1
 id: moniepoint
 version: 1.0.0
 name: Moniepoint (Monnify)
-description: Bank transfers, wallet balance, name enquiry, reserved (virtual) accounts, checkout and payment status on Monnify, Moniepoint's payment gateway.
+description: "Send money to banks, read the wallet's balance, find the name on an account, give customers account numbers to pay into, and take payments online, on Monnify, Moniepoint's payment service."
 category: payments
 kind: rail
 regions: [NG]

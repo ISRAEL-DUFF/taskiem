@@ -221,5 +221,5 @@ export function findableLine(s: LinkSettings): string {
       ? "On, because your storefront is published: businesses find you by your name, what you sell and your area, and customers find you in Discover."
       : "Off until you publish your storefront or turn it on.";
   }
-  return s.findable ? "On: businesses find you by your name, what you sell and your area, and customers find you in Discover." : "Off: only someone who has your phone number or page address can ask.";
+  return s.findable ? "On: businesses find you by your name, what you sell and your area, and customers find you in Discover." : "Off: only someone who has your phone number or your link, or types your page address in chat, can ask.";
 }

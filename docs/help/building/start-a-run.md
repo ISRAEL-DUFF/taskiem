@@ -55,7 +55,7 @@ For example, Ngozi has a workflow called "Fuel note". Her driver buys diesel, an
 
 A workflow can be kept to some roles only, under **Who can start it** on its **Settings** tab. Then even an operator may be refused: "Only owners can start “Pay riders”."
 
-A person who may not start runs does not see **Start run**. In chat they read "You cannot start runs in Ada's Kitchen (it takes run.start)."
+A person who may not start runs does not see **Start run**. In chat they read "You cannot start runs in Ada's Kitchen. An owner can give it to you, under Team."
 
 A cashier or a shift manager cannot start a workflow this way. If the workflow was made into a tool, they can start it from the tool's button in the chat, when the tool is open to their role.
 
@@ -91,7 +91,7 @@ This is the real thing. If the steps text customers, they are texted now.
 
 **On the web**
 
-1. Open the workflow and press **Start run**. If the button is not there, the workflow is not published, or your role cannot start it. If it is grey, the workflow is stopped.
+1. Open the workflow and press **Start run**. If the button is not there, the workflow is not published, orders start it by themselves, or your role cannot start it. If it is grey, the workflow is stopped.
 2. Fill in what it asks. The ones with a star must be filled. If it asks nothing, you see "… needs nothing from you to start."
 3. Read the line that says this is a real run, not a test. Then press **Start**.
 
@@ -226,7 +226,7 @@ Not with **Start run**. Make it a tool for the chat that cashiers may use, or gi
 Yes. Each start is a new run, and does everything again.
 
 **What is an order workflow doing with a Start run button?**
-Every published workflow has one. For **Orders**, do not use it: real orders start it by themselves.
+It has none: real orders start it by themselves. The button shows only when the technical parts are on. Do not use it there, because it makes an order that does not exist.
 
 ## Related
 

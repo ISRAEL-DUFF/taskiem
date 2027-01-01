@@ -178,7 +178,7 @@ func TestWhatsAppBuild(t *testing.T) {
 	const vn = "+2348010000022"
 	w.bind(t, viewer, vn)
 	calls := len(f.Requests())
-	if r := w.say(t, vn, "build every Friday text my customers who owe me"); !strings.Contains(r, "it takes workflow.edit") {
+	if r := w.say(t, vn, "build every Friday text my customers who owe me"); !strings.Contains(r, "An owner can give it to you, under Team.") {
 		t.Errorf("viewer: %q", r)
 	}
 	if r := w.say(t, vn, "help"); strings.Contains(r, "*build*") {

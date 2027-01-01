@@ -19,6 +19,16 @@
   // An address on this site only, never //elsewhere.
   function local(h) { return /^\/(?![/\\])/.test(h || ""); }
 
+  // The word of the link that brought them (?src=) goes with them to any
+  // form they open on this visit, so the order counts for that link.
+  var SRC = new URLSearchParams(w.location.search).get("src") || "";
+  try { if (SRC) w.sessionStorage.setItem(K + "-src", SRC); else SRC = w.sessionStorage.getItem(K + "-src") || ""; } catch { /* storage off */ }
+  d.addEventListener("click", function (ev) {
+    var a = SRC && ev.target.closest && ev.target.closest("a[href]");
+    if (!a || a.origin !== w.location.origin || !/\/a\/[^/]+$/.test(a.pathname) || /[?&]src=/.test(a.search)) return;
+    a.search += (a.search ? "&" : "?") + "src=" + encodeURIComponent(SRC);
+  }, true);
+
   // The order this page belongs to, and its words.
   var mark = d.querySelector("[data-cart-order]"), P = mark && mark.getAttribute("data-cart-order");
   if (!P) { var f0 = d.querySelector("form[data-cart]"); P = f0 && f0.getAttribute("action"); }

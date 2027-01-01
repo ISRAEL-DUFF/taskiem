@@ -1,8 +1,6 @@
 // The bottom bar of the app's home: Chats, Today, Wallet and Orders, as a
 // phone's own bar (docs/spec/mobile-app-look.md, Direction B): no pill, the
-// open one's icon and word in pine (lime in the dark theme). Each is the
-// app's own; a tab not
-// built yet says it is coming (ComingTab). The bar shows on the home only: an open
+// open one's icon and word in pine (lime in the dark theme). The bar shows on the home only: an open
 // conversation takes the whole screen, as it does on WhatsApp.
 
 import 'package:flutter/foundation.dart' show ValueListenable;
@@ -291,63 +289,6 @@ class _Tab extends StatelessWidget {
               ),
             ],
           ),
-        ),
-      ),
-    );
-  }
-}
-
-/// A tab whose screens are not in the app yet: its name at the top, as the
-/// chats' head, and that it is coming.
-class ComingTab extends StatelessWidget {
-  const ComingTab({super.key, required this.title, required this.icon, required this.words});
-  final String title;
-  final String icon;
-  final String words;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
-    final top = MediaQuery.paddingOf(context).top;
-    return ColoredBox(
-      color: t.panel,
-      child: Padding(
-        padding: EdgeInsets.only(top: top),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Padding(
-              // As the chats' head.
-              padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
-              child: Semantics(
-                header: true,
-                child: Text(title, style: tkText(size: 26, weight: 700, lineHeight: 1.35, letterSpacing: -0.52, color: t.text)),
-              ),
-            ),
-            Expanded(
-              child: Center(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 32),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Container(
-                        width: 64,
-                        height: 64,
-                        decoration: BoxDecoration(color: t.tkSoft, shape: BoxShape.circle),
-                        alignment: Alignment.center,
-                        child: TkIcon(icon, size: 28, color: t.muted),
-                      ),
-                      const SizedBox(height: 16),
-                      Text(words, textAlign: TextAlign.center, style: tkText(size: 15, color: t.text)),
-                      const SizedBox(height: 6),
-                      Text('This is coming to the app soon.', textAlign: TextAlign.center, style: tkText(size: 14, color: t.muted)),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ],
         ),
       ),
     );

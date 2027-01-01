@@ -2,6 +2,7 @@ package api_test
 
 import (
 	"context"
+	"strings"
 	"testing"
 )
 
@@ -104,5 +105,13 @@ func TestSavedFiles(t *testing.T) {
 	tolu.must(200, "PUT", "/v1/me/saved/"+sup["id"].(string), map[string]any{"values": map[string]any{"price_list": nil}})
 	if code, _ := got(tolu, "/v1/me/saved/"+sup["id"].(string)+"/file?field=price_list"); code != 404 {
 		t.Fatalf("the price list let go: %d", code)
+	}
+
+	// The chat tells it by its name, never by the code it is kept under.
+	bk := w.owner.must(201, "POST", "/v1/saved-kinds", map[string]any{"name": "Supplier", "fields": []map[string]any{{"label": "Price list", "type": "file"}}})["kind"].(map[string]any)
+	bpl := upload(w.owner, "/v1/saved/uploads", 90)
+	w.owner.must(201, "POST", "/v1/saved", map[string]any{"name": "dangote", "title": "Dangote", "kind": "custom", "kind_id": bk["id"], "values": map[string]any{"price_list": bpl["file"]}})
+	if a := taskiemSays(t, w.owner, "@dangote"); !strings.Contains(a, "Price list: logo.png") {
+		t.Fatalf("the supplier in the chat: %q", a)
 	}
 }

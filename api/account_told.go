@@ -64,6 +64,21 @@ func (s *Server) tellAccountNow(ctx context.Context, user uuid.UUID, subject, id
 	}
 }
 
+// textOwn sends a person an SMS about their own account, for one nothing
+// else reaches: it never says whose number it is.
+func (s *Server) textOwn(ctx context.Context, person uuid.UUID, words string) {
+	if s.CodeSMS == nil || s.PhoneCodesToChat {
+		return
+	}
+	var phone *string
+	if err := s.Store.Pool.QueryRow(ctx, `SELECT taskiem_auth_phone_of($1)`, person).Scan(&phone); err != nil || phone == nil {
+		return
+	}
+	if err := s.CodeSMS.SendCode(ctx, *phone, words); err != nil {
+		s.Logger.Warn("telling a person about their account by SMS", "err", err, "number", whatsapp.MaskNumber(*phone))
+	}
+}
+
 const subjectAccount = "Your Taskiem account changed"
 
 // tellOldNumber tells the number an account changed away from, on WhatsApp

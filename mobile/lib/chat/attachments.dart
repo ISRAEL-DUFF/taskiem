@@ -98,6 +98,8 @@ const taskiemFiles = FileRules(
 
 /// Why a file cannot be sent, in words for the person; null when it can.
 String? fileProblem(PickedFile f, [FileRules rules = businessFiles]) {
+  // A photo is held to 10 MB everywhere (engine/media/chatfile.go).
+  if (f.type.startsWith('image/') && f.bytes.length > 10 << 20) return 'That photo is larger than 10 MB. Choose a smaller one.';
   if (f.bytes.length > rules.max) return 'This file is larger than ${rules.maxWords}.';
   // A program, or a document with macros, whatever its type says.
   if (RegExp(r'\.(exe|msi|bat|cmd|com|scr|ps1|sh|apk|app|dmg|jar|js|vbs|docm|xlsm|pptm|dotm)$', caseSensitive: false).hasMatch(f.name)) return rules.typesMessage;

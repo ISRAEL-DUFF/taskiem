@@ -17,8 +17,15 @@ const codeExpired = 'That code has expired: ask for a new one.';
 /// The way in's words when its code ran out while the name was typed.
 const yourCodeExpired = 'Your code has expired: ask for a new one.';
 
-/// Too many tries: a number locked, or too many asked for.
+/// Too many wrong tries: a number, or a PIN, locked for an hour.
 const tooMany = 'Too many tries. Wait an hour and try again.';
+
+/// Too fast: a limit that ends in a moment.
+const tooFast = 'Too many tries. Wait a minute and try again.';
+
+/// What a 429 says: the server's own sentence where it wrote one (it says
+/// how long), else that a minute is enough.
+String tooManyWords(String said) => RegExp('^[A-Z]').hasMatch(said.trim()) ? sentence(said) : tooFast;
 
 /// An account that is turned off, after a right code.
 const accountOff = 'This account can\'t sign in. Contact Taskiem.';
@@ -113,7 +120,8 @@ String sentence(String s) {
 /// What went wrong with a code (or a PIN), in plain words.
 String codeProblem(ApiError e) {
   final left = e.body['tries_left'];
-  if (e.has('locked') || e.status == 429) return tooMany;
+  if (e.has('locked')) return tooMany;
+  if (e.status == 429) return tooManyWords(e.message);
   if (e.has('sms_unavailable')) return 'We can\'t send codes by SMS here. Ask for the code on WhatsApp instead.';
   if (e.has('phone_signin_off')) return 'Signing in with a code to your phone is turned off for this account. Sign in with your email instead.';
   if (e.has('phone_invalid')) return notAPhone;

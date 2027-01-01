@@ -68,6 +68,9 @@ type bankMove struct {
 	// By and Via are who decided it and where ("Taskiem", "Payrolla"),
 	// when known.
 	By, Via string
+	// Note is why it was rejected, when typed in Taskiem (Payrolla's
+	// events do not carry it).
+	Note string
 }
 
 // eventBankEdit is the outbox's payroll item for an account change's
@@ -86,21 +89,23 @@ func payrollBankDecidedTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, m ba
 		return false, nil
 	}
 	m.By, m.Via, m.Employee = cutRunes(strings.TrimSpace(m.By), 120), cutRunes(strings.TrimSpace(m.Via), 60), cutRunes(strings.TrimSpace(m.Employee), 120)
+	m.Note = cutRunes(strings.TrimSpace(m.Note), 300)
 	var at time.Time
-	err := tx.QueryRow(ctx, `INSERT INTO payroll_run_changes (tenant_id, kind, subject_id, status, by_name, via, employee) VALUES ($1, 'bank_change', $2, $3, $4, $5, $6)
-		ON CONFLICT (tenant_id, kind, subject_id) DO UPDATE SET status = EXCLUDED.status, by_name = EXCLUDED.by_name, via = EXCLUDED.via,
+	err := tx.QueryRow(ctx, `INSERT INTO payroll_run_changes (tenant_id, kind, subject_id, status, by_name, via, employee, note) VALUES ($1, 'bank_change', $2, $3, $4, $5, $6, $7)
+		ON CONFLICT (tenant_id, kind, subject_id) DO UPDATE SET status = EXCLUDED.status, by_name = EXCLUDED.by_name, via = EXCLUDED.via, note = EXCLUDED.note,
 			employee = CASE WHEN payroll_run_changes.employee = '' THEN EXCLUDED.employee ELSE payroll_run_changes.employee END, changed_at = clock_timestamp()
 			WHERE payroll_run_changes.status = 'REPLACED' AND EXCLUDED.status <> 'REPLACED'
-		RETURNING changed_at`, tenant, m.Change, m.Status, m.By, m.Via, m.Employee).Scan(&at)
+		RETURNING changed_at`, tenant, m.Change, m.Status, m.By, m.Via, m.Employee, m.Note).Scan(&at)
 	if errors.Is(err, pgx.ErrNoRows) {
 		// Heard already (Taskiem's own decision, then Payrolla's events
 		// about it): who, where and whose are kept once known.
 		_, err := tx.Exec(ctx, `UPDATE payroll_run_changes SET
 				by_name = CASE WHEN by_name = '' AND status = $3 THEN $4 ELSE by_name END,
 				via = CASE WHEN via = '' AND status = $3 THEN $5 ELSE via END,
-				employee = CASE WHEN employee = '' THEN $6 ELSE employee END
-			WHERE tenant_id = $1 AND kind = 'bank_change' AND subject_id = $2 AND ((by_name = '' AND $4 <> '') OR (via = '' AND $5 <> '') OR (employee = '' AND $6 <> ''))`,
-			tenant, m.Change, m.Status, m.By, m.Via, m.Employee)
+				employee = CASE WHEN employee = '' THEN $6 ELSE employee END,
+				note = CASE WHEN note = '' AND status = $3 THEN $7 ELSE note END
+			WHERE tenant_id = $1 AND kind = 'bank_change' AND subject_id = $2 AND ((by_name = '' AND $4 <> '') OR (via = '' AND $5 <> '') OR (employee = '' AND $6 <> '') OR (note = '' AND $7 <> ''))`,
+			tenant, m.Change, m.Status, m.By, m.Via, m.Employee, m.Note)
 		return false, err
 	}
 	if err != nil {

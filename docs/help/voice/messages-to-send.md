@@ -32,7 +32,7 @@ This gives you time to see a wrong name or amount before your customer does.
 - "made, not sent": the invoice is already in your invoices. Only its sending waits.
 - **Will be made when you send**: nothing is made yet. It all happens when you press **Send**.
 - **Held**: the word beside it in the list under **Everything**.
-- **Run to check**: on the phone, an automation you asked for waits for **Run**.
+- **Run to check**: an automation you asked for waits for **Run**.
 
 ## Where to find it
 
@@ -107,7 +107,7 @@ Once it is sent, a message cannot be called back. An SMS also counts in your pla
 **On the web**
 
 1. Open the message.
-2. Press **Change first**. On a school reminder it is **Change it**.
+2. Press **Change first**. On a school reminder it is **Change what I heard**: it changes the words you said, not the message.
 3. Put your words right, such as "send Femi an invoice for 19,000".
 4. Press **Read it**.
 5. Read the new message, and press **Send**.
@@ -115,7 +115,7 @@ Once it is sent, a message cannot be called back. An SMS also counts in your pla
 **On the phone**
 
 1. Open the message.
-2. Tap **Change first**. On a school reminder it is **Change it**.
+2. Tap **Change first**. On a school reminder it is **Change what I heard**: it changes the words you said, not the message.
 3. Put your words right, and tap **Read it**.
 4. Read it again, and tap **Send**.
 
@@ -159,7 +159,7 @@ Say "run" and its name, such as "run Salary reminders". It does not start until 
 
 **On the web**
 
-1. Open it under **Voice**, **Questions**.
+1. Open it under **Voice**, **Questions**. The page says **Run to check**.
 2. Press **Run**, or **Don't run**.
 
 **On the phone**
@@ -171,7 +171,7 @@ Say "run" and its name, such as "run Salary reminders". It does not start until 
 
 1. Tap the button under the reply to start it, or the other one to leave it.
 
-**What happens next:** you see "Started Salary reminders. I will tell you when it finishes." It is never started by **Send the messages**. To ask later, say "did Salary reminders run".
+**What happens next:** you see "Started Salary reminders. I will tell you when it finishes." It is never started by **Send the messages**. To ask later, say "did Salary reminders run". An automation that is not published yet cannot run: Taskiem tells you so and starts nothing.
 
 **To undo it:** pressing **Don't run** starts nothing. After **Run**, what it already did cannot be undone from here.
 

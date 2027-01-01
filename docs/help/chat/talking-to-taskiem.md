@@ -97,7 +97,7 @@ Send Taskiem the same words on WhatsApp, Telegram or Slack.
 **How to write it**
 
 - Capital letters, extra spaces and a question mark or full stop at the end do not matter.
-- Write how many in figures: `sold 2 jollof rice cash`. "sold two jollof rice cash" is not understood.
+- Write how many in figures or in small numbers in words: `sold 2 jollof rice cash` or `sold two jollof rice cash`.
 - Write money as `45,000`, `45000`, `45k`, `1.5k`, `₦7,000` or `N7,000`.
 - Spell the names of your goods as you saved them. If you type `sold 2 jolof rice 7000 cash`, Taskiem says "Not in your products yet: jolof rice. The money is recorded; no stock is counted for it." Cancel, and type it again.
 - Say one thing in each message.
@@ -121,6 +121,7 @@ If Taskiem's AI reading is on for your business, it also understands words that 
 | `2 moi moi got spoilt`, `jollof rice don finish` | Asks, then corrects the count | Goods in and corrections (`stock/goods-in-and-corrections`) |
 | `how many jollof rice do we have left`, `stock indomie` | How many are left | The Stock page (`stock/stock-page`) |
 | `what is low` | What to buy again | Running out (`stock/running-out`) |
+| `how much is jollof rice`, `price of jollof rice` | Your price | Products (`shop/products`) |
 | `change the price of jollof rice to 3600` | Asks, then changes it | Products (`shop/products`) |
 | `any new orders?`, `orders today` | Your open orders, or today's | The Orders page (`orders/orders-page`) |
 | `who owes me`, `who dey owe me` | Your debtors | Debtors (who owes you) (`invoices/who-owes-you`) |
@@ -131,7 +132,7 @@ If Taskiem's AI reading is on for your business, it also understands words that 
 | `spent 12,000 on diesel`, `I paid 15k for fuel today` | Shows a card to check, then saves it | Cash and expenses (`money/expenses`) |
 | `cash in 20,000 till`, `cash out 3,000 float` | Asks, then writes it in your money log | Cash and expenses (`money/expenses`) |
 | `wetin I spend this week` | What you spent, by kind | Spending by label and profit (`money/spending`) |
-| `invoice Chidi 25,000 for 5 bags of rice` | Asks for Chidi's number or email, then asks before sending | Sending an invoice (`invoices/send-an-invoice`) |
+| `invoice Chidi 25,000 for 5 bags of rice` | Asks for Chidi's number or email, then asks before sending. With the number in the words, `invoice Chidi 0803 123 4567 25,000 for 5 bags of rice`, it only asks before sending | Sending an invoice (`invoices/send-an-invoice`) |
 | `which invoices have not been paid?` | Your unpaid invoices | Sending an invoice (`invoices/send-an-invoice`) |
 | `@Tunde count the float by 7am`, `tell Tunde to wash the van by 5pm` | Asks, then gives them the task | Give a task (`team/give-a-task`) |
 | `remind me tomorrow at 10 to call Bisi` | Asks, then sets the reminder | Words that work (`chat/words-that-work`) |
@@ -143,11 +144,9 @@ If Taskiem's AI reading is on for your business, it also understands words that 
 | `undo` | "I can't undo by typing. Open it and undo it there" | Open the sale, the money or the debt |
 | `record a sale` | Not understood | `sold` with the goods, the amount and how they paid, or `menu`, then **Sales** |
 | `jollof rice`, or `2 jollof rice` alone | Not understood | `how much is jollof rice`, `stock jollof rice` or `sold 2 jollof rice cash` |
-| `price of jollof rice` | Taskiem looks for a business of that name | `how much is jollof rice` |
 | `we need rice` | Not understood | `what is low`, or `order from` and your supplier's name |
 | `sold 3 rice cash`, when many goods have "rice" in the name | "More than one item matches" | The full name of the item |
-| `ok` or `yeah` after a sale | The question comes again | `yes` |
-| `pay` | Taskiem talks about paying for your Taskiem plan | `help pay` for the menu to pay people |
+| `ok` after a sale | The question comes again | `yes` |
 
 ### Say Yes or No to what Taskiem read back
 

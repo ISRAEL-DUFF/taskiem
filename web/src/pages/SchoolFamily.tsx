@@ -250,7 +250,7 @@ function PlanCard({ plan: p, approve, onChange }: { plan: PlanRequest; approve: 
               const body: Record<string, unknown> = { decision: deciding, note: note.trim() };
               if (deciding === "approved") body.instalments = instalmentsRequest(rows);
               const out = await post<{ sent?: FamilySent }>(`/v1/schools/plans/${p.id}`, body);
-              setSaid(`${deciding === "approved" ? "Approved" : "Declined"}. ${out.sent ? sentLine(out.sent) : ""}`);
+              setSaid(`${deciding === "approved" ? "Approved" : "Declined"}. ${out.sent ? sentLine(out.sent).replace("Copy the link below to pass it on.", "Tell the family yourself, or send them their link from the student's page.") : ""}`);
               setDeciding(undefined);
               onChange();
             }, false);

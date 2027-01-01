@@ -659,6 +659,12 @@ func ExportLog(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, from, to time.T
 // Transactions page's filters: in or out, an account, a status, matched
 // or not, a search); its dates are from and to.
 func ExportLogOf(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, from, to time.Time, f Filter, w io.Writer) error {
+	return ExportLogSaying(ctx, tx, tenant, from, to, f, nil, w)
+}
+
+// ExportLogSaying is ExportLogOf with the words of some movements given (a
+// person's own statement says who paid them and where each payment went).
+func ExportLogSaying(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, from, to time.Time, f Filter, words map[uuid.UUID]string, w io.Writer) error {
 	args := []any{tenant, from, to}
 	only := ""
 	if f.Narrowed() {
@@ -690,6 +696,9 @@ func ExportLogOf(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, from, to time
 		}
 		if dir == "out" {
 			amount = -amount
+		}
+		if said := words[id]; said != "" {
+			desc = said
 		}
 		_ = cw.Write([]string{day(at), id.String(), dir, kind, status, Naira(amount), Naira(fee), currency, text(channel), text(ref), text(desc), text(vendor), text(category), source, text(invoice), text(order), text(what)})
 	}

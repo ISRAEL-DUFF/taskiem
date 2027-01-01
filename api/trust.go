@@ -277,7 +277,7 @@ func (s *Server) TrustTick(ctx context.Context) error {
 		}
 		if suspended {
 			s.tellOwners(ctx, p.Tenant, "Your page is suspended while Taskiem checks it",
-				"Several people reported your page, so it is hidden until Taskiem looks at it, usually within a working day. To explain, reply APPEAL and your message.")
+				"Several people reported your page, so it is hidden until Taskiem looks at it, usually within a working day. To explain, send APPEAL and your message in your chat with Taskiem.")
 		}
 	}
 	return s.pauseOrders(ctx)
@@ -565,7 +565,7 @@ func (s *Server) opsDecideReview(w http.ResponseWriter, r *http.Request) {
 			if _, err := storefront.Reject(ctx, tx, rev.TenantID, req.Note); err != nil {
 				return err
 			}
-			tell = [2]string{"Your page needs changes", "Taskiem could not put your page live: " + req.Note + " Change it and publish again, or reply APPEAL and your message."}
+			tell = [2]string{"Your page needs changes", "Taskiem could not put your page live: " + req.Note + " Change it and publish again, or send APPEAL and your message in your chat with Taskiem."}
 		case (rev.Kind == "reports" || rev.Kind == "appeal") && approve:
 			if rev.PageStatus == "suspended" {
 				if _, err := storefront.Restore(ctx, tx, rev.TenantID); err != nil {
@@ -591,7 +591,7 @@ func (s *Server) opsDecideReview(w http.ResponseWriter, r *http.Request) {
 			if err := closeReportsTx(ctx, tx, rev.StorefrontID, "actioned", o.Actor()); err != nil {
 				return err
 			}
-			tell = [2]string{"Your page stays suspended", "Taskiem checked the reports about your page: " + req.Note + " Reply APPEAL and your message to explain."}
+			tell = [2]string{"Your page stays suspended", "Taskiem checked the reports about your page: " + req.Note + " To explain, send APPEAL and your message in your chat with Taskiem."}
 		case rev.Kind == "appeal":
 			tell = [2]string{"Your appeal was turned down", req.Note}
 		case rev.Kind == "business" && approve:
@@ -614,7 +614,7 @@ func (s *Server) opsDecideReview(w http.ResponseWriter, r *http.Request) {
 			if _, _, err := storefront.Suspend(ctx, tx, rev.TenantID, req.Note, o.Actor()); err != nil {
 				return err
 			}
-			tell = [2]string{"Your page is suspended", req.Note + " Change it, then reply APPEAL and your message."}
+			tell = [2]string{"Your page is suspended", req.Note + " Change it, then send APPEAL and your message in your chat with Taskiem."}
 		}
 		if approve && (rev.Kind == "first_publish" || rev.Kind == "edit" || rev.Kind == "catalogue") {
 			if _, err := tx.Exec(ctx, `UPDATE storefront_media SET moderation = 'approved' WHERE tenant_id = $1 AND moderation = 'unreviewed'`, rev.TenantID); err != nil {
@@ -908,7 +908,7 @@ func (s *Server) opsStorefrontAction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if action == "suspend" {
-		s.tellOwners(r.Context(), tenant, "Your page is suspended", req.Reason+" To explain, reply APPEAL and your message.")
+		s.tellOwners(r.Context(), tenant, "Your page is suspended", req.Reason+" To explain, send APPEAL and your message in your chat with Taskiem.")
 	} else {
 		s.tellOwnersGood(r.Context(), tenant, "Your page is back", "Taskiem restored your page.", "/storefront")
 	}

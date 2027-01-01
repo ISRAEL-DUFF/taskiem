@@ -77,6 +77,7 @@ import { toast } from "../toast";
 import { useConfirm } from "./ConfirmSheet";
 import { RecordingBar, useVoiceNote } from "./VoiceNote";
 import { wrongAsk } from "../lib/ridervoice";
+import { SaleSheet } from "./ChatSaleCard";
 import { VoiceTextarea, useVoiceTypeOn } from "../voiceType";
 import { setVoiceTypeOn } from "../lib/voiceType";
 
@@ -393,7 +394,8 @@ function VoiceCommands({ openId, changed = null, open }: { /** Set, empty or not
 /** One voice command: its recording, what was heard, why it waits, what
  * Taskiem did, and the one thing to do next. */
 function VoiceCommandPage({ onChanged }: { /** Given beside the list, which it tells of what was done. */ onChanged?: (id: string) => void }) {
-  const me = useAuth().me?.user?.id;
+  const { me: signedIn, can } = useAuth();
+  const me = signedIn?.user?.id;
   const { id = "" } = useParams();
   const navigate = useNavigate();
   const voice = useVoice();
@@ -422,6 +424,8 @@ function VoiceCommandPage({ onChanged }: { /** Given beside the list, which it t
   }, []);
   const [changing, setChanging] = useState(false);
   const [joining, setJoining] = useState(false);
+  // The sale it made, shown over the page as the chat's Sale card shows it.
+  const [sale, setSale] = useState(false);
   const [typing, setTyping] = useState(false);
   const [making, setMaking] = useState(false);
   const act = useAction();
@@ -734,7 +738,8 @@ function VoiceCommandPage({ onChanged }: { /** Given beside the list, which it t
             aria-label="What was said"
           />
         ) : (
-          <p className="hint">The recording is no longer kept.</p>
+          // Typed, or made from a note: there never was one of its own.
+          c.seconds > 0 && <p className="hint">The recording is no longer kept.</p>
         )}
         {several && c.all_words && (
           <>
@@ -900,7 +905,9 @@ function VoiceCommandPage({ onChanged }: { /** Given beside the list, which it t
           <>
             <h2 className="voice-heard-label">
               {c.state === "held"
-                ? c.made_id
+                ? c.action === "auto.run"
+                  ? "Runs when you tap Run"
+                  : c.made_id
                   ? "Made, waiting to be sent"
                   : "Will be made when you send"
                 : c.state === "waiting"
@@ -929,7 +936,14 @@ function VoiceCommandPage({ onChanged }: { /** Given beside the list, which it t
             </p>
           </div>
         )}
-        {made && c.state !== "ready_to_pay" && (
+        {c.made_kind === "sale" && c.made_id && can("table.read") && (
+          <p>
+            <button type="button" className="link" onClick={() => setSale(true)} data-testid="voice-sale">
+              See this sale
+            </button>
+          </p>
+        )}
+        {made && !(c.made_kind === "sale" && can("table.read")) && c.state !== "ready_to_pay" && (
           <p>
             <Link to={made}>
               {c.made_kind === "delivery_step"
@@ -1006,7 +1020,7 @@ function VoiceCommandPage({ onChanged }: { /** Given beside the list, which it t
                 disabled={busy}
                 onClick={() => setChanging(true)}
               >
-                {reminder ? "Change it" : "Change first"}
+                {reminder ? "Change what I heard" : "Change first"}
               </button>
             )}
             {c.state === "held" && (
@@ -1304,6 +1318,7 @@ function VoiceCommandPage({ onChanged }: { /** Given beside the list, which it t
           }}
         />
       )}
+      {sale && c.made_id && <SaleSheet id={c.made_id} onClose={() => (setSale(false), load.reload())} />}
       {joining && (
         <JoinModal
           onClose={() => setJoining(false)}
@@ -1528,6 +1543,8 @@ function JoinModal({
   // Those who owe, for one who keeps the debts: they may never have written.
   const { can } = useAuth();
   const books = can("invoice.manage");
+  // The customers are for who works with orders or keeps the debts.
+  const sees = books || can("storefront.manage") || can("order.handle");
   const owing = useLoad(
     () =>
       books
@@ -1598,7 +1615,9 @@ function JoinModal({
         />
       </Field>
       <ErrorBox error={error} />
-      {kind === "customer" && !words ? (
+      {kind === "customer" && !sees ? (
+        <p className="hint">Your role does not show customers. Ask who manages the business to join it, or join a product.</p>
+      ) : kind === "customer" && !words ? (
         <p className="hint">Type a name to find them.</p>
       ) : found.length === 0 ? (
         <p className="hint">Nothing found.</p>
@@ -1822,7 +1841,7 @@ export function VoiceSettingsPage() {
                   <span className="sub">
                     {s.on && s.available === false
                       ? "Not heard here yet: the microphone shows once it can be"
-                      : "The microphone in the side bar, for everyone in the business"}
+                      : "The microphone in the side bar, for everyone but those who work only the order desk"}
                   </span>
                 }
                 testid="voice-on"
@@ -1863,7 +1882,8 @@ export function VoiceSettingsPage() {
                 title="Remind me in the evening"
                 sub={
                   <span className="sub">
-                    Once, after closing, only when I have a question
+                    Once, after closing, only when I have a question. On or off
+                    for everyone in the business
                   </span>
                 }
                 testid="voice-evening"
@@ -1920,7 +1940,7 @@ export function VoiceSettingsPage() {
                   to="/settings/voice/languages"
                   icon="chat"
                   title="Languages"
-                  sub="What I hear and answer in, and voice notes on WhatsApp"
+                  sub="What I hear, write and answer in, also in your chats"
                   testid="voice-languages"
                 />
               )}
@@ -2135,17 +2155,17 @@ function CustomersVoice({ s, c, disabled, onChange }: { s: VoiceSettings; c: Cus
             <span className="sub">
               {s.on
                 ? "What they owe, is my order ready, where is my delivery: from their own records only"
-                : "Off while voice is off for the business"}
+                : "Voice is off for the business, but the questions they type are still answered while this is on"}
             </span>
           }
           testid="voice-customers-answer"
         >
           <label className="switch-line">
-            <input type="checkbox" checked={c.answer_at_once} disabled={disabled || !s.on} onChange={(e) => onChange({ ...c, answer_at_once: e.target.checked })} />
+            <input type="checkbox" checked={c.answer_at_once} disabled={disabled} onChange={(e) => onChange({ ...c, answer_at_once: e.target.checked })} />
             <span>Answer their own questions at once</span>
           </label>
         </Row>
-        <Row icon="members" title="Everything else" sub={<span className="sub">Comes to you, in words, with Play. An order or a promise to pay waits for your tap.</span>} />
+        <Row icon="members" title="Everything else" sub={<span className="sub">Comes to you, in words, with Play. On your WhatsApp number, an order or a promise to pay said in one also waits for your tap.</span>} />
         <Row
           icon="activity"
           title="Counted"
@@ -2487,7 +2507,7 @@ export function VoiceLanguagesPage() {
     t === "en" ||
     (l?.catalogues ?? []).some((c) => c.language === t && c.reviewed);
   const state = (t: string) =>
-    ready(t) ? "Ready" : "Beta: more waits for you to check";
+    ready(t) ? "Ready" : t === "pcm" ? "Beta: a sale is recorded at once, as in English" : "Beta: more waits for you to check";
   return (
     <>
       <p className="crumbs">
@@ -2497,7 +2517,7 @@ export function VoiceLanguagesPage() {
       </p>
       <PageHeader
         title="Languages"
-        description="The languages I hear and answer in. In a language still in beta, more of what you say waits for you to check."
+        description="The languages I hear and answer in. In Yorùbá, Hausa and Igbo, more of what you say waits for you to check."
       />
       <ErrorBox error={load.error ?? act.error} />
       {!l && !load.error && <Skeleton rows={3} />}

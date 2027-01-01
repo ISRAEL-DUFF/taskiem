@@ -57,7 +57,7 @@ The one who places the order needs a phone number on their account.
 | --- | --- |
 | Add, change or take out your own items | Everybody in the chat or group, while the basket is open |
 | Close, reopen, choose pickup or delivery, hand on, cancel, place | Only the one who holds the basket |
-| Take out somebody else's item | Only the one who holds the basket, on the web |
+| Take out somebody else's item | Only the one who holds the basket |
 | Take the basket over | Anybody, once the one who held it has left |
 | Pay for the whole order, or pay somebody else's share | Only the one who placed it |
 
@@ -112,7 +112,9 @@ Only the one who holds the basket can do this.
 
 **On the phone**
 
-You cannot do this on the phone. Ask the person to take it out, or use the web.
+1. Open the basket.
+2. Under the person's name, tap **Take out** and the item's name.
+3. Read the question and tap **Take it out**.
 
 **What happens next:** the total goes down for everybody. The person gets a notification that you took it out, if their notifications are on.
 
@@ -282,7 +284,7 @@ There is nothing to set up. You cannot set a time for a basket to close. If your
 | "You pay once the business accepts the order." | It has not answered yet. | Wait. The card changes when it accepts. |
 | "Something went wrong on our side." when you press **Pay my share** | It can be that the business's card payments stopped working after you placed the order. No money left you. | The one who placed the order asks the business to cancel it. Then start again with **I'll pay all**. If the business says that its card payments work, try once more. If it fails again, open **Settings** on **You**, go to **Help**, and ask a person at Taskiem. |
 | "Each pays their own share of this order: pay from the basket in your chat or group." | You pressed **Pay** in **Orders** for an order where each pays. | Open the basket in the chat and press **Pay my share**. |
-| The pay page says the business "will send you a way to pay here, or contact you about paying" | The business has no payment in Taskiem. | Pay as the business tells you in your chat with it. |
+| "This order can't be paid in the app. They will tell you how to pay." | The business has no payment in Taskiem. | Pay as the business tells you in your chat with it. |
 | "Paid after the order closed", and the business sends it back | Your share came after the order had lapsed or been cancelled. | Your money is with the business, and it must send it back. The one who placed the order writes to it. If it does not send it back, ask a person at Taskiem: **Settings** on **You**, then **Help**. Nobody can promise that the money will come back. |
 | "Not paid in time: the order lapsed" | Not all the shares were paid in time. | What was paid is for the business to send back. Start a new basket. |
 | "The price changed: the placer confirms it with the business" | The business set a new price. | The one who placed it answers in their chat with the business. |

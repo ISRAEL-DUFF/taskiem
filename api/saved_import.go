@@ -220,9 +220,9 @@ func (s *Server) importSaved(w http.ResponseWriter, r *http.Request, o savedOwne
 			what = "1 account's name is not checked yet"
 		}
 		if connected {
-			out["check_words"] = what + ": Check names on the Saved page checks them."
+			out["check_words"] = what + ": they are checked with the bank when an owner or admin opens the Saved page."
 		} else {
-			out["check_words"] = what + ": connect a payments account, then Check names on the Saved page checks them."
+			out["check_words"] = what + ": connect a payments account, and they are checked when an owner or admin opens the Saved page."
 		}
 	}
 	if len(notReached) > 0 {

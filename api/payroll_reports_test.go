@@ -77,7 +77,7 @@ func TestPayrollSettingsAndSchedules(t *testing.T) {
 	}
 	first := list[0].(map[string]any)
 	if first["kind"] != "paye" || first["title"] != "Tax (PAYE)" || first["to"] != "Lagos State Internal Revenue Service" || first["period_words"] != "November 2026" ||
-		first["state"] != "to_pay" || first["when"] != "Due 10 Dec" || first["people"] != float64(3) || first["run_id"] != run {
+		first["state"] != "to_pay" || first["when"] != "Due "+in2026("10 Dec") || first["people"] != float64(3) || first["run_id"] != run {
 		t.Fatalf("PAYE: %v", first)
 	}
 	var pension map[string]any
@@ -154,7 +154,7 @@ func TestPayrollSettingsAndSchedules(t *testing.T) {
 	}
 	w.send(t, num, whatsapptest.Text("pension schedule for november"))
 	s := lastSent(t, w.graph.Sent(num))
-	if !strings.Contains(s.Text, "Your pension schedule for November 2026: ₦") || !strings.Contains(s.Text, "3 people") || !strings.Contains(s.Text, "To pay by 7 Dec") ||
+	if !strings.Contains(s.Text, "Your pension schedule for November 2026: ₦") || !strings.Contains(s.Text, "3 people") || !strings.Contains(s.Text, "To pay by "+in2026("7 Dec")) ||
 		!strings.Contains(s.Text, "/payroll/schedules") || strings.Contains(s.Text, "PEN") || strings.Contains(s.Text, "Zainab") {
 		t.Fatalf("pension schedule in the chat: %q", s.Text)
 	}
@@ -169,7 +169,7 @@ func TestPayrollSettingsAndSchedules(t *testing.T) {
 
 	// Paid: said as paid.
 	f.Reports().Paid[run] = true
-	if l := owner.must(200, "GET", "/v1/payroll/schedules", nil)["schedules"].([]any); l[0].(map[string]any)["state"] != "paid" || l[0].(map[string]any)["when"] != "Paid 1 Dec" {
+	if l := owner.must(200, "GET", "/v1/payroll/schedules", nil)["schedules"].([]any); l[0].(map[string]any)["state"] != "paid" || l[0].(map[string]any)["when"] != "Paid "+in2026("1 Dec") {
 		t.Fatalf("paid: %v", l[0])
 	}
 

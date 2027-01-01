@@ -169,6 +169,20 @@ func TestPaySeveral(t *testing.T) {
 		t.Fatalf("lines 2 and 3: %v %v", l1, l2)
 	}
 
+	// A line by a saved name, what it says it is for, and one with no
+	// account: what it does say is kept.
+	lines = owner.must(200, "POST", "/v1/payment-batches/read", map[string]any{"text": "@bayo 45k for wages\nChidi 0987654321 GTBank 45k for wages\nMusa 5000"})["lines"].([]any)
+	l0, l1, l2 = lines[0].(map[string]any), lines[1].(map[string]any), lines[2].(map[string]any)
+	if l0["payee"] != "bayo" || l0["amount_kobo"] != float64(4500000) || l0["purpose"] != "wages" || l0["problem"] != nil {
+		t.Fatalf("a saved name: %v", l0)
+	}
+	if l1["name"] != "Chidi" || l1["purpose"] != "wages" || l1["amount_kobo"] != float64(4500000) || l1["problem"] != nil {
+		t.Fatalf("for wages: %v", l1)
+	}
+	if l2["name"] != "Musa" || l2["amount_kobo"] != float64(500000) || l2["problem"] == nil {
+		t.Fatalf("no account: %v", l2)
+	}
+
 	// Cancelled: what was not sent is let go.
 	c := owner.must(201, "POST", "/v1/payment-batches", map[string]any{"rows": []map[string]any{{"payee": "bayo", "amount_kobo": 100000}}})["batch"].(map[string]any)
 	if got := owner.must(200, "POST", "/v1/payment-batches/"+c["id"].(string)+"/cancel", nil)["batch"].(map[string]any); got["status"] != "cancelled" || got["count"] != float64(0) {

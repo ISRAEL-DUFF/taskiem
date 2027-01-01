@@ -57,7 +57,8 @@ describe("tasks", () => {
     expect(taskProblem({ ...f, what: "clean" })).toBe("Choose who it is for.");
     expect(taskProblem({ ...f, what: "clean", who: "user:u2", when: "by" })).toBe("Choose the time it is due.");
     const ok = { ...f, what: " clean the freezer ", who: "user:u2", when: "by" as const, time: "17:00", photo: true };
-    expect(taskProblem(ok)).toBeNull();
+    expect(taskProblem(ok, new Date("2026-11-09T15:00:00Z"))).toBeNull();
+    expect(taskProblem(ok, new Date("2026-11-09T16:02:00Z"))).toBe("That time has passed. Choose a later one.");
     expect(taskRequest(ok)).toEqual({ what: "clean the freezer", photo: true, to_user: "u2", due_at: "2026-11-09T16:00:00.000Z" });
     expect(taskRequest({ ...ok, who: "role:cashier", when: "week", day: "fri", time: "08:00" }, { kind: "order", id: "P-1" })).toEqual({
       what: "clean the freezer",

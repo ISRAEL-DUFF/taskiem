@@ -17,7 +17,7 @@ func TestAirtimeInWords(t *testing.T) {
 		"details": map[string]any{"type": "phone", "provider": "Glo", "number": "09051234567"}}})
 
 	got := taskiemSays(t, owner, "recharge N500 MTN airtime to @adeyemi")
-	for _, want := range []string{"₦500 airtime to @adeyemi: MTN", "4567", "aren't available on Taskiem yet"} {
+	for _, want := range []string{"₦500 airtime to @adeyemi: MTN", "4567", "Nothing was bought", "Receive money with Taskiem"} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("MTN: %q lacks %q", got, want)
 		}

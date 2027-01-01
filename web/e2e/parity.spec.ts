@@ -32,7 +32,7 @@ test.use({
 });
 
 /** What the server says when a code is asked for, whatever the number. */
-const CODE_SENT = "If this number is on a Taskiem account, we have sent a code to it on WhatsApp or Telegram.";
+const CODE_SENT = "If a Taskiem account can sign in with this number, a code is on its way to it on WhatsApp or Telegram. If none comes in a minute, sign in another way: no code goes to a chat linked less than a day ago, or for an account that signs in only with a passkey or a work account.";
 
 /** The screens the app copies: its name in the app's test, where the web
  * shows it, and, for a signed-in screen, the fixed answers it is shown with

@@ -58,6 +58,13 @@ func CodesTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) ([]Code, error) {
 	})
 }
 
+// HasCodeTx reports whether the business has a code of that word already.
+func HasCodeTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, code string) (bool, error) {
+	var has bool
+	err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM discount_codes WHERE tenant_id = $1 AND code = $2)`, tenant, storefront.CleanCode(code)).Scan(&has)
+	return has, err
+}
+
 // SetCodeTx makes a code, or changes the one of that word.
 func SetCodeTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, c Code, by string) (Code, error) {
 	word := storefront.CleanCode(c.Code)

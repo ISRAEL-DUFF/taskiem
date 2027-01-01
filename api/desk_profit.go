@@ -76,7 +76,12 @@ func (s *Server) deskNamesTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, p
 		if err != nil {
 			return err
 		}
-		for _, x := range list {
+		// One retired since keeps the row of what they delivered.
+		gone, err := s.Riders.ListTx(ctx, tx, tenant, riders.Filter{Retired: true})
+		if err != nil {
+			return err
+		}
+		for _, x := range append(list, gone...) {
 			names[x.ID.String()] = x.Name
 		}
 		for i, r := range p.Agents {
@@ -466,19 +471,31 @@ func (s *Server) listDeskCodes(w http.ResponseWriter, r *http.Request) {
 }
 
 // setDeskCode is POST /v1/desk/codes: a code made, or the one of that
-// word changed. An order form asks for a code once it is set to take
+// word changed (refused with "new": true, so adding a code never changes
+// one). An order form asks for a code once it is set to take
 // them (the form's options).
 func (s *Server) setDeskCode(w http.ResponseWriter, r *http.Request) {
 	p := principalFrom(r.Context())
-	in := desk.Code{Active: true}
+	var in struct {
+		desk.Code
+		New bool `json:"new"`
+	}
+	in.Active = true
 	if err := decodeBody(r, &in); err != nil {
 		s.fail(w, r, err)
 		return
 	}
 	var out desk.Code
 	if err := s.tx(r, func(tx pgx.Tx) error {
+		if in.New {
+			if has, err := desk.HasCodeTx(r.Context(), tx, p.TenantID, in.Code.Code); err != nil {
+				return err
+			} else if has {
+				return fmt.Errorf("%w: you have the code %s already. To change it, press Change on it in the list", errConflict, storefront.CleanCode(in.Code.Code))
+			}
+		}
 		var err error
-		if out, err = desk.SetCodeTx(r.Context(), tx, p.TenantID, in, p.Actor()); err != nil {
+		if out, err = desk.SetCodeTx(r.Context(), tx, p.TenantID, in.Code, p.Actor()); err != nil {
 			return err
 		}
 		return auditTx(r, tx, "desk.code_set", out.Code, map[string]any{"kind": out.Kind, "value": out.Value, "active": out.Active})

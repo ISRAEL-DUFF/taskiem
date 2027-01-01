@@ -94,7 +94,7 @@ To stop before the end, type `cancel`. Nothing is made.
 
 1. On **You**, press **Start something**.
 2. Choose **Workflows**.
-3. Type a name, or leave it empty. Left empty, it is called after you, such as "Chioma's workflows". Give it a name if you may start another, because the names will be the same.
+3. Type a name, or leave it empty. Left empty, it is called after you, such as "Chioma's workflows". The next one gets a number: "Chioma's workflows 2".
 4. Press **Start workflows**.
 
 **On the phone**
@@ -127,7 +127,7 @@ To stop before the end, type `cancel`. Nothing is made.
 | Choice | Parts that are on at first |
 | --- | --- |
 | **I sell things** | Online shop, Orders, Stock, Money and invoices, Linked businesses |
-| **I bill customers for a service** (on the phone, **I bill for a service**) | Money and invoices, Linked businesses |
+| **I bill customers for a service** | Money and invoices, Linked businesses |
 | **I deliver for businesses** | Orders, Linked businesses |
 | **I run a school** | Schools |
 
@@ -150,14 +150,14 @@ Nobody else is told that you started something. If you did it in chat, Taskiem's
 
 | What you see | What it means, and what to do |
 | --- | --- |
-| "the business name needs 2 to 80 characters, and no links or email addresses" | Write the name in words. "www.chioma.com" is refused; "Chioma Fabrics" is fine. |
-| "the name needs 2 to 80 characters, and no links or email addresses" | The same, for workflows. |
+| "The business name needs 2 to 80 characters, and no links or email addresses" | Write the name in words. "www.chioma.com" is refused; "Chioma Fabrics" is fine. |
+| "The name needs 2 to 80 characters, and no links or email addresses" | The same, for workflows. |
 | "A business name needs 2 to 80 characters, and no links or email addresses. What is your business called?" in chat | Type another name. |
 | "Give your business a name." on the phone | Type the name. |
 | "Choose what your business does." on the phone | Tap one of the four. |
-| "you have started the most businesses and workspaces for one day: try again tomorrow" | You started 5 today. Wait until tomorrow. |
+| "You have started 5 today, the most in one day. Try again tomorrow" | You started 5 today. Wait until tomorrow. |
 | "This number has made 3 businesses today, the most for one day. Try again tomorrow." in chat | Wait until tomorrow. |
-| "you signed in with your organisation's single sign-on: sign in another way to start something" | Sign out, then sign in with your phone number, email or passkey. |
+| "You signed in with your company's single sign-on. Sign in another way to start something" | Sign out, then sign in with your phone number, email or passkey. |
 | "this session has ended: sign in again" | Sign in again. Look in **Your businesses** before you start it a second time. It may have been made. |
 | "You’re offline. Try again when you’re back online." | Turn on your data or Wi-Fi. |
 | **Add a way to sign in on a new phone** fills the page | Your business was made. Add an email, a password or a passkey, and it opens. To do it later, press **Back to your own chats**. |

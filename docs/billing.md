@@ -23,7 +23,7 @@ Taskiem sells flat-priced plans (spec 16): a monthly or annual fee per tier, nev
 | `TASKIEM_BILLING_PAYSTACK_SECRET_KEY` | — | The **platform's** Paystack secret key (the merchant account Taskiem is paid into; never a tenant's connection). Also verifies Paystack's webhook signatures |
 | `TASKIEM_BILLING_FLUTTERWAVE_SECRET_KEY`, `TASKIEM_BILLING_FLUTTERWAVE_WEBHOOK_HASH` | — | The platform's Flutterwave secret key and the secret hash set on its dashboard |
 | `TASKIEM_BILLING_PAYSTACK_URL`, `TASKIEM_BILLING_FLUTTERWAVE_URL` | the providers' APIs | Tests only |
-| `TASKIEM_SMTP_URL`, `TASKIEM_ALERT_FROM` | — | Dunning and receipts by email (the same mail settings as alerts); without them only the in-app banner tells tenants |
+| `TASKIEM_SMTP_URL`, `TASKIEM_ALERT_FROM` | — | Dunning and receipts by email (the same mail settings as alerts); without them the banner, the bell, the phone and the linked chat tell the owners |
 | `TASKIEM_PUBLIC_URL` | — | Checkout return links and links in emails |
 
 4. In the provider's dashboard set the webhook URL to `https://<api host>/v1/billing/webhooks/paystack` (or `/flutterwave`). It is on the API, not the edge.
@@ -79,7 +79,7 @@ A payment whose verified amount or currency differs from its invoice is recorded
 | --- | --- |
 | Trial | Everything the trial plan allows, for `trial_days`. Choose a plan and pay before it ends |
 | Active | Paid for the period. Renewals are charged to the saved card, or invoiced |
-| Past due | An invoice is unpaid (choosing another plan replaces the invoice, over the same period). Everything keeps working until the grace period ends; reminders by email |
+| Past due | An invoice is unpaid (choosing another plan replaces the invoice, over the same period). Everything keeps working until the grace period ends; reminders by email, and to the owners in Taskiem (bell, phone, linked chat) |
 | Degraded | Still unpaid after the grace period: reports and automations pause (402 `billing_degraded`), and [the essentials](#an-unpaid-plan) go on. Runs already running, approvals, signals, timers and reconciliation continue, so no payment in flight is stranded. Paying restores service at once |
 | Cancelled | Ended at the period end you asked for. Workflows and history are kept; reports and automations pause until you choose a plan, and [the essentials](#an-unpaid-plan) go on |
 | Comped | Granted by the operator |
@@ -117,6 +117,7 @@ For developers: the code that starts a run says what it is (`runtime.StartReques
 | `GET /v1/billing/invoices/{id}` | `billing.manage` | An invoice; `?format=html` for a printable page |
 | `POST /v1/billing/checkout` | `billing.manage` | `{plan, interval, email, channels, provider}` subscribe from a trial or after cancelling, or pay what is owed (`{invoice}`, or nothing while past due): returns `checkout_url` |
 | `POST /v1/billing/plan` | `billing.manage` | `{plan, interval}`: returns `effective` (`now`, `on_payment` with `checkout_url`, `period_end`), and `card_refused` with a `checkout_url` where the saved card was refused; the plan in use again undoes a move waiting for the period's end; 409 `downgrade_blocked` with `blockers` |
+| `DELETE /v1/billing/card` | `billing.manage` | Forget the saved card: each bill is paid by hand from then on |
 | `POST /v1/billing/cancel` | `billing.manage` | Cancel at period end (at once where a bill is unpaid, which is closed); `{resume: true}` undoes it |
 | `POST /v1/billing/payments/{reference}/check` | `billing.manage` | Asks the provider now how a payment went (the page a payer comes back to): `status`, `amount_kobo` |
 | `POST /v1/billing/webhooks/{provider}` | provider signature | Paystack `charge.success`, Flutterwave `charge.completed` |

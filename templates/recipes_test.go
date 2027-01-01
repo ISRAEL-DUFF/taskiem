@@ -7,6 +7,7 @@ import (
 	"testing"
 	"testing/fstest"
 
+	"github.com/israel-duff/taskiem/engine/expr"
 	"github.com/israel-duff/taskiem/engine/wd"
 	"github.com/israel-duff/taskiem/engine/wdcheck"
 	"github.com/israel-duff/taskiem/templates"
@@ -129,5 +130,45 @@ func TestRecipes(t *testing.T) {
 	 "definition":{"schema":"wd/v1","id":"wf_x","version":1,"name":"X","trigger":{"type":"manual"},"steps":[{"id":"a","type":"transform","config":{"output":{}}}]}}`)
 	if _, err := templates.Load(fstest.MapFS{"library/x.json": {Data: bad}}); err == nil || !strings.Contains(err.Error(), "companion") {
 		t.Errorf("a companion without a recipe: %v", err)
+	}
+}
+
+// The daily report's day is Nigeria's, from midnight, and its total reads
+// as naira.
+func TestDailyReportDayAndTotal(t *testing.T) {
+	tpl, _ := templates.Default().Get("tool-daily-report")
+	vals := tpl.Examples()
+	comp, err := tpl.InstantiateCompanion(vals)
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc, _ := expr.DecodeJSON(comp)
+	at := func(p string) string {
+		v, ok := expr.At(doc, p)
+		if s, isText := v.(string); ok && isText {
+			return strings.TrimPrefix(s, "=")
+		}
+		t.Fatalf("no text at %s: %v", p, v)
+		return ""
+	}
+	e := expr.MustNew()
+	eval := func(p string, act map[string]any) any {
+		v, err := e.Eval(at(p), act)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return v
+	}
+	// Half past midnight on 2 January in Lagos is still the 1st in UTC.
+	if v := eval("/steps/0/input/filters/0/value", map[string]any{"run": map[string]any{"started_at": "2027-01-01T23:30:00Z"}}); v != "2027-01-02T00:00:00+01:00" {
+		t.Errorf("the day starts at %v", v)
+	}
+	for total, want := range map[float64]string{0: "₦0", 950: "₦950", 6500: "₦6,500", 45000: "₦45,000", 1250000: "₦1,250,000", 2034567890: "₦2,034,567,890"} {
+		rows := map[string]any{"today": map[string]any{"output": map[string]any{"rows": []any{map[string]any{"amount": total}, map[string]any{"what": "no amount"}}}}}
+		naira := eval("/steps/1/config/output/naira", map[string]any{"steps": rows})
+		rows["total"] = map[string]any{"output": map[string]any{"naira": naira}}
+		if v := eval("/steps/2/input/message", map[string]any{"steps": rows}); v != "2 today, "+want+" in all." {
+			t.Errorf("%v: %v", total, v)
+		}
 	}
 }

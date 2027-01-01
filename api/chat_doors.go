@@ -341,7 +341,7 @@ func (s *Server) linkChat(w http.ResponseWriter, r *http.Request) {
 	// did not mean is seen while the new chat can still open nothing.
 	user, home := p.UserID, p.TenantID
 	s.background(ctx, "chat linked told", func(ctx context.Context) {
-		body := fmt.Sprintf("A chat was just linked to your Taskiem account: %s. It can now act as you in chat. For the first 24 hours it cannot send links to sign in on the web or to choose a password.\n\nIf you did not link it, unlink it at once in Account, under %s.", what, map[string]string{"whatsapp": "WhatsApp", "telegram": "Telegram", "slack": "Slack"}[channel])
+		body := fmt.Sprintf("A chat was just linked to your Taskiem account: %s. It can now act as you in chat. For the first 24 hours it cannot send links to sign in on the web or to choose a password.\n\nIf you did not link it, unlink it at once: on the web in Account, under %s; in the app in Settings, Chats you work from.", what, map[string]string{"whatsapp": "WhatsApp", "telegram": "Telegram", "slack": "Slack"}[channel])
 		s.tellPersonBut(ctx, user, home, channel, func(l lang.Tag) string { return tr(l, "door.linked_told", "chat", what) }, "A chat was linked to your Taskiem account", body)
 	})
 	writeJSON(w, http.StatusOK, map[string]any{"channel": channel, "linked": true})
@@ -620,6 +620,9 @@ func (s *Server) waEmail(ctx context.Context, c *chat, arg string) error {
 		return c.say(ctx, s, c.t("door.email_is", "email", current))
 	}
 	if strings.TrimSpace(arg) == "" {
+		if !emailPlaceholder(current) {
+			return c.say(ctx, s, c.t("door.email_unconfirmed", "email", current))
+		}
 		return c.say(ctx, s, c.t("door.email_ask"))
 	}
 	if !s.mailOn() {
@@ -665,22 +668,58 @@ func (s *Server) waPlan(ctx context.Context, c *chat) error {
 	}
 	sub, plan := ov.Subscription, ov.Plan
 	price := billing.Naira(plan.MonthlyKobo)
+	const day = "2 January 2006"
 	var text string
 	switch {
 	case sub == nil:
 		return c.say(ctx, s, c.t("door.plan_partner", "plan", plan.Name))
+	case sub.Status == billing.StatusComped:
+		return c.say(ctx, s, planGiven(c, sub, plan))
+	case sub.CancelAtPeriodEnd && (sub.Status == billing.StatusTrial || sub.Status == billing.StatusActive):
+		ends := sub.PeriodEnd
+		if sub.Status == billing.StatusTrial && sub.TrialEnd != nil {
+			ends = *sub.TrialEnd
+		}
+		return c.say(ctx, s, c.t("door.plan_ending", "plan", plan.Name, "date", ends.Format(day)))
+	case sub.Status == billing.StatusCancelled:
+		text = c.t("door.plan_ended", "plan", plan.Name)
 	case sub.Status == billing.StatusTrial && sub.TrialEnd != nil:
 		days := int(math.Ceil(time.Until(*sub.TrialEnd).Hours() / 24))
 		text = c.t("door.plan_trial", "plan", plan.Name, "days", strconv.Itoa(max(days, 0)), "price", price)
 	case sub.Status == billing.StatusPastDue || sub.Status == billing.StatusDegraded:
 		text = c.t("door.plan_due", "plan", plan.Name)
 	default:
-		text = c.t("door.plan_active", "plan", plan.Name, "price", price, "date", sub.PeriodEnd.Format("2 January 2006"))
+		id := "door.plan_active"
+		if sub.Interval == billing.IntervalAnnual {
+			id, price = "door.plan_active_year", billing.Naira(plan.Price(sub.Interval))
+		}
+		text = c.t(id, "plan", plan.Name, "price", price, "date", sub.PeriodEnd.Format(day))
 	}
 	if sub.Status != billing.StatusActive && c.p.Can(PermBillingManage) {
 		return c.say(ctx, s, text, whatsapp.Button{ID: "plan:pay", Title: c.t("door.button_pay")})
 	}
 	return c.say(ctx, s, text)
+}
+
+// planGiven is what a plan Taskiem gave free says of itself.
+func planGiven(c *chat, sub *billing.Subscription, plan billing.Plan) string {
+	if sub.CompUntil != nil {
+		return c.t("door.plan_given_until", "plan", plan.Name, "date", sub.CompUntil.Format("2 January 2006"))
+	}
+	return c.t("door.plan_given", "plan", plan.Name)
+}
+
+// planToPay reports whether the plan has something for this person to pay.
+func (s *Server) planToPay(ctx context.Context, c *chat) bool {
+	if !s.Billing.On() || !c.p.Can(PermBillingManage) {
+		return false
+	}
+	ov, err := s.Billing.Overview(ctx, c.tenant.ID)
+	if err != nil {
+		return true // waPay says what went wrong
+	}
+	sub := ov.Subscription
+	return sub == nil || sub.Status != billing.StatusComped && sub.Status != billing.StatusActive
 }
 
 // waPay answers Pay (or "pay you@example.com"): a checkout link, the
@@ -692,6 +731,16 @@ func (s *Server) waPay(ctx context.Context, c *chat, email string) error {
 	}
 	if !s.Billing.On() {
 		return c.say(ctx, s, c.t("door.plan_off"))
+	}
+	// A plan paid for or given free has nothing to pay for here.
+	ov, err := s.Billing.Overview(ctx, c.tenant.ID)
+	if err != nil {
+		return err
+	}
+	if sub := ov.Subscription; sub != nil && sub.Status == billing.StatusComped {
+		return c.say(ctx, s, planGiven(c, sub, ov.Plan))
+	} else if sub != nil && sub.Status == billing.StatusActive {
+		return c.say(ctx, s, c.t("door.pay_nothing"))
 	}
 	if email != "" {
 		e, _, ok := signupEmail(email)
@@ -723,7 +772,13 @@ func (s *Server) waPay(ctx context.Context, c *chat, email string) error {
 	case out.Paid || out.CheckoutURL == "":
 		return c.say(ctx, s, c.t("door.pay_nothing"))
 	}
-	return s.chatLinkSay(ctx, c, c.t("door.pay_link", "amount", billing.Naira(out.Invoice.TotalKobo)), c.t("door.button_pay"), out.CheckoutURL)
+	text := c.t("door.pay_link", "amount", billing.Naira(out.Invoice.TotalKobo))
+	// During the free days: what is being paid for, that there are other
+	// plans, and that the free days end with it.
+	if sub := ov.Subscription; sub != nil && sub.Status == billing.StatusTrial {
+		text = c.t("door.pay_trial", "plan", ov.Plan.Name) + "\n\n" + text
+	}
+	return s.chatLinkSay(ctx, c, text, c.t("door.button_pay"), out.CheckoutURL)
 }
 
 // chatLinkSay says text with a web address: on its own line where the

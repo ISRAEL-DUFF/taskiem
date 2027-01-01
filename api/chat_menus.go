@@ -31,6 +31,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/israel-duff/taskiem/engine/db"
+	"github.com/israel-duff/taskiem/engine/lang"
 	"github.com/israel-duff/taskiem/engine/saved"
 	"github.com/israel-duff/taskiem/engine/whatsapp"
 )
@@ -60,6 +61,9 @@ type chatMenuMsg struct {
 	Pick   string            `json:"pick,omitempty"`
 	Values map[string]string `json:"values,omitempty"`
 	Tip    string            `json:"tip,omitempty"`
+	// Head is "What would you like to do?" in the chat's language, when
+	// it is not English.
+	Head string `json:"head,omitempty"`
 }
 
 // chatMenuState is a numbered menu waiting for a number (the channels
@@ -99,6 +103,9 @@ func (c *chat) cards() bool { return c.ch != nil && c.ch.Name() == "web" && !isV
 // list, its numbers kept for the answer.
 func (s *Server) sayMenu(ctx context.Context, c *chat, m chatMenuMsg) error {
 	if c.cards() {
+		if c.lang.Tag != lang.EN && c.lang.Tag != "" {
+			m.Head = c.t("menu.what_do")
+		}
 		if c.note != "" {
 			note := c.note
 			c.note = ""

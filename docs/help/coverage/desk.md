@@ -16,10 +16,11 @@ What the desk is, turning it on, and how orders reach the people who call buyers
 | Call the buyer | Action | Desk, an order, the phone number | Desk, an order, "Tap to call" | The number is on the card | `desk/order-desk.md` | Written | `web:pages/Desk#DeskOrderOpen` `phone:app/sales_desk#DeskOrderPage` |
 | A sales person's own last 30 days | Screen | Desk, top of the page | No | In the morning summary | `desk/order-desk.md` | Written | `web/src/pages/Desk.tsx` `api/desk_briefing.go` |
 | How many orders were confirmed in 7 days, and how fast the first call was | Screen | Desk, top of the page, for managers | No | In the morning summary | `desk/order-desk.md` | Written | `web/src/pages/Desk.tsx` |
-| Link your WhatsApp or Telegram to get your orders there | Action | Desk (sales person), "Get your orders in your chat" | No | No | `desk/order-desk.md` | Written | `web/src/pages/Desk.tsx` |
+| Link your WhatsApp or Telegram to get your orders there | Action | Desk (sales person), "Get your orders in your chat" | Desk, "Get your orders in your chat" | No | `desk/order-desk.md` | Written | `web/src/pages/Desk.tsx` |
+| Stop or start your own morning summary, for a person who is only a sales person | Setting | Desk, "Get your orders in your chat", "Send me the morning summary" | Desk, "Morning summary" | No | `desk/order-desk.md` | Written | `api:PUT /v1/desk/briefing` `web:pages/Desk#DeskBriefing` `phone:app/sales_desk#SalesDeskScreen` |
 | A new order is given to you | Message | Bell, but a person who is only a sales person has no bell | Bell, but a person who is only a sales person has no bell | A card with Confirmed, Not reached and More, on WhatsApp, Telegram or Slack; else in the Taskiem chat, for a person who has another role too | `desk/order-desk.md` | Written | `bell:api/desk_work#deskTell` |
-| An order was passed on because nobody opened it for 30 minutes, told to managers | Message | Bell | Bell | No | `desk/order-desk.md` | Written | `bell:api/desk_work#deskTickTenant` |
-| An order was given on because the person may no longer work the desk, told to managers | Message | Bell | Bell | No | `desk/order-desk.md` | Written | `bell:api/desk_work#deskTickTenant` |
+| An order was passed on because nobody opened it for 30 minutes, told to managers | Message | Bell | Bell | To managers, in the chat each linked | `desk/order-desk.md` | Written | `bell:api/desk_work#deskTickTenant` |
+| An order was given on because the person may no longer work the desk, told to managers | Message | Bell | Bell | To managers, in the chat each linked | `desk/order-desk.md` | Written | `bell:api/desk_work#deskTickTenant` |
 | The desk in the morning summary: orders to call, delivered, adverts, cash with riders and what is running out | Message | No | No | On WhatsApp or Telegram, from 7:00 | `desk/order-desk.md` | Written | `engine/desk/briefing.go` `api/desk_briefing.go` |
 | An order not opened in 30 minutes passes to the next person, between 8am and 8pm, once round | Limit | The same | The same | The same | `desk/order-desk.md` | Written | `api/desk_work.go` |
 | An order nobody answers lapses after 3 days, and no order waits longer than 14 days | Limit | The same | The same | The same | `desk/order-desk.md` | Written | `engine/desk/desk.go` |
@@ -58,12 +59,14 @@ An order a rider could not deliver: sending it again or closing it.
 | Send it out on another day ("Try on a day") | Action | Desk, an order, "Try on a day", "Send it out that day" | Desk, an order, "Try on a day", then the day | Tap "Try tomorrow" | `desk/failed-deliveries.md` | Written | `api:POST /v1/desk/orders/{reference}/delivery` |
 | Close it, which cancels the order ("Close it") | Action | Desk, an order, "Close it" | Desk, an order, "Close it" | Tap "Close it" | `desk/failed-deliveries.md` | Written | `api:POST /v1/desk/orders/{reference}/delivery` |
 | A rider could not deliver your order, and why, told to its sales person | Message | Bell, but a person who is only a sales person has no bell | Bell, but a person who is only a sales person has no bell | With Try again, Try tomorrow and Close it, on WhatsApp, Telegram or Slack | `desk/failed-deliveries.md` | Written | `bell:api/desk_work#DeskCouldNot` `bell:api/desk_work#deskSend` |
-| An order failed twice, or failed once and has nobody on the desk, told to managers | Message | Bell | Bell | No | `desk/failed-deliveries.md` | Written | `bell:api/desk_work#DeskCouldNot` |
+| An order failed twice, or failed once and has nobody on the desk, told to managers | Message | Bell | Bell | To managers, in the chat each linked | `desk/failed-deliveries.md` | Written | `bell:api/desk_work#DeskCouldNot` |
+| A delivery failed once and nobody decided for a day, told to managers and its sales person | Message | Bell | Bell | In the chat each linked | `desk/failed-deliveries.md` | Written | `bell:api/desk_work#deskFailedIdleTx` |
+| The buyer is told the new day of a delivery that failed | Message | No | No | By SMS or email, or the chat they ordered in | `desk/failed-deliveries.md` | Written | `api/desk_work.go` |
 | An order that was to go out again could not be offered to a rider | Message | Bell | Bell | With Try again and Close it | `desk/failed-deliveries.md` | Written | `bell:api/desk_work#deskSend` |
 | After two failed deliveries only a manager sends it out again; with no word for a day it closes | Limit | The same | Only on the web | The same | `desk/failed-deliveries.md` | Written | `engine/desk/desk.go` |
 | Try again and Try on a day ask the rider who had it last, or another one if they no longer ride for you | Limit | The same | The same | The same | `desk/failed-deliveries.md` | Written | `api/desk_work.go` |
 | The buyer is told when an order closes after a failed delivery, and nothing when a delivery fails | Limit | The same | The same | The same | `desk/failed-deliveries.md` | Written | `api/desk_work.go` |
-| An order closed by itself, after three days without an answer or two failed deliveries, told to managers and its sales person | Message | Bell | Bell | No | `desk/failed-deliveries.md` | Written | `bell:api/desk_work#deskEnded` |
+| An order closed by itself, after three days without an answer or two failed deliveries, told to managers and its sales person | Message | Bell | Bell | In the chat each linked | `desk/failed-deliveries.md` | Written | `bell:api/desk_work#deskEnded` |
 
 ## Repeat and blocked buyers
 
@@ -74,6 +77,7 @@ Orders held or marked because of the number they came from.
 | Block a number from an order ("Block this number") | Action | Desk, an order, "Block this number" | No | No | `desk/blocked-numbers.md` | Written | `api:POST /v1/desk/orders/{reference}/block` `web:pages/Desk#DeskOrderOpen` |
 | Block a number by typing it | Action | Desk, Blocked numbers, "Block a number" | No | No | `desk/blocked-numbers.md` | Written | `api:POST /v1/desk/blocked` `web:pages/Desk#DeskBlockedList` |
 | Take a number off the blocked list | Action | Desk, Blocked numbers, "Take off the list" | No | No | `desk/blocked-numbers.md` | Written | `api:DELETE /v1/desk/blocked/{id}` `web:pages/Desk#DeskBlockedList` |
+| Keep two orders that look the same as two ("They are two orders") | Action | Desk, an order, "They are two orders" | No | No | `desk/blocked-numbers.md` | Written | `api:POST /v1/desk/orders/{reference}/release` `web:pages/Desk#DeskOrderOpen` |
 | Let through an order from a blocked number | Action | Desk, Held, an order, "Let it through" | No | No | `desk/blocked-numbers.md` | Written | `api:POST /v1/desk/orders/{reference}/release` `web:pages/Desk#DeskOrderOpen` |
 | A mark on an order: the same order again, earlier orders not taken, or let through from a blocked number | Screen | Desk, an order | Desk, an order | On the order's card | `desk/blocked-numbers.md` | Written | `web/src/lib/desk.ts` `mobile/lib/app/sales_desk.dart` `engine/desk/desk.go` |
 | An order from a blocked number that is not let through in 3 days lapses | Limit | Desk, Held | No | No | `desk/blocked-numbers.md` | Written | `web:pages/Desk#DeskBlockedList` |
@@ -116,7 +120,7 @@ Words buyers type on an order form to pay less.
 | A code is 3 to 20 letters and numbers | Limit | Add a code | No | No | `desk/discount-codes.md` | Written | `engine/desk/codes.go` |
 | A buyer types a code when ordering ("Have a code?") | Action | The shop's order form | The shop's order form, in the browser | No | `desk/discount-codes.md` | Written | `engine/publicweb/packages.go` |
 | A code is refused ("That code cannot be used.") | Message | The shop's order form | The shop's order form, in the browser | No | `desk/discount-codes.md` | Written | `engine/publicweb/packages.go` |
-| Change a code (adding the same word again replaces it) | Action | Add a code, the same word | No | No | `desk/discount-codes.md` | Written | `api:POST /v1/desk/codes` |
+| Change what a code takes off, its last day or its limit | Action | Discount codes, "Change" | No | No | `desk/discount-codes.md` | Written | `api:POST /v1/desk/codes` |
 | A code for some products only | Action | No | No | No | `desk/discount-codes.md` | Written | `engine/desk/codes.go` |
 | A business keeps up to 200 codes | Limit | Add a code | No | No | `desk/discount-codes.md` | Written | `engine/desk/codes.go` |
 
@@ -136,7 +140,7 @@ Bringing in orders from WooCommerce, another tool or a file.
 | Bring in orders from a file ("Bring in a file") | Action | Orders from other tools, "Bring in a file" | No | No | `desk/orders-from-other-tools.md` | Written | `api:POST /v1/desk/orders/import` `web:pages/DeskMore#DeskInbound` |
 | A file is a CSV of at most 500 orders and 1 MB | Limit | Bring in a file | No | No | `desk/orders-from-other-tools.md` | Written | `api/desk_inbound.go` |
 | Which WooCommerce orders are taken, and which are left | Limit | No | No | No | `desk/orders-from-other-tools.md` | Written | `api/desk_inbound.go` |
-| An order from another tool could not come in, or was cancelled there, told to managers | Message | Bell | Bell | No | `desk/orders-from-other-tools.md` | Written | `bell:api/desk_inbound#inboundOrder` |
+| An order from another tool could not come in, or was cancelled there, told to managers | Message | Bell | Bell | To managers, in the chat each linked | `desk/orders-from-other-tools.md` | Written | `bell:api/desk_inbound#inboundOrder` |
 | The columns of a file, and why a row could not be read | Screen | Orders from other tools, after "Bring in a file" | No | No | `desk/orders-from-other-tools.md` | Written | `api/desk_inbound.go` |
 | A business has at most 10 links | Limit | Add a link for a tool | No | No | `desk/orders-from-other-tools.md` | Written | `api/desk_inbound.go` |
 | An order from another tool has at most 50 lines and 256 KB | Limit | No | No | No | `desk/orders-from-other-tools.md` | Written | `engine/storefront/outside.go` `api/desk_inbound.go` |
@@ -158,7 +162,8 @@ Riders who keep some of your goods: sending stock, counting it, and taking it ba
 | Count what a rider holds (only downwards; the rest is lost) | Action | Agents, a rider, "Count" | No | No | `desk/agents.md` | Written | `api:POST /v1/desk/agents/{rider}/count` `web:pages/DeskAgents#ChangeHolding` |
 | Take stock back from a rider | Action | Agents, a rider, "Take back" | No | No | `desk/agents.md` | Written | `api:POST /v1/desk/agents/{rider}/return` `web:pages/DeskAgents#ChangeHolding` |
 | Stock is on its way to a rider | Message | No | No | To the rider on WhatsApp or Telegram, with "It arrived" and "Not all came" | `desk/agents.md` | Written | `api/desk_agents.go` |
-| A rider says not all the stock came, told to managers | Message | Bell | A notification, where alerts are on | No | `desk/agents.md` | Written | `bell:api/desk_agents#riderStockPress` |
+| A rider says not all the stock came, told to managers | Message | Bell | A notification, where alerts are on | To managers, in the chat each linked | `desk/agents.md` | Written | `bell:api/desk_agents#riderStockPress` |
+| Stock recorded as lost, told to the rider | Message | No | No | The rider's chat | `desk/agents.md` | Written | `api/desk_agents.go` |
 | At most 1,000,000 of an item in one sending | Limit | Send stock | No | No | `desk/agents.md` | Written | `engine/riderstock/riderstock.go` |
 | How well a rider delivers in the last 30 days, and the stock they lost | Screen | Agents, "Your riders" | No | No | `desk/agents.md` | Written | `web/src/lib/agents.ts` |
 | How many days a rider's stock will last ("7 days left at their pace") | Screen | Agents, a rider's item | No | No | `desk/agents.md` | Written | `web/src/lib/daysleft.ts` |
@@ -222,7 +227,7 @@ A link for each advert or marketer, and what you spent on it.
 | A source's name is at most 80 letters, and a business keeps up to 200 | Limit | Add a source | No | No | `desk/adverts-and-marketers.md` | Written | `engine/desk/profit.go` |
 | Source: Name, and the word made from it | Setting | Add a source, "Name" | No | No | `desk/adverts-and-marketers.md` | Written | `web:pages/DeskProfit#AddSource` `engine/desk/profit.go` |
 | Which links keep the source: an order form's address and a One product page do, the home page does not | Limit | Where buyers come from | No | No | `desk/adverts-and-marketers.md` | Written | `engine/publicweb/forms.go` `engine/publicweb/oneproduct.go` |
-| Change a source's name | Action | No | No | No | `desk/adverts-and-marketers.md` | Written | `engine/desk/profit.go` |
+| Change a source's name | Action | A source, "Rename" | No | No | `desk/adverts-and-marketers.md` | Written | `engine/desk/profit.go` |
 | What each order cost in adverts, and what each naira brought | Screen | Profit, "By source" | No | A line in the morning summary | `desk/adverts-and-marketers.md` | Written | `web/src/lib/profit.ts` `engine/desk/briefing.go` |
 | Spending cannot be for a day to come, or more than two years back | Limit | Enter spending | No | No | `desk/adverts-and-marketers.md` | Written | `engine/desk/profit.go` |
 

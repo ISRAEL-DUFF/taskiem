@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { asideWords, deliveryWords, deskBadge, deskViews, holdWords, holderWords, laterDays, payWords, reasonWords, sourceNames, telHref, toCallFirst, whereWords, type DeskOrder } from "./desk";
+import { LAST_CALL, awayWords, confirmedWords, openWords, outsideWords, asideWords, deliveryWords, deskBadge, deskViews, holdWords, holderWords, laterDays, payWords, reasonWords, sourceNames, telHref, toCallFirst, whereWords, type DeskOrder } from "./desk";
 
 const order = (over: Partial<DeskOrder>): DeskOrder => ({
   order_id: "1", reference: "AK-1", state: "new", holder_id: null, given_at: null, answered_at: null, created_at: "2026-12-07T09:00:00Z", attempts: 0, call_at: null, delivery_tries: 0,
@@ -61,6 +61,7 @@ describe("the order desk's words", () => {
   it("says an order's mark", () => {
     expect(holdWords({})).toBe("");
     expect(holdWords({ hold: "again", hold_ref: "AK-1" })).toBe("The same order again: see AK-1. Confirming one closes the other.");
+    expect(holdWords({ hold: "again", hold_ref: "AK-1", released: true })).toBe("Much like AK-1. A manager said they are two orders.");
     expect(holdWords({ hold: "not_taken", hold_count: 2 })).toBe("2 orders from this number were not taken before");
     expect(holdWords({ hold: "blocked" })).toBe("Held: this number is on your blocked list");
     expect(holdWords({ hold: "blocked", released: true })).toContain("let this order through");
@@ -78,5 +79,26 @@ describe("the order desk's words", () => {
   it("puts the orders to call first", () => {
     const list = [order({ reference: "a", state: "confirmed" }), order({ reference: "b" }), order({ reference: "c", state: "cancelled" }), order({ reference: "d" })];
     expect(toCallFirst(list).map((o) => o.reference)).toEqual(["b", "d", "a", "c"]);
+  });
+  it("says what Confirmed did, and when the buyer heard nothing", () => {
+    expect(confirmedWords({ buyer_not_told: false })).toBe("Confirmed. The customer is told.");
+    expect(confirmedWords(undefined)).toBe("Confirmed. The customer is told.");
+    expect(confirmedWords({ buyer_not_told: true })).toContain("The buyer was not told to pay");
+    expect(LAST_CALL).toBe(3);
+  });
+  it("names who is clocked out, for a manager", () => {
+    expect(awayWords([])).toBe("");
+    expect(awayWords([{ name: "Bisi" }, { name: "Chika", away: false }])).toBe("");
+    expect(awayWords([{ name: "Bisi", away: true }, { name: "Chika" }])).toBe("Clocked out, so given no new orders: Bisi.");
+    expect(awayWords([{ name: "Bisi", away: true }])).toContain("Everyone who works the desk is clocked out");
+  });
+  it("says what a row's button does", () => {
+    const o = { state: "new" as const, call_at: null };
+    expect(openWords(o)).toBe("Open and call");
+    expect(openWords({ ...o, call_at: "2026-12-09T07:00:00Z" })).toBe("Open");
+    expect(openWords({ ...o, hold: "blocked" })).toBe("Open");
+    expect(openWords({ ...o, state: "confirmed", delivery: "failed" })).toBe("Open and decide");
+    expect(outsideWords({ outside_ref: "1045" })).toBe("The shop's number: 1045");
+    expect(outsideWords({})).toBe("");
   });
 });

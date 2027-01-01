@@ -14,7 +14,7 @@ manifest: connector/v1
 id: interswitch
 version: 1.0.0
 name: Interswitch
-description: Bank payouts from a prefunded Quickteller Business wallet, bank list, name enquiry, and Web Checkout payment confirmation on Interswitch.
+description: "Send money to banks from a Quickteller Business wallet, find the name on an account, and check a payment made on your payment page, on Interswitch."
 category: payments
 kind: rail
 regions: [NG]
@@ -169,6 +169,7 @@ triggers:
   # → Webhooks to one URL.
   event:
     type: webhook
+    title: "Payments, subscriptions, payment links and invoices"
     verify: { scheme: hmac_sha512, header: X-Interswitch-Signature, secret_field: webhook_secret }
     events:
       - TRANSACTION.CREATED

@@ -2,6 +2,7 @@ package api_test
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -40,6 +41,11 @@ func TestKeysAPI(t *testing.T) {
 	}
 	if st, out := owner.do("PUT", "/v1/keys/byok", with(map[string]string{"token": "wrong"})); st != 422 || out["code"] != "key_verification_failed" {
 		t.Fatalf("bad token: %d %v", st, out)
+	}
+	// One that cannot be reached is said in plain words.
+	if st, out := owner.do("PUT", "/v1/keys/byok", with(map[string]string{"token": fake.Token}, "address", "https://127.0.0.1:1")); st != 422 ||
+		!strings.Contains(fmt.Sprint(out["error"]), "Taskiem could not reach your key service. ") || strings.Contains(fmt.Sprint(out["error"]), "not_sent") {
+		t.Fatalf("no key service there: %d %v", st, out)
 	}
 	res := owner.must(201, "PUT", "/v1/keys/byok", with(map[string]string{"token": fake.Token}))
 	if res["version"].(float64) != 2 {

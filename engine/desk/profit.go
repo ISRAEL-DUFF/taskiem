@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -581,11 +582,26 @@ func SourcesTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, since time.Time
 }
 
 // SetSourceTx names a source, making it when it is new. The word is made
-// from the name when none is given.
+// from the name when none is given; a word made so that another name has
+// already (two long names that begin alike) gets a number after it, so the
+// new source never takes the other's place.
 func SetSourceTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, word, name string, marketer bool, by string) (Source, error) {
 	name = strings.TrimSpace(name)
 	if word == "" {
 		word = SourceWord(name)
+		first := word
+		for n := 2; word != ""; n++ {
+			var had string
+			err := tx.QueryRow(ctx, `SELECT name FROM desk_sources WHERE tenant_id = $1 AND word = $2`, tenant, word).Scan(&had)
+			if errors.Is(err, pgx.ErrNoRows) || err == nil && strings.EqualFold(had, name) {
+				break
+			}
+			if err != nil {
+				return Source{}, err
+			}
+			end := "-" + strconv.Itoa(n)
+			word = strings.TrimRight(first[:min(len(first), 40-len(end))], "-") + end
+		}
 	}
 	if !sourceWord.MatchString(word) {
 		return Source{}, fmt.Errorf("%w: a source's word is small letters, numbers and dashes, up to 40", ErrInvalid)
@@ -897,6 +913,11 @@ func ProfitTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, from, to time.Ti
 	}
 	cancelled, failed := tally{}, tally{}
 	for _, o := range orders {
+		// The same order sent again, closed when the other was confirmed:
+		// one order, counted once.
+		if o.state == StateCancelled && o.reason == ReasonDuplicate {
+			continue
+		}
 		var lines []profitLine
 		_ = json.Unmarshal(o.basket, &lines)
 		if in(&o.created) {
@@ -1042,6 +1063,11 @@ func ProfitTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, from, to time.Ti
 	}
 	// A source's name, where the business gave it one.
 	if len(dims["source"]) > 0 {
+		for word, name := range OutsideSources {
+			if r := dims["source"][word]; r != nil {
+				r.Name = name
+			}
+		}
 		names, _, err := SourcesTx(ctx, tx, tenant, to)
 		if err != nil {
 			return out, err

@@ -5,8 +5,9 @@ import { Icon } from "../icons";
 // the microphone to record, release to send, slide left to cancel; a tap
 // (or the keyboard) records until Done or Cancel instead.
 
-/** A chat's voice note may be this long; a voice command is shorter. */
-const MAX_VOICE_SECONDS = 600;
+/** A chat's voice note may be this long (the server takes 5 minutes); a
+ * voice command is shorter. */
+const MAX_VOICE_SECONDS = 300;
 /** A press shorter than this is a tap, not a hold. */
 const HOLD_MS = 400;
 /** Sliding this far left while holding cancels. */

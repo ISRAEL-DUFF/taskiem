@@ -391,7 +391,8 @@ Taskiem's questions in chat about a Smarto are:
 | "@tunde has no phone number saved." or "@tunde has no address saved. Where should it go?" | Add it, or type it in your answer. |
 | "@tunde is one saved thing. Add something to it and it becomes a Smarto." | Add a phone or an account to it. |
 | "Only someone who manages the business's saved things can change that." | Ask an owner or an admin. Or make one of your own. |
-| "I could not find all of those among your saved things. Type @ to see them." | Check the spelling. You also see this when the thing is the business's and you may not change it, or when one is yours and the other is the business's. |
+| "I could not find all of those among your saved things. Type @ to see them." | Check the spelling. You also see this when one is yours and the other is the business's. |
+| "Those are Ada's Kitchen's saved things. Only its owners and admins change them." | Ask an owner or an admin to change it. |
 | "Choose two or more saved things." | Tick at least two. |
 | "Fill in one thing you know about them. The rest can come later." | Add a phone, an account, an email or an address. |
 | "You already have something called @tunde. Choose another name, or type /smarto add tunde to add to it." | Do one of the two. |

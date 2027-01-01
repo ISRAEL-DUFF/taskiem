@@ -660,6 +660,9 @@ export interface ConnectorInfo {
   triggers: string[];
   /** The settings a trigger takes (config.options), as JSON Schema, for those that declare them. */
   trigger_options?: Record<string, JSONSchema>;
+  /** The triggers' titles, and the events each hears, for those that say them. */
+  trigger_titles?: Record<string, string>;
+  trigger_events?: Record<string, string[]>;
 }
 
 export interface Approval {

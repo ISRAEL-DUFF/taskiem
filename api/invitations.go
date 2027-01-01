@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/israel-duff/taskiem/engine/db"
+	"github.com/israel-duff/taskiem/engine/lang"
 )
 
 // Invitations (docs/governance.md#members-and-invitations). A tenant
@@ -130,14 +131,14 @@ func (s *Server) deliverInvite(ctx context.Context, m inviteMail) string {
 		if name, ok := plainName(m.tenant, 2, 200); ok {
 			tenant = name
 		}
-		body := fmt.Sprintf(`You were added to %s on Taskiem, as %s.
+		body := fmt.Sprintf(`You were added to %s on Taskiem%s.
 
 To start, sign in %s:
 
 %s/login
 
 If you did not expect this, ignore this email.
-`, tenant, roleWords(m.roles), m.added, strings.TrimRight(s.PublicURL, "/"))
+`, tenant, asRoles(m.roles), m.added, strings.TrimRight(s.PublicURL, "/"))
 		if err = s.sendMail(ctx, m.to, "You were added to "+tenant+" on Taskiem", body); err != nil {
 			s.Logger.Error("added member's email not sent", "err", err)
 		}
@@ -146,6 +147,15 @@ If you did not expect this, ignore this email.
 		return "failed"
 	}
 	return "email"
+}
+
+// asRoles is ", as cashier", or nothing for someone given no role (provisioned
+// with none mapped, whose email says so by leaving it out).
+func asRoles(roles []string) string {
+	if len(roles) == 0 {
+		return ""
+	}
+	return ", as " + roleWords(roles)
 }
 
 // sendInvitationAgain emails a pending invitation again, with a new link for
@@ -199,8 +209,9 @@ func (s *Server) declineInvitation(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusNotFound, "not found")
 		return
 	}
+	who := s.invitedEmail(ctx, tenant, p.UserID)
+	var roles []string
 	err = db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
-		var roles []string
 		if err := tx.QueryRow(ctx, `DELETE FROM member_invitations WHERE user_id = $1 RETURNING roles`, p.UserID).Scan(&roles); err != nil {
 			return err
 		}
@@ -212,7 +223,51 @@ func (s *Server) declineInvitation(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	s.toldAnswer(ctx, tenant, p.UserID, who, " said no to joining ", "They were asked to join as "+roleWords(roles)+".")
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// toldAnswer tells those who bring people in what became of an invitation
+// by email, as they hear of one by phone (chat_invites.go). who is what to
+// call the person; none for one who has joined, whose name the business now
+// sees. Nothing here stops the answer.
+func (s *Server) toldAnswer(ctx context.Context, tenant, user uuid.UUID, who, did, body string) {
+	s.background(ctx, "invitation answered", func(ctx context.Context) {
+		var business string
+		if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
+			if who == "" {
+				var err error
+				if who, err = leaverNameTx(ctx, tx, user); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+					return err
+				}
+			}
+			return tx.QueryRow(ctx, `SELECT name FROM tenants WHERE id = $1`, tenant).Scan(&business)
+		}); err != nil {
+			s.Logger.Warn("invitations: telling of an answer", "err", err)
+			return
+		}
+		if who == "" {
+			who = "Someone you invited"
+		}
+		s.tellHolders(withoutUser(ctx, user), tenant, []string{PermMemberManage}, "invited:"+user.String(), "/members",
+			func(lang.Tag) (string, string) { return who + did + business, body })
+	})
+}
+
+// invitedEmail is the address the business invited, which is all it is shown
+// of somebody who has not joined (taskiem_tenant_invitees gives no name);
+// empty when it cannot be read.
+func (s *Server) invitedEmail(ctx context.Context, tenant, user uuid.UUID) string {
+	var email string
+	if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
+		return tx.QueryRow(ctx, `SELECT email FROM taskiem_tenant_invitees($1) WHERE user_id = $2`, tenant, user).Scan(&email)
+	}); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		s.Logger.Warn("invitations: the address invited", "err", err)
+	}
+	if emailPlaceholder(email) {
+		return ""
+	}
+	return email
 }
 
 // invitedBy reports whether an active tenant invites the person.

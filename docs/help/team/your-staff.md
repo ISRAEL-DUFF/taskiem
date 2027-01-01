@@ -31,7 +31,7 @@ One page with everybody who works in your business. You see who is at work today
 - **In Now** (web) or **In** (phone): clocked in, and not out yet.
 - **Not In Yet** (web) or **Late** (phone): 15 minutes or more after their usual start, and not clocked in.
 - **Gone** (phone): came today and clocked out.
-- **Off** (phone): not clocked in today, and not marked late. It is also what you see before they are due, and once they are more than 3 hours late.
+- **Not in** (phone): not clocked in today, and not marked late. It is also what you see before they are due.
 - **closed by Taskiem**: the person did not clock out, so Taskiem ended the shift.
 - **handed over**: the shift ended when they handed it over.
 - **On Chat**: their WhatsApp is linked, so Taskiem can write to them there. **On Telegram**: it is their Telegram.
@@ -105,7 +105,7 @@ They lose every role they have in your business at once, and cannot open it agai
 
 1. In the menu, under Team, choose **Staff**.
 2. Press the person's name, then **Remove**. On a small screen, **Remove** is beside the person in the list.
-3. Read the question. It says what they lose. Say yes.
+3. Read the question. It says what they lose, that their open tasks go back and that tasks that repeat for them stop. Say yes.
 
 **On the phone**
 
@@ -123,6 +123,7 @@ You cannot remove anybody in chat.
 - What they did stays, such as the sales they recorded. Their page, with their hours and your note, can no longer be opened.
 - Tasks that were on them go back to whoever gave each one, who is told "Back to you: Clean the freezer". Tasks that repeat for them stop. Tasks they gave to others now belong to the person who removed them.
 - The bank account linked to them is unlinked. The saved account itself stays.
+- Orders they were working on are let go, so another person can take them.
 - If they are in Payrolla, their employment there goes on. The owners are asked if they want to end it.
 - Their own Taskiem account stays theirs. If yours was their only business, Taskiem answers them "Your Taskiem account has no business at the moment."
 
@@ -148,12 +149,12 @@ The person you remove gets no message. The message about somebody late is on Clo
 | "you cannot remove yourself" | You pressed it for your own name. On your own name the button does not show. | Ask another owner or admin. |
 | "only an owner can remove an owner" | You are an admin. | Ask an owner. |
 | "a business keeps at least one owner" | This is the only owner. | Make somebody else an owner first. |
-| "you cannot grant approver: it carries approval.decide, which you do not hold" | The person has a role that can do something yours cannot. "Grant" here also means to take away. | Ask an owner to remove them. |
+| "you cannot give or take away the role approver: it can do what you may not:" and what it can do | The person has a role that can do something yours cannot. | Ask an owner to remove them. |
 | "not found" | The person was removed already. | Open the page again. |
 | "You do not have access to this. An owner can give it to you, under Team." | Your role cannot open Staff. | Type `who is in`, or ask an owner. |
 | "Only those who run the business see who is in." | Your role may not ask this in chat. | Ask your manager. |
 | A person is at work, but is not **In Now** | They did not clock in. | Ask them to type `in` to Taskiem. |
-| A person did not come, but nobody shows as late | They have no usual hours for today, or they were due more than 3 hours ago. | Look at their usual hours and at **Time keeping** on their page. |
+| A person did not come, but nobody shows as late | They have no usual hours for today, or their shift has ended. | Look at their usual hours and at **Time keeping** on their page. |
 | "No name yet" | They joined with no name typed. | Nobody can add it now. To have it, remove them and add them again with their name. |
 | The removed person still shows under **Today** | The page has not refreshed. | Open the page again. |
 

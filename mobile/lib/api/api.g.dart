@@ -7135,7 +7135,7 @@ class ChatAttachment {
 /// rider's progress when shared), or a share (amount, what for, the account to
 /// pay to, paid).
 class PeopleCard {
-  const PeopleCard({this.amountKobo, this.area, this.basketId, this.business, this.businessId, this.delivery, this.for_, this.forId, this.itemId, this.paid, this.paidAt, this.paidByMe, this.payFromWallet, this.payTo, this.priceKobo, this.reference, this.saved, this.state, required this.title, required this.type, this.what});
+  const PeopleCard({this.amountKobo, this.area, this.basketId, this.business, this.businessId, this.delivery, this.for_, this.forId, this.itemId, this.paid, this.paidAt, this.paidBy, this.paidByMe, this.payFromWallet, this.payTo, this.priceKobo, this.reference, this.saved, this.state, required this.title, required this.type, this.what});
 
   final int? amountKobo;
   final String? area;
@@ -7151,6 +7151,8 @@ class PeopleCard {
   final String? itemId;
   final bool? paid;
   final DateTime? paidAt;
+  /// In a group, marked paid by someone else there, the name you see them by.
+  final String? paidBy;
   final bool? paidByMe;
   /// As the chat's or group's messages are read (GET …/messages): a share
   /// card sent to the reader, not paid, theirs to pay (in a group, naming them
@@ -7182,6 +7184,7 @@ class PeopleCard {
         itemId: j['item_id'] == null ? null : j['item_id'] as String,
         paid: j['paid'] == null ? null : j['paid'] as bool,
         paidAt: j['paid_at'] == null ? null : DateTime.parse(j['paid_at'] as String),
+        paidBy: j['paid_by'] == null ? null : j['paid_by'] as String,
         paidByMe: j['paid_by_me'] == null ? null : j['paid_by_me'] as bool,
         payFromWallet: j['pay_from_wallet'] == null ? null : j['pay_from_wallet'] as bool,
         payTo: j['pay_to'] == null ? null : PayoutAccount.fromJson(j['pay_to'] as Map<String, dynamic>),
@@ -7206,6 +7209,7 @@ class PeopleCard {
         'item_id': ?itemId,
         'paid': ?paid,
         'paid_at': ?paidAt?.toUtc().toIso8601String(),
+        'paid_by': ?paidBy,
         'paid_by_me': ?paidByMe,
         'pay_from_wallet': ?payFromWallet,
         'pay_to': ?payTo?.toJson(),
@@ -9957,7 +9961,7 @@ class AccountReadCard {
 /// A saved thing (saved objects S0), as its owner's people see it. A bank
 /// account's number is only ever masked here.
 class SavedObject {
-  const SavedObject({required this.check, this.choices, required this.createdAt, required this.details, this.files, required this.hint, required this.id, required this.kind, this.kindId, this.kindName, required this.name, required this.owner, this.parts, this.picked, this.shareSensitive, required this.title, required this.toChange, required this.updatedAt, this.values});
+  const SavedObject({required this.check, this.choices, required this.createdAt, required this.details, this.files, required this.hint, required this.id, required this.kind, this.kindId, this.kindName, required this.name, required this.owner, this.parts, this.picked, this.reminded, this.reminders, this.shareSensitive, required this.title, required this.toChange, required this.updatedAt, this.values});
 
   final SavedObjectCheck check;
   /// On resolve with `need`, the parts to choose between when it takes none.
@@ -9988,6 +9992,12 @@ class SavedObject {
   final List<SavedPart>? parts;
   /// On resolve with `need`, the part of a Smarto it takes.
   final SavedObject? picked;
+  /// How many reminders there are on it in all, everybody's; removing it ends
+  /// them. Absent when there are none.
+  final int? reminded;
+  /// The reminders you set on its dates (GET lists and one thing only); absent
+  /// when there are none.
+  final List<SavedObjectRemindersItem>? reminders;
   /// Sharing it in a chat shares what is sensitive (an account number, a phone,
   /// an email), so the sender is asked first.
   final bool? shareSensitive;
@@ -10014,6 +10024,8 @@ class SavedObject {
         owner: j['owner'] as String,
         parts: j['parts'] == null ? null : (j['parts'] as List).map((e) => SavedPart.fromJson(e as Map<String, dynamic>)).toList(),
         picked: j['picked'] == null ? null : SavedObject.fromJson(j['picked'] as Map<String, dynamic>),
+        reminded: j['reminded'] == null ? null : (j['reminded'] as num).toInt(),
+        reminders: j['reminders'] == null ? null : (j['reminders'] as List).map((e) => SavedObjectRemindersItem.fromJson(e as Map<String, dynamic>)).toList(),
         shareSensitive: j['share_sensitive'] == null ? null : j['share_sensitive'] as bool,
         title: j['title'] as String,
         toChange: j['to_change'] as bool,
@@ -10036,6 +10048,8 @@ class SavedObject {
         'owner': owner,
         'parts': ?parts?.map((e) => e.toJson()).toList(),
         'picked': ?picked?.toJson(),
+        'reminded': ?reminded,
+        'reminders': ?reminders?.map((e) => e.toJson()).toList(),
         'share_sensitive': ?shareSensitive,
         'title': title,
         'to_change': toChange,
@@ -10189,6 +10203,31 @@ class SavedObjectDetails {
         'phone': ?phone,
         'provider': ?provider,
         'type': ?type,
+      };
+}
+
+class SavedObjectRemindersItem {
+  const SavedObjectRemindersItem({this.day, required this.daysBefore, required this.field, required this.yearly});
+
+  /// The day you are told; absent when the date is kept sealed.
+  final String? day;
+  final int daysBefore;
+  /// The date's own words (Insurance due, Birthday).
+  final String field;
+  final bool yearly;
+
+  factory SavedObjectRemindersItem.fromJson(Map<String, dynamic> j) => SavedObjectRemindersItem(
+        day: j['day'] == null ? null : j['day'] as String,
+        daysBefore: (j['days_before'] as num).toInt(),
+        field: j['field'] as String,
+        yearly: j['yearly'] as bool,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'day': ?day,
+        'days_before': daysBefore,
+        'field': field,
+        'yearly': yearly,
       };
 }
 
@@ -22355,7 +22394,7 @@ class ListPaymentsResponse {
 }
 
 class Payment {
-  const Payment({required this.account, this.accountName, this.again, required this.amountKobo, this.awaitsYourOk, this.balanceKobo, required this.bankName, this.batchId, this.bill, this.changedAccount, this.confirmedAt, this.confirmedBy, required this.createdAt, this.expiresAt, this.feeKobo, this.feeQuoteKobo, this.finishedAt, this.firstPayment, required this.id, this.kind, this.mayTell, this.needsOk, this.note, required this.payee, this.pays, required this.personal, required this.preparedBy, required this.purpose, this.purposeNote, this.ranOut, this.reason, this.refundOrder, this.riderId, this.route, this.runId, this.savedId, this.sendReceipt, this.smart, this.staffId, required this.startedFrom, required this.status, this.tellPayee, this.voice});
+  const Payment({required this.account, this.accountName, this.again, required this.amountKobo, this.awaitsYourOk, this.balanceKobo, required this.bankName, this.batchId, this.bill, this.changedAccount, this.confirmedAt, this.confirmedBy, required this.createdAt, this.expiresAt, this.feeKobo, this.feeQuoteKobo, this.finishedAt, this.firstPayment, required this.id, this.kind, this.mayTell, this.needsOk, this.note, required this.payee, this.pays, required this.personal, required this.preparedBy, required this.purpose, this.purposeNote, this.ranOut, this.reason, this.refundOrder, this.riderId, this.route, this.runId, this.savedId, this.sendReceipt, this.smart, this.staffId, required this.startedFrom, required this.status, this.tellPayee, this.voice, this.willWait});
 
   /// The account number masked (••6789).
   final String account;
@@ -22439,6 +22478,10 @@ class Payment {
   /// What was said for it, while it is not sent, to who may see that voice
   /// command.
   final PaymentVoice? voice;
+  /// Not confirmed yet: why the owner's OK is asked once you confirm it,
+  /// comma-separated as needs_ok (limit, changed, first); absent when it goes
+  /// at once.
+  final String? willWait;
 
   factory Payment.fromJson(Map<String, dynamic> j) => Payment(
         account: j['account'] as String,
@@ -22484,6 +22527,7 @@ class Payment {
         status: j['status'] as String,
         tellPayee: j['tell_payee'] == null ? null : j['tell_payee'] as bool,
         voice: j['voice'] == null ? null : PaymentVoice.fromJson(j['voice'] as Map<String, dynamic>),
+        willWait: j['will_wait'] == null ? null : j['will_wait'] as String,
       );
 
   Map<String, dynamic> toJson() => {
@@ -22530,6 +22574,7 @@ class Payment {
         'status': status,
         'tell_payee': ?tellPayee,
         'voice': ?voice?.toJson(),
+        'will_wait': ?willWait,
       };
 }
 
@@ -25217,7 +25262,7 @@ class ReadPaymentListResponse {
 }
 
 class ReadPaymentListResponseLinesItem {
-  const ReadPaymentListResponseLinesItem({this.accountNumber, this.amountKobo, this.bankName, required this.line, this.name, this.payee, this.problem, required this.text});
+  const ReadPaymentListResponseLinesItem({this.accountNumber, this.amountKobo, this.bankName, required this.line, this.name, this.payee, this.problem, this.purpose, this.purposeNote, required this.text});
 
   final String? accountNumber;
   final int? amountKobo;
@@ -25226,6 +25271,9 @@ class ReadPaymentListResponseLinesItem {
   final String? name;
   final String? payee;
   final String? problem;
+  /// What the line says it is for (… for wages); absent when it does not say.
+  final String? purpose;
+  final String? purposeNote;
   final String text;
 
   factory ReadPaymentListResponseLinesItem.fromJson(Map<String, dynamic> j) => ReadPaymentListResponseLinesItem(
@@ -25236,6 +25284,8 @@ class ReadPaymentListResponseLinesItem {
         name: j['name'] == null ? null : j['name'] as String,
         payee: j['payee'] == null ? null : j['payee'] as String,
         problem: j['problem'] == null ? null : j['problem'] as String,
+        purpose: j['purpose'] == null ? null : j['purpose'] as String,
+        purposeNote: j['purpose_note'] == null ? null : j['purpose_note'] as String,
         text: j['text'] as String,
       );
 
@@ -25247,6 +25297,8 @@ class ReadPaymentListResponseLinesItem {
         'name': ?name,
         'payee': ?payee,
         'problem': ?problem,
+        'purpose': ?purpose,
+        'purpose_note': ?purposeNote,
         'text': text,
       };
 }
@@ -25379,7 +25431,7 @@ class AskBillTransferRequest {
 }
 
 class Bill {
-  const Bill({required this.allowPartPayments, required this.amountKobo, this.backAt, this.backByHand, this.backKobo, required this.createdAt, required this.declaredPaidKobo, required this.disputed, required this.dueKobo, this.dueOn, this.dueTime, required this.id, required this.lines, required this.link, required this.mirroredAt, this.offAt, this.offKobo, this.order, required this.paidKobo, this.payAccountNumber, this.payBankName, this.payBy, this.payLink, this.payNow, required this.payingKobo, this.pending, required this.reference, required this.sentKobo, required this.status, required this.supplier, required this.supplierName, this.transfer, required this.uncountedKobo, this.waysToPay});
+  const Bill({required this.allowPartPayments, required this.amountKobo, this.backAt, this.backByHand, this.backKobo, required this.createdAt, required this.declaredPaidKobo, required this.disputed, required this.dueKobo, this.dueOn, this.dueTime, required this.id, required this.lines, required this.link, required this.mirroredAt, this.offAt, this.offKobo, this.order, required this.paidKobo, this.payAccountNumber, this.payBankName, this.payBy, this.payLink, this.payNow, required this.payingKobo, this.pending, required this.reference, required this.sentKobo, required this.status, required this.supplier, required this.supplierName, this.transfer, this.uncounted, required this.uncountedKobo, this.waysToPay});
 
   final bool allowPartPayments;
   final int amountKobo;
@@ -25445,6 +25497,11 @@ class Bill {
   /// The account number to pay this bill by transfer, for those who may pay
   /// bills (invoice.manage); null when none was asked for.
   final BillTransfer? transfer;
+  /// GET /v1/bills/{id} only, for those who may pay bills: payments that
+  /// reached the supplier three days ago or more and are not counted towards
+  /// their invoice; one that was for this bill is confirmed with POST
+  /// /v1/bills/{id}/payments/{payment}/confirm-pair
+  final List<BillUncountedItem>? uncounted;
   /// Of what was sent from Taskiem, what the supplier's figure does not show
   /// yet (its match has not paired the payment, or its count has not come
   /// back); not due again, so the bill is not paid twice
@@ -25490,6 +25547,7 @@ class Bill {
         supplier: j['supplier'] as String,
         supplierName: j['supplier_name'] as String,
         transfer: j['transfer'] == null ? null : BillTransfer.fromJson(j['transfer'] as Map<String, dynamic>),
+        uncounted: j['uncounted'] == null ? null : (j['uncounted'] as List).map((e) => BillUncountedItem.fromJson(e as Map<String, dynamic>)).toList(),
         uncountedKobo: (j['uncounted_kobo'] as num).toInt(),
         waysToPay: j['ways_to_pay'] == null ? null : (j['ways_to_pay'] as List).map((e) => e as String).toList(),
       );
@@ -25527,6 +25585,7 @@ class Bill {
         'supplier': supplier,
         'supplier_name': supplierName,
         'transfer': ?transfer?.toJson(),
+        'uncounted': ?uncounted?.map((e) => e.toJson()).toList(),
         'uncounted_kobo': uncountedKobo,
         'ways_to_pay': ?waysToPay?.map((e) => e).toList(),
       };
@@ -25668,6 +25727,26 @@ class BillTransfer {
         'problem': ?problem,
         'received_kobo': ?receivedKobo,
         'state': state,
+      };
+}
+
+class BillUncountedItem {
+  const BillUncountedItem({required this.amountKobo, required this.paymentId, required this.sentAt});
+
+  final int amountKobo;
+  final String paymentId;
+  final DateTime sentAt;
+
+  factory BillUncountedItem.fromJson(Map<String, dynamic> j) => BillUncountedItem(
+        amountKobo: (j['amount_kobo'] as num).toInt(),
+        paymentId: j['payment_id'] as String,
+        sentAt: DateTime.parse(j['sent_at'] as String),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'amount_kobo': amountKobo,
+        'payment_id': paymentId,
+        'sent_at': sentAt.toUtc().toIso8601String(),
       };
 }
 
@@ -30425,16 +30504,20 @@ class PayrollTeamMay {
 }
 
 class GetPayrollTeamResponseStaffItem {
-  const GetPayrollTeamResponseStaffItem({this.email, required this.name, this.phone, required this.userId});
+  const GetPayrollTeamResponseStaffItem({this.email, required this.name, this.onPayroll, this.phone, required this.userId});
 
   final String? email;
   final String name;
+  /// The employee they look to be, already on payroll and linked to nobody:
+  /// link them (Staff in Payrolla) instead of adding them again.
+  final GetPayrollTeamResponseStaffItemOnPayroll? onPayroll;
   final String? phone;
   final String userId;
 
   factory GetPayrollTeamResponseStaffItem.fromJson(Map<String, dynamic> j) => GetPayrollTeamResponseStaffItem(
         email: j['email'] == null ? null : j['email'] as String,
         name: j['name'] as String,
+        onPayroll: j['on_payroll'] == null ? null : GetPayrollTeamResponseStaffItemOnPayroll.fromJson(j['on_payroll'] as Map<String, dynamic>),
         phone: j['phone'] == null ? null : j['phone'] as String,
         userId: j['user_id'] as String,
       );
@@ -30442,8 +30525,31 @@ class GetPayrollTeamResponseStaffItem {
   Map<String, dynamic> toJson() => {
         'email': ?email,
         'name': name,
+        'on_payroll': ?onPayroll?.toJson(),
         'phone': ?phone,
         'user_id': userId,
+      };
+}
+
+/// The employee they look to be, already on payroll and linked to nobody: link
+/// them (Staff in Payrolla) instead of adding them again.
+class GetPayrollTeamResponseStaffItemOnPayroll {
+  const GetPayrollTeamResponseStaffItemOnPayroll({required this.by, required this.employeeId, required this.name});
+
+  final String by;
+  final String employeeId;
+  final String name;
+
+  factory GetPayrollTeamResponseStaffItemOnPayroll.fromJson(Map<String, dynamic> j) => GetPayrollTeamResponseStaffItemOnPayroll(
+        by: j['by'] as String,
+        employeeId: j['employee_id'] as String,
+        name: j['name'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'by': by,
+        'employee_id': employeeId,
+        'name': name,
       };
 }
 

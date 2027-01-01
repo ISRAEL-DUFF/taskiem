@@ -135,7 +135,7 @@ This is for a chat you linked to your account, or an account you made in chat.
 
 1. On **Welcome to Taskiem**, press **Sign in with email**, then **Sign in with WhatsApp or Telegram**.
 2. Type your **Phone number** and press **Send me a code**.
-3. Taskiem says "If this number is on a Taskiem account, we have sent a code to it on WhatsApp or Telegram." It says this for every number, so it does not prove that a code was sent.
+3. Taskiem says "If a Taskiem account can sign in with this number, a code is on its way to it on WhatsApp or Telegram.", and when no code comes. It says this for every number, so it does not prove that a code was sent.
 4. Type the **Code** from your chat and press **Sign in**.
 
 **On the phone**
@@ -351,7 +351,7 @@ There is nothing to set up here. Two choices on your account page change how you
 | "Open this link to sign in to Taskiem on the web." | Your linked chat | You send `sign in` |
 | "You signed in to Taskiem on the web with your chat" and the browser. "Not you? Send sign out everywhere." | Your linked chat | You sign in with a chat code or a chat link |
 | "New sign-in to Taskiem" | Your email, if it is confirmed | You sign in with a chat code or a chat link |
-| "Signed out of the web everywhere" and how many | Your linked chat | You press **Yes** after `sign out everywhere` |
+| "Signed out everywhere, on the web and on phones" and how many | Your linked chat | You press **Yes** after `sign out everywhere` |
 
 When you sign in with a code to your number on a phone or computer that is new to your account, Taskiem tells you in your linked chat and by email. Nothing is sent when you sign in with a password or a passkey. Your business is not told when you sign in.
 
@@ -360,7 +360,7 @@ When you sign in with a code to your number on a phone or computer that is new t
 | What you see | What it means, and what to do |
 | --- | --- |
 | No code comes on WhatsApp or by SMS | Check the number. Press **Send by SMS instead**. If you changed your number, sign in with your email, a passkey or a link from your chat, and change the number on your account page. |
-| "We have sent a code to it on WhatsApp or Telegram", but no code comes | The number may not be on a linked chat, the chat may have been linked less than 24 hours ago, or your account signs in another way only. Press **Use your phone number instead**, or use your email. |
+| "If a Taskiem account can sign in with this number, a code is on its way to it on WhatsApp or Telegram.", but no code comes | The number may not be on a linked chat, the chat may have been linked less than 24 hours ago, or your account signs in another way only. Press **Use your phone number instead**, or use your email. |
 | "That code is not right. Check it, or ask for a new one." or "That code is not right, or it has expired. Ask for a new one." | Use the newest code, within 10 minutes. |
 | "Too many tries. Wait an hour and try again." | Five wrong codes, or more than 5 codes asked for in one hour. Wait, or press **Sign in with email** and use another way. If you only typed a wrong password many times in the app, waiting one minute is enough. |
 | "invalid email or password" | One of the two is wrong, or this account has no password. Check for a space or a capital letter. If you signed up with your phone number, press **Use your phone number instead**. Or press **Forgot password?**. |
@@ -372,10 +372,10 @@ When you sign in with a code to your number on a phone or computer that is new t
 | "We can't open it yet" after you sign in with your number | The account was not used for a long time, and it has nothing else to prove it is yours. If you are still signed in on your old phone, your chats are there. If not, ask somebody to write to a person at Taskiem for you, under **Help**. |
 | "This sign-in has expired. Ask for a new code." | You waited too long at the question. Ask for a new code and answer again. |
 | "This link does not work any more. Use the last one we sent you." | It is about getting an account back. A newer link was sent. Open the newest message. |
-| "This link has been used or has expired." on **Take your account back** | You used it already, or the day passed. Sign in to your account with your email or a passkey. |
+| "This link has been used or has expired." on **Take your account back** | You used it already, so your account is back, or the day passed. Sign in to your account with your email or a passkey. |
 | "This link has been used or has expired." on **Sign in to Taskiem** | Send `sign in` in your chat for a new one, or press **Sign in another way**. |
 | "This chat was linked to your account less than 24 hours ago, so it cannot send a sign-in or password link yet." | This keeps your account safe. Sign in with your phone number or your email today. |
-| "You are sending messages too quickly. Wait a minute, then try again." after `sign in` | You asked for 3 links in the last hour. A minute may not be enough. Use one you have, or another way in. |
+| "I have sent you several sign-in links in the last hour. …" after `sign in` | You asked for 3 links in the last hour. Open the newest one, wait an hour, or use another way in. |
 | "Signing in with WhatsApp or Telegram is off for you" | You turned it off. Use your phone number, or your email and password. You can turn it on again on your account page. |
 | "Signing in with a code to your phone is turned off for this account. Sign in with your email instead." | Press **Sign in with email** and use your password or your passkey. |
 | "this organisation signs in with single sign-on" | Your company lets you in only through its own sign-in. On the web, press **Sign in with email**, type your work email and press **Continue with single sign-on**. The app cannot do this. |

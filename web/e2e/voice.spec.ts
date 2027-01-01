@@ -249,7 +249,7 @@ test("say a sale on the web, then sort one that waits", async ({ page }) => {
   await line.getByRole("link", { name: "See it" }).click();
   await expect(page.getByRole("heading", { name: "Recorded" })).toBeVisible();
   await expect(page.getByTestId("voice-command")).toContainText("“sold two bread cash”");
-  await expect(page.getByRole("link", { name: "See what it recorded" })).toHaveAttribute("href", "/storefront/stock");
+  await expect(page.getByRole("button", { name: "See this sale" })).toBeVisible();
   // Undo: said first, then done; the command stays, Undone.
   await page.getByRole("button", { name: "Undo this sale" }).click();
   await expect(page.getByRole("dialog")).toContainText("its stock goes back");

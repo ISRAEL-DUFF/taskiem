@@ -6,7 +6,7 @@ manifest: connector/v1
 id: flutterwave
 version: 1.0.0
 name: Flutterwave
-description: Bank payouts, balances, name enquiry, fee quotes, payment verification and customers' account numbers on Flutterwave (API v3).
+description: "Send money to banks, read balances, find the name on an account, see the charge first, check a payment, and give customers account numbers to pay into, on Flutterwave."
 category: payments
 kind: rail
 regions: [NG, GH, KE, ZA, UG, TZ, RW]

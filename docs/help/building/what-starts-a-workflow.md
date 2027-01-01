@@ -83,12 +83,12 @@ A step can use what set the workflow off. For example, a message can carry the i
 | --- | --- |
 | **On a schedule** | Nothing. The steps look things up themselves. |
 | **A payment comes in** | The amount, who paid (where the bank tells it, else "a customer"), the reference, and when it was paid. |
-| **An order comes in** | One you make with **New workflow** gives nothing to choose from. The one Taskiem makes when you turn orders on has it all: the customer, what they ordered and the total. |
+| **An order comes in** | The order number, the customer (and each of their name, phone, email and address alone), what was ordered, the total in naira, and whether it is paid. |
 | **Someone fills in a form** | Each answer. |
-| **An email comes in** | The subject, the words, the date, who sent it, and the files kept with it. |
+| **An email comes in** | The subject, the words, the date, who sent it (also their name or address alone), and the files kept with it. |
 | **When you start it** | The answers to the questions the workflow asks, if it has any. |
 | **Another app tells it** | What the other system sent. |
-| **An invoice is paid** | The invoice's number, amount, currency, the day it was paid, its link, and the customer as one piece ("Customer, 3 fields"). To write to that customer, use an **Invoices** step, which knows who it is from the number. |
+| **An invoice is paid** | The invoice's number, amount, currency, the day it was paid, its link, and the customer: as one piece, or their name, phone or email alone. To write to that customer, use an **Invoices** step, which knows who it is from the number. |
 | **A linked business does something** | The other business's name. For an order: its reference, the items, the total and the note. For a bill: its reference, the amount, what is paid and left, and the date to pay. For a message: the words and who wrote them. |
 | **Something happens in a service** | What that service sends. It is different for each. |
 
@@ -183,9 +183,9 @@ Do this on the web.
 ### Only these events
 
 - **What it does:** when a service starts the workflow, keeps to some of its news and leaves the rest.
-- **Choices:** the service's own names, with commas between them, such as `transfer.failed, transfer.reversed`.
-- **Starts as:** empty, which means all.
-- **When you change it:** it counts from the next time you publish.
+- **Choices:** tick each one that should start it, such as **Transfer failed** and **Transfer reversed**. With the technical parts on, type the service's own names with commas between them, such as `transfer.failed, transfer.reversed`.
+- **Starts as:** none ticked, which means all.
+- **When you change it:** it counts from the next time you publish. Choosing another service or another **What happens** empties it.
 - **Who can change it:** an owner, an admin and a builder.
 - **Where:** web, **Settings** tab, after you choose **Something happens in a service**.
 
@@ -202,7 +202,7 @@ Choosing a start sends nothing. Once the workflow is published, its steps send w
 | "Connect a payments account that tells Taskiem when a customer paid." | No payments account is connected. | Connect one under **Build**, **Connections**, or turn on the Taskiem wallet. |
 | "This action already runs Orders: your storefront's order form starts one workflow." | Another workflow has the order form. | Choose one of the three buttons. **Keep Orders** is the safe one. |
 | A customer sent a transfer, but **A payment comes in** did not start | The workflow is an older one, which starts on card and link payments only. | Open its **Settings** tab and press **Start on both** under **When it runs**. Then publish. |
-| A customer paid part of an invoice, and **An invoice is paid** did not start | It starts only when the invoice is paid in full. | Wait for the rest, or use a template that starts when money is counted towards an invoice. |
+| A customer paid part of an invoice, and **An invoice is paid** did not start | It starts only when the invoice is paid in full. | Wait for the rest, or choose **A payment is counted towards an invoice** on the **Settings** tab, under **It runs**. |
 | An invoice was paid but nothing started | The payment is not matched to the invoice yet. | Match it under **Money**. The workflow starts then. |
 | You changed the start, but it still works the old way | The change is only saved. | An owner or an admin presses **Publish**. |
 | "Not set up yet" under **Starts** | Nothing is chosen. | Open the workflow, **Settings**, **When it runs**. |

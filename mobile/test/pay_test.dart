@@ -865,6 +865,62 @@ void main() {
     expect(api.calls.where((c) => c.url.path == '/v1/pay-limits'), isEmpty);
   });
 
+  testWidgets('an OK that did not reach the payment is given again; staff are told before they confirm that it waits', (t) async {
+    phone(t);
+    final api = _Api();
+    var left = 1;
+    Map<String, dynamic> now() => {...payment('b2', status: 'sending'), 'awaits_your_ok': left > 0};
+    api.routes['GET /v1/payments'] = (_) => {
+      'payments': [now()],
+    };
+    api.routes['GET /v1/payments/b2'] = (_) => {'payment': now()};
+    api.routes['POST /v1/payments/b2/confirm'] = (r) {
+      if ((jsonDecode(r.body) as Map)['pin'] == '4829') {
+        left = 0;
+        return http.Response(jsonEncode({'payment': now()}), 202, headers: _json);
+      }
+      return _err(403, '', 'confirm with your PIN', {
+        'step_up': 'required',
+        'methods': ['pin', 'passkey'],
+        'pin_limit_kobo': 10000000,
+      });
+    };
+    await t.pumpWidget(
+      TaskiemApp(
+        mode: TkMode.light,
+        home: SentPaymentsPage(auth: api.auth(owner: false), follow: false, open: 'b2'),
+      ),
+    );
+    await settle(t);
+    expect(find.textContaining('Nothing was paid yet: your OK did not reach this payment.'), findsOneWidget);
+    await t.tap(find.text('Confirm it again'));
+    await settle(t);
+    // The PIN is asked as for any payment.
+    await t.tap(find.text('Confirm ₦45,000'));
+    await settle(t);
+    await typePin(t, '4829');
+    await settle(t);
+    await t.pump(const Duration(seconds: 2));
+    await settle(t);
+    expect(api.sent('POST', '/v1/payments/b2/confirm').last, {'pin': '4829'});
+    expect(find.text('Confirm it again'), findsNothing);
+    await t.pumpWidget(const SizedBox());
+    // Not confirmed yet, and over this person's limit.
+    api.routes['GET /v1/payments/b3'] = (_) => {
+      'payment': {...payment('b3'), 'will_wait': 'limit'},
+    };
+    await t.pumpWidget(
+      TaskiemApp(
+        mode: TkMode.light,
+        home: SentPaymentsPage(auth: api.auth(owner: false), follow: false, open: 'b3'),
+      ),
+    );
+    await settle(t);
+    expect(find.textContaining('it waits for an owner’s OK'), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
+    await t.pump(const Duration(seconds: 5));
+  });
+
   testWidgets('large text and what can be pressed: the Pay form, the check, Payments', (t) async {
     final api = _Api();
     api.routes['GET /v1/chat/actions/pay.person/choices'] = (_) => {

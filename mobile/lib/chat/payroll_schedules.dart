@@ -415,7 +415,8 @@ class _PayrollSchedulePageState extends State<_ScheduleOpen> {
             ),
       foot: d == null
           ? null
-          : pension && (d.masked || _hidden?.masked == true)
+          // Nothing to show where nobody has a PIN or a PFA on file.
+          : pension && (d.masked || _hidden?.masked == true) && d.lines.any((l) => (l.pin ?? '').isNotEmpty || (l.pfa ?? '').isNotEmpty)
           ? TkWordsFoot(
               label: shown ? 'Hide the PINs' : 'Show the PINs',
               semantics: shown ? 'Hide the pension PINs' : 'Show pension PINs with your passkey',

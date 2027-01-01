@@ -81,7 +81,8 @@ class HomeShortcuts extends ChangeNotifier {
   /// What the icon offers for this person in [forBusiness]: Scan a code,
   /// then up to three of their tools, those opened last here first
   /// ([recent] holds the panel's keys, "tool:command"), then by name.
-  Future<void> show(String forBusiness, List<({String command, String name})> tools, {List<String> recent = const []}) async {
+  /// Scan only for those who may start what a code opens ([scan]).
+  Future<void> show(String forBusiness, List<({String command, String name})> tools, {List<String> recent = const [], bool scan = true}) async {
     business = forBusiness;
     final order = [
       for (final k in recent)
@@ -92,7 +93,7 @@ class HomeShortcuts extends ChangeNotifier {
     final pick = [for (final t in order) if (seen.add(t.command)) t].take(maxToolShortcuts);
     try {
       await platform.set([
-        (type: scanShortcut(forBusiness), title: 'Scan a code'),
+        if (scan) (type: scanShortcut(forBusiness), title: 'Scan a code'),
         for (final t in pick) (type: toolShortcut(forBusiness, t.command), title: t.name),
       ]);
     } on Object {

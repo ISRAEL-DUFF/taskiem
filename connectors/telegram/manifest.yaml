@@ -7,7 +7,7 @@ manifest: connector/v1
 id: telegram
 version: 1.0.0
 name: Telegram
-description: Send and edit Telegram bot messages, answer button presses, manage the bot's webhook, and receive updates.
+description: "Send and change messages from your Telegram bot, answer the buttons people press, and start workflows when they write."
 category: messaging
 auth:
   type: api_key
@@ -245,6 +245,7 @@ triggers:
   # one of its optional fields is present, and that field is the event.
   update:
     type: webhook
+    title: "Messages and other news for your bot"
     verify: { scheme: header_secret, header: X-Telegram-Bot-Api-Secret-Token, secret_field: webhook_secret }
     events: [message, edited_message, channel_post, edited_channel_post, business_connection, business_message,
       edited_business_message, deleted_business_messages, guest_message, message_reaction, message_reaction_count,

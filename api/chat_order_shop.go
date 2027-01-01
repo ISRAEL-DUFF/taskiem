@@ -357,7 +357,7 @@ func (s *Server) shopOrder(ctx context.Context, c *chat, link uuid.UUID, words s
 	if err := s.shopSupplier(ctx, c, l); err != nil {
 		return s.purchaseChatFail(ctx, c, err)
 	}
-	_, items, ok, err := s.stockChatItems(ctx, c)
+	items, ok, err := s.stockChatItemsIfKept(ctx, c)
 	if !ok || err != nil {
 		return err
 	}

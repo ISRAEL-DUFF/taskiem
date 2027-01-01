@@ -164,6 +164,11 @@ void main() {
     await settle(t);
     await t.tap(find.text('Remove this photo'));
     await settle(t);
+    // Asked first; nothing goes until Remove.
+    expect(find.text('Remove this photo?'), findsOneWidget);
+    expect(sent, isEmpty);
+    await t.tap(find.text('Remove'));
+    await settle(t);
     expect(sent.single, startsWith('DELETE /v1/business-profile/gallery/c'));
     await t.pump(const Duration(seconds: 5));
     await t.pumpAndSettle();
@@ -234,6 +239,26 @@ void main() {
     expect(find.text('Our kitchen, Yaba'), findsOneWidget);
     // Photo b is first now, with its own words.
     expect(find.bySemanticsLabel('Photo 1: Caption b'), findsOneWidget);
+  });
+
+  test('areas beyond 20 are counted, not lost without a word', () {
+    final line = [for (var i = 1; i <= 22; i++) 'Area $i'].join(', ');
+    expect(splitAreas(line).length, 20);
+    expect(areasOver(line), 2);
+    expect(areasOver('Lekki, lekki, Ajah'), 0);
+  });
+
+  testWidgets('words not saved are asked about before the page is left; more than 8 photos says which are seen', (t) async {
+    await serve(t, photos: [for (var i = 0; i < 9; i++) {'id': 'p$i', 'caption': '', 'photo': {'urls': <String, String>{}}}]);
+    expect(find.text('Others see the first 8. Move the ones you want seen to the front.'), findsOneWidget);
+    await t.enterText(find.byType(EditableText).first, 'Mama Nkechi Foods');
+    await t.pump();
+    await t.binding.handlePopRoute();
+    await settle(t);
+    expect(find.text('Leave without saving?'), findsOneWidget);
+    await t.tap(find.text('Stay'));
+    await settle(t);
+    expect(find.text('Your business in Explore'), findsWidgets);
   });
 
   testWidgets('with photos: the page, and one of them on its own', (t) async {

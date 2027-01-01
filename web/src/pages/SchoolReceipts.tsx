@@ -35,6 +35,7 @@ export function SchoolReceiptsPage() {
         <h2 id="find-receipt" style={{ marginTop: 0 }}>
           Find a receipt
         </h2>
+        <p className="hint">Type the receipt's number, only its last figures, or a student's whole admission number.</p>
         <form
           className="row find-one"
           aria-label="Find a receipt"
@@ -44,7 +45,7 @@ export function SchoolReceiptsPage() {
             setParams(q ? { number: q } : {});
           }}
         >
-          <input aria-label="Receipt number" value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="RCT-2026T1-0079" />
+          <input aria-label="Receipt number" value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="RCT-2026T1-0079, 79 or GCA/001" />
           <button type="submit" style={{ flex: "0 0 auto" }}>
             Find
           </button>
@@ -64,12 +65,12 @@ export function SchoolReceiptsPage() {
       </section>
       <section className="card" aria-labelledby="receipts-heading">
         <h2 id="receipts-heading" style={{ marginTop: 0 }}>
-          {number ? `Receipt ${number}` : "Latest receipts"}
+          {number ? `Receipts for ${number}` : "Latest receipts"}
         </h2>
         <ErrorBox error={list.error} />
         {!list.data && !list.error && <Skeleton rows={3} />}
         {list.data && list.data.receipts.length === 0 && (
-          <EmptyState icon="schools">{number ? `No receipt is numbered ${number}.` : "No receipts yet. One is issued the moment a payment is counted towards a term invoice."}</EmptyState>
+          <EmptyState icon="schools">{number ? `No receipt has the number ${number}, and no student with that admission number has one.` : "No receipts yet. One is issued the moment a payment is counted towards a term invoice."}</EmptyState>
         )}
         {list.data && list.data.receipts.length > 0 && <ReceiptTable receipts={list.data.receipts} />}
       </section>

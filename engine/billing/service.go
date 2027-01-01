@@ -571,6 +571,9 @@ func (s *Service) paid(ctx context.Context, tx pgx.Tx, sub *Subscription, in Inv
 		sub.Provider, sub.AuthorizationCode, sub.CardBrand, sub.CardLast4, sub.CardExp = pay.Provider, a.Code, a.Brand, a.Last4, a.Exp
 	}
 	was := sub.Status
+	// Late once a reminder went: a renewal is due for the moment its own card
+	// charge takes, and nothing stopped working.
+	late := was == StatusDegraded || was == StatusPastDue && sub.DunningAttempts > 0
 	if err := s.apply(ctx, tx, sub, in, now); err != nil {
 		return false, err
 	}
@@ -582,7 +585,10 @@ func (s *Service) paid(ctx context.Context, tx pgx.Tx, sub *Subscription, in Inv
 		map[string]any{"reference": ref, "total_kobo": in.TotalKobo, "channel": t.Channel, "from_status": was, "status": sub.Status}); err != nil {
 		return false, err
 	}
-	return was == StatusPastDue || was == StatusDegraded, nil
+	if late {
+		return true, nil // told, and emailed, that everything works again
+	}
+	return false, s.tellPaid(ctx, tx, sub, in)
 }
 
 // paidLate reports whether a payment that arrives for a closed invoice still

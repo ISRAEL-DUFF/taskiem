@@ -40,7 +40,7 @@ If the person is already in Payrolla, do not add them again. Link them under **S
 ## Where to find it
 
 - **Web:** in the menu, under Money, choose **Payroll**, then **Team**. Press **Add someone**. For somebody in your staff, press **Add to payroll** beside their name under **Staff not in Payrolla**. It is also on their own page: under Team in the menu, choose **Staff** and press their name.
-- **Phone:** open the **Chats** tab, then **Taskiem**. Type `menu`, tap **Pay**, then **Your payments**, then **Payroll**, then **Team**. Tap **Add someone**, or tap **Add** beside a name under **Staff not in Payrolla**.
+- **Phone:** open the **Chats** tab, then **Taskiem**. Type `menu`, tap **Pay**, then **Your payments**, then **Payroll**, then **Team**. Tap **Add someone**, or tap **Add** beside a name under **Staff not in Payrolla**. **Add to payroll** is also on their own page, under **Where we pay them**: tap the **Today** tab, then **Your team**, then **Staff**, and the person.
 - **Chat:** type `add Musa to payroll`.
 
 ## Who can use it
@@ -88,7 +88,7 @@ Type `add Musa to payroll`. The pay and the account number go in a form, never i
 
 **To undo it:** on **Team**, press **End employment**. If only the account is wrong, ask for a new account there. An approver must approve that one, and it must be done before the pay goes out.
 
-### Check the account before you save
+### Check the account
 
 **On the web**
 
@@ -156,11 +156,13 @@ WhatsApp, Telegram and Slack may not be on yet for every business.
 | --- | --- |
 | "Give their first and last names." | Fill in both |
 | "Give a phone number or an email, for their payslip." | Type one of them |
-| "Give their monthly pay." | Type the amount in full, such as 80,000 and not 80k. More than ₦100,000,000 gives this message too |
+| "Give their monthly pay." | Type the amount, such as 80,000 |
+| "The monthly pay can be ₦100,000,000 at most." | Type a smaller amount |
 | "Basic, housing and transport can't add up to more than the monthly pay." | Make the parts smaller, or the monthly pay bigger |
 | "Choose their bank and type the 10-digit account number." | Fill in both |
 | "The bank has no such account. Check the number and the bank." | Ask the person for the number and the bank again |
 | "Someone in Payrolla already has that phone number." | Look for them on **Team**. If it is the same person, link them under **Staff in Payrolla** |
+| "Looks like" a name, "already on payroll" | Taskiem found somebody there with the same email, phone or name. If it is the same person, close the form, and an owner links them under **Staff in Payrolla** |
 | "This person is already in Payrolla." or "Musa Ali is already on payroll." | Nothing to add. Open **Team** |
 | "That phone number doesn't look right." or "That email doesn't look right." | Check it and type it again |
 | "emeka isn't on your staff in Taskiem." and a link | Use the link. It opens an empty form |

@@ -70,7 +70,7 @@ void main() {
     },
   };
 
-  Future<({List<String> sent, List<String?> lines})> open(WidgetTester t, Map<String, dynamic> o, {Pickers pickers = const Pickers(), http.Response? answer}) async {
+  Future<({List<String> sent, List<String?> lines})> open(WidgetTester t, Map<String, dynamic> o, {Pickers pickers = const Pickers(), http.Response? answer, Map<String, dynamic>? read}) async {
     t.view.physicalSize = const Size(390, 844);
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.reset);
@@ -79,7 +79,7 @@ void main() {
     final lines = <String?>[];
     final chats = ChatsData(
       f.auth(also: (req) async {
-        if (req.method == 'GET') return null;
+        if (req.method == 'GET') return read != null && req.url.path == '/v1/trade-orders/${o['id']}' ? http.Response(jsonEncode({'order': read}), 200, headers: {'content-type': 'application/json'}) : null;
         final type = req.headers['content-type'] ?? req.headers['Content-Type'] ?? '';
         sent.add('${req.method} ${req.url.path} ${type.startsWith('multipart/') ? 'photo' : req.body}');
         return answer ?? http.Response(jsonEncode({}), 200, headers: {'content-type': 'application/json'});
@@ -255,6 +255,14 @@ void main() {
     await settle(t);
     expect(r.sent.single, 'POST /v1/trade-orders/d1/cash {}');
     expect(r.lines.single, 'Delivered DL-1 for Ada Stores, cash received');
+  });
+
+  testWidgets('opened from a list with no word of the cash: read again, and Cash received stands for Delivered', (t) async {
+    final o = delivery('arrived');
+    (o['delivery'] as Map).remove('cash_kobo');
+    await open(t, o, read: delivery('arrived', cash: 1850000));
+    await settle(t);
+    expect(find.text('Cash received'), findsOneWidget);
   });
 
   testWidgets('could not deliver: why, and the business is told', (t) async {

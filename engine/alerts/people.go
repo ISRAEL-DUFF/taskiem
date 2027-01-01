@@ -93,7 +93,11 @@ func setupNotice(al Alert, id uuid.UUID) notices.Notice {
 	if al.Group != "" {
 		group += ":" + al.Group
 	}
-	return notices.Notice{Kind: notices.Setup, Level: notices.Warning, Title: al.Title, Body: al.Body, Link: al.Link, Group: "setup:" + group, Alert: &id}
+	level := al.Level
+	if level == "" {
+		level = notices.Warning
+	}
+	return notices.Notice{Kind: notices.Setup, Level: level, Title: al.Title, Body: al.Body, Link: al.Link, Group: "setup:" + group, Alert: &id}
 }
 
 // ruleNotice tells the people a rule's channels name (members by email),

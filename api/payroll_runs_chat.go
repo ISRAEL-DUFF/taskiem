@@ -197,7 +197,8 @@ func (s *Server) waPayroll(ctx context.Context, c *chat, text, cmd string) (bool
 	// "my payslip": a linked employee's own (payroll_payment_chat.go).
 	if c.state == stateIdle && c.in.Reply == "" {
 		if m := payslipWords.FindStringSubmatch(text); m != nil {
-			return true, s.myPayslipChat(ctx, c, m[1] != "")
+			// "my pay" alone is the page's name: all of them.
+			return true, s.myPayslipChat(ctx, c, m[1] != "" || !strings.Contains(strings.ToLower(text), "slip"))
 		}
 	}
 	if c.state != stateIdle || c.in.Reply != "" || !c.p.Can(PermPayrollSee) {
@@ -695,7 +696,7 @@ const outboxPayroll = "payroll_run"
 type payrollNews struct {
 	Run    string `json:"run"`
 	Period string `json:"period"`
-	Event  string `json:"event"` // card, rejected, approved, rejected_there, locked, scheduled
+	Event  string `json:"event"` // card, rejected, approved, approved_here, rejected_there, locked, scheduled
 	Note   string `json:"note,omitempty"`
 	By     string `json:"by,omitempty"`
 	// After locking (payroll_payment.go): how short the wallet was, a
@@ -917,11 +918,20 @@ func (s *Server) sendPayrollItem(ctx context.Context, it whatsapp.OutboxItem) er
 		title = tr(l, "payroll.told.rejected", "by", news.By, "period", period, "note", news.Note)
 	case "approved":
 		title = tr(l, "payroll.told.approved", "period", period, "by", news.By)
+	case "approved_here":
+		if r.Status != "APPROVED" {
+			return fmt.Errorf("%w: it has moved on", whatsapp.ErrNothingToSend)
+		}
+		by := news.By
+		if by == "" {
+			by = tr(l, "payroll.someone")
+		}
+		title = tr(l, "payroll.told.approved_here", "period", period, "by", by)
 	case "rejected_there":
 		title = tr(l, "payroll.told.rejected_there", "period", period, "by", news.By)
 	case "locked":
 		title = tr(l, "payroll.told.locked", "period", period, "by", news.By)
-	case "short", "warn3", "warn1", "paid":
+	case "short", "warn3", "warn1", "still3", "still1", "paid":
 		var ok bool
 		if title, buttons, ok = s.paymentNewsWords(ctx, l, p, cl, r, news, it.Channel); !ok {
 			return fmt.Errorf("%w: no longer so", whatsapp.ErrNothingToSend)

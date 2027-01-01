@@ -12,6 +12,7 @@ import {
   fromWords,
   isAccountNumber,
   memberSub,
+  onPayrollWords,
   payOf,
   splitName,
   today,
@@ -36,6 +37,10 @@ const zainab: TeamMember = {
 };
 
 describe("staff and pay (P4b-2)", () => {
+  it("says a staff member looks to be on payroll already", () => {
+    expect(onPayrollWords({ employee_id: "e1", name: "Tunde Ade", by: "phone" })).toBe("Looks like Tunde Ade, already on payroll (same phone). An owner links them under Staff in Payrolla.");
+  });
+
   it("says who asked for a change and how", () => {
     expect(viaWords({ via: "in_taskiem", asked_by: "Ngozi" })).toBe("Asked by Ngozi in Taskiem");
     expect(viaWords({ via: "in_taskiem" })).toBe("Asked in Taskiem");

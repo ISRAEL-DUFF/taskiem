@@ -62,6 +62,12 @@ describe("filling the list", () => {
     expect(saved).toMatchObject({ kind: "saved", payee: "bayo", sub: "@bayo · GTBank", amount: "10,000" });
   });
 
+  it("keeps what a pasted line says it is for, and an amount with no account", () => {
+    expect(rowFromLine({ line: 1, text: "@bayo 45k for wages", payee: "bayo", amount_kobo: 4_500_000, purpose: "wages" })).toMatchObject({ kind: "saved", payee: "bayo", amount: "45,000", for: "wages" });
+    expect(rowFromLine({ line: 1, text: "", payee: "bayo", amount_kobo: 100_000, purpose: "other", purpose_note: "generator fuel" }).for).toBe("generator fuel");
+    expect(rowFromLine({ line: 2, text: "Musa 5000", name: "Musa", amount_kobo: 500_000, problem: "No account number of 10 digits on this line." })).toMatchObject({ who: "Musa", amount: "5,000" });
+  });
+
   it("makes a row of a staff member with an account linked, for wages", () => {
     const acct = { saved_id: "s9", name: "musa", title: "Musa", bank_name: "Access Bank", last4: "6789", account_name: "MUSA BELLO" };
     const r = rowFromStaff({ user_id: "u1", name: "Musa Bello", pay_account: acct });

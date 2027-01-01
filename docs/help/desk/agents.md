@@ -37,6 +37,7 @@ The **Agents** page says what each rider holds, what is on the way to them, what
 - **Waybill number**: the number the transport company wrote on its paper.
 - **7 days left at their pace**: how long the goods will last if the rider goes on delivering as in the last days.
 - **On leave**: you set this rider as away, under **Riders**. They keep the goods, but you cannot send them more.
+- **Retired**: a rider who no longer rides for you, and whose goods or cash are not settled yet.
 
 ## Where to find it
 
@@ -79,7 +80,7 @@ You cannot do this in chat.
 
 **What happens next:** you see "Sent. It is on the way until they say it arrived." The goods leave your shelf and show under **On the way**. Your total stock count does not change, because the goods are still yours. The rider gets a message in WhatsApp or Telegram: "Ada's Kitchen has sent you 12 × Jollof rice to hold and deliver from. Tap It arrived when it is all with you."
 
-A rider who has not tapped their joining link gets no message, and the page does not warn you. Call them, and say it arrived yourself.
+A rider who has not tapped their joining link gets no message. You then see "Sent. Musa Bello is on no chat app yet, so nothing was sent to them. Tell them yourself, and press It all arrived when it does."
 
 **To undo it:** there is no button to cancel a sending. Press **It all arrived**, then **Take back** the same number from the rider. If you press **Not all came** and record 0, they are counted as lost.
 
@@ -135,7 +136,7 @@ What you say did not arrive comes off your stock as lost, and no button puts it 
 1. Open **Agents** and go to **On the way**.
 2. Press **Not all came**. If the rider said so already, the button is **Record how many came**.
 3. In **How many arrived?**, type the number that came. Type 0 if none did.
-4. Press **Record**.
+4. Press **Record**. If some are missing, the page asks first, such as "Record 2 × Jollof rice as lost with Musa Bello? They are told, and it cannot be undone here."
 
 **On the phone**
 
@@ -145,7 +146,7 @@ You cannot do this in the phone app.
 
 The rider can tap **Not all came**. The number is written on the web, by you.
 
-**What happens next:** you see how many were lost, such as "Recorded. 2 lost on the way." The rest are with the rider. Your stock count goes down by the 2. The rider is not told.
+**What happens next:** you see how many were lost, such as "Recorded. 2 lost on the way." The rest are with the rider. Your stock count goes down by the 2. The rider is told how many were recorded as lost, and how many they hold now.
 
 **To undo it:** you cannot. If the missing goods turn up later, bring them into your stock as goods that came in, then send them again.
 
@@ -158,7 +159,7 @@ A count can only go down. If the rider has less than the page says, the rest is 
 1. Open **Agents** and find the rider under **Your riders**.
 2. Beside the item, press **Count**.
 3. Type **How many they have**. The page says how many will be recorded as lost.
-4. Press **Record the count**.
+4. Press **Record the count**. If some are missing, the page asks first.
 
 **On the phone**
 
@@ -168,13 +169,13 @@ You cannot do this in the phone app.
 
 You cannot do this in chat.
 
-**What happens next:** you see "Counted. 13 lost." or "Counted. Nothing is missing." The line shows the new number and what was lost. The rider is not told, and Taskiem takes no money from them for it. What they pay for lost goods is between you and them.
+**What happens next:** you see "Counted. 13 lost." or "Counted. Nothing is missing." The line shows the new number and what was lost. When some are lost, the rider is told how many, and how many they hold now. Taskiem takes no money from them for it. What they pay for lost goods is between you and them.
 
 **To undo it:** you cannot count upwards. If the lost goods are found, bring them into your stock again and send them to the rider.
 
 ### Take stock back
 
-Record this when the goods are in your hands. If the rider is leaving, do it before you retire them.
+Record this when the goods are in your hands. If the rider is leaving, do it first: a rider who still has your goods cannot be retired.
 
 **On the web**
 
@@ -254,11 +255,10 @@ These are what you choose when you press **Send stock**. Each one is for that se
 | Message | Who gets it | When | Can it be turned off |
 | --- | --- | --- | --- |
 | "Ada's Kitchen has sent you 12 × Jollof rice to hold and deliver from", with **It arrived** and **Not all came** | The rider, on WhatsApp or Telegram, if they tapped their joining link | You press **Send** | No |
-| "Not all the stock you sent arrived. Your rider says not all of 12 × Jollof rice came. Record how many arrived." | Owners, admins and desk managers, in the bell on the web | The rider taps **Not all came** | No |
+| "Not all the stock you sent arrived. Your rider says not all of 12 × Jollof rice came. Record how many arrived." | Owners, admins and desk managers, in the bell on the web, and in the chat each one linked | The rider taps **Not all came** | In chat, under **Notifications** |
+| "2 × Jollof rice was recorded as lost from the stock with you. The record says you hold 10 now. If that is wrong, tell the business today." | The rider, on WhatsApp or Telegram | You record a loss, by a count or when some did not arrive | No |
 
-The second one also comes to a phone or browser where you turned on notifications for alerts. It does not come by WhatsApp, Telegram, SMS or email. Phone notifications may not be on yet for every business.
-
-Counting, taking back and recording a loss send nothing to anybody. The **Audit log** keeps each one.
+Taking stock back, and a count that finds nothing missing, send nothing to anybody. The **Audit log** keeps each one.
 
 ## If something goes wrong
 
@@ -276,14 +276,15 @@ Counting, taking back and recording a loss send nothing to anybody. The **Audit 
 | "that sending was answered already" | Somebody recorded it before you, or the rider did. | Load the page again. Use **Count** if the number is wrong. |
 | "That stock was answered already." (to the rider) | You, or the rider, said so before. | Nothing. Call the business if the number is wrong. |
 | "That button no longer works." (to the rider) | The message is not for this number. | Call the business. |
-| "they were sent 12; send the rest to them rather than count it in" or "they hold 12" | A count or a taking back is for more than the rider has. | Type the real number. To give them more, press **Send stock**. |
-| An order waits, and says "Musa Bello: free, holds some of the goods but not enough: send them stock" | The rider has some of the order's goods, but not all of it. | Send the rest and say it arrived. Then open the order and press **Offer to a free rider**: the order does not go by itself. |
-| You retired a rider who still has your goods | Their line, and the goods, leave the page. The goods are still counted as with them. | Add the rider again with the same phone number. Their goods come back, and you can press **Take back**. |
+| "your records say they hold 12, and a count cannot add to it. If you gave them more, record it with Send stock; if you counted wrong, count again" or "they hold 12" | A count or a taking back is for more than the rider has. | Type the real number. To give them more, press **Send stock**. |
+| An order waits, and says "Musa Bello: free, holds some of the goods but not enough: send them stock" | The rider has some of the order's goods, but not all of it. | Send the rest and say it arrived. Then open the order and press **Offer to a free rider**: the order does not go by itself. The notice you got says this too. |
+| "they still have your stock with them or on its way: 12 in all. Take it back, or count it, under Desk, Agents, then retire them" | You tried to retire a rider who has your goods. | Press **Take back**, or **Count** what is gone, then retire them. |
+| A line says **Retired** | You retired this rider while your goods or cash were with them. | Press **Take back** and record the cash. The line then leaves the page. |
 
 ## What it does not do
 
 - It does not move money. The rider's cash is under **Money** on the same page.
-- It does not charge the rider for what was lost, or tell them.
+- It does not charge the rider for what was lost.
 - It does not cancel a sending, count upwards, or bring lost goods back.
 - It does not send to somebody who is not one of your riders.
 - It is not in the phone app.

@@ -64,7 +64,11 @@ String shortCashWords(Map<String, dynamic> o) {
 }
 
 /// Its reference ("TK-Q7R8").
-String deliveryRef(Map<String, dynamic> o) => _str(o['order_reference']).isNotEmpty ? _str(o['order_reference']) : _str(o['reference']);
+String deliveryRef(Map<String, dynamic> o) => riderRef(_str(o['order_reference']).isNotEmpty ? _str(o['order_reference']) : _str(o['reference']));
+
+/// The rider's own order of a delivery ends in "-D", which nobody says or
+/// writes: its reference as the business has it.
+String riderRef(String ref) => ref.replaceFirstMapped(RegExp(r'^([a-z]+-[a-z0-9]+)-d[a-z0-9]{0,2}$', caseSensitive: false), (m) => m[1]!);
 
 /// Delivered today, in Lagos.
 bool deliveredToday(Map<String, dynamic> o, DateTime now) =>

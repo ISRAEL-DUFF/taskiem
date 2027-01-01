@@ -408,7 +408,10 @@ export function ChatPage() {
   // The person's own conversation with Taskiem, pinned at the top (§5.5).
   const taskiemOpen = openID === "taskiem";
   const customerOpen = customersOn ? customerID(openID) : undefined;
-  const unreadCount = all.filter((c) => !c.archived && c.unread > 0).length;
+  // Customers' chats too, as Unread lists them.
+  const unreadCount =
+    all.filter((c) => !c.archived && c.unread > 0).length +
+    (customers.data ?? []).filter((c) => c.unread > 0).length;
   const archivedCount =
     all.filter((c) => c.archived).length +
     (archivedCustomers.data?.length ?? 0);
@@ -553,10 +556,12 @@ export function ChatPage() {
     (c) => c.connected === false && !chats.some((l) => l.business === c.business),
   );
   const blind = found?.blind;
+  // One whose link ended has its chat above, and is asked again here.
   const others = (found?.results ?? []).filter(
     (c) =>
-      !chats.some((l) => l.business === c.business) &&
-      !chatsToo.some((x) => x.business === c.business),
+      c.state === "ended" ||
+      (!chats.some((l) => l.business === c.business) &&
+      !chatsToo.some((x) => x.business === c.business)),
   );
   return (
     <>
@@ -590,20 +595,24 @@ export function ChatPage() {
               label="More about the chats"
               items={(close) => (
                 <>
-                  <Link
-                    className="menu-link"
-                    to="/settings/links"
-                    onClick={close}
-                  >
-                    Linked businesses
-                  </Link>
-                  <Link
-                    className="menu-link"
-                    to="/settings/links/profile"
-                    onClick={close}
-                  >
-                    Your business in Explore
-                  </Link>
+                  {linksOn && (
+                    <>
+                      <Link
+                        className="menu-link"
+                        to="/settings/links"
+                        onClick={close}
+                      >
+                        Linked businesses
+                      </Link>
+                      <Link
+                        className="menu-link"
+                        to="/settings/links/profile"
+                        onClick={close}
+                      >
+                        Your business in Explore
+                      </Link>
+                    </>
+                  )}
                   {chatTools && (
                     <button
                       type="button"
@@ -874,11 +883,18 @@ export function ChatPage() {
               g.sent.length +
               all.length ===
             0 ? (
-            <GetStarted
-              manage={manage}
-              onExplore={() => startNew.current?.()}
-              onChanged={() => view.reload()}
-            />
+            filter === "starred" ? (
+              <p className="hint">
+                Nothing starred. Messages in the chats with linked businesses
+                can be starred; customers’ messages cannot.
+              </p>
+            ) : linksOn ? (
+              <GetStarted
+                manage={manage}
+                onExplore={() => startNew.current?.()}
+                onChanged={() => view.reload()}
+              />
+            ) : null
           ) : (
             <>
               {g.asked.length > 0 && (
@@ -924,6 +940,7 @@ export function ChatPage() {
                     <p className="hint">
                       Nothing starred yet. Open a message’s menu and choose Star
                       to keep it here.
+                      {hasCustomers && " Customers’ messages cannot be starred."}
                     </p>
                   ) : (
                     <ul className="chat-rows" aria-label="Starred messages">
@@ -1251,7 +1268,8 @@ export function LinkedBusinessesPage() {
             </label>
             <p className="hint">
               A search shows only what your storefront already shows the public.
-              Someone with your phone number or page address can always ask.
+              Someone with your phone number or your link can always ask. So can
+              someone who types your page address in chat.
             </p>
           </>
         ) : (
@@ -1404,6 +1422,23 @@ function LinkActions({
         >
           Unblock{who}
         </button>
+      );
+    case "ended":
+      return (
+        <>
+          {node}
+          <button
+            type="button"
+            className="small danger"
+            disabled={busy}
+            onClick={async () =>
+              (await confirm(await blockAsk(link.id, link.name))) &&
+              answer(link, "block", "Blocked")
+            }
+          >
+            Block{who}
+          </button>
+        </>
       );
     default:
       return null;

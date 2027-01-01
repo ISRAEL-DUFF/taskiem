@@ -138,7 +138,7 @@ The person who answers is shown as **Taskiem support**, not by name. Nobody in y
 
 | What you see | What it means, and what to do |
 | --- | --- |
-| "you have 5 questions open with us already: write in one of them", or in chat "You have 5 questions open with us already. Say talk to a person and add to one of them." | Five of your questions wait for an answer. Write on one of them, or wait for an answer. |
+| "You have 5 questions open with us already: write in one of them.", or in chat "You have 5 questions open with us already. Say talk to a person and add to one of them." | Five of your questions wait for an answer. Write on one of them, or wait for an answer. |
 | "that is many messages in an hour: we have them, and will answer", or in chat "You wrote many messages in an hour, so this one was not sent." | You wrote 20 times in an hour on one question. Your earlier messages are there. Write again later. |
 | "That is too long to send. Say it in fewer words, or send it in Help on the web." | Keep it under 3,000 letters. |
 | "Choose what it is about." on the phone | Tap **What it is about** and choose. **Something else** is there too. |

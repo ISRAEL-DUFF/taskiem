@@ -2,7 +2,7 @@
 id: voice/voice-languages
 title: Voice languages
 area: voice
-also_called: [language, speak Pidgin, speak Yoruba, speak Hausa, speak Igbo, Yorùbá, Naija, local language, what languages can I speak, I answer in, I hear, Beta, Ready, Always on, change language of voice, "Beta: more waits for you to check"]
+also_called: [language, speak Pidgin, speak Yoruba, speak Hausa, speak Igbo, Yorùbá, Naija, local language, what languages can I speak, I answer in, I hear, Beta, Ready, Always on, change language of voice, "Beta: more waits for you to check", "Beta: a sale is recorded at once, as in English"]
 for: [owner, staff]
 who_can_see: [owner, admin]
 who_can_change: [owner, admin]
@@ -30,7 +30,8 @@ English is ready. The other four are marked as beta: people who grew up with the
 
 - **I hear**: on the phone, the list of languages.
 - **Ready**: the language has been checked.
-- **Beta: more waits for you to check**: the language is still being learnt. In Yoruba, Hausa and Igbo, Taskiem always asks you before it records. A sale said in Pidgin can be recorded at once, as in English.
+- **Beta: more waits for you to check**: the language is still being learnt. In Yoruba, Hausa and Igbo, Taskiem always asks you before it records.
+- **Beta: a sale is recorded at once, as in English**: this is Pidgin. It is still being learnt too, but a clear sale goes into your books without asking.
 - **Always on**: the language cannot be turned off here.
 - **I answer in**: the language Taskiem answers in when a person has not chosen one.
 

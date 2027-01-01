@@ -80,13 +80,14 @@ class TaskForm {
 }
 
 /// tasks.ts taskProblem.
-String? taskProblem(TaskForm f) {
+String? taskProblem(TaskForm f, [DateTime? now]) {
   final what = f.what.trim();
   if (what.isEmpty) return 'Say what is to be done.';
   if (what.length > 200) return 'Keep what is to be done to 200 letters.';
   if (f.who.isEmpty) return 'Choose who it is for.';
   if (f.when != 'none' && !RegExp(r'^([01]\d|2[0-3]):[0-5]\d$').hasMatch(f.time)) return 'Choose the time it is due.';
   if (f.when == 'by' && !RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(f.date)) return 'Choose the day it is due.';
+  if (f.when == 'by' && lagosTime(f.date, f.time).isBefore((now ?? DateTime.now()).subtract(const Duration(minutes: 1)))) return 'That time has passed. Choose a later one.';
   return null;
 }
 
@@ -175,7 +176,7 @@ class _GiveTaskState extends State<GiveTask> with TkSending {
 
   Future<void> _give() async {
     setState(() => _tried = true);
-    if (taskProblem(_f) != null) return;
+    if (taskProblem(_f, widget.now?.call()) != null) return;
     await sending(() async {
       await widget.auth.api.giveStaffTask(body: taskRequest(_f, widget.link));
       return true;
@@ -206,7 +207,7 @@ class _GiveTaskState extends State<GiveTask> with TkSending {
 
   @override
   Widget build(BuildContext context) {
-    final problem = taskProblem(_f);
+    final problem = taskProblem(_f, widget.now?.call());
     final f = _f;
     final choices = whoChoices(widget.people);
     final people = [for (final c in choices) if (c.$1.startsWith('user:')) c];

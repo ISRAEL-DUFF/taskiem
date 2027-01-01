@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -69,6 +70,9 @@ type receiptView struct {
 	Title                     string
 	Lines                     []receiptLine
 	Subtotal, Delivery, Total string
+	// Discount is what a code, or the shop it was made in, took off; ""
+	// for none.
+	Discount string
 	// Way is how it is had: "Pickup from …" or "Delivery to …".
 	Way string
 	// Held is when it is had: a hire's days and its return, a space's
@@ -370,6 +374,16 @@ func (s *Server) receipt(ctx context.Context, d *statusData, p StorefrontPage, r
 			v.Delivery = "Free"
 		default:
 			v.Delivery = "Confirmed by " + d.Business
+		}
+	}
+	// What a code took off (ecommerce §9.4), so the sum adds up.
+	if o.Kind == "order" && o.TotalKobo > 0 {
+		off := sub - o.TotalKobo
+		if r.DeliveryKobo != nil {
+			off += *r.DeliveryKobo
+		}
+		if off > 0 {
+			v.Discount = storefront.FormatNaira(off)
 		}
 	}
 	d.Receipt = v
@@ -677,12 +691,17 @@ func statusWords(d *statusData, o OrderState) {
 		// A deposit is said as one, with what is left (shopping plan D4).
 		// A class's first part is an instalment, the rest paid in parts
 		// later (fronts F5), never a deposit.
+		// A commitment (ecommerce §9.3): this part now, the rest at the door.
+		commits := o.Payment == "on_delivery" && o.AskedKobo > 0 && o.AskedKobo < o.TotalKobo
 		deposit := o.AskedKobo > 0 && o.PaidKobo == 0 && o.AskedKobo < o.DueKobo
 		rest, word := "", " deposit"
 		if deposit {
 			rest = "The rest, " + storefront.FormatNaira(o.DueKobo-o.AskedKobo) + " of " + storefront.FormatNaira(o.DueKobo) + ", is paid when it is ready."
 			if o.Kind == "class" {
 				rest, word = "The rest, "+storefront.FormatNaira(o.DueKobo-o.AskedKobo)+" of "+storefront.FormatNaira(o.DueKobo)+", is paid in your later instalments.", ", the first instalment"
+			}
+			if commits {
+				rest = "This confirms your order. You pay the rest, " + storefront.FormatNaira(o.TotalKobo-o.PaidKobo-o.AskedKobo) + " of " + storefront.FormatNaira(o.DueKobo) + ", when it is delivered."
 			}
 		}
 		if o.Payment == "shares" {
@@ -711,8 +730,7 @@ func statusWords(d *statusData, o OrderState) {
 			d.Headline, d.Refresh = "We have your order "+d.Reference, true
 			d.Lines = []string{"We are preparing your payment. This page will update in a moment."}
 		}
-		// A commitment (ecommerce §9.3): this part now, the rest at the door.
-		if o.Payment == "on_delivery" && o.AskedKobo > 0 && o.AskedKobo < o.TotalKobo {
+		if commits && !slices.Contains(d.Lines, rest) {
 			d.Lines = append(d.Lines, "This confirms your order. You pay the rest, "+storefront.FormatNaira(o.TotalKobo-o.PaidKobo-o.AskedKobo)+", when it is delivered.")
 		}
 	case "received", "paid":

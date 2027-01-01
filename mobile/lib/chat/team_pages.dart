@@ -35,10 +35,12 @@ import '../kit/sheet.dart' show TkCta, TkKitField, TkPickBox, TkSheet;
 import '../theme/theme.dart';
 import 'approve.dart' show TkTextBox;
 import 'book_sheet.dart' show dayLabel;
-import 'give_task.dart' show GiveTask, pickClock, roleWords, weekdays, whoChoices;
+import 'due_when.dart' show dueTimeFirst, pickDue;
+import 'give_task.dart' show GiveTask, lagosTime, pickClock, roleWords, weekdays, whoChoices;
 import 'groups.dart' show askSure, pickOneOf, pickAction;
 import 'pay_sheet.dart' show openPay, PaySheet, paymentSentWords, staffPayAction;
 import 'payroll_page.dart' show PayrollStaffPage, maySeePayroll;
+import 'payroll_team.dart' show addStaffToPayroll;
 import 'money_sheets.dart' show dateLabel;
 import 'words.dart' show dayKey, naira;
 import '../kit/look.dart';
@@ -91,9 +93,17 @@ String? staffProblem(String name, String phone, String role) {
   if (name.trim().isEmpty) return 'Give their name.';
   if (name.trim().length > 80) return 'A name is at most 80 letters.';
   final digits = phone.replaceAll(RegExp(r'\D'), '');
-  if (digits.length < 7 || digits.length > 15) return 'Give their mobile number, like 0803 123 4567.';
+  if (digits.length < 7 || digits.length > 15 || RegExp(r'^(?:0|234)[1-6]').hasMatch(digits)) return 'Give their mobile number, like 0803 123 4567.';
   if (role.isEmpty) return 'Choose what they do.';
   return null;
+}
+
+/// team.ts mayGiveRole: whether a person may give a role: they may do all
+/// it can do. The server checks again.
+bool mayGiveRole(String role, List<Map<String, dynamic>> list, bool Function(String) can) {
+  if (list.isEmpty) return true; // not read yet, or not theirs to read
+  final r = list.where((x) => x['name'] == role).firstOrNull;
+  return r == null ? can('approval.decide') : _strs(r['permissions']).every(can);
 }
 
 /// team.ts personSub.
@@ -289,7 +299,7 @@ class _StaffPageState extends State<_StaffOpen> with Polling {
   Map<String, dynamic>? _view;
   Map<String, dynamic>? _day;
   List<Map<String, dynamic>> _tasks = const [];
-  List<String> _own = const [];
+  List<Map<String, dynamic>> _roles = const [];
   String? _error;
   String? _actError;
   bool _busy = false;
@@ -303,8 +313,7 @@ class _StaffPageState extends State<_StaffOpen> with Polling {
     _load();
     startPolling(const Duration(seconds: 30), _load);
     _auth.transport.send('GET', '/v1/roles').then((r) {
-      final names = [for (final x in _maps((r as Map)['roles'])) _str(x['name'])];
-      if (mounted) setState(() => _own = names.where((n) => n != 'owner' && !staffRoles.any((s) => s.$1 == n)).toList());
+      if (mounted) setState(() => _roles = _maps((r as Map)['roles']));
     }, onError: (Object _) {});
   }
 
@@ -342,7 +351,14 @@ class _StaffPageState extends State<_StaffOpen> with Polling {
   }
 
   Future<void> _add() async {
-    final out = await showTkOpenSheet<({bool sent, String name})>(context, (_) => _AddStaff(auth: _auth, own: _own));
+    // The business's own roles after the ready ones, all of them only where
+    // this person may give them; the gate only where there is a school.
+    final usual = [for (final r in staffRoles) if (mayGiveRole(r.$1, _roles, _auth.can)) r];
+    final own = [
+      for (final n in _roles.map((r) => _str(r['name'])))
+        if (n != 'owner' && !staffRoles.any((s) => s.$1 == n) && mayGiveRole(n, _roles, _auth.can) && (n != 'gate' || _auth.me?.areas?['schools'] != false)) n,
+    ];
+    final out = await showTkOpenSheet<({bool sent, String name})>(context, (_) => _AddStaff(auth: _auth, usual: usual, own: own));
     if (out == null || !mounted) return;
     showTkToast(
       context,
@@ -371,7 +387,7 @@ class _StaffPageState extends State<_StaffOpen> with Polling {
       if (s != null && _str(s['out_at']).isEmpty) return (word: 'In', under: _hm(_str(s['in_at'])), dot: tkLookOpenPine.limeInk, ink: look.accent, order: 0);
       if (l != null) return (word: 'Late', under: 'late', dot: TkPine.late, ink: look.orangeInk, order: 1);
       if (s != null) return (word: 'Gone', under: 'out ${_hm(_str(s['out_at']))}', dot: tkPineTeal, ink: t.muted, order: 2);
-      return (word: 'Off', under: 'off', dot: TkPine.soft.withValues(alpha: 0.6), ink: t.muted, order: 3);
+      return (word: 'Not in', under: 'not in', dot: TkPine.soft.withValues(alpha: 0.6), ink: t.muted, order: 3);
     }
 
     String nameOf(Map<String, dynamic> p) => _str(p['name']).isNotEmpty ? _str(p['name']) : _str(p['email']);
@@ -475,7 +491,7 @@ class _StaffPageState extends State<_StaffOpen> with Polling {
                       if (s.word == 'In' && shift != null) 'in since ${_hm(_str(shift['in_at']))}',
                       if (s.word == 'Gone' && shift != null) shiftWords(shift).toLowerCase(),
                       if (s.word == 'Late' && due != null) 'due ${due['due']}',
-                      if (s.word == 'Off') 'off today',
+                      if (s.word == 'Not in') 'not in today',
                       if (p['telegram'] == true) 'on Telegram' else if (p['chat'] != true) 'on the web only',
                     ].where((x) => x.isNotEmpty).join(' · '),
                     subLines: 4,
@@ -504,7 +520,7 @@ class _StaffPageState extends State<_StaffOpen> with Polling {
                     merge: false,
                     onTap: _busy ? null : () => _invite(x, who),
                     semanticsLabel: '$who, waiting to join',
-                    trailing: _byTelegram(x) ? null : TkInWords(label: 'Send again', size: 15, semantics: 'Send again to $who', onTap: _busy ? null : () => _sendAgain(x, who)),
+                    trailing: _byLink(x) ? null : TkInWords(label: 'Send again', size: 15, semantics: 'Send again to $who', onTap: _busy ? null : () => _sendAgain(x, who)),
                   );
                 }(),
             ],
@@ -527,9 +543,9 @@ class _StaffPageState extends State<_StaffOpen> with Polling {
     return '';
   }
 
-  /// Invited by a Telegram link the inviter passed on: Taskiem cannot send
-  /// it again.
-  bool _byTelegram(Map<String, dynamic> x) => x['channel'] == 'telegram';
+  /// Invited by a Telegram link the inviter passed on, or in Slack: Taskiem
+  /// cannot send it again.
+  bool _byLink(Map<String, dynamic> x) => x['channel'] == 'telegram' || x['channel'] == 'slack';
 
   /// Whether a time falls on [day] (the clock's today), else today.
   bool _day0(String iso, String day) {
@@ -554,16 +570,16 @@ class _StaffPageState extends State<_StaffOpen> with Polling {
         lead: TkFace(tkInitials(who), size: 56, name: who),
         title: who,
         sub: _inviteWho(x),
-        action: _byTelegram(x) ? 'Close' : 'Send the invitation again',
-        actionIcon: _byTelegram(x) ? null : 'b-send',
-        onAction: () => Navigator.of(context).pop(_byTelegram(x) ? null : 'send'),
+        action: _byLink(x) ? 'Close' : 'Send the invitation again',
+        actionIcon: _byLink(x) ? null : 'b-send',
+        onAction: () => Navigator.of(context).pop(_byLink(x) ? null : 'send'),
         second: 'Cancel the invitation',
         secondDanger: true,
         secondUnder: true,
         onSecond: () => Navigator.of(context).pop('cancel'),
         children: [
           TkFactLines([
-            (words: _byTelegram(x) ? 'Joins with the Telegram link' : 'Joins on WhatsApp', note: '', end: left),
+            (words: x['channel'] == 'slack' ? 'Joins in Slack' : _byLink(x) ? 'Joins with the Telegram link' : 'Joins on WhatsApp', note: '', end: left),
             if (phone.isNotEmpty && phone != who) (words: 'Their number', note: '', end: groupedPhone(phone)),
           ]),
         ],
@@ -587,8 +603,9 @@ class _StaffPageState extends State<_StaffOpen> with Polling {
 }
 
 class _AddStaff extends StatefulWidget {
-  const _AddStaff({required this.auth, required this.own});
+  const _AddStaff({required this.auth, required this.usual, required this.own});
   final Auth auth;
+  final List<(String, String, String)> usual;
   final List<String> own;
 
   @override
@@ -685,7 +702,7 @@ class _AddStaffState extends State<_AddStaff> with TkSending {
               hint: help,
               child: TkChoiceChips<String>(
                 label: 'What they do',
-                chips: [for (final r in staffRoles) (r.$1, r.$2), for (final r in widget.own) (r, roleWords(r))],
+                chips: [for (final r in widget.usual) (r.$1, r.$2), for (final r in widget.own) (r, roleWords(r))],
                 on: _role,
                 onPick: (v) => setState(() => _role = v),
               ),
@@ -937,15 +954,34 @@ class _StaffPersonPageState extends State<_PersonOpen> {
           }()
         else
           const TkListRow(title: 'Salaries', sub: 'Paid through Payrolla, not here', icon: 'b-calendar'),
+        if (maySeePayroll(widget.page.auth) && widget.page.auth.can('payroll.prepare') && p['payrolla'] is! Map)
+          TkListRow(
+            title: 'Add to payroll',
+            icon: 'b-plus',
+            accent: true,
+            semanticsLabel: 'Add $name to payroll',
+            onTap: _busy ? null : () => _addToPayroll(name),
+          ),
       ],
     );
+  }
+
+  Future<void> _addToPayroll(String name) async {
+    setState(() => _busy = true);
+    try {
+      if (await addStaffToPayroll(context, widget.page.auth, widget.page.user, name)) await _load();
+    } on Object catch (e) {
+      if (mounted) showTkToast(context, errorWords(e), error: true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   Future<void> _remove(Map<String, dynamic> p, String name) async {
     final yes = await askSure(
       context,
       title: 'Remove $name from the business?',
-      body: 'They lose ${_strs(p['roles']).map(roleWords).join(', ')}; what they did stays. This page closes, so note the hours and pay you still need from it first.',
+      body: 'They lose ${_strs(p['roles']).map(roleWords).join(', ')}; what they did stays. Their open tasks go back to whoever gave them, and tasks that repeat for them stop. This page closes, so note the hours and pay you still need from it first.',
       ok: 'Remove',
       cancel: 'Keep them',
       danger: true,
@@ -1306,10 +1342,10 @@ class _EditProfileState extends State<_EditProfile> with TkSending {
 // --- tasks ---
 
 /// Picks a photo for a task done with one (a test stands in for it).
-typedef TaskPhotoPick = Future<({List<int> bytes, String name})?> Function();
+typedef TaskPhotoPick = Future<({List<int> bytes, String name})?> Function({required bool camera});
 
-TaskPhotoPick pickTaskPhoto = () async {
-  final x = await stepOut(() => ImagePicker().pickImage(source: ImageSource.camera, imageQuality: 85, maxWidth: 2000));
+TaskPhotoPick pickTaskPhoto = ({required bool camera}) async {
+  final x = await stepOut(() => ImagePicker().pickImage(source: camera ? ImageSource.camera : ImageSource.gallery, imageQuality: 85, maxWidth: 2000));
   if (x == null) return null;
   return (bytes: await x.readAsBytes(), name: x.name.toLowerCase().endsWith('.png') ? x.name : '${x.name.split('.').first}.jpg');
 };
@@ -1408,12 +1444,14 @@ class _TasksPageState extends State<_TasksOpen> with Polling {
 
   Future<void> _done(Map<String, dynamic> t) async {
     if (t['photo'] != true) return _run(() => _auth.transport.send('POST', _path(t, '/done'), body: const {}), 'Done. Thank you.');
+    final from = await pickAction(context, title: 'A photo of it done', actions: const [('camera', 'Take a photo', 'b-camera', false), ('gallery', 'Choose from your photos', 'b-upload', false)]);
+    if (from == null || !mounted) return;
     final ({List<int> bytes, String name})? picked;
     try {
-      picked = await pickTaskPhoto();
+      picked = await pickTaskPhoto(camera: from == 'camera');
     } on Object catch (e) {
       // The camera refused or not there: said, and the task stays to do.
-      if (mounted) sayPickProblem(context, e);
+      if (mounted) sayPickProblem(context, e, camera: from == 'camera');
       return;
     }
     final photo = picked;
@@ -1450,8 +1488,19 @@ class _TasksPageState extends State<_TasksOpen> with Polling {
     if (who == null || who.isEmpty) return;
     final i = who.indexOf(':');
     final kind = who.substring(0, i), id = who.substring(i + 1);
+    // One with a time: the time it has, or a new one for them.
+    String? due;
+    if (_str(t['due_at']).isNotEmpty && mounted) {
+      final when = await pickAction(context, title: 'When is it due?', actions: const [('keep', 'Keep the time it has', 'b-clock', false), ('new', 'Choose a new time', 'b-calendar', false)]);
+      if (when == null || !mounted) return;
+      if (when == 'new') {
+        final d = await pickDue(context, on: dayKey(_now), at: dueTimeFirst, now: _now);
+        if (d == null || d.on.isEmpty) return;
+        due = lagosTime(d.on, d.at.isEmpty ? '23:59' : d.at).toIso8601String();
+      }
+    }
     await _run(
-      () => _auth.transport.send('POST', _path(t, '/give'), body: kind == 'user' ? {'to_user': id} : {'to_role': id}),
+      () => _auth.transport.send('POST', _path(t, '/give'), body: {if (kind == 'user') 'to_user': id else 'to_role': id, 'due_at': ?due}),
       'Given. They hear in their chat.',
     );
   }

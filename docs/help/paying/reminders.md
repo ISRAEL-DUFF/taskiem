@@ -105,9 +105,9 @@ You cannot add a date field by typing. Use the web or the phone.
 - Each year: `remind me when @van insurance is due`.
 - One time only: `remind me when @van insurance is due just once`.
 - Days before: `remind me 7 days before @van insurance is due`, or `a week before`, or `the day before`.
-- A birthday: `remind me on @chidi's birthday`.
+- A birthday: `remind me on @chidi's birthday`. With `just once`, it is the next birthday only.
 
-**What happens next:** Taskiem says the day, such as "I'll remind you on 3 Mar 2027 that @van's Insurance due is due, and each year after." With days before, it says both days: "I'll remind you on 24 Feb 2027, 7 days before @van's Insurance due (3 Mar 2027), and each year after." Read the day and check it is the right one. If that day has passed this year, it takes the same day next year.
+**What happens next:** Taskiem says the day, such as "On 3 Mar 2027 I'll remind you about @van's Insurance due, and each year after." With days before, it says both days: "I'll remind you on 24 Feb 2027, 7 days before @van's Insurance due (3 Mar 2027), and each year after." Read the day and check it is the right one. If that day has passed this year, it takes the same day next year.
 
 **To undo it:** type `stop reminding me about @van`.
 
@@ -128,6 +128,8 @@ You cannot add a date field by typing. Use the web or the phone.
 Type `my reminders`.
 
 **What happens next:** you get a list, the nearest day first: "@van: Insurance due, 3 Mar 2027, each year". One set for days before says so too. In a business chat it shows your reminders on the business's things and on your own. Things you asked to be reminded to do, such as "call Bisi, tomorrow at 10:00", are at the end.
+
+Your reminders on a thing also show on the thing itself, on the Saved page on the web and the phone.
 
 **To undo it:** there is nothing to undo. You are only looking.
 
@@ -229,8 +231,6 @@ For your own saved things, if you have not allowed notifications and have linked
 | "You have no reminders about @van." | There is nothing to stop. Check the name with `my reminders`. |
 
 **"How many days before? Say it with a number, up to 180 days".** Taskiem did not understand how long before. Say it with a number: `remind me 7 days before @van insurance is due`.
-
-**A birthday with "just once" is refused.** The birthday holds the year the person was born, which has passed. Ask without `just once`, and stop it after it comes.
 
 **The reminder did not come.** Type `my reminders` and look at the day. For something of the business, look in the bell. Check too that nobody removed the saved thing or cleared its date: that stops the reminder and nobody is told.
 

@@ -98,7 +98,7 @@ Messages by WhatsApp or Telegram may not be on for your business yet. The mornin
 
 ### Close yesterday without waiting
 
-You need this only if the night's close has not been taken. **A day can be closed once. The close is never done again**, so record yesterday's cash first. A button that says **again** only shows you the same close.
+You need this only if the night's close has not been taken. **A day can be closed once. The close is never done again**, so record yesterday's cash first. The button is gone once yesterday is closed.
 
 **On the web**
 
@@ -108,7 +108,7 @@ You need this only if the night's close has not been taken. **A day can be close
 **On the phone**
 
 1. Tap the **School** tab, then the line for the day's close.
-2. At the foot, tap **Close yesterday now**. If a close is there already, the button says **Close yesterday again**, or names the day, such as **Close Tuesday again**.
+2. At the foot, tap **Close yesterday now**.
 
 **What happens next:** the close says who took it. The web says, for example, "30 Dec 2026 is closed: reconciles." The phone says "Yesterday is closed". If yesterday was closed already, you see that same close, and the phone says "Yesterday was already closed". Nobody is told.
 
@@ -190,7 +190,7 @@ You cannot change when Taskiem takes the close itself. It is soon after midnight
 | "another day's close is being taken at this moment: try again" | Two closes were asked for at once. | Wait a minute and press it again. |
 | "Open this on the web:" with an address | The phone has no page for that line. | Open the daily close on the web and press **Fix it** there. |
 | I fixed it and the close still says **Does not reconcile**. | A close never changes after it is taken. | Look at the next day's close. |
-| There is no **Close yesterday now**. | Your role may read the close but not take it. | Ask your bursar or an owner. The night's close comes by itself. |
+| There is no **Close yesterday now**. | Yesterday is closed already. Or your role may read the close but not take it. | Look for yesterday in the list. If it is not there, ask your bursar or an owner. The night's close comes by itself. |
 
 ## What it does not do
 

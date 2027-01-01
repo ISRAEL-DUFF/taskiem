@@ -50,7 +50,7 @@ Two things must be ready first:
 - An owner or an admin has connected the business to Slack, under **Connections**.
 - Your email in Slack is the same as your email in Taskiem.
 
-Slack may not be on yet for every business. Until it is, **Slack** does not show on **Account** or in **Settings**.
+Until the business is connected, **Slack** does not show on **Account** or in **Settings**.
 
 ## How to
 
@@ -73,7 +73,7 @@ Your email in Taskiem must be confirmed first. Be in the right business before y
 3. In Slack, press **Confirm** in the message from your business's app.
 4. Come back and tap **I pressed it**.
 
-If a passkey is the only way you have to prove it is you, the phone says "This needs your passkey. Do it on the web, where Taskiem asks for it."
+If a passkey is the only way you have to prove it is you, your phone asks for it when you go on.
 
 **In chat**
 
@@ -170,7 +170,7 @@ Nobody in the business is sent a message when you link or unlink. The **Audit lo
 
 | What you see | Why | What to do |
 | --- | --- | --- |
-| "connect Slack first (one Slack connection in production)" | The business is not connected to Slack, or has more than one connection. | Ask an owner or an admin to connect one workspace under **Connections**. |
+| "Slack is not connected for this business yet. …", or there is no **Slack** card at all | The business is not connected to Slack, or has more than one connection. | Ask an owner or an admin to connect one workspace under **Connections**. |
 | "no one in your Slack workspace has the email ..." | Your two emails are not the same, or you are not in the workspace. | Change your email in Slack or in Taskiem, or ask the person who runs your Slack to add you. |
 | A message that begins "Slack refused" | Slack did not accept what Taskiem asked. | Try later. If it stays, ask an owner or an admin to look at the connection. |
 | "too many links asked for; wait a few minutes" | You asked more than 5 times. | Wait, then ask once. |

@@ -12,12 +12,14 @@ import {
   lateDaysProblem,
   lateDaysWords,
   lateWords,
+  lossAsk,
   nairaShort,
   owedNow,
   owedWords,
   quantityWords,
   sendProblem,
   sendingWords,
+  sentWords,
   sendingsFor,
   statementLines,
   typedKobo,
@@ -31,6 +33,7 @@ import {
 import { heldDaysWords, lostLine, lostWords, type ItemDays } from "../lib/daysleft";
 import { riderRateWords, riderTimeWords, topFailWords, type ProfitRow, type ProfitView } from "../lib/profit";
 import { useAuth } from "../auth";
+import { toast } from "../toast";
 import { EmptyState, ErrorBox, Field, Items, Modal, PageHeader, Row, Skeleton, fmtTime, useAction, useLoad } from "../ui";
 
 // E-commerce > Agents (docs/ecommerce.md): the riders who hold some of
@@ -81,7 +84,7 @@ export function DeskAgentsPage() {
         title="Agents"
         description="Your riders who hold some of your stock and deliver from it. An order in an agent's area goes to the one who has the goods."
         actions={
-          data && data.agents.length > 0 && data.items.length > 0 ? (
+          data && data.agents.some((a) => !a.retired) && data.items.length > 0 ? (
             <button type="button" className="primary" onClick={() => setSending(true)}>
               Send stock
             </button>
@@ -331,7 +334,7 @@ function RiderWent({ row }: { row?: ProfitRow }) {
 }
 
 function SendStock({ view, onClose, onDone }: { view: AgentsView; onClose: () => void; onDone: () => void }) {
-  const riders = view.agents.filter((a) => a.active);
+  const riders = view.agents.filter((a) => a.active && !a.retired);
   const [rider, setRider] = useState(riders[0]?.id ?? "");
   const [item, setItem] = useState(view.items[0]?.stock_item_id ?? "");
   const [quantity, setQuantity] = useState("");
@@ -346,9 +349,10 @@ function SendStock({ view, onClose, onDone }: { view: AgentsView; onClose: () =>
         onSubmit={(e) => {
           e.preventDefault();
           void act.run(async () => {
-            await post("/v1/desk/agents/sendings", { rider_id: rider, stock_item_id: item, quantity: Number(quantity), carrier, waybill });
+            const out = await post<{ told?: boolean }>("/v1/desk/agents/sendings", { rider_id: rider, stock_item_id: item, quantity: Number(quantity), carrier, waybill });
+            toast(sentWords(out, riders.find((a) => a.id === rider)?.name));
             onDone();
-          }, "Sent. It is on the way until they say it arrived.");
+          }, false);
         }}
       >
         <Field label="Rider">
@@ -405,6 +409,7 @@ function HowManyCame({ sending, rider, onClose, onDone }: { sending: StockSendin
       <form
         onSubmit={(e) => {
           e.preventDefault();
+          if (n < sending.quantity && !window.confirm(lossAsk(sending.quantity - n, sending, rider || "your rider"))) return;
           void act.run(async () => {
             await post(`/v1/desk/agents/sendings/${sending.id}/arrived`, { arrived: n });
             onDone();
@@ -445,6 +450,7 @@ function ChangeHolding({ agent, holding, what, onClose, onDone }: { agent: Agent
       <form
         onSubmit={(e) => {
           e.preventDefault();
+          if (lost > 0 && !window.confirm(lossAsk(lost, holding, agent.name))) return;
           void act.run(async () => {
             await postOnce(`/v1/desk/agents/${agent.id}/${what}`, key, what === "count" ? { stock_item_id: holding.stock_item_id, counted: n } : { stock_item_id: holding.stock_item_id, quantity: n });
             onDone();
@@ -544,7 +550,10 @@ function RiderMoney({ agent, onClose }: { agent: Agent; onClose: () => void }) {
                       type="button"
                       className={t.exact ? "small primary" : "small"}
                       disabled={act.busy}
-                      onClick={() => void act.run(async () => (await postOnce(`/v1/desk/agents/${agent.id}/remit`, key, { entry_id: t.entry_id }), after()), "Counted.")}
+                      onClick={() =>
+                        window.confirm(`Count this transfer of ${nairaShort(t.left_kobo)} as money ${agent.name} sent back? It cannot be undone here.`) &&
+                        void act.run(async () => (await postOnce(`/v1/desk/agents/${agent.id}/remit`, key, { entry_id: t.entry_id }), after()), "Counted.")
+                      }
                     >
                       Count this transfer
                     </button>
@@ -558,6 +567,7 @@ function RiderMoney({ agent, onClose }: { agent: Agent; onClose: () => void }) {
               className="agent-cash"
               onSubmit={(e) => {
                 e.preventDefault();
+                if (!window.confirm(`Record that ${agent.name} handed in ${nairaShort(typedKobo(cash))} in cash? It cannot be undone here.`)) return;
                 void act.run(async () => (await postOnce(`/v1/desk/agents/${agent.id}/remit`, key, { amount_kobo: typedKobo(cash), how: "cash" }), after()), "Recorded.");
               }}
             >

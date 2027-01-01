@@ -11,8 +11,10 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/israel-duff/taskiem/engine/areas"
 	"github.com/israel-duff/taskiem/engine/links"
 	"github.com/israel-duff/taskiem/engine/riders"
+	"github.com/israel-duff/taskiem/engine/riderstock"
 	"github.com/israel-duff/taskiem/engine/storefront"
 )
 
@@ -205,9 +207,22 @@ func (s *Server) updateRider(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// retireRider is POST /v1/riders/{id}/retire.
+// retireRider is POST /v1/riders/{id}/retire. Refused while the rider has
+// the business's stock, or some is on its way to them: retired, they are
+// sent nothing and nothing would say where the goods are.
 func (s *Server) retireRider(w http.ResponseWriter, r *http.Request) {
 	s.riderAction(w, r, func(tx pgx.Tx, tenant, id uuid.UUID, actor string) (riders.Rider, error) {
+		if on, err := areas.Enabled(r.Context(), tx, tenant, areas.Ecommerce); err != nil {
+			return riders.Rider{}, err
+		} else if on {
+			has, err := riderstock.WithTx(r.Context(), tx, tenant, id)
+			if err != nil {
+				return riders.Rider{}, err
+			}
+			if has > 0 {
+				return riders.Rider{}, fmt.Errorf("%w: they still have your stock with them or on its way: %d in all. Take it back, or count it, under Desk, Agents, then retire them", errConflict, has)
+			}
+		}
 		return s.Riders.RetireTx(r.Context(), tx, tenant, id, actor)
 	})
 }

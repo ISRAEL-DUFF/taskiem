@@ -62,6 +62,10 @@ func TestMarks(t *testing.T) {
 		{"the notes colon", "the notes:"},
 		{"Dear Sir new line thank you", "Dear Sir new line thank you"},
 		{"Dear Sir new line Thank you", "Dear Sir\nThank you"},
+		// Right after a sentence's end it is a mark, with no pause after it.
+		{"thank you full stop new line please send it", "thank you.\nPlease send it"},
+		{"are you there question mark new paragraph please call", "are you there?\n\nPlease call"},
+		{"rice comma new line of cups", "rice, new line of cups"},
 		// Pidgin: the same words.
 		{"Im dey try well well full stop make im read more", "Im dey try well well. Make im read more"},
 		{"wetin happen question mark", "wetin happen?"},

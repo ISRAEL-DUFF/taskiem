@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import type { Step, WorkflowDefinition } from "@sdk/wd";
+import { codeWords } from "../lib/capwords";
 import { ApiError, get, post, put, type CapabilityInfo, type ConnectorInfo, type JSONSchema, type MergeConflict, type Problem, type RunSummary, type TriggerInfo, type VersionInfo, type WorkflowSummary, type EmailEndpoint } from "../api";
 import { useAdvanced, useAuth } from "../auth";
 import { Icon } from "../icons";
@@ -146,6 +147,8 @@ export function Editor() {
   // ?tab=settings opens on when it runs (a new form opens on its questions).
   const [tab, setTab] = useState<"build" | "runs" | "settings" | "code" | "json">(() => (params.get("tab") === "settings" ? "settings" : "build"));
   const [notice, setNotice] = useState("");
+  // The version whose pull request could not be opened, to try it again.
+  const [unopened, setUnopened] = useState<number>();
   const [starting, setStarting] = useState(false);
   const [merge, setMerge] = useState<{ conflicts: MergeConflict[]; latest: number }>();
   const [ai, setAI] = useState(false);
@@ -403,6 +406,7 @@ export function Editor() {
         wf.reload();
         return;
       }
+      setUnopened(Object.values(r.git ?? {}).some((g) => !g.url) ? v : undefined);
       const git = Object.entries(r.git ?? {})
         .map(([env, g]) => (g.url ? `Pull request for ${env}: ${g.url}` : `The pull request for ${env} could not be opened: ${g.error ?? "unknown error"}`))
         .join(" ");
@@ -519,7 +523,7 @@ export function Editor() {
             {testing.busy ? "Testing…" : "Test workflow"}
           </button>
         )}
-        {can("run.start") && wf.data.workflow.active_version && (
+        {can("run.start") && wf.data.workflow.active_version && (def?.trigger.type !== "storefront" || advanced) && (
           <button type="button" onClick={() => setStarting(true)} disabled={act.busy || (stopped && !advanced)} title={stopped && !advanced ? STOPPED : undefined}>
             Start run
           </button>
@@ -648,6 +652,26 @@ export function Editor() {
             This workflow is managed in Git (<code>{managed}</code>). Change it in the repository: a push to the connected branch deploys it once its tests pass.
           </div>
         )}
+        {unopened !== undefined && (
+          <div className="notice" role="status" data-testid="git-again">
+            <span>The pull request for version {unopened} was not opened. Check the Git connection under Settings, then try it again. </span>
+            <button
+              type="button"
+              className="small"
+              disabled={act.busy}
+              onClick={() =>
+                void act.run(async () => {
+                  const r = await post<{ git?: Record<string, { url?: string; error?: string }> }>(`/v1/workflows/${id}/versions/${unopened}/git-request`);
+                  const all = Object.entries(r.git ?? {});
+                  setNotice(all.map(([env, g]) => (g.url ? `Pull request for ${env}: ${g.url}` : `The pull request for ${env} could not be opened: ${g.error ?? "unknown error"}`)).join(" "));
+                  if (all.every(([, g]) => g.url)) setUnopened(undefined);
+                }, false)
+              }
+            >
+              Open the pull request
+            </button>
+          </div>
+        )}
         {notice && (
           <div className="notice" role="status" onClick={() => setNotice("")}>
             {notice}
@@ -749,7 +773,7 @@ export function Editor() {
           )}
         </div>
       )}
-      {tab === "runs" && <RunsTab workflow={id} published={!!wf.data.workflow.active_version} stopped={stopped && !advanced} canStart={can("run.start")} onStart={() => setStarting(true)} />}
+      {tab === "runs" && <RunsTab workflow={id} published={!!wf.data.workflow.active_version} stopped={stopped && !advanced} canStart={can("run.start") && (def?.trigger.type !== "storefront" || advanced)} onStart={() => setStarting(true)} />}
       {tab === "settings" && (
         <div className="builder-page">
           <Deployments workflow={id} deployments={wf.data.deployments} canPromote={can("workflow.publish")} onChange={wf.reload} />
@@ -1006,7 +1030,13 @@ function SettingsTab({
   };
   const conn = connectors.find((c) => c.ref === cfg.connector);
   const options = conn?.trigger_options?.[String(cfg.trigger ?? "")];
+  // The events its service names, and any written before that it does not.
+  const chosen = Array.isArray(cfg.events) ? (cfg.events as string[]) : [];
+  const heard = [...new Set([...(conn?.trigger_events?.[String(cfg.trigger ?? "")] ?? []), ...chosen])];
   const advanced = useAdvanced();
+  // Every payment counted towards an invoice, not only the one that pays it off.
+  const COUNTED = "invoice:payment";
+  const counted = t.type === "invoice" && cfg.event === "payment";
   return (
     <>
     <div className="card" style={{ maxWidth: 760 }}>
@@ -1024,8 +1054,9 @@ function SettingsTab({
       <h2>{advanced ? "Trigger" : "When it runs"}</h2>
       <Field label={advanced ? "Type" : "It runs"}>
         <select
-          value={t.type}
+          value={counted ? COUNTED : t.type}
           onChange={(e) => {
+            if (e.target.value === COUNTED) return onChange({ ...def, trigger: { type: "invoice", config: { event: "payment" } } });
             const type = e.target.value as typeof t.type;
             const choice = TRIGGER_CHOICES.find((c) => c.type === type);
             if (choice) return onChange(choice.apply(def));
@@ -1039,6 +1070,7 @@ function SettingsTab({
               {advanced ? `${c.title} (${c.type})` : c.title}
             </option>
           ))}
+          <option value={COUNTED}>{advanced ? "A payment is counted towards an invoice (invoice, payment)" : "A payment is counted towards an invoice"}</option>
           <option value="invoice">{advanced ? "An invoice is paid (invoice)" : "An invoice is paid"}</option>
           <option value="link">{advanced ? "A linked business does something (link)" : "A linked business does something"}</option>
           <option value="connector_event">{advanced ? "Something happens in a service (connector_event)" : "Something happens in a service"}</option>
@@ -1090,7 +1122,7 @@ function SettingsTab({
         <>
           <div className="row">
             <Field label="Connector">
-              <select value={String(cfg.connector ?? "")} onChange={(e) => setCfg({ connector: e.target.value, trigger: connectors.find((c) => c.ref === e.target.value)?.triggers[0], options: undefined })}>
+              <select value={String(cfg.connector ?? "")} onChange={(e) => setCfg({ connector: e.target.value, trigger: connectors.find((c) => c.ref === e.target.value)?.triggers[0], options: undefined, events: undefined })}>
                 {connectors
                   .filter((c) => c.triggers.length > 0)
                   .map((c) => (
@@ -1101,10 +1133,10 @@ function SettingsTab({
               </select>
             </Field>
             <Field label={advanced ? "Trigger" : "What happens"}>
-              <select value={String(cfg.trigger ?? "")} onChange={(e) => setCfg({ trigger: e.target.value, options: undefined })}>
+              <select value={String(cfg.trigger ?? "")} onChange={(e) => setCfg({ trigger: e.target.value, options: undefined, events: undefined })}>
                 {conn?.triggers.map((x) => (
                   <option key={x} value={x}>
-                    {advanced ? x : x.replace(/_event$/, "").replace(/_/g, " ")}
+                    {advanced ? x : (conn.trigger_titles?.[x] ?? codeWords(x.replace(/_event$/, "")))}
                   </option>
                 ))}
               </select>
@@ -1118,6 +1150,25 @@ function SettingsTab({
               onChange={(v) => setCfg({ options: v })}
             />
           )}
+          {!advanced && heard.length > 0 ? (
+            <fieldset data-testid="only-events">
+              <legend>Only these events</legend>
+              <p className="hint">Tick those that start it. With none ticked, all of them do.</p>
+              {heard.map((ev) => (
+                <label key={ev} className="inline block">
+                  <input
+                    type="checkbox"
+                    checked={chosen.includes(ev)}
+                    onChange={(e) => {
+                      const events = e.target.checked ? [...chosen, ev] : chosen.filter((x) => x !== ev);
+                      setCfg({ events: events.length ? events : undefined });
+                    }}
+                  />{" "}
+                  {codeWords(ev)}
+                </label>
+              ))}
+            </fieldset>
+          ) : (
           <Field label="Only these events" hint="Comma-separated, e.g. transfer.failed, transfer.reversed; empty for all">
             <input
               value={Array.isArray(cfg.events) ? (cfg.events as string[]).join(", ") : ""}
@@ -1127,6 +1178,7 @@ function SettingsTab({
               }}
             />
           </Field>
+          )}
         </>
       )}
       {t.type === "email" && <EmailTriggerSettings config={cfg} onChange={setCfg} />}

@@ -68,7 +68,7 @@ Text messages, email, WhatsApp, Telegram and form pages may not be on yet for ev
 2. Answer each question. "(optional)" means you may leave it.
 3. Tap **Send**.
 
-If a question has choices, you tap yours. A long list opens when you tap it. A date you type, such as `2026-12-20`.
+If a question has choices, you tap yours. A long list opens when you tap it. A date you pick from a calendar, and a time from a clock.
 
 **In chat**
 

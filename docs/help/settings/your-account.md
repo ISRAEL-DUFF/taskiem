@@ -299,10 +299,10 @@ You cannot turn these off.
 | --- | --- |
 | "No email yet. You can add one once you start or join a business." | On **You** alone you cannot add an email. |
 | "your account's email is confirmed already" | It cannot be changed. |
-| "Your account's email is … To change it, use your profile on the web." | This is the chat's answer. There is no place on the web that changes it. |
+| "Your account's email is …", and that a confirmed email cannot be changed yet | This is the chat's answer. If the email is not confirmed yet, type `email` and the right address. |
 | "a link was sent a moment ago: check your inbox, or try again in a while" | Three links were sent. After that you can ask once every 20 minutes. Look in spam too. |
 | "… belongs to another Taskiem account; use another email" | The address is on another account. Use a different one. |
-| You typed your email wrongly when you signed up | If it is not confirmed yet, open **Account** on the web and type the right one under **Your email is not confirmed**. Or type `email` and the right address to Taskiem in chat. The phone app cannot correct it. |
+| You typed your email wrongly when you signed up | If it is not confirmed yet, open **Account** on the web and type the right one under **Your email is not confirmed**. On the phone, open **Settings**, tap **Confirm your email**, and type the right one. Or type `email` and the right address to Taskiem in chat. |
 
 **Your password**
 

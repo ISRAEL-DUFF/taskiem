@@ -236,7 +236,7 @@ func (s *Server) waAirtimeCommand(ctx context.Context, c *chat, text string) (bo
 	// No payments account that sells airtime: said what it would buy, and
 	// that it cannot yet.
 	lines = append(lines, c.t("wa.airtime.not_yet"))
-	return true, c.say(ctx, s, strings.Join(lines, "\n"))
+	return true, s.sayNoRail(ctx, c, strings.Join(lines, "\n"))
 }
 
 // partNetwork is a phone part's network by its number's prefix.

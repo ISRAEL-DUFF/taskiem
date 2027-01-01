@@ -18,6 +18,7 @@ import 'package:taskiem/app/auth.dart';
 import 'package:taskiem/app/passkey.dart';
 import 'package:taskiem/app/session.dart';
 import 'package:taskiem/chat/attachments.dart';
+import 'package:taskiem/chat/invoices_page.dart' show shortDayToday;
 import 'package:taskiem/chat/payroll_schedules.dart';
 import 'package:taskiem/main.dart';
 import 'package:taskiem/theme/theme.dart';
@@ -119,7 +120,10 @@ final Map<String, dynamic> _settings = {
 String _mask(Object? v) => '•••• ${(v as String).substring(v.length - 4)}';
 
 void main() {
-  setUpAll(loadFonts);
+  setUpAll(() {
+    shortDayToday = () => DateTime.utc(2026, 12, 1);
+    return loadFonts();
+  });
 
   Future<void> settle(WidgetTester t) async {
     for (var i = 0; i < 8; i++) {
@@ -223,6 +227,23 @@ void main() {
     await settle(t);
     expect(handed, ['pension-november-2026.csv text/csv Name,Amount (NGN),PFA,Pension PIN\n']);
     expect(fake.asked, hasLength(2));
+  });
+
+  testWidgets('a pension schedule with no PIN or PFA on file: nothing to show, so no passkey is asked for', (t) async {
+    phone(t);
+    final api = _Api();
+    api.routes['GET /v1/payroll/schedules/$_pen'] = (_) => {
+      'schedule': _schedules[1],
+      'lines': [
+        for (final p in _people) {'employee_id': p['employee_id'], 'name': p['name'], 'amount_kobo': p['amount_kobo']},
+      ],
+      'masked': true,
+    };
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: PayrollSchedulePage(auth: api.auth(), id: _pen)));
+    await settle(t);
+    expect(find.text('PIN not on file · PFA not on file'), findsNWidgets(3));
+    expect(find.text('Show the PINs'), findsNothing);
+    expect(find.text('Download'), findsOneWidget);
   });
 
   testWidgets('Payrolla doesn’t allow reports: said, to reconnect', (t) async {

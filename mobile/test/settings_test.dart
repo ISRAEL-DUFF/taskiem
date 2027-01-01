@@ -233,7 +233,7 @@ void main() {
       t,
       answers: {'PUT /v1/settings/chat-tools': (b) => refuse ? _json({'error': 'Only owners and admins can change this.'}, 403) : _json({'chat_tools': (b as Map)['chat_tools']})},
     );
-    final row = find.text('Name a business to message it');
+    final row = find.textContaining('Name a business to message it');
     await t.ensureVisible(row);
     await t.tap(row);
     await settle(t);
@@ -394,13 +394,45 @@ void main() {
     await openRow(t, 'Your phones');
     expect(find.text('Here'), findsOneWidget);
     await looks(t, 'settings-phones');
+    // Another phone's Sign out asks first.
+    final out = find.bySemanticsLabel(RegExp('^Sign out .+'));
+    if (out.evaluate().isNotEmpty) {
+      await t.tap(out.first);
+      await t.pumpAndSettle();
+      expect(find.text('Taskiem closes on that phone. Whoever has it must sign in again.'), findsOneWidget);
+    }
   });
 
-  testWidgets('a passkey alone: linking says to do it where the passkey is', (t) async {
+  testWidgets('an email not confirmed: linking is refused, and a new link can be asked for there', (t) async {
+    var asked = 0;
+    await open(
+      t,
+      factors: const {'password': true},
+      answers: {
+        'GET /v1/me/telegram': (_) => _json({'enabled': true, 'linked': false}),
+        'POST /v1/me/telegram': (_) => http.Response(jsonEncode({'error': 'confirm your email first, with the link we sent you (or ask for a new one), then try again', 'reauth': ['verify_email']}), 403, headers: {'content-type': 'application/json'}),
+        'POST /v1/me/email/verify/resend': (_) {
+          asked++;
+          return _json({'status': 'sent'});
+        },
+      },
+      page: 'Telegram',
+    );
+    await t.enterText(find.byType(EditableText).last, 'correct horse battery');
+    await t.pump();
+    await t.tap(find.text('Link Telegram'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Send me a new link'));
+    await t.pumpAndSettle();
+    expect(asked, 1);
+    await t.pump(const Duration(seconds: 6));
+  });
+
+  testWidgets('a passkey alone: linking asks for this phone’s passkey', (t) async {
     await open(t, factors: const {'passkey': true}, answers: {'GET /v1/me/telegram': (_) => _json({'enabled': true, 'linked': false})}, page: 'Telegram');
-    expect(find.textContaining('This needs your passkey. Do it on the web, where Taskiem asks for it.'), findsOneWidget);
+    expect(find.textContaining('Your phone asks for your passkey next, to show it is you.'), findsOneWidget);
     final link = t.getSemantics(find.bySemanticsLabel('Link Telegram'));
-    expect(link.flagsCollection.isEnabled, isNot(true), reason: 'nothing to press with');
+    expect(link.flagsCollection.isEnabled, isNot(false));
   });
 
   testWidgets('Appearance: one line saying the look; its sheet changes it at once and stays', (t) async {

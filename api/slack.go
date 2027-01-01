@@ -221,7 +221,7 @@ func (s *Server) slackConnectionOf(ctx context.Context, tenant uuid.UUID, team s
 			return err
 		}
 		if len(cs) != 1 {
-			return fmt.Errorf("%w: connect Slack first (one Slack connection in production)", whatsapp.ErrNothingToSend)
+			return fmt.Errorf("%w: Slack is not connected for this business yet. An owner connects it on the Connections page, once", whatsapp.ErrNothingToSend)
 		}
 		env, name = cs[0].env, cs[0].name
 		return nil
@@ -290,7 +290,12 @@ func (s *Server) getSlack(w http.ResponseWriter, r *http.Request) {
 	err := s.tx(r, func(tx pgx.Tx) error {
 		err := tx.QueryRow(r.Context(), `SELECT team_id, verified_at FROM slack_bindings WHERE user_id = $1`, p.UserID).Scan(&out.Workspace, &out.VerifiedAt)
 		if errors.Is(err, pgx.ErrNoRows) {
-			return nil
+			// Nothing to link to until the business has connected Slack
+			// (slackConnection): not offered to staff who cannot do that.
+			var has bool
+			err := tx.QueryRow(r.Context(), `SELECT EXISTS (SELECT 1 FROM connections WHERE connector = 'slack' AND environment = 'prod' AND status = 'active')`).Scan(&has)
+			out.Enabled = out.Enabled && has
+			return err
 		}
 		out.Linked, out.Pending = out.VerifiedAt != nil, out.VerifiedAt == nil
 		return err

@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"slices"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -15,6 +16,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/israel-duff/taskiem/engine/access"
+	"github.com/israel-duff/taskiem/engine/billing"
 	"github.com/israel-duff/taskiem/engine/push"
 )
 
@@ -60,7 +62,10 @@ func (s *Server) listRoles(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"roles": out})
+	// Whether the plan has roles of one's own, so that nobody fills in the
+	// form for one only to be refused on Save.
+	own := s.Billing.Require(r.Context(), principalFrom(r.Context()).TenantID, billing.FeatureCustomRoles) == nil
+	writeJSON(w, http.StatusOK, map[string]any{"roles": out, "own_roles": own})
 }
 
 // rolesTx lists the built-in roles, then the tenant's custom roles, with
@@ -152,7 +157,7 @@ func (s *Server) putRole(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if !p.Can(perm) {
-			s.fail(w, r, fmt.Errorf("%w: you cannot give a role %s, which you do not hold", errForbidden, perm))
+			s.fail(w, r, fmt.Errorf("%w: you cannot make a role that can do what you may not: %s. Ask an owner", errForbidden, canWords(perm)))
 			return
 		}
 	}
@@ -265,16 +270,26 @@ func canGrant(ctx context.Context, tx pgx.Tx, p *Principal, roles []string) erro
 				}
 			}
 			if routed && !p.Can(PermApprovalDecide) {
-				return fmt.Errorf("%w: %s decides who approves: granting it needs %s", errForbidden, role, PermApprovalDecide)
+				return fmt.Errorf("%w: only somebody who decides approvals can give or take away the role %s. Ask an owner", errForbidden, roleWords([]string{role}))
 			}
 		}
 		for _, perm := range perms {
 			if !p.Can(perm) {
-				return fmt.Errorf("%w: you cannot grant %s: it carries %s, which you do not hold", errForbidden, role, perm)
+				return fmt.Errorf("%w: you cannot give or take away the role %s: it can do what you may not: %s. Ask an owner", errForbidden, roleWords([]string{role}), canWords(perm))
 			}
 		}
 	}
 	return nil
+}
+
+// canWords is what a permission lets a person do, for a refusal: "decide
+// approvals for roles held".
+func canWords(perm string) string {
+	words, _, _ := strings.Cut(permissionInfo[perm], " (")
+	if words == "" {
+		return perm
+	}
+	return strings.ToLower(words[:1]) + words[1:]
 }
 
 // errLastOwner refuses taking owner from a business's only owner.

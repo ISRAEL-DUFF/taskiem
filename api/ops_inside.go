@@ -243,7 +243,7 @@ func (s *Server) askOwners(ctx context.Context, tenant, id uuid.UUID, name, part
 		s.Logger.Error("asking a business's owners", "tenant", tenant, "err", err)
 		return
 	}
-	link := strings.TrimRight(s.PublicURL, "/") + supportAccessPath
+	link := s.supportAccessLink(tenant)
 	for _, u := range owners {
 		var number *string
 		if err := s.Store.Pool.QueryRow(ctx, `SELECT number FROM taskiem_wa_binding($1)`, u).Scan(&number); err != nil && !errors.Is(err, pgx.ErrNoRows) {

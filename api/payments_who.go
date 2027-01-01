@@ -34,7 +34,7 @@ const payWhoPrefix = "pw:"
 // Chidi Okeke), nearest first; exact is true for one that is surely it.
 func (s *Server) payAccountsLike(ctx context.Context, c *chat, said string) (list []savedRow, exact bool, err error) {
 	said = strings.ToLower(strings.TrimSpace(strings.TrimPrefix(said, "@")))
-	o := savedOwner{tenant: c.tenant.ID, by: c.p.UserID}
+	o := chatOwner(c) // on You, the person's own ("send 5k to mum")
 	var all []savedRow
 	err = s.savedTx(ctx, o, func(tx pgx.Tx) error {
 		where, who := ownerWhere(o)

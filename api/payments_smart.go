@@ -179,6 +179,9 @@ func (s *Server) changePaymentPart(w http.ResponseWriter, r *http.Request) {
 		if _, err := tx.Exec(ctx, `UPDATE chat_history SET payment_id = $2 WHERE payment_id = $1`, id, x.ID); err != nil {
 			return err
 		}
+		if x.WillWait, err = payNeedsTx(ctx, tx, p, isOwnerOf(p), x); err != nil {
+			return err
+		}
 		return auditTx(r, tx, "payment.prepare", x.ID.String(), map[string]any{"amount_kobo": x.AmountKobo, "purpose": x.Purpose, "changed_from": id})
 	}); err != nil {
 		s.payFail(w, r, err)

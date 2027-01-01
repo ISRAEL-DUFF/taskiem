@@ -90,8 +90,8 @@ describe("what is said before a press that messages families", () => {
   it("counts them", () => {
     expect(publishTells(12)).toBe("12 families are messaged at once. This can't be undone.");
     expect(publishTells(0)).toBe("No family can be messaged.");
-    expect(effectWords({ cards: 1, families: 1, unreached: 0 })).toBe("1 new report card is made, and 1 family is messaged at once, as its child's own result changes. This can't be undone.");
-    expect(effectWords({ cards: 2, families: 0, unreached: 1 })).toBe("2 new report cards are made, and no family is messaged. 1 family can't be reached. This can't be undone.");
+    expect(effectWords({ cards: 1, families: 1, unreached: 0 })).toBe("1 new report card is made, and 1 family is messaged at once, as its child's own result changes. The head's comment stays as it is: read it again beside the new average. This can't be undone.");
+    expect(effectWords({ cards: 2, families: 0, unreached: 1 })).toBe("2 new report cards are made, and no family is messaged. 1 family can't be reached. The head's comment stays as it is: read it again beside the new average. This can't be undone.");
     expect(releaseWords({ results: 6, families: 5, unreached: 1 })).toBe("5 families are sent 6 held results at once, whatever they owe. 1 family can't be reached. This can't be undone.");
   });
   it("puts a class under the tabs the phone does", () => {

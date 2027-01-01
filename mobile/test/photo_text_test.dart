@@ -220,6 +220,14 @@ void main() {
     );
   });
 
+  test('a list with each person on three lines is one person a line', () {
+    expect(onePersonALine('Ada Obi\n0123456789\nGTBank\nMusa Ali\n0223456789\nZenith'), 'Ada Obi, 0123456789, GTBank\nMusa Ali, 0223456789, Zenith');
+    // Any other way of writing it stays as it is.
+    for (final w in ['Ada Obi 0123456789 GTB\nMusa Ali 0223456789 Zenith', 'Pay these\nAda Obi\n0123456789\nGTBank\nMusa\n0223456789\nZenith', 'Ada Obi']) {
+      expect(onePersonALine(w), w);
+    }
+  });
+
   testWidgets('the Pay sheet from a photo: read on the phone, only the words sent with from photo, filled in as from a message', (t) async {
     phone(t);
     final api = _Api();
@@ -250,7 +258,7 @@ void main() {
     await t.tap(find.bySemanticsLabel(RegExp('^Fill from a photo')));
     await settle(t);
     expect(find.text('Take a photo'), findsOneWidget);
-    expect(find.text(photoReadNote), findsOneWidget);
+    expect(find.text(photoReadHere), findsOneWidget);
     await snap(t, 'photo-pick');
     await t.tap(find.text('Choose from your photos'));
     await settle(t);

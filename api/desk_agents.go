@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -52,10 +53,12 @@ func riderStockErr(err error) error {
 
 // agentRow is a rider with the stock they hold.
 type agentRow struct {
-	ID       uuid.UUID            `json:"id"`
-	Name     string               `json:"name"`
-	Zones    []string             `json:"zones"`
-	Active   bool                 `json:"active"`
+	ID     uuid.UUID `json:"id"`
+	Name   string    `json:"name"`
+	Zones  []string  `json:"zones"`
+	Active bool      `json:"active"`
+	// Retired: no longer a rider, shown while they hold stock or cash.
+	Retired  bool                 `json:"retired"`
 	Holdings []riderstock.Holding `json:"holdings"`
 	// KeepsFee: they keep their fee from the cash and send back the rest.
 	KeepsFee bool `json:"keeps_fee"`
@@ -114,6 +117,10 @@ func (s *Server) listDeskAgents(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return err
 		}
+		retired, err := s.Riders.ListTx(r.Context(), tx, p.TenantID, riders.Filter{Retired: true})
+		if err != nil {
+			return err
+		}
 		holds, err := riderstock.HoldingsTx(r.Context(), tx, p.TenantID)
 		if err != nil {
 			return err
@@ -142,8 +149,11 @@ func (s *Server) listDeskAgents(w http.ResponseWriter, r *http.Request) {
 		if err := mrows.Err(); err != nil {
 			return err
 		}
-		for _, x := range list {
-			row := agentRow{ID: x.ID, Name: x.Name, Zones: x.Zones, Active: x.Active, Holdings: by[x.ID], KeepsFee: owed[x.ID].KeepsFee, OwedKobo: owed[x.ID].OwedKobo,
+		for _, x := range append(list, retired...) {
+			if x.RetiredAt != nil && owed[x.ID].OwedKobo <= 0 && !slices.ContainsFunc(by[x.ID], func(h riderstock.Holding) bool { return h.Count > 0 || h.OnWay > 0 }) {
+				continue
+			}
+			row := agentRow{ID: x.ID, Name: x.Name, Zones: x.Zones, Active: x.Active, Retired: x.RetiredAt != nil, Holdings: by[x.ID], KeepsFee: owed[x.ID].KeepsFee, OwedKobo: owed[x.ID].OwedKobo,
 				DaysLeft: heldDaysOf(lasts.Riders, x.ID), Lost: lostOf(lost[x.ID], money)}
 			if row.Holdings == nil {
 				row.Holdings = []riderstock.Holding{}
@@ -236,8 +246,10 @@ func (s *Server) sendAgentStock(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, riderStockErr(err))
 		return
 	}
-	s.background(r.Context(), "desk: telling a rider stock is coming", func(ctx context.Context) { s.riderStockTell(ctx, p.TenantID, out) })
-	writeJSON(w, http.StatusCreated, map[string]any{"sending": out})
+	// told: whether they were sent its card, with It arrived. One on no chat
+	// app cannot say so, and the business records it.
+	told := s.riderStockTell(r.Context(), p.TenantID, out)
+	writeJSON(w, http.StatusCreated, map[string]any{"sending": out, "told": told})
 }
 
 // arriveAgentStock is POST /v1/desk/agents/sendings/{id}/arrived: the
@@ -266,6 +278,10 @@ func (s *Server) arriveAgentStock(w http.ResponseWriter, r *http.Request) {
 	}); err != nil {
 		s.fail(w, r, riderStockErr(err))
 		return
+	}
+	if out.Arrived != nil && *out.Arrived < out.Quantity {
+		lost := out.Quantity - *out.Arrived
+		s.background(r.Context(), "desk: telling a rider of a loss", func(ctx context.Context) { s.riderLossTell(ctx, p.TenantID, out.RiderID, out.StockItemID, lost) })
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"sending": out})
 }
@@ -315,6 +331,9 @@ func (s *Server) agentStockChange(what string) http.HandlerFunc {
 			s.fail(w, r, riderStockErr(err))
 			return
 		}
+		if lost > 0 {
+			s.background(r.Context(), "desk: telling a rider of a loss", func(ctx context.Context) { s.riderLossTell(ctx, p.TenantID, rider, in.Item, lost) })
+		}
 		writeJSON(w, http.StatusOK, map[string]any{"lost": lost})
 	}
 }
@@ -322,11 +341,12 @@ func (s *Server) agentStockChange(what string) http.HandlerFunc {
 // riderStockTell sends a rider the card of stock on its way to them, on
 // the chat app they tapped in on: what is coming, with It arrived and
 // Not all came. A rider on no chat app is told nothing: the business
-// records the arrival.
-func (s *Server) riderStockTell(ctx context.Context, tenant uuid.UUID, x riderstock.Sending) {
+// records the arrival. It answers whether the card was sent.
+func (s *Server) riderStockTell(ctx context.Context, tenant uuid.UUID, x riderstock.Sending) bool {
+	ctx = context.WithoutCancel(ctx)
 	key := s.chatSigner().Key
 	if s.Riders == nil || s.Dispatch == nil || !s.Reach.Ready() || len(key) < 32 {
-		return
+		return false
 	}
 	var channel, addr, business string
 	var contact uuid.UUID
@@ -353,11 +373,11 @@ func (s *Server) riderStockTell(ctx context.Context, tenant uuid.UUID, x riderst
 		if err != nil {
 			s.Logger.Warn("desk: telling a rider of stock", "tenant", tenant, "err", err)
 		}
-		return
+		return false
 	}
 	ch, err := s.chatChannelFor(ctx, channel, tenant)
 	if err != nil {
-		return
+		return false
 	}
 	l := s.chooseLang(ctx, tenant, addr, "").Tag
 	text := riderStockWords(l, x, business)
@@ -367,7 +387,40 @@ func (s *Server) riderStockTell(ctx context.Context, tenant uuid.UUID, x riderst
 		Template: &tpl, Vars: map[string]string{"tenant": business, "about": "stock", "message": oneLine(text)}}
 	if _, err := ch.Send(ctx, addr, m); err != nil {
 		s.Logger.Warn("desk: a rider's stock card", "tenant", tenant, "err", err)
+		return false
 	}
+	return true
+}
+
+// riderLossTell tells a rider that stock was recorded as lost against them,
+// and how many they are held to have now, so a wrong record is spoken of
+// while everyone remembers.
+func (s *Server) riderLossTell(ctx context.Context, tenant, rider, item uuid.UUID, lost int64) {
+	var name string
+	var held int64
+	if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
+		return tx.QueryRow(ctx, `SELECT i.name, COALESCE((SELECT h.count FROM rider_stock h WHERE h.tenant_id = i.tenant_id AND h.stock_item_id = i.id AND h.rider_id = $3), 0)
+			FROM stock_items i WHERE i.tenant_id = $1 AND i.id = $2`, tenant, item, rider).Scan(&name, &held)
+	}); err != nil {
+		s.Logger.Warn("desk: telling a rider of a loss", "tenant", tenant, "err", err)
+		return
+	}
+	s.riderSay(ctx, tenant, rider, "stock", func(l lang.Tag) string {
+		return tr(l, "rider.stock_lost", "lost", strconv.FormatInt(lost, 10), "item", name, "held", strconv.FormatInt(held, 10))
+	})
+}
+
+// RiderPaid is told by dispatch that a run paid a rider their fees: they
+// are told, on the chat app they tapped in on. owed is cash of the
+// business's they still held, which was taken off.
+func (s *Server) RiderPaid(ctx context.Context, tenant, rider uuid.UUID, net, owed int64) {
+	s.riderSay(ctx, tenant, rider, "your pay", func(l lang.Tag) string {
+		text := tr(l, "rider.fees_paid", "amount", storefront.FormatNaira(net))
+		if owed > 0 {
+			text += " " + tr(l, "rider.fees_paid_less", "owed", storefront.FormatNaira(owed))
+		}
+		return text
+	})
 }
 
 // riderStockWords is a sending's card.
@@ -429,8 +482,8 @@ func (s *Server) riderStockPress(ctx context.Context, ch chatChannel, channel, a
 		if err != nil {
 			return err
 		}
-		return notices.AddTx(ctx, tx, b.Tenant, managers, notices.Notice{Kind: notices.Setup, Title: "Not all the stock you sent arrived",
-			Body: fmt.Sprintf("Your rider says not all of %d × %s came. Record how many arrived.", out.Quantity, out.Item), Link: "/desk/agents", Group: "desk-stock:" + out.ID.String()})
+		return s.deskNoticeTx(ctx, tx, b.Tenant, managers, notices.Notice{Kind: notices.Setup, Title: "Not all the stock you sent arrived",
+			Body: fmt.Sprintf("Your rider says not all of %d × %s came. Record how many arrived.", out.Quantity, out.Item), Link: "/desk/agents", Group: "desk-stock:" + out.ID.String()}, "desk-stock:"+out.ID.String())
 	})
 	switch {
 	case errors.Is(err, riderstock.ErrAnswered):

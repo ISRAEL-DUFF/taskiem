@@ -103,7 +103,7 @@ These were tried:
 | "Is Friday okay question mark" | Is Friday okay? |
 | "Bring these, colon, new line, two coolers, comma, ice, full stop" | Bring these: (next line) Two coolers, ice. |
 
-**What happens next:** a word after a full stop or on a new line starts with a capital letter. Pause a little before and after "new line", "new paragraph", "colon" and "period". Without the pause they may stay as words, because people also use them in a sentence: "the school period ends soon" stayed as it was said.
+**What happens next:** a word after a full stop or on a new line starts with a capital letter. Pause a little after "new line", and before and after "new paragraph", "colon" and "period". Straight after "full stop", "new line" needs no pause. Without the pause they may stay as words, because people also use them in a sentence: "the school period ends soon" stayed as it was said.
 
 **To undo it:** press **Take it out**, or correct it with the keyboard.
 

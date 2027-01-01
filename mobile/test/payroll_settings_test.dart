@@ -219,7 +219,8 @@ void main() {
     api.routes['GET /v1/payroll/connection'] = (_) => _conn('key');
     await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: PayrollSettingsPage(auth: api.auth())));
     await settle(t);
-    expect(find.text('Connected with a key'), findsOneWidget);
+    expect(find.text('Connected with a key. Test, no real money'), findsOneWidget);
+    expect(find.text('Disconnect Payrolla'), findsOneWidget);
     expect(find.text('Reconnect Payrolla'), findsWidgets);
     expect(find.text('Who can approve in Payrolla'), findsNothing);
     await snap(t, 'payroll-settings-key');
@@ -237,6 +238,29 @@ void main() {
     expect(find.text('Payroll isn’t connected right now'), findsOneWidget);
     expect(find.text('The owner has been told.'), findsOneWidget);
     expect(find.text('Reconnect Payrolla'), findsNothing);
+    expect(find.text('Disconnect Payrolla'), findsNothing);
+  });
+
+  testWidgets('Link only beside one who can approve or pay; one who only prepares payroll gets the setup alone', (t) async {
+    phone(t);
+    final api = _Api();
+    api.routes['GET /v1/payroll/connection'] = (_) => _conn('oauth');
+    api.routes['GET /v1/payroll/approvers'] = (_) {
+      final a = _approvers(linked: false);
+      ((a['approvers'] as List)[0] as Map<String, dynamic>).addAll({'role': 'ADMIN', 'can_approve': false, 'can_pay': false, 'can_confirm': true});
+      return a;
+    };
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: PayrollSettingsPage(auth: api.auth())));
+    await settle(t);
+    expect(find.text('Musa Bello'), findsOneWidget);
+    expect(find.text('Link'), findsOneWidget);
+    expect(find.bySemanticsLabel('Link my Payrolla account: Musa Bello'), findsNothing);
+
+    api.routes['GET /v1/payroll/connection'] = (_) => http.Response(jsonEncode({'error': 'requires payroll.read|payroll.approve'}), 403, headers: _json);
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: PayrollSettingsPage(key: UniqueKey(), auth: api.auth(owner: false))));
+    await settle(t);
+    expect(find.text('How payroll is set up'), findsOneWidget);
+    expect(find.text('Payroll settings did not load'), findsNothing);
   });
 
   testWidgets('Payroll: an ended connection and a key connection tell the owner to reconnect; Payroll settings as a row', (t) async {
@@ -263,7 +287,7 @@ void main() {
     await t.scrollUntilVisible(find.text('Payroll settings'), 200);
     await t.tap(find.text('Payroll settings'));
     await settle(t);
-    expect(find.text('Connected with a key'), findsOneWidget);
+    expect(find.text('Connected with a key. Test, no real money'), findsOneWidget);
   });
 
   testWidgets('large text and what can be pressed: Payroll settings', (t) async {

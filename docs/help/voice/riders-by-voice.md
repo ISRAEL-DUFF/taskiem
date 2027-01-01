@@ -71,7 +71,7 @@ Say what has happened already. Use a few words. If you say "I have not picked it
 | You are at the door | "I'm outside", "I don reach" | The customer. If they still owe, they get the account number to pay into |
 | You handed it over, and it was paid before | "delivered", "handed over", "I don deliver am" | The customer |
 | You handed it over and took cash | "delivered, collected 10,500" | The customer. The cash is recorded |
-| Nobody is there | "customer not home", "no one is answering" | The customer and the business |
+| Nobody is there | "customer not home", "no one is answering", "customer is not picking the phone" | The customer and the business |
 
 **On the web**
 
@@ -89,7 +89,7 @@ On one delivery's own page, what you say is for that delivery only.
 
 1. Record a voice note in the chat where your deliveries come, and send it.
 
-**What happens next:** Taskiem answers with the delivery's number, the step and who was told: "AD-NUA3Y2 at the door · Halima told". Read it every time.
+**What happens next:** Taskiem answers with the delivery's number, the step and who was told: "AD-NUA3Y2 at the door · Halima told". Read it every time. If the message could not go, it says "Halima was not told". Then tell the customer yourself, or ask the business to.
 
 **To undo it:** you cannot. The message has gone. Use **Wrong one?**, or reply `WRONG` in chat.
 
@@ -115,7 +115,7 @@ To take one offer of many, say "accept the Yaba one" or "I'll take AD-NUA3Y2". T
 **In chat**
 
 1. On WhatsApp, tap the delivery's number.
-2. On Telegram there is no button. Say or type the step again with the number, such as `picked up TK-A1B2C3`.
+2. On Telegram there is no button. Say or type the step again with the number, as the message shows, such as `picked up TK-A1B2C3`.
 
 **What happens next:** the step is taken for the one you chose. Until you answer, nothing is recorded and nobody is told.
 
@@ -140,7 +140,7 @@ If you say only "delivered", it asks "How much cash did you collect?".
 **In chat**
 
 1. Send a voice note: "delivered, collected 10,500", or "collected 10,500 from Bola".
-2. If it asks, tap **all of it** or **short**. For any other amount, send a new voice note with the right one.
+2. If it asks, tap **all of it** or **short**. For any other amount, say or type it with the number, as the message shows, such as "AD-T7HDWF collected 9,000".
 
 If you say only "delivered" and the order is not paid, it asks "How much cash did you collect for AD-TYBNM5?". Tap **all of it**, or send the cash you got in a new voice note.
 
@@ -263,7 +263,10 @@ If you say "customer not home" many times, the message goes at most once in 10 m
 | "I didn't catch a step in that. Say picked up, on my way, at the door, delivered or customer not home." | It heard no step | Say one of those, in few words |
 | "Kept as a note" (web and phone) | It was not read as a step. Nobody was told | Say it again in the words above, or tap the step |
 | "Not now: AD-TYBNM5 is not yours to pick up" | You have not accepted it yet, or it was taken back | Say "accept" first, or call the business |
-| "Not now: the offer for AD-8XT9GF has passed" | You answered late. On the web and phone you also see this if you say "I can't take it" after you accepted | Call the business |
+| "Not now: the offer for AD-8XT9GF has passed" | You answered late | Call the business |
+| "you took AD-8XT9GF already: call the business, and they give it to someone else" | On the web and phone, you said "I can't take it" after you accepted | Call the business |
+| "Halima was not told: the message could not go." | The step is recorded, but the customer has no message about it | Tell the customer yourself, or ask the business to |
+| "Nothing was marked for AD-8XT9GF yet." | You said you could not deliver. That is not done by voice, because the business needs the reason | Tap **Could not deliver** and choose why |
 | "You have no offer to answer", "You have no delivery to pick up", "You have no delivery on its way" or "You have no delivery at the door" | Nothing you have fits that step | In chat, type `my deliveries` to see what is next |
 | "is no longer open with you: nothing was changed" | It is finished or was taken back | Open **Deliveries** and see what is still with you |
 | "is not paid yet: take the payment first" | The customer has not paid | Wait for the transfer, or say the cash: "delivered, collected 10,500" |
@@ -271,19 +274,19 @@ If you say "customer not home" many times, the message goes at most once in 10 m
 | "was done already: nothing new was sent" | The step was taken before | Nothing |
 | "were told a few minutes ago. No new message was sent." | You said "customer not home" twice within about 10 minutes | Call the customer yourself. The delivery stays at the door |
 | "Already on its way" and a time | You said on my way after you picked it up | Nothing. The customer knows |
-| "You have sent several voice notes just now. Please type your message." | In chat you may send about 10, then one every 30 seconds. **That step was not taken** | Tap the button or type the step |
+| "You have sent several voice notes just now. Please type your message." | In chat you may send about 20, then one every 10 seconds. **That step was not taken** | Tap the button or type the step |
 | "That voice note could not be read: this month's voice is used up. Please type your step." | The business has no voice time left this month | Tap the button or type the step |
 | "I could not hear any words in that voice note. Please type your message." | It was silent or too noisy | Say it again closer, or type it |
 | "I could not understand that voice note. Please type your message." | It could not be put in words | Tap the button or type the step |
 | "Nothing you said by voice in the last 30 minutes is left to put right." | You sent `WRONG` too late, or the step was tapped, not said | Call the business |
-| Old questions stay on the **Deliveries** page | You did not answer them | Press **Neither** on each |
+| An old question stays on the **Deliveries** page | You did not answer it, and a delivery it asks about is still at that step | Press **Neither** |
 
 If your phone has no network, a voice note on WhatsApp waits in WhatsApp. On the web and the phone app, what you said waits and goes when the network is back.
 
 ## What it does not do
 
 - It does not take back a step.
-- It does not record that you **could not deliver**, or why. Tap **Could not deliver**.
+- It does not record that you **could not deliver**, or why. If you say it, Taskiem asks you to tap **Could not deliver** and choose why.
 - It does not give a delivery back on the web or the phone after you accepted it. In chat, "I can't take it" does this before you pick up.
 - It does not record cash that is short.
 - It does not set you free, busy or off. Type `on`, `busy` or `off`.

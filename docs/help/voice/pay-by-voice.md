@@ -99,10 +99,10 @@ Say the name as you saved it, and the amount. All of these work:
 
 | To do this | Say |
 | --- | --- |
-| Pay somebody you saved | "send 5k to Bayo", "pay Chidi 5k for delivery", "transfer five thousand naira to Chidi Okeke" |
+| Pay somebody you saved | "send 5k to Bayo", "give Bayo 5k", "send 15 hundred to Bayo", "transfer 5000 to Bayo's account", "pay Chidi 5k for delivery", "transfer five thousand naira to Chidi Okeke" |
 | The same, in Pidgin | "abeg send 5k give Chidi", "make I send 3k give Mum" |
 | Pay an account number | "send 45k to 0123456787 access for stock", "pay 5000 to 8012345678 opay" |
-| Pay two people | "send 5k to Bayo and send 2k to Chidi" |
+| Pay two people | "send 5k to Bayo and send 2k to Chidi". Say "send" for each one |
 | Buy airtime | "buy 500 naira MTN airtime for 08031234567", "recharge 08031234567 with 500", "abeg load 200 airtel airtime for 08021234567" |
 | Buy data | "buy 1GB data for 08031234567" |
 | Buy light | "buy 5k Ikeja prepaid electricity for meter 45012345678" |
@@ -125,7 +125,7 @@ Say the name as you saved it, and the amount. All of these work:
 
 **To undo it:** nothing is paid, so just close it.
 
-If you leave out the data plan, the electricity company, prepaid or postpaid, or the TV bouquet, Taskiem asks, such as **Which DStv bouquet?**. Press one from the list, which shows the prices. If you say "buy me 1k airtime" or "buy 1,000 MTN airtime for Mum", it asks which phone number. Nothing is bought or written down before you give it. Answer it from **Questions**, in chat just send the number, or say the number the first time.
+If you leave out the data plan, the electricity company, prepaid or postpaid, or the TV bouquet, Taskiem asks, such as **Which DStv bouquet?**. Press one from the list, which shows the prices. In chat you can also answer with its name, such as "compact". If you say "buy me 1k airtime" or "buy 1,000 MTN airtime for Mum", it asks which phone number. Nothing is bought or written down before you give it. Answer it from **Questions**, in chat just send the number, or say the number the first time.
 
 Say amounts in naira. For dollars, pounds or euros, nothing is made ready. The same goes for a payment "tomorrow" or "on Friday": Taskiem does not pay on a later day.
 
@@ -187,7 +187,7 @@ If you say "pay Bayo" with no amount, no box opens. Press **Answer** on the line
 
 **In chat**
 
-1. Two amounts show as buttons. For another, type or say it as your next message, such as "five hundred naira".
+1. Two amounts show as buttons, and the others are written after "Or answer:". Type or say any amount as your next message, such as "five hundred naira".
 
 **What happens next:** the purchase or payment is ready to check.
 
@@ -301,7 +301,7 @@ Open the old link and press **Prepare it again** there, or send a new voice note
 
 On the web, on the phone or in chat, you can also say "cancel that" by voice within 10 minutes, then tap **Yes, undo**.
 
-**What happens next:** the payment is cancelled and nothing is paid. Your words stay on the Voice page. The note may still show "Ready to pay" under **What I did**; that is what was said then, not a payment that waits.
+**What happens next:** the payment is cancelled and nothing is paid. Your words stay on the Voice page. Under **What I did** it says "Let go, nothing was paid".
 
 **To undo it:** say the payment again.
 
@@ -363,7 +363,7 @@ There is nothing to set for paying by voice. An owner sets the big figure that b
 | No microphone on the payment's page | It is hidden where a PIN is asked | Leave that page |
 | "It sounds paid already, so nothing was sent: record it?" | You said "I don send 5k give Bayo" or "I sent 5k to Bayo" | Press **Yes** to write it down as money spent. No money moves |
 | "I can only make payments in naira, so nothing was made ready." | You said dollars, pounds or euros | Say the amount in naira |
-| "That sounds like two payments in one, so nothing was made ready." | It could not tell which amount is for which | Say them one at a time |
+| "That sounds like two payments in one, so nothing was made ready." | You said something like "pay Bayo 5k and Mum 2k" | Say them one at a time, or with "send" for each |
 | Said twice | Each time you say it, a new payment is made ready | Pay one. Cancel the other with **Nothing to do** |
 | "I can't set a payment for later, so nothing was made ready." | You said a day, such as "tomorrow" or "on Friday" | Leave out the day to pay now, or say "remind me to send 5k to Bayo tomorrow" |
 | "Sorry, I did not understand that." on WhatsApp, after you answered | Another message came after the question, or more than 10 minutes passed | Hold the question, choose **Reply**, and answer |
@@ -378,13 +378,13 @@ There is nothing to set for paying by voice. An owner sets the big figure that b
 | "Access Bank has no account with this number. One digit may be wrong." | Check the number and the bank with the person |
 | "This is not an Access Bank number. One digit may be wrong." | The same |
 | "that is not a bank Taskiem knows: choose it from the list" | Press **Another bank** |
-| "tap one of the choices" | Choose from the list; words are not taken for this one |
+| "tap one of the choices" | Your words fit none of them, or more than one. Choose from the list |
 | "Not prepared: Your balance is ₦500,000: ₦400,000 short of ₦900,000. Add money first." | Add money to the wallet, then say it again |
 | "MTN sells from ₦100. How much airtime?" | Choose ₦100 or more |
 | "Not prepared: Staff pay the business's saved accounts: ask an owner to save this one first." | You are staff. An owner must save the account |
 | "It waits for the owner's OK in Approvals: it is over the payer's limit." | Wait for an owner. Do not pay it again |
 | "Not prepared: Connect a payments account first: people are paid from it." | An owner opens the wallet first |
-| "Airtime and data aren't available on Taskiem yet: nothing was bought." | Often the wallet is not open. An owner turns on Receive money with Taskiem |
+| "Nothing was bought: airtime and data are paid from your Taskiem wallet, and it is not turned on." | An owner turns on Receive money with Taskiem in **Settings**, **Payments** |
 | "Paying needs a passkey: add one under Account first." | Press **Go to Account** and add a passkey. You can then set a PIN there too |
 | "This payment ran out: one you say waits 1 hour. Prepare it again to pay it." | Press **Prepare it again** |
 | "This payment was prepared again already." | Look for the newer one in **Pay people** |

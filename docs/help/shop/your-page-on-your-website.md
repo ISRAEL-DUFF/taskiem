@@ -249,7 +249,7 @@ You cannot fill in this form in a chat. Write to the business instead.
 ## Messages it sends
 
 - **Send to my web designer** sends one email to the address you type.
-- If the proof is missing for over a day, owners are told "Your forms stopped showing on" the website. It comes to the bell, and to WhatsApp or Telegram if they linked it. An owner can turn off the WhatsApp or Telegram one in **Settings**, **Notifications**, under **Setup problems**.
+- If the proof is missing for over a day, owners are told "Your forms stopped showing on" the website. It comes to the bell, and to WhatsApp or Telegram if they linked it. An owner can turn off the WhatsApp or Telegram one in **Settings**, **Notifications**, under **Things to put right**.
 
 Customers are told about their orders in the same way as for orders on your shop page.
 

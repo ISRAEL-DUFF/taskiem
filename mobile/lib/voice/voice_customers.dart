@@ -355,7 +355,7 @@ class VoiceNoteBubble extends StatelessWidget {
     final foot = !staff
         ? (voice.reading ? 'Putting it in words…' : (voice.state == 'nothing_heard' ? 'Nothing heard' : ''))
         : voice.answered.isNotEmpty
-        ? ['Answered at once: ${voice.answered}', if (voice.deletedByCustomer) voice.keptWords].join(' · ')
+        ? ['Answered at once: ${answeredShort(voice.answered)}', if (voice.deletedByCustomer) voice.keptWords].join(' · ')
         : voice.reading
         ? '$kept · putting it in words…'
         : voice.state == 'nothing_heard'
@@ -643,6 +643,14 @@ class CustomerVoicePage extends StatefulWidget {
   State<CustomerVoicePage> createState() => _CustomerVoicePageState();
 }
 
+/// What was answered, in short: its first sentence, without its links. The
+/// whole answer is the next message.
+String answeredShort(String s) {
+  final first = s.replaceAll(RegExp(r'https?://\S+'), '').split('\n').firstWhere((l) => l.trim().isNotEmpty, orElse: () => '').split(RegExp(r'[.!?]\s')).first;
+  final t = first.replaceFirst(RegExp(r'[\s.:,]+$'), '').trim();
+  return t.length > 80 ? '${t.substring(0, 79).trimRight()}…' : t;
+}
+
 /// The business's name in the notice customers are given.
 String customerVoiceNotice(int days, String business) => 'Voice notes you send are kept $days days so ${business.isEmpty ? 'we' : business} can play them back.';
 
@@ -709,8 +717,8 @@ class _CustomerVoicePageState extends State<CustomerVoicePage> {
     final days = _i(c['keep_days']) > 0 ? _i(c['keep_days']) : (_i(s?['keep_days']) > 0 ? _i(s?['keep_days']) : 30);
     final keep = days == 365 ? 'A year' : '$days days';
     final voiceOn = s?['on'] == true;
-    final on = voiceOn && c['answer_at_once'] != false;
-    final may = _manages && voiceOn && !_busy;
+    final on = c['answer_at_once'] != false;
+    final may = _manages && !_busy;
     return TkPageScreen(
       title: 'Customers’ voice notes',
       backLabel: 'Back to voice',
@@ -749,13 +757,13 @@ class _CustomerVoicePageState extends State<CustomerVoicePage> {
               TkListRow(
                 title: 'Their own questions',
                 titleLines: 2,
-                sub: voiceOn ? 'What they owe, is my order ready, where is my delivery: from their own records' : 'Off while voice is off for the business',
+                sub: voiceOn ? 'What they owe, is my order ready, where is my delivery: from their own records' : 'Voice is off for the business, but the questions they type are still answered while this is on',
                 subLines: 5,
                 icon: 'b-check-ring',
                 trailing: _manages ? TkSwitch(label: 'Answer their own questions at once', on: on, onChanged: may ? (v) => unawaited(_save({'answer_at_once': v})) : null) : TkEndWords(on ? 'On' : 'Off'),
                 onTap: may ? () => unawaited(_save({'answer_at_once': !on})) : null,
               ),
-              const TkListRow(title: 'Everything else', sub: 'Comes to you, in words, with Play', subLines: 2, icon: 'b-person'),
+              const TkListRow(title: 'Everything else', sub: 'Comes to you, in words, with Play. On your WhatsApp number, an order or a promise to pay said in one also waits for your tap', subLines: 5, icon: 'b-person'),
             ],
           ),
           const TkSection(

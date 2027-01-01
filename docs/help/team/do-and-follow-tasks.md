@@ -76,7 +76,7 @@ Nothing has to be turned on. WhatsApp, Telegram and Slack may not be on yet for 
 **In chat**
 
 1. Write `my tasks`.
-2. Taskiem lists them with numbers: "1. Count the cash float, by 23:30". It does not say who gave each one, or which ones need a photo.
+2. Taskiem lists them with numbers: "1. Count the cash float, by 23:30, from Ada (with a photo)". It says who gave each one, which ones need a photo and which are late.
 
 **What happens next:** nothing changes. Nobody is told that you looked.
 
@@ -98,9 +98,9 @@ When a task is for any cashier, every cashier sees it. The first to take it has 
 
 **In chat**
 
-Tap **I'll do it** under the message. If there is no button, write `my tasks`, and after the work is finished, write `done` and its number.
+Tap **I'll do it** under the message. If there is no button, reply `I'll do it`. If more than one is waiting for somebody, Taskiem lists them: reply `I'll do it 2` for the second one.
 
-**What happens next:** it says "It is yours". The others no longer see it on their list, but nobody sends them a message. The person who gave it is not told that you took it, only when you finish. If you were second, you see "Blessing Eze has it already".
+**What happens next:** it says "It is yours". The others no longer see it on their list, but nobody sends them a message. The person who gave it is told that you took it, and again when you finish. If you were second, you see "Blessing Eze has it already".
 
 **To undo it:** you cannot put it back for the others. Press **Can't**, and the person who gave it can give it to somebody else.
 
@@ -120,7 +120,7 @@ Tap **I'll do it** under the message. If there is no button, write `my tasks`, a
 
 1. Tap **Done** under the message, or write `done`.
 2. If you have more than one task, Taskiem lists them. Write `done 2` for the second one.
-3. The numbers change each time a task leaves the list. Write `my tasks` again before the next one.
+3. The numbers change each time a task leaves the list. If they have changed since you last saw them, Taskiem shows the new list and closes nothing.
 
 **What happens next:** Taskiem says "Done. Thank you." The person who gave it is told the time, and how late it was if it was late.
 
@@ -139,7 +139,7 @@ The photo can be a JPEG, PNG or WebP, up to 10 MB.
 **On the phone**
 
 1. Open **Tasks** and tap **Done** beside the task.
-2. The camera opens. Take the photo and accept it. You cannot choose an old photo here.
+2. Tap **Take a photo**, or **Choose from your photos** for one you have already.
 
 **In chat**
 
@@ -153,7 +153,7 @@ The photo can be a JPEG, PNG or WebP, up to 10 MB.
 
 ### Say I can't do a task
 
-Give the reason. It cannot be added later.
+Give the reason, so that they know what to do next.
 
 **On the web**
 
@@ -171,7 +171,7 @@ Give the reason. It cannot be added later.
 
 1. Write `can't` and the reason: `can't no fuel`.
 2. If you have more than one task, write the number first: `can't 2 no fuel`.
-3. The **Can't** button sends it back at once, with no reason. To give one, type it instead.
+3. The **Can't** button sends it back at once. Taskiem then asks why: reply `can't` and the reason within 15 minutes, and they are told.
 
 **What happens next:** the person who gave it is told, with your reason. It is no longer yours to do.
 
@@ -218,7 +218,7 @@ This sends them a message at once. You can remind once in 10 minutes for each ta
 
 When a task is late, Taskiem tells the person who gave it. Tap **Remind** under that message.
 
-**What happens next:** you see "Reminded Tunde". They get "Ada Obi reminds you: buy ice", with the name of the person who gave the task, even if somebody else pressed **Remind**. For a task nobody has taken, everyone in the role gets the message again.
+**What happens next:** you see "Reminded Tunde". They get "Ada Obi reminds you: buy ice", with the name of whoever pressed **Remind**. For a task nobody has taken, everyone in the role gets the message again.
 
 **To undo it:** a message sent cannot be called back.
 
@@ -230,19 +230,21 @@ You can do this with an open task, or one that was sent back.
 
 1. In the menu, choose **Tasks**, then **Everyone's**.
 2. Press **Give to someone else** on the task. On a wide screen, press the task first.
-3. Under **Who it is for now**, choose a person or a role, and press **Give it**.
+3. Under **Who it is for now**, choose a person or a role. Fill **A new time (optional)** if the old one will not do.
+4. Press **Give it**.
 
 **On the phone**
 
 1. Open **Tasks** and tap **Everyone's**.
 2. Tap the task, then **Give to someone else**.
 3. Tap the person or the role.
+4. If the task has a time, tap **Keep the time it has**, or **Choose a new time**.
 
 **In chat**
 
 You cannot pass on a task in chat. Use the web or the phone.
 
-**What happens next:** the new person gets it as a new task. The one who had it is told "Given to someone else" and "You need not do it now." The time stays the same, even if it has passed. The result still goes to the person who first gave the task, not to you.
+**What happens next:** the new person gets it as a new task. The one who had it is told "Given to someone else" and "You need not do it now." The time stays the same unless you choose a new one. The person who first gave the task is told that you gave it to someone else. The result still goes to them, not to you.
 
 **To undo it:** give it back in the same way.
 
@@ -262,7 +264,7 @@ You cannot pass on a task in chat. Use the web or the phone.
 
 You cannot call off a task in chat. Use the web or the phone.
 
-**What happens next:** the person who has it is told "Called off" and "Nothing more to do." If it was for a role and nobody has taken it, everyone in the role is told.
+**What happens next:** the person who has it is told "Called off" and "Nothing more to do." If it was for a role and nobody has taken it, everyone in the role is told. If somebody else gave it, they are told that you called it off.
 
 **To undo it:** you cannot open it again. Give a new task.
 
@@ -298,25 +300,28 @@ There is nothing to set here. What is to be done, who, when and the photo are se
 | The person who has it, or everyone in the role | Somebody presses **Remind** | "Ada Obi reminds you: buy ice" |
 | The person who has it | It is given to someone else | "Given to someone else: buy ice" |
 | The person who has it, or everyone in the role if nobody took it | It is called off | "Called off: count the float" |
+| Whoever gave it | Somebody in the role takes it | "Tunde has taken it: wash the coolers" |
+| Whoever gave it | Somebody else gives it to another person, or calls it off | "Sam gave it to Blessing: buy ice", or "Sam called it off: buy ice" |
+| Whoever has it and whoever gave it | The order or invoice it is about is finished or cancelled | "Closed: Pack order AD-XUWHK3", and why |
 | Whoever gave it | It is done | "Tunde did: Boil the water. Done at 21:58 (3 hours late)." |
 | Whoever gave it | It is sent back | "Tunde can't: Count the cash float", and the reason |
 | Whoever gave it | The time passes, once | "Print the menu is 1 hour 36 minutes late (Tunde)", with **Remind** |
 
-A task given less than 30 minutes before its time gets no "Soon" message. One given with a time that has already passed is not told as late.
+A task given less than 30 minutes before its time gets no "Soon" message.
 
 Each message goes to the bell on the web, and to every chat the person has linked: WhatsApp, Telegram and Slack. With none linked, it goes to their chat with Taskiem. On a phone it can also show as a notification, if **Alerts** is turned on there. These messages cannot be turned off. Customers are told nothing.
 
-A task about an order or an invoice closes by itself when the order is ready, completed or cancelled, or the invoice is paid or cancelled. Nobody is told of that.
+A task about an order or an invoice closes by itself when the order is ready, completed or cancelled, or the invoice is paid or cancelled. Whoever has it and whoever gave it are told.
 
 ## If something goes wrong
 
 ### The Done button does nothing
 
-In the Taskiem chat on the web and in the phone app, only the buttons on the newest message work, for 30 minutes. For an older one, write `my tasks`, then `done` and its number, or open **Tasks**.
+In the Taskiem chat on the web and in the phone app, a task's buttons work for as long as the task is open, on older messages too. Buttons about other things work only on the newest message, for 30 minutes. If a task's button is gone, the task is closed or is no longer yours: open **Tasks** to see.
 
 ### My photo is not taken
 
-- In chat, write `done` first, then send the photo. A photo sent before that is not kept for the task.
+- In chat, write `done` first, then send the photo. A photo sent before that is not kept: Taskiem asks if it is for the task, and tells you to reply `done` and send it again.
 - If 30 minutes have passed since `done`, write `done` again.
 - If the photo is over 10 MB, take a smaller one.
 
@@ -336,10 +341,13 @@ Your role shows only your own tasks. Only an owner, an admin, a shift manager or
 | What it says | What to do |
 | --- | --- |
 | "this task needs a photo when it is done" | Send the photo with **Done, with a photo**. |
-| "add the photo (up to 10 MB)" | The photo is too big, or did not come through. Use a smaller one. |
+| "add the photo (up to 10 MB)" | The photo did not come through. Send it again. |
+| "the photo is over 10 MB; send a smaller one" or "That photo is over 10 MB. Send a smaller one." | Take a smaller photo. |
+| "that time has passed; choose a later one" | Choose a time that is still to come. |
+| "The numbers have changed. Your tasks:" and the list | Write `done` and the number it has now. |
 | "that is not a photo (a JPEG, PNG or WebP)" | Choose a photo, not a document. |
 | "the photo could not be kept; try again" or "The photo could not be kept. Send it again in a moment." | Wait a little and send it again. If it fails again, take a smaller photo. |
-| "The photo did not come through. Send it again." | Send it again. If it is over 10 MB, make it smaller. |
+| "The photo did not come through. Send it again." | Send it again. |
 | "Taskiem isn't allowed to use your camera." | In your phone's settings, allow **Camera** for Taskiem. |
 | "Blessing Eze has it already" | Somebody took it before you. There is nothing for you to do. |
 | "that task is for Tunde" or "that task is for any cashier" | It is not yours. An owner cannot press **Done** for somebody else either. |
@@ -356,7 +364,7 @@ When somebody is removed, their open tasks go back to whoever gave them, and tha
 
 ## What it does not do
 
-- It does not let you change a task's words, time or photo choice after it is given.
+- It does not let you change a task's words or photo choice after it is given. The time changes only when you give it to someone else.
 - It does not let an owner mark somebody else's task as done.
 - It does not show tasks closed more than 7 days ago.
 - It does not stop a daily task from piling up. If yesterday's is not done, it stays beside today's.

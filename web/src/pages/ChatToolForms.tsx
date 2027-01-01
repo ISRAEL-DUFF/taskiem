@@ -58,7 +58,7 @@ import {
 } from "../lib/stock";
 import { categoriesOf } from "../lib/mentions";
 import { formatPrice, type Storefront } from "../lib/storefront";
-import { cellText, cellValue, type Row, type Table } from "../lib/tables";
+import { cellText, cellValue, isKept, KEPT_MESSAGE, type Row, type Table } from "../lib/tables";
 import type { TradeOrder } from "../lib/tradeorders";
 import {
   nairaKobo,
@@ -1243,6 +1243,7 @@ const STATUS: Record<string, string> = {
   changed: "Changed",
   proposed: "Draft",
   accepted: "Accepted",
+  awaiting_payment: "Waiting for payment",
   ready: "Ready",
   dispatched: "On the way",
   delivered: "Delivered",
@@ -1255,6 +1256,7 @@ const STEP: Record<string, number> = {
   changed: 0,
   proposed: 0,
   accepted: 1,
+  awaiting_payment: 1,
   ready: 1,
   dispatched: 2,
   delivered: 3,
@@ -1335,6 +1337,8 @@ export function DeliveryView({
         .catch(() => undefined),
     [order.id],
   ).data;
+  // The cash still to take at the door: only the delivery's own read has it.
+  const cash = full?.delivery?.cash_kobo ?? d?.cash_kobo ?? 0;
   const act = async (
     s: "accept" | "cant" | "picked_up" | "arrived" | "delivered" | "cash" | "could_not" | "not_home",
     reason?: string,
@@ -1342,7 +1346,7 @@ export function DeliveryView({
     if (
       s === "cash" &&
       !(await confirm({
-        title: `You took ${formatPrice(d?.cash_kobo ?? 0)} in cash?`,
+        title: `You took ${formatPrice(cash)} in cash?`,
         body: `It marks ${order.order_reference} delivered and paid. You hand the cash to ${order.buyer_name}.`,
         ok: "Cash received",
       }))
@@ -1391,7 +1395,7 @@ export function DeliveryView({
         : order.status === "dispatched"
           ? { step: "arrived", word: "Arrived" }
           : order.status === "arrived"
-            ? (d?.cash_kobo ?? 0) > 0
+            ? cash > 0
               ? { step: "cash", word: "Cash received" }
               : { step: "delivered", word: "Delivered" }
             : undefined;
@@ -1721,12 +1725,14 @@ function TradeOrderView({
 export function TableTool({
   table,
   onSaved,
-  canEdit = true,
+  canEdit: may = true,
 }: {
   table: Table;
   onSaved: (line: string | null) => void;
   canEdit?: boolean;
 }) {
+  // A table Taskiem keeps is only read, whoever looks (as on its page).
+  const canEdit = may && !isKept(table);
   const [editing, setEditing] = useState<Row | "new">();
   const [values, setValues] = useState<Record<string, string>>({});
   // The shop's products table: its photo column takes photos (the camera,
@@ -1875,6 +1881,7 @@ export function TableTool({
   return (
     <>
       <div className="tk-sheet-list tk-form-body">
+        {isKept(table) && <p className="hint">{KEPT_MESSAGE}</p>}
         <TableViewer
           table={table}
           shop={

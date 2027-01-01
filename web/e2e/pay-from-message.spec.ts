@@ -116,7 +116,7 @@ for (const width of [390, 360])
     const msg = (t: string) => pane.getByTestId("chat-message").filter({ hasText: t });
     // A new account: Pay this account. One already paid says when.
     await expect(msg("send 45k").getByTestId("pay-chip")).toHaveText("Pay this account");
-    await expect(msg("Pay my rider").getByTestId("pay-chip")).toHaveText(/^Paid ₦45,000 on 3 Nov · Pay again$/);
+    await expect(msg("Pay my rider").getByTestId("pay-chip")).toHaveText(/^Paid ₦45,000 on 3 Nov( \d{4})? · Pay again$/);
     // A phone number is not an account: no chip, and it is not even read.
     await expect(msg("Rice is back").getByTestId("pay-chip-line")).toHaveCount(0);
     expect(calls.filter((c) => c.path === "/v1/payments/read").map((c) => c.body.text)).not.toContain("Rice is back in stock, call 08031234567");
@@ -224,7 +224,7 @@ test("staff pay a message's account only when it is saved; the customer chats to
   expect(calls.find((c) => c.method === "POST" && c.path === "/v1/payments")?.body).toEqual({ from: "chat", payee: "@chidi", amount_kobo: 500_000, purpose: "refund" });
 });
 
-test("staff see no Check the likely banks: an owner's", async ({ page }) => {
+test("staff are not offered to pay an account number: an owner's", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await signUp(page, `Bola Stores ${letters()}`);
   await payApi(page);
@@ -234,11 +234,8 @@ test("staff see no Check the likely banks: an owner's", async ({ page }) => {
     return json(r, 200, { ...me, roles: ["manager"] });
   });
   await page.goto("/payments");
-  await page.getByTestId("pay-account").click();
-  const sheet = page.getByTestId("pay-sheet");
-  await sheet.getByTestId("pay-field-number").fill("0123456789");
-  await expect(sheet.getByRole("group", { name: "Banks this number could be with" })).toBeVisible();
-  await expect(sheet.getByTestId("pay-check-banks")).toHaveCount(0);
+  await expect(page.getByTestId("pay-someone")).toBeVisible();
+  await expect(page.getByTestId("pay-account")).toHaveCount(0);
 });
 
 /** A customer chat holding these messages from the customer. */

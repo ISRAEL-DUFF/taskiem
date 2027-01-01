@@ -2052,6 +2052,8 @@ func (e *engine) chat(srv *api.Server) {
 	if e.dispatch != nil {
 		// A delivery that could not be made goes back to its sales person (the order desk).
 		e.dispatch.CouldNot = srv.DeskCouldNot
+		// A rider whose fees a run paid is told in their chat.
+		e.dispatch.RiderPaid = srv.RiderPaid
 	}
 	srv.Stock = e.stock
 	if e.purchases != nil {

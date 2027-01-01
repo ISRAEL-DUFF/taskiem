@@ -83,9 +83,9 @@ For **Schools** and **E-commerce**, see their own steps on this page.
 **On the web**
 
 1. In the menu, open **Settings**, then **What your business uses**.
-2. Beside **Schools**, press **Set up Schools**. It opens **Secrets & settings**.
+2. Beside **Schools**, press **Set up Schools**. It opens **Schools settings**.
 3. Find the box called **Schools**.
-4. If you want a role for the person who runs the fees office, leave **Also add a Bursar role** ticked. Making roles is only on the Enterprise & Regulated plan. On another plan Schools comes on without the role, and nothing says so.
+4. If you want a role for the person who runs the fees office, leave **Also add a Bursar role** ticked. Making roles is only on the Enterprise & Regulated plan. On another plan Schools comes on without the role, and Taskiem tells you so.
 5. Tick **Turn on Schools**.
 
 **What happens next:** you read "Schools turned on". **Schools** is in the menu for people who may see the school's record. **Money and invoices** comes on too if it was off.

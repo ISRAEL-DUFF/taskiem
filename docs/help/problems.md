@@ -45,12 +45,6 @@ On 29 December 2026 the web and chat steps on the 7 Invoices pages were tried in
 | **Record payment** on a linked business counts on their invoice and puts a receipt in the shared chat, while Taskiem's chat says "Their invoices on Taskiem are not changed: they pay those from their bills". The page and the chat also show different amounts for the same business (₦96,000 and ₦0). For the user to decide (below). | `api/debtors.go`, `api/chat_debtors.go`, `api/who_search.go` | Yes |
 | There is no way to remove or correct an account number given to a customer. Needs a new feature: money may still come to the old number. | `engine/invoicing/customers.go` (`GiveAccount`), `web/src/pages/Invoices.tsx` (`GiveAccount`) | Yes |
 
-### Someone who should be told is not
-
-| Problem | Where | Tried |
-| --- | --- | --- |
-| New, seen while mending the same thing for invoices: a customer who asks for an account number to pay an **order** in the Taskiem app, when the business has no payment company, is told to pay another way, but the business is never told. | `api/customer_order_transfer.go` | Read only |
-
 ### Someone gets stuck, or has to go somewhere else
 
 | Problem | Where | Tried |
@@ -129,938 +123,519 @@ On 29 December 2026 the web and chat steps were tried in demo businesses, and th
 
 ## Found while writing the Linked businesses pages
 
-On 29 December 2026 the web and chat steps were tried in demo businesses, and the public pages too. Phone steps were read in the code, not tried. The worst are first. The four worst were fixed on 30 December 2026 and are not in this list any more.
+On 29 December 2026 the web and chat steps were tried in demo businesses, and the public pages too. Phone steps were read in the code, not tried. On 31 December 2026 the list was gone over again: what is below is what is left. **Tried** says which.
+
+### For the user to decide
+
+| Question | Choices | What I would choose |
+| --- | --- | --- |
+| After a link ends, may the buyer still pay an open bill from Taskiem? Today the bill still has **Pay**, while the line in the chat says to settle with the seller directly (`api/bills.go`; `engine/links/ended.go`) | 1. Yes, and the chat's line says so. 2. No: **Pay** goes when the link ends. 3. By transfer only, never from the wallet | 1: the debt is real, and paying it is what the seller wants |
+| Opening a business chat, even as a viewer, marks it read for the whole business and shows read ticks to the other side. Whose reading should count? (`api/link_chat.go`) | 1. Anyone's, as now. 2. Only that of people who may answer there. 3. Each person has their own unread count, and the ticks show when anyone who may answer has read it | 2: a message nobody can answer is not read yet. 3 is better but a bigger change |
+
+### Someone gets stuck, or has to go somewhere else
 
 | Problem | Where | Tried |
 | --- | --- | --- |
-| A business that keeps no stock cannot order in chat from a shop it is not connected with: "keeps no stock in Taskiem yet. Send add 50 cartons…". The web and the phone take the same order | `api/whatsapp_stock.go:251` | Yes |
-| **Block** under a request in chat (`links`) also declines and cancels the open orders of a business that already buys from you, without saying so or asking. The web and the phone say it first | `api/chat_links.go:415` | Read only |
-| An order over the credit limit that fits again tells the buyer "Order … no longer waits", but where the seller does not accept every order by itself it still waits for the seller | `engine/lang/messages/en.json` (`order.link.within_limit`); `api/link_credit.go` (`creditTold`) | Yes |
-| After a link ends, the buyer's bill still shows **Pay ₦96,000**, while the line in the chat says to settle with the seller directly | the bill's page; not traced to a line | Button seen; paying not tried |
-| After **Can pay later** is turned off, an invoice you write to that business without a due date still falls due after the old number of days | `engine/links/credit.go` (`TermsDueOn` does not look at `pay_later`) | Yes |
-| After an offer lapses, the order's page still says to accept it and shows **Accept**, which is refused. The reverse on the buyer's side: a lapsed price from the seller can still be accepted, though the card's words for it are "nothing to answer" | `web/src/pages/TradeOrders.tsx`; `engine/links/orders.go:1766` | Yes, state by SQL |
-| Cancelling an order repeats the seller's word from an earlier change as if it were the reason ("Only 30 pieces of chicken left"). There is no box for a reason when cancelling | `engine/links/orders.go` (StepCancel); `api/link_orders.go` (orderNote) | Yes |
-| After a link ends, searching the business in the Chat search box offers no **Request link**, only its old chat. It can be asked again only from Find a business or its own link | `web/src/pages/Links.tsx`; `mobile/lib/chat/chats.dart` | Yes on the web; phone read only |
-| A business whose link ended stays in Linked businesses for good: no button to take it off the list or to block it. A business you are linked with cannot be blocked either | `web/src/pages/Links.tsx` (LinkActions); `mobile/lib/chat/links_screen.dart` | Yes on the web; phone read only |
-| How you trade ("They supply us") cannot be changed after asking. One wrong tap means ending the link and asking again, and a business linked as a supplier cannot be sent a price list. **Connect** in Find a business never asks | `web/src/pages/Links.tsx`; `web/src/pages/Explore.tsx`; `mobile/lib/chat/explore.dart` | Yes on the web; phone read only |
-| On the phone, a statement with nothing open does not show the credit limit or what is left, which the web does. A buyer who has paid everything cannot see its limit | `mobile/lib/chat/statement_page.dart` (`_side`, `_quiet`) | Read only |
-| "Ada's Kitchen ended the link (2 times)" in the bell when it ended once: it is counted with an earlier unread message about the same link | `api/links.go:530` (the group `link:`); `engine/notices/notices.go:98` | Yes |
-| The bell's words about a link and about credit show stars round the names: "*Ada's Kitchen* asks to link…" | `api/links.go:530`; `api/link_credit.go` | Yes, in the stored words |
-| Esc in **Filters** of Find a business closes the whole of Find a business, not only the filters | `web/src/pages/Explore.tsx` (the focus trap looks for `.modal, .shop`) | Yes |
-| The web and the phone say someone with your "page address can always ask", but neither search takes a page address; only chat does | `web/src/pages/Links.tsx`; `api/links.go:130` | Yes on the web; phone read only |
-| "Only an owner or a manager can choose who pays later": there is no role called manager. It is an admin | `web/src/pages/PayLater.tsx:101` | Yes |
-| Three orders sent by one buyer within a second: two were held up about a minute by a clash in the database, then went through. Unlikely by hand | the worker that carries linked orders; `engine/links/orders.go` | Yes, by script |
-| One order's page gives two amounts over the limit: "This order is ₦22,000 over" at the top and "it is ₦18,400 over their limit" on its card lower down, after the buyer's debt changed | `web/src/pages/TradeOrders.tsx:302`; `web/src/lib/orderpay.ts:293` | Yes |
-| "Nothing is open between you and Eko Events Co.." has two full stops | `web/src/pages/Statement.tsx` | Yes |
-| **Accept**, **Decline** and **Block** under a request in the web's Taskiem chat answer "That button is not valid any more." where the server has no key to sign buttons, that is, with none of WhatsApp, Telegram and Slack set up. This world has none, so it may never happen to a real business; the tests press them on WhatsApp and they work. The buttons should not be shown when they cannot work | `api/channel.go:59` (`chatSigner`); `api/whatsapp_approvals.go:842`; `cmd/taskiem/serve.go:1905` | Yes, in this world only |
-| Drafting an order for a linked business: your own item with no price is refused with "give Zobo a price", and the form has no box for one. The way round is **Another, named here** | `web/src/pages/TradeOrders.tsx` (DraftOrder); `mobile/lib/chat/trade_orders_page.dart:1502` | Yes on the web, read on the phone |
-| The owner is told "Accept or decline it in the Taskiem chat." about a price under the lowest, but the card there has only **Agree** and **Later**. To decline, they must find the chat with the business | `engine/lang/messages/en.json` (deal.owner_body); `web/src/pages/ChatAlerts.tsx:432`; `mobile/lib/chat/alerts.dart:801` | Yes on the web, read on the phone |
-| The web shows **Draft an order for them** to staff, who are refused "requires storefront.manage" | `web/src/pages/TradeOrders.tsx` | Yes |
-| Opening a business chat, even as a viewer, marks it read for the whole business and shows read ticks to the other side | `api/link_chat.go:884` | Read only |
-| The **Chat tools** switch says it is for naming a business, but it also decides whether the tools button, Their shop, Book and Make an offer are in business chats. Settings does not say so | `web/src/pages/Settings.tsx:56` | Yes |
-| An order to be paid now says "Invoiced: When received", though its invoice is made on accepting. | `web/src/pages/TradeOrders.tsx` | Yes |
-| In the chat's **Orders** tool, an order waiting to be paid is labelled "awaiting_payment" (code word) | `web/src/pages/ChatToolForms.tsx` | Yes |
-| "Messages about it" on an order says "You wrote order P-8H8JPH for They" | `web/src/pages/TradeOrders.tsx` | Yes |
-| The bell keeps the old words of a chat message after it is edited | `api/link_chat.go` | Yes |
-| Refusals in business chats and orders use code words: "send the file as a multipart form with a file field", "cancel needs storefront.manage" | `api/link_orders.go:194`; `api/link_chat.go` | Read only |
+| After a link ends, the buyer's bill still shows **Pay ₦96,000**, while the line in the chat says to settle with the seller directly. Left: see the question above | The bill's page; `engine/links/ended.go` | Button seen; paying not tried |
+| How you trade ("They supply us") cannot be changed after asking. One wrong tap means ending the link and asking again, and a business linked as a supplier cannot be sent a price list. **Connect** in Find a business never asks. Left: changing it needs the other side's yes, which is a new feature | `web/src/pages/Links.tsx`; `web/src/pages/Explore.tsx`; `mobile/lib/chat/explore.dart` | Yes on the web; phone read only |
+| A business whose link ended stays in Linked businesses for good, as there is no button to take it off the list. It can now be blocked there. Left: hiding one is a new feature. A business you are linked with is blocked by ending the link first, on purpose | `web/src/pages/Links.tsx` (LinkActions); `mobile/lib/chat/links_screen.dart` | Yes on the web; phone read only |
+
+### Something said or shown is wrong, or hard to understand
+
+| Problem | Where | Tried |
+| --- | --- | --- |
+| Opening a business chat, even as a viewer, marks it read for the whole business and shows read ticks to the other side. Left: see the question above | `api/link_chat.go` | Read only |
+| Three orders sent by one buyer within a second: two were held up about a minute by a clash in the database, then went through. Left: nothing is lost, and nobody does it by hand | The worker that carries linked orders; `engine/links/orders.go` | Yes, by script |
 
 ## Found while writing the Paying pages
 
-On 30 December 2026 the web and chat steps on the 11 Paying pages were tried in demo businesses, with a stand-in for the wallet company. Phone steps were read in the code and in the app's test pictures. The worst were fixed the same day and are not in this list any more. The phone saying **Transfer successful** as soon as a transfer is sent, before the bank answers, stays: the founder decided it on 7 December 2026 and again on 30 December 2026. **Tried** says which.
+On 30 December 2026 the web and chat steps on the 11 Paying pages were tried in demo businesses, with a stand-in for the wallet company. Phone steps were read in the code and in the app's test pictures. On 31 December 2026 the list was gone over again: what is below is what is left. The phone saying **Transfer successful** as soon as a transfer is sent, before the bank answers, stays: the founder decided it on 7 December 2026 and again on 30 December 2026. **Tried** says which.
 
-### Someone who should be told is not
+### For the user to decide
 
-| Problem | Where | Tried |
+| Question | Choices | What I would choose |
 | --- | --- | --- |
-| When staff check a payment that will wait for the owner (over the limit, first payment), Check and pay does not say so before they confirm; for the limit there is no warning at all. | `web/src/pages/PaySheet.tsx`; `api/payments.go:1290` | Yes |
-| Removing a saved thing deletes everybody's reminders on it without saying so: "Its name is free to use again." | `web/src/pages/Saved.tsx` (remove) | Yes |
-| A payment the supplier has not counted after three days must be confirmed with **It was for this bill**, which is only on WhatsApp, Telegram and Slack. The bell tells people on the web and the phone, where there is no button. | `api/bills.go:271`; `web/src/pages/Bills.tsx` | Read only |
-| The approval of a payment on the web's Approvals page shows raw words ("Confirm the payment", "Needs ok Yes", "Why limit", "Amount naira") and does not name who asked. The notice says "Approval waiting: Pay one person", with no name or amount. | `web/src/pages/Approvals.tsx`; `api/payments.go:1553` | Yes |
+| May a business take back a query it sent on a bill by mistake? Today only the supplier can settle it, and until then the bill cannot be paid from Taskiem (`web/src/pages/Bills.tsx`; `api/bills.go`) | 1. No, as now: write to the supplier. 2. Yes, any time before the supplier answers, and the supplier is told. 3. Yes, for an hour only | 2: it is their own word, and the bill can be paid again at once |
 
 ### Someone gets stuck, or has to go somewhere else
 
 | Problem | Where | Tried |
 | --- | --- | --- |
-| Typing `send 45k to @chidi for delivery` answers "You have no rider called 45k. Send riders to see them." and prepares no payment. `send 5k` and `send 2k` do the same. It works with `pay @chidi 45k for delivery`, with `transfer`, and with the amount as 45,000. | `api/chat_named_find.go:400`; `api/payments_chat.go` | Yes |
-| Typing `pay` in the Taskiem chat answers "There is nothing to pay on this Taskiem.", though the phone's empty Payments page tells people to say "pay". The Pay choices open only from `menu`. | `mobile/lib/chat/payments_page.dart:308`; `engine/lang/messages/en.json` (`door.plan_off`) | Yes (typed on the web; the phone's words read) |
-| Account details with an amount but without the word "pay" (`0912345678 GTBank Sade Bello 3k`) get "Sorry, I did not understand that.", while the same without the amount works | `api/payments_pasted.go` | Yes |
-| Typing `group @a and @b as @new` and pressing Enter on the web changes the new name to one in the suggestion list ("as @tb" became "as @tunde-bello-gtb"). The same happens to any message that ends in an @name: Enter picks from the list and does not send. | `web/src/pages/Mentions.tsx:356` | Yes |
-| To let a role pay, an owner must tick **money.pay** in a list of about 46 code names. "What staff may pay" says only "allow it to pay people under Members". | `web/src/pages/Members.tsx:263`; `web/src/pages/Payments.tsx:183` | Yes |
-| A shift manager and a cashier have no menu way to Saved on the web, though every member may see the list. They need the address of the page or the chat menu. | Web menu, `web/src/App.tsx` (Secrets & settings) | Yes |
-| A photo or document kept in a field of one's own kind cannot be opened on the web: the row shows a long code in place of its name. Chat shows the code too. | Saved, web, `web/src/pages/Saved.tsx` (saved-values); chat `@name` | Yes |
-| An 11-digit number with a provider (a meter) shows as "[nin]" in the chat with Taskiem, so it cannot be read there. | Chat with Taskiem, `engine/pii/detect.go` | Yes |
-| "save shop: Ikeja Electric 45012345678" is kept as a plain text and not as an account with a provider, so it is not under Bills. | Chat with Taskiem, `engine/saved` (Read) | Yes |
-| Staff who cannot change saved things cannot read a saved text's words or a full address on the Saved page, on the web or the phone. They must type its name in chat. | Saved; web tried, phone read only | Yes |
-| A single payment whose OK did not reach it ("Confirm it again") has no button for that on the phone; only the web has one. | `mobile/lib/chat/pay_sheet.dart`; `mobile/lib/chat/pay_confirm.dart:750`; `web/src/pages/Payments.tsx:379` | Read only |
-| Staff see **Pay an account number** and can fill it in. They are refused only after **Check and pay**. | `web/src/pages/Payments.tsx`; `api/payments.go` | Yes |
-| The web's **Pay an account number** on Pay people has no box for words on the person's bank statement. The same form opened from the chat's Pay choices, and the phone's, have it. | `web/src/pages/Payments.tsx` | Yes on Pay people; the others read only |
-| The wallet sheet shows "After paying -₦5,000" and still lets you type your PIN and press **Pay**. It is refused after. | `web/src/pages/BillPayNow.tsx` | Yes |
-| An admin, a shift manager and an operator can press the **Paying bills** settings on the web and are refused. The phone greys them. | `web/src/pages/Bills.tsx:90` (PayingBills) | Yes |
-| A role that may pay people but not manage the shop sees **Add riders**, and gets "requires storefront.manage" | `web/src/pages/PayBatch.tsx` (PickRiders); `GET /v1/riders/pay` | Yes (the server's answer) |
-| **Paste a list** on the web does not read a line with an `@` name, and "for wages" on a line becomes part of the person's name. `pay these` in chat reads both | `web/src/pages/PayBatch.tsx` (PasteList); `api/payment_batches.go` | Yes |
-| When a pasted line has no account number, its amount is lost too (Musa 5000 comes in with an empty amount) | `POST /v1/payment-batches/read` | Yes |
-| **Add to the list** does not keep what the message says the money is for ("for delivery"): **What for** is empty, and it is paid as Other | `web/src/lib/paycollect.ts` (addBody) | Yes |
-| A query sent by mistake cannot be taken back, and "Paid outside Taskiem" can be sent again and again, each time adding to what you said you paid. | `web/src/pages/Bills.tsx` (BillActions); `api/bills.go` (declare) | Query: Yes; adding up: read only |
-| "remind me when @chidi birthday is due just once" is always refused, because the birthday is the day of birth: "was 15 Jan 1990, which has passed". | `api/saved_reminders.go` (nextOccurrence) | Yes |
-| A shift manager who types `make @x main` on the business's Smarto is told "I could not find all of those among your saved things", though it is there and they may see it. | `api/saved_smart_chat.go` (smartOwners) | Yes |
-| The phone has no way to group things saved already from the **Saved things** page. The web has **Save something**, **A Smarto**. | `mobile/lib/chat/saved_one.dart:211` (pickSavedKind) | Read only |
-| Reminders show nowhere on a saved thing's own page, so nobody can see there that one is set. | `web/src/pages/Saved.tsx`; `mobile/lib/chat/saved_accounts.dart` | Yes (web), phone read |
-| The web's Saved page has no search and no Copy, and a manager must press Change to read all of a thing. The phone has all three. | Saved, web | Yes |
+| A query sent by mistake cannot be taken back. Left: it needs a new step on the server and a new notice to the supplier (see the question above) | `web/src/pages/Bills.tsx` (BillActions); `api/bills.go` | Yes |
+| The phone has no way to group things saved already from the **Saved things** page. The web has **Save something**, **A Smarto**. Left: picking several things is a new sheet. On the phone, type `group @a and @b as @name`, or save a second thing under the same name | `mobile/lib/chat/saved_one.dart` (pickSavedKind) | Read only |
+| An 11-digit number with a provider (a meter) shows as "[nin]" in the chat with Taskiem, so it cannot be read there. Left on purpose: a number that long is hidden in chat in case it is somebody's NIN. The Saved page shows it | Chat with Taskiem, `engine/pii/detect.go` | Yes |
 
 ### Something said or shown is wrong, or hard to understand
 
 | Problem | Where | Tried |
 | --- | --- | --- |
-| The phone's **What others may pay** lists every role, with limits to set, even roles that may not pay anybody. A limit set there does nothing. | `mobile/lib/chat/payments_page.dart:239` | Read only |
-| An owner paying an account that changed is told "The owner's OK is asked", though their own passkey is that OK and nothing waits. | `web/src/lib/payments.ts:368`; `mobile/lib/chat/pay_sheet.dart:1443` | Read only |
-| A staff member paid for "other" reads "Ada's Kitchen paid you ₦8,000 for other". | `api/payments_after.go`; `api/payments.go:1790` | Yes |
-| A web page and the phone still have a box to confirm a payment with an authenticator code, which the server refuses always. It never shows. | `web/src/pages/PaySheet.tsx`; `mobile/lib/chat/pay_confirm.dart`; `api/payments.go` | Read only |
-| After another number was typed in **Airtime**, **Check and buy** still says "You paid ••4567 ₦500 in the last day. Pay again?" and the button says **Pay … again**, about the number before | `web/src/pages/PaySheet.tsx`; `web/src/pages/BillBuy.tsx` | Yes |
-| Buying airtime on a network the number does not look like is warned about in chat and on the purchase's own page, but not on the web form's **Check and buy** | `web/src/pages/BillBuy.tsx`; `web/src/lib/billbuy.ts:235` | Yes |
-| After **Give the OK for all**, the list says it waits for the owner's OK for some seconds more | `web/src/pages/PayBatch.tsx` | Yes |
-| A Smarto's page on the web and the phone says it takes "the main one of its kind when you don't say which", and **Make main** says "Used when no other account is said". Taskiem never does this for a payment: it asks every time. | `web/src/pages/SavedSmart.tsx` (SmartSheet); `mobile/lib/chat/saved_smart.dart:308,425`; `engine/saved/smart.go` (PickFor) | Yes (web, chat), phone read |
-| With paying bills turned off, the page says "Bills offer Pay by transfer only", even for a bill that offers only the supplier's own page. | `web/src/pages/Bills.tsx` (PayingBills) | Yes |
-| Some refusals give money in kobo: "pay up to what is left, 500000 kobo". | `engine/links/bills.go:503,507` | Read only |
-| The words are clumsy: "I'll remind you … that @car's Insurance due is due", "@chidi's Birthday is due". | `engine/lang/messages/en.json` (`wa.remind.set`) | Yes |
-| The result of an import says "Check names on the Saved page.", but there is no such button there: names are checked by themselves when an owner or admin opens it. | `web/src/pages/SavedImport.tsx`, `mobile/lib/chat/saved_import.dart` | Yes |
-| The web's file picker for a saved photo or document also takes a plain text file if it is chosen by force. | Save a photo or document, web | Yes |
-| "Runs that read it" does not show for a bank account on the web. The phone shows it. | `web/src/pages/Saved.tsx` (AccountSheet) | Read only |
-| Save this and Save as… do not show the bank's name for the account before it is saved. | `web/src/pages/SaveAs.tsx`, `web/src/pages/SavedCard.tsx` | Read only |
-| "Someone changed this account just now" is said for a person, a place or a text too. | `api/saved.go` | Read only |
-| Filling a date from something saved offers a date marked Never share on the web; the phone leaves it out. | `web/src/pages/SavedFill.tsx` | Read only |
+| The web and the phone still have a box to confirm a payment with an authenticator code, which the server always refuses. It never shows. Left: nobody sees it, and taking it out changes the confirm sheet and its tests for nothing | `web/src/pages/PaySheet.tsx`; `mobile/lib/chat/pay_confirm.dart`; `api/payments.go` | Read only |
 
 ## Found while writing the Chat pages
 
-On 30 December 2026 the web and chat steps on the 14 Chat pages were tried in demo businesses. Phone steps were read in the code and in the app's test pictures, and WhatsApp, Telegram and Slack in the code. **Tried** says which. The seven worst were fixed on 30 December.
+On 30 December 2026 the web and chat steps on the 14 Chat pages were tried in demo businesses. Phone steps were read in the code and in the app's test pictures, and WhatsApp, Telegram and Slack in the code. On 31 December 2026 the list was gone over again: what is below is what is left. **Tried** says whether each fault was seen happening or read in the code.
 
-### Private words, money or stock go to the wrong place
+### For the user to decide
 
-| Problem | Where | Tried |
+| Question | Choices | What I would choose |
 | --- | --- | --- |
-| **Add a rider** acts and sends the rider an SMS as soon as the form is saved, with no "are you sure"; other rows of the menu ask for Yes | `api/chat_menus.go:722`, `:867` | Yes |
-
-### Someone who should be told is not
-
-| Problem | Where | Tried |
-| --- | --- | --- |
-| The "Get updates from" page tells customers they will get updates "about your orders". News of a shop order never goes there: only invoices, receipts, workflow messages, supplier orders and rider jobs do. | `engine/publicweb/templates/*/reach.html`; `engine/invoicing/chat.go:48`; `connectors/notify/teller.go:211` | Page: yes, with WhatsApp and Telegram switched on by SQL. The rest read only |
-| The card "New order", **Review order**, and the card "needs a rider", **Assign rider**, are never shown to anyone who works on orders: the switch that keeps them is set only in tests. Rows 241 and 242 of the coverage `chat.md` are wrong; no finished page names these cards. People see only the bar "1 order today · 1 needs you". | `api/chat_alerts.go:196,951` (`PageOrderCards`) | New order: yes. Rider: read only |
-| The number on **Unread** leaves out customers, though pressing it lists them. An owner reading "Unread" with no number can miss customers who wait. The count on the tab includes them. | `web/src/pages/Links.tsx` (`unreadCount`); `mobile/lib/chat/chats.dart:545` | Read only |
-| When no WhatsApp, Telegram or Slack is set up on the server, a tool typed in the chat with Taskiem on the web ("yes", or "Starting Open tickets.") never says its answer: the part that sends it stops at once. The runs finished, and all six answers were still unsent. Where one of those is set up, the code sends it; not tried | `api/whatsapp_approvals.go:50` (RunWhatsApp), `api/channel.go:42` | Yes |
-| A photo and its caption sent to Taskiem are lost if sending fails; they are not put back in the box. | `web/src/pages/TaskiemChat.tsx` (sendFile); `mobile/lib/chat/taskiem.dart` (sendFile) | Read only |
-| On You with no wallet open, asking for airtime, data or electricity says "aren't available on Taskiem yet", though they work once the person opens a wallet. The person is not told to open one | `api/you_chat.go` (waAirtimeCommand, waBuyBillCommand) | Yes |
-| On You with no wallet, sending only an account number says "Connect a payments account first", which is a business's step | `api/you_chat.go` (waPayPastedAccount) | Yes |
+| Should `ok`, typed, count as Yes for a sale, cash or a payment by words? Today it asks again; `yes`, `yes please` and `yeah` work. `ok` already counts for tasks, reminders and expenses (`api/chat_everyday_answers.go`) | 1. As now: only a clear yes. 2. `ok` counts for a sale and cash, never where money is sent. 3. `ok` counts everywhere | 2: people type `ok` to agree, and a sale can be undone |
+| **Add a rider** acts and sends the rider an SMS when the form is saved; the form now says so beside the phone number. Should it also ask "are you sure"? | 1. No: Save is the yes, as for every form of the menu. 2. Ask once more, only when a message goes to someone outside | 1 |
 
 ### Someone gets stuck, or has to go somewhere else
 
 | Problem | Where | Tried |
 | --- | --- | --- |
-| A misspelt `how much is jolof rice` starts a question of its own. A menu's form, a workflow's questions, a shop being set up and a stock count keep every message as an answer until `cancel`; for the menu's form the question does not always say so | `api/chat_let_go.go`; `api/chat_menus.go` | Yes |
-| **Scan a code** is put on Taskiem's icon for everyone in the business, though only those who can start runs (owner, admin, builder, operator) may use it. A cashier scans, and then is told "You do not have access to this. An owner can give it to you, under Team." The server's refusal was seen as a cashier. | `mobile/lib/main.dart` (`_putShortcuts`), `mobile/lib/app/shortcuts.dart`; `api/server.go` (`/scan/offers`) | Server only |
-| On the phone, the card "... is waiting for an answer" has only **Later**. There is no button to open the customer's chat. | `mobile/lib/chat/alerts.dart` (`_step` has no `customer_waiting`) | Read only |
-| **Add stock that came in** on the web opens the form for a new item. For an item already counted it ends in "an item named Chapman is there already: record goods received on it instead" | `api/chat_actions.go:274`; `web/src/pages/ChatTools.tsx:708` | Yes |
-| A shift manager who may not change prices sees the web's price offer over the box. Pressing it empties the box and opens nothing, with no reason | `web/src/pages/RequestChip.tsx` | Yes |
-| With **Linked businesses** turned off, the web's chat list still shows "Link with the businesses you trade with" and **Find a business**. Pressing it opens Find a business on an error: "Linked businesses is not turned on for this business. An owner turns it on in Settings." The three dots also still offer **Linked businesses**. The phone hides the card. | `web/src/pages/Links.tsx` (`GetStarted`, shown when `!searching` without asking `linksOn`) | Yes |
-| The empty chat on You suggests "recharge N500 MTN", which is answered "Sorry, I did not understand that." It needs a phone number: `recharge 500 MTN to 08031234567`. `buy airtime` alone is not understood either | `web/src/pages/TaskiemChat.tsx:785`; `api/you_chat.go` | Yes |
-| **Search everything** tells people to try "sell", and typing it finds nothing: "Nothing found for “sell”." The action is called **Record a sale**, and its words do not include sell. Seen as the owner. | `web/src/pages/SearchEverywhere.tsx` (hint); `mobile/lib/chat/search_everywhere.dart`; the action's title in the catalogue | Yes, on the web |
-| `find stock items chapman` says nothing matches, though it is there: it looks in the item's hidden number first. `find stock items name:chapman` works | `api/chat_tables_rows.go:70` | Yes |
-| With two tables of the same name ("Products"), `find products …` asks "Which one? 1. Products 2. Products" and to send the full name, which can never choose one | `api/whatsapp_tables.go:588` | Yes |
-| `orders` lists orders numbered P-… and says "Reply order and a reference for one", but `order P-…` only opens the Orders menu | `api/whatsapp_storefront.go` | Yes |
-| `ok`, `yeah` and `yes please` repeat the question for a sale or cash, though they are accepted for tasks, reminders and expenses. `Tomorrow morning`, typed and not tapped, is not understood | `api/whatsapp_chat.go` | Yes |
-| `cancel` while an expense card waits says "Nothing to cancel.", and the card still waits. Only `no` stops it | `api/whatsapp_chat.go` | Yes |
-| Adding a rider in chat offers the areas Victoria Island, Ikoyi, Lekki and Surulere, then refuses "Lekki is not one of your delivery areas (Yaba)" | `api/chat_menus.go` | Yes |
-| `invoice Chidi 0803 123 4567 25,000 for…` takes the phone number as part of the name, then asks for the number | `api/whatsapp_invoices.go` | Yes |
-| `send @mum 5k` is not understood; `pay @mum 5k` is. `send 5k to mum` asks who mum is although `@mum` is saved | `api/you_chat.go` | Yes |
-| `sold two jollof rice cash`, with the number in words, is not understood. `price of jollof rice` looks for a linked business | `api/chat_said.go` | Yes |
-| `my reminders` on You suggests "remind me when @car insurance is due". If nothing is saved as `@car`, that is answered "Sorry, I did not understand that.", which does not say what is missing | `api/saved_reminders.go` | Yes |
-| A file too big for the chat sends the person to "Import on the Tables page", which takes only CSV files, not Excel | `web/src/pages/Tables.tsx:540`, `:703` | Read only |
-| The questions a tool asks cannot be written in plain words: only as technical text in **Inputs schema**, seen after **Advanced** is turned on. So an owner can only use ready-made tools as they come. A tool's buttons, and the phrases that find it, have no screen at all | `web/src/pages/Editor.tsx:999`; `web/src/pages/UseFromChat.tsx` | Yes |
-| `/handover` typed by an owner or a cashier answers "Sorry, I did not understand that", though the menu shows them **Hand over a shift** with that word | `web/src/lib/tools.ts:234`; `api/chat_actions.go:269` | Yes |
-| The menu's own example, `add supplier Dangote Depot 0803 123 4567 for rice`, answers "Nothing in your catalogue is called rice." when rice is not counted | `engine/lang/messages/en.json:7513` | Yes |
-| The Tables tool offers **Add a row** and Save on tables Taskiem keeps itself, and refuses only at the end. Amounts there are asked in "(kobo)" | `web/src/pages/ChatToolForms.tsx:1819` | Yes |
-| A tool started with a needed answer left empty says "Some answers do not fit: /: missing property 'proof'.", not the question's name | `web/src/lib/toolanswer.ts:218` | Yes |
-| A voice note may be recorded for 10 minutes, but a chat refuses one over 5, after it was recorded. | `web/src/pages/VoiceNote.tsx:9`; `mobile/lib/chat/composer.dart` (`_maxVoice`); `engine/media/chatfile.go:141` | Read only |
-| A photo of 10 to 25 MB is let into the box in a business's chat, uploaded, then refused: "Not sent. not a usable image: a photo larger than 10 MB". | `web/src/pages/ChatComposer.tsx:92`; `engine/media/chatfile.go:155` | Yes |
-| The phone cannot save a photo from a chat, and **Save** on a PDF opens the share list. | `mobile/lib/chat/attachments.dart` (`_PhotoView`); `mobile/lib/chat/file_card.dart` (saveToPhone) | Read only |
-| The phone cannot open a PDF that has a password: there is nowhere to type it. | `mobile/lib/chat/file_card.dart` (pdfPages) | Read only |
-| **Finish setting up** shows every member of staff the business's own steps (Make your page, Pick a template, Publish it), which a cashier cannot do; the links lead to pages without access. | `api/onboarding.go:560`; `web/src/pages/Home.tsx:267` | Yes (a shift manager was offered "Run it once") |
-| Home counts orders, waiting ones and the money of paid ones from the newest 200 only, so a very busy shop's older waiting orders are left out without a word. | `web/src/pages/Home.tsx:41`; `mobile/lib/chat/today_tab.dart:394` | Read only |
-| Search on the web does not list the **Wallet**, **Money** and **Transactions** pages. The phone does. Typing `wallet` on the web says "Nothing found for “wallet”." | `web/src/pages/SearchEverywhere.tsx` | Yes |
-| Pressing a result under **In customers' messages** opens the customer's chat at its end, not at the message found. A linked business's result opens at the message. | `web/src/pages/CustomerChat.tsx` (`CustomerSearch`) | Read only |
-| A workflow offered after a scan that needs more than the code can only be started on the web, though the phone can show forms. The row cannot be pressed. | `mobile/lib/chat/scan_start.dart` | Read only |
-
-### Something said or shown is wrong, or hard to understand
-
-| Problem | Where | Tried |
-| --- | --- | --- |
-| On the web's Home, a shift manager and a cashier see the panel **Running for you** with nothing in it, and its **All** link leads to "You do not have access to this." | `web/src/pages/Home.tsx:300` | Yes |
-| On Home, a payment to approve can say its amount twice: "Pay Bayo Rice Mills ₦450,000 ₦450,000". | `web/src/pages/Home.tsx:336` | Yes |
-| A business with customers' chats but no linked business sees "Link with the businesses you trade with" under **Starred** on the web, and no words saying that messages from customers cannot be starred. | `web/src/pages/Links.tsx` | Read only |
-| The number of an invoice can be the same for one you sent and one you received (two "INV-0002" show). Only the name beside it tells them apart, and a customer's name is hidden, as "L•••". | `web/src/pages/SearchEverywhere.tsx` | Yes |
-| `email` told a shift manager who has a login email to add one (cause not found; the demo email is not confirmed) | `api/whatsapp_chat.go` | Yes |
-| Code words shown to people: "(it takes run.read)" (a cashier who types `status`), "needs 1 input(s)", "(it takes invoice.manage)", "1 approval(s)", "4 session(s)", "organisation's data tables", "1 open orders" | `engine/lang/messages/en.json`; `api/whatsapp_chat.go` | Yes |
-| Voice notes: the web says **Delete** and the phone **Delete recording** for the same step | `web/src/lib/taskiemvoice.ts:34`; `mobile/lib/chat/voice_note_card.dart:69` | Read only |
-| A tool or workflow in chat speaks in technical words: "needs 1 input(s)", "Start Fuel note (version 3) in prod with: what: diesel" (its inside name, not "What for"), "it takes run.start" | `engine/lang/messages/en.json:6002`, `:6008`, `:6122` | Yes |
-| `pay` in chat answers "There is nothing to pay on this Taskiem.", though Pay is a topic of the menu | `engine/lang/messages/en.json:3048` | Yes |
-| The same payment not matched can show twice at once: the card "came in" and the card "is not matched yet". | `api/chat_money_in_card.go`; `api/chat_alerts.go` | Yes |
-| The briefing says "Low stock 5 items" while the card under it says 4: the card leaves out an item already on order. | `api/chat_briefing.go`; `api/chat_alerts.go` | Yes |
-| When a new file is refused on the web, the file chosen before it stays waiting beside the error, and looks like the refused one. | `web/src/pages/ChatComposer.tsx` | Yes |
-| The hint on People you message speaks of "workflows" and a "chat ID", words a shop owner does not know. | `web/src/pages/PeopleYouMessage.tsx:45-54` | Yes |
+| A misspelt `how much is jolof rice` starts a question of its own. A menu's form, a workflow's questions, a shop being set up and a stock count keep every message as an answer until `cancel`; for the menu's form the question does not always say so. Left on purpose: a message is let go only when it is clearly something new, so that an answer is never lost | `api/chat_let_go.go`; `api/chat_menus.go` | Yes |
+| `Tomorrow morning`, typed and not tapped, is not understood. Left: the buttons are drawn from words that are not kept with the question, so there is nothing to match the typed ones to | `api/whatsapp_chat.go` | Yes |
+| The questions a tool asks cannot be written in plain words: only as technical text in **Inputs schema**, seen after **Advanced** is turned on. A tool's buttons, and the phrases that find it, have no screen at all. Left: a new screen | `web/src/pages/Editor.tsx`; `web/src/pages/UseFromChat.tsx` | Yes |
+| The phone cannot save a photo from a chat, and **Save** on a PDF opens the share list. Left: needs a new part in the app and the phone's leave to write photos | `mobile/lib/chat/attachments.dart` (`_PhotoView`); `mobile/lib/chat/file_card.dart` (saveToPhone) | Read only |
+| The phone cannot open a PDF that has a password: there is nowhere to type it. Left: a new screen | `mobile/lib/chat/file_card.dart` (pdfPages) | Read only |
+| Home counts orders, waiting ones and the money of paid ones from the newest 200 only, so a very busy shop's older waiting orders are left out without a word. Left: the server has to count them, for each role | `web/src/pages/Home.tsx`; `mobile/lib/chat/today_tab.dart` | Read only |
+| Pressing a result under **In customers' messages** opens the customer's chat at its end, not at the message found. A linked business's result opens at the message. Left: a customer's chat is read from its end only; opening it in the middle is new work on the server, the web and the phone | `web/src/pages/CustomerChat.tsx` (`CustomerSearch`) | Read only |
+| A workflow offered after a scan that needs more than the code can only be started on the web, though the phone can show forms. The row cannot be pressed. Left: a new form on the phone for a workflow's own questions | `mobile/lib/chat/scan_start.dart` | Read only |
 
 ## Found while writing the Settings pages
 
-On 30 December 2026 the web and chat steps on the 26 Settings pages were tried in demo businesses. Phone steps were read in the code and in the app's test pictures. **Tried** says which.
+On 30 December 2026 the web and chat steps on the 26 Settings pages were tried in demo businesses. Phone steps were read in the code and in the app's test pictures. On 31 December 2026 the list was gone over again: what is below is what is left. **Tried** says which.
 
 ### Someone who should be told is not
 
 | Problem | Where | Tried |
 | --- | --- | --- |
-| While new work is paused for an unpaid bill, a customer's shop order still comes in ("We have your order"), but nobody in the business is told, and **Accept** says "It is still being set up. Try again in a minute." for the first 2 minutes. After paying, that order does not start by itself: somebody must find it on Orders and accept it by hand. Its page says "Not started: the plan's limit billing was reached." and "Accept or decline on Orders, on the Approvals page, or in the request Taskiem sends you", and has no Accept button | `engine/storefront/orders.go:1488`; `api/order_batch.go:714` | Yes |
-| The phone app shows nothing about the plan: no bar when the trial ends or a payment is overdue, no Billing page, no notification. The bar is only on the web, and the emails go only to owners with an email address. An owner who uses only the phone finds out when paying somebody is refused | `mobile/lib` (nothing calls `/v1/billing`); `engine/billing/job.go:322` (notify) | Read only |
-| Taskiem sends no message when a plan is paid, renewed or changed, and none when a new bill is made while the card works; only the page shows it | `engine/billing/job.go` (notify kinds) | Yes |
-| A task or a delivery given to a staff member does not reach their phone: it counts as **Alerts**, which starts off for everyone but owners and admins. A rider or cashier with notifications on and no chat linked is not told | `engine/push/push.go:207`; `engine/db/migrations/00446_push_everywhere.sql:75` (taskiem_push_kind) | Yes for how it is sorted (asked the database); the rest read only |
-| Muting a chat holds for the whole business: one person who mutes it stops everybody being told that a customer or a linked business wrote, and nobody is told so | `api/customer_chat.go` (tellCustomerMessageTx); `api/link_chat.go:786` | Read only |
-| Someone who only reads Taskiem's messages on WhatsApp or Telegram, and never writes back, stops getting them after 90 days, and is not told. New orders, approvals and daily summaries just stop. After another 90 days the chat is unlinked, also without a word. They learn it only if they write there or open the page | `api/chat_dormant.go:265` (dormantSweep); `engine/db/migrations/00272_chat_review_fixes.sql` | Read only (resting itself was tried, made by SQL) |
-| When your own key stops working nobody is told unless an alert was made by hand; the page does not mention the alert | `web/src/pages/Keys.tsx`; `docs/byok.md` ("Health checks and alerts") | Read only |
-| An API key stops without a word when its 90 days end, or when the person who made it leaves. The business's website or accounts stop working, and nobody is told unless an alert was set up. The list does not say whose key it is | `api/auth.go:380` (resolve), `api/auth.go:1155` (listKeys); `engine/alerts/alerts.go:525`; `web/src/pages/Members.tsx` | Read only |
-| The page shows "Connected" even when no message from Meta has ever arrived, so an owner with a wrong address or verify token loses customers' messages without knowing | `web/src/pages/WhatsAppNumber.tsx`; `api/whatsapp_numbers.go` | Read only |
-| A WhatsApp message that failed for good can be sent again only through the API; no screen lists failed messages, so nobody learns that one did not go | `api/server.go:649` | Read only |
-| A worker added by the company's list (SCIM) gets no email or message, and has no password; if single sign-on is not set up they have no idea they were added or how to get in | `api/scim.go` | Yes: no email was sent |
-| When Taskiem must check a new page first, an agent's **Publish** sends the owner nothing, and the agent's time goes on until 24 hours are over | `api/storefront.go:184` | Read only |
-| Failed runs shows its boxes to every role, but only owners are ever sent it. A cashier who ticks them hears nothing | `web/src/pages/NotificationSettings.tsx`; `engine/alerts/people.go:258` | Boxes seen as a cashier; sending read only |
-| Signing in with a code on WhatsApp or Telegram: when the chat was linked less than 24 hours ago, or the person may sign in only with a passkey, or their company signs in its own way, no code is sent, but the page says "we have sent a code to it" and shows the box for it. Nothing anywhere says why it never comes. The chat itself is not told either | `api/chat_signin.go` (chatSigninSend) | Yes (24 hours); the others read only |
+| Muting a chat holds for the whole business: one person who mutes it stops everybody being told that a customer or a linked business wrote, and nobody is told so. Left: muting for one person needs its own record for each person; see the question below | `api/customer_chat.go` (tellCustomerMessageTx); `api/link_chat.go:786` | Read only |
+| A WhatsApp message that failed for good can be sent again only through the API; no screen lists failed messages, so nobody learns that one did not go. Left: needs a new screen | `api/server.go` (WhatsApp messages) | Read only |
 
 ### Someone gets stuck, or has to go somewhere else
 
 | Problem | Where | Tried |
 | --- | --- | --- |
-| In the phone app the same person gets no such page. The session is held, so the business's screens open but the server refuses them, and nothing says that a passkey must be added on the web | `mobile/lib/app/auth.dart` (a 403 is kept as signed in); nothing in `mobile/lib` reads `enrol_passkey` | Read only |
-| Somebody who uses Taskiem only for themselves (no business) cannot add an email, a password or a passkey. If they lose their number, they lose the account, with its wallet, and no screen offers a way back. The screen says "You can add one once you start or join a business." (also met while writing the Forgot password page) | `api/personal.go:29` (`/v1/me/email`, `/v1/me/password`, `/v1/me/passkeys` missing); `web/src/pages/You.tsx` (YouSettings) | Yes: 403 "this is your own side: switch to a business for this" |
-| Somebody whose only other way is an email (no password, no passkey) and who loses their number cannot get back in at all. The page asks them to add "an email, a password or a passkey" as if one is enough, but the email only proves a new device after a code to the number. **Forgot password** now tells them by email that there is no password to reset, and nothing more | `api/password.go` (sendPasswordReset); `web/src/pages/SignInWay.tsx`; `mobile/lib/screens/sign_in_way.dart` | Yes |
-| Somebody who turned on **Only sign in with my passkey** and lost their only passkey is locked out of their businesses for good. An owner's reset exists on the server but no screen has it, and only for a person in no other business | `api/passkeys.go` (resetPasskeys); `api/server.go:659`; `web/src/pages/Members.tsx` | Yes that the businesses stay shut; the reset read only |
-| Somebody who lost the phone with their authenticator app can never remove it: removing asks for a current code from it, a passkey is not taken, and no owner or admin can take it off | `api/governance.go:692` (removeTOTP) | Read only |
-| In the phone app an email typed wrongly at sign-up and never confirmed cannot be put right. The web's Account now takes the right one | `mobile/lib/screens/signed_in.dart` | Read only |
-| A confirmed email can never be changed, on the web, the phone or in chat. A person who loses the mailbox stays with it. The chat's answer says "To change it, use your profile on the web", where nothing changes it | `api/chat_doors.go` (addEmail, `door.email_is`) | Yes: 409 "your account's email is confirmed already" |
-| An owner alone in their business can never delete their account by themselves. The phone and the server say "Close it", but no screen, chat word or address closes a business; the only way is to make somebody else the owner | `mobile/lib/screens/you_account.dart` (deleteProblem); `api/person_account.go`; `web/src/lib/youaccount.ts` (deleteBlocked) | Yes on the web (blocked); phone words read only |
-| The web has no list of the phones and computers signed in, and no button to sign one out or all of them. The phone lists only phones, never browsers, and not while on You (403). Somebody who lost their phone and has only a computer must know to type `sign out everywhere` in chat | `web/src/pages/Account.tsx`; `api/devices.go`; `api/personal.go:29` | Yes on the web and the server; phone read only |
-| An owner who signed up inside WhatsApp and is quiet for 90 days is locked out of their business. Their chat is their only way in. It answers only "Sign in, open … and link it again", but signing in on the web with that same number says "This number is new to Taskiem. Tell us your name to finish." and makes them a second, empty account. The way back is a PIN set before, where Taskiem's PIN form is on, or an email or phone added before. Nothing tells them to add one, except the word `pin` at sign-up, which here answered "The chat PIN cannot be set from here yet" | `api/chat_dormant.go:62`; `engine/db/migrations/00448_personal_accounts.sql:215` (a resting number is not looked up); `api/phone_signin.go:289` | Yes: signed up on WhatsApp, made quiet by SQL, then tried to sign in |
-| An owner cannot finish connecting the business's own WhatsApp number from the page. After **Connect** it gives two endings of addresses, `/channels/whatsapp/n/…` and `/channels/whatsapp/flows/…`, "on Taskiem's channel address", and never says what that address is. Without it Meta has nowhere to send customers' messages, though the page says "Connected" | `web/src/pages/WhatsAppNumber.tsx:52`; `api/whatsapp_numbers.go:33` (paths only) | Yes |
-| A sign-in provider cannot be corrected after it is added. Its roles, group list, address and secret have no edit on the page, and there is no delete. A provider added by mistake stays for ever | `web/src/pages/Members.tsx:455` (SingleSignOn) | Yes |
-| Linking another number to WhatsApp under **WhatsApp** (not by changing the account's own number) also removes the PIN the person pays with, and nothing says so before | `api/whatsapp.go:232` (taskiem_wa_pin_remove) | Read only |
-| `pay` in chat during the free trial always bills the trial's plan, Growing Business by the month (₦48,375 with VAT), and never says other plans exist, nor that paying now ends the free days that are left | `api/chat_doors.go:702`; `engine/billing/change.go:120` | Yes |
-| The saved card cannot be removed or changed anywhere. Another card is saved only by paying a bill with it on the payment page, and with a saved card an upgrade never opens that page | `web/src/pages/Billing.tsx:176` | Yes |
-| Signing up with an email in the phone app: the confirmation link opens in the browser, where the person is not signed in and must sign in first. The app has no Get started page and no "send it again", though the refusals say "ask for a new one from Get started" | `mobile/lib/screens/sign_up.dart`; `api/onboarding.go:48` | Read only |
-| On the phone a business's **Languages** can be reached only from the microphone's menu, which shows only where voice is on. **Voice** on You's Settings is for You, not the business | `mobile/lib/main.dart:926`; `mobile/lib/screens/you.dart:1006` | Read only |
-| A builder sees **Create and publish** in the guide, but only an owner or an admin may publish. The workflow is made, then refused | `web/src/pages/Start.tsx` (CreateAndPublish); `api/server.go:698` | Read only |
-| Hide this on **Get started** takes the page out of the menu for the whole business at once, with no question, and there is no button to bring it back | `web/src/pages/Start.tsx:44`; `api/onboarding.go` (dismissOnboarding) | Yes |
-| The app cannot be updated from **Update Taskiem**: the screen has no button to the store | `mobile/lib/main.dart:461` | Read only |
-| The phone app shows passkeys but cannot remove one, and cannot change a password, set up or remove an authenticator, turn on passkey-only, or turn off signing in by chat | `mobile/lib/screens/signed_in.dart:680` (PasskeysPage); `mobile/lib/screens/settings_more.dart` | Read only |
-| Nobody can change their own name, on the web, the phone or in chat. A misspelt name at sign-up stays, and businesses and staff see it | `web/src/pages/You.tsx` (YouSettings shows it only); no route in `api/` | Yes |
-| On the phone, a person with a passkey and no authenticator app cannot link WhatsApp, Telegram or Slack: "This needs your passkey. Do it on the web, where Taskiem asks for it." | `mobile/lib/screens/settings_more.dart:142` | Read only |
-| A role typed wrong in **Default roles** or **Group mapping** (`cashierx`, `kichen`) is saved without a word, in both parts, though the business has no such role. People then come in with no rights | `api/roles.go:248` (canGrant lets an unknown name through); `api/sso.go:196`, `api/scim.go:1395` | Yes |
-| Ticking **Enforce** asks nothing and warns of nothing, though it shuts every member of staff out of the phone app for this business | `web/src/pages/Members.tsx:498`; `mobile/lib/screens/switcher.dart:31` | Yes on the web, phone read |
-| Create SCIM token makes a year-long key at one press, with no question and no word of when it ends; pressing it twice leaves two | `web/src/pages/Members.tsx:597` | Yes |
-| Turning on **E-commerce** with "Add a Desk manager role" ticked adds no role on Starter Trader or Growing Business, and says nothing: the owner looks for the role in vain. The Bursar role under Schools is the same | `api/areas.go:340` (deskManagerOffered); `api/schools.go:283` | Yes (E-commerce, Growing Business) |
+| Somebody who uses Taskiem only for themselves (no business) cannot add an email, a password or a passkey. If they lose their number, they lose the account, with its wallet, and no screen offers a way back. Left: the person's own side needs these addresses and its own sign-in rules, with care | `api/personal.go:29` (`/v1/me/email`, `/v1/me/password`, `/v1/me/passkeys` missing); `web/src/pages/You.tsx` (YouSettings) | Yes: 403 "this is your own side: switch to a business for this" |
+| The web has no list of the phones and computers signed in, and no button to sign one out or all of them. The phone lists only phones, never browsers, and not while on You (403). Somebody who lost their phone and has only a computer must know to type `sign out everywhere` in chat. Left: needs a new address and a new part of Account | `web/src/pages/Account.tsx`; `api/devices.go`; `api/personal.go:29` | Yes on the web and the server; phone read only |
+| **Remove passkeys** under Members & keys is refused for a person who is in another business too, because passkeys are the person's and not one business's. They must ask Taskiem. Left on purpose: one business may not change how a person enters another | `api/passkeys.go` (resetPasskeys) | Read only |
+| The phone app shows passkeys but cannot remove one, and cannot change a password, set up or remove an authenticator, turn on passkey-only, or turn off signing in by chat. Left: several new screens | `mobile/lib/screens/signed_in.dart` (PasskeysPage); `mobile/lib/screens/settings_more.dart` | Read only |
+| Nobody can change their own name, on the web, the phone or in chat. A misspelt name at sign-up stays, and businesses and staff see it. Left: needs a new address and a box on the web and the phone | `web/src/pages/You.tsx` (YouSettings shows it only); no route in `api/` | Yes |
+| A sign-in provider's address and secret cannot be corrected after it is added, and there is no delete. Its roles and groups can now be changed. A wrong one can only be disabled. Left: changing where sign-in goes needs its own checks and a new form | `web/src/pages/Members.tsx` (SingleSignOn); `api/sso.go` | Yes |
+| The app cannot be updated from **Update Taskiem**: the screen has no button to the store. Left: needs the app's address in each store | `mobile/lib/main.dart` | Read only |
 
 ### Something said or shown is wrong, or hard to understand
 
 | Problem | Where | Tried |
 | --- | --- | --- |
-| Beside **From a photo** and **From a photo of a list**, the words "What this device can't read, Taskiem's AI may" are always there, also when an owner has turned that off and where Taskiem has no AI. An owner who turned it off will think photos still go | `web/src/lib/photoText.ts:113` (readOnDevice), `web/src/pages/PhotoRead.tsx`; `mobile/lib/chat/photo_text.dart:153,232` | Yes on the web |
-| In the guide, a first run says "Test input: what the trigger would send", and it is a real run: messages go out for real, with no word of it | `web/src/pages/Start.tsx` (TestRun) | Yes |
-| Somebody whose code is wrong five times, or who asks for five codes, is told "Too many tries. Wait an hour and try again." with no other way offered there, though **Sign in with email** is on the page before. The server's better words ("We have sent this number several codes. Wait an hour, then ask again.") are not shown. The same words are used for every limit, also ones that end in seconds, such as signing in with a password in the app | `web/src/lib/phone.ts` (codeProblem); `mobile/lib/app/phone.dart`; `mobile/lib/screens/sign_in.dart` (words) | Yes (web) |
-| Asking for a fourth sign-in link in an hour by chat is answered "You are sending messages too quickly. Wait a minute, then try again." Waiting a minute does not help: the limit is 3 in an hour | `api/chat_signin.go:590` | Yes |
-| Single sign-on does not exist in the app, and its sign-in page does not say so. A person whose company requires it types the right password and is told "This organisation signs in with single sign-on", with no button and no word that it is only on the web | `mobile/lib/screens/sign_in.dart` | Read only |
-| After somebody has chosen English, writing in Pidgin, or asking for Yoruba in Yoruba ("èdè yoruba"), gets "Sorry, I did not understand that.", with no word that the language can be changed | `api/languages.go` (chooseLang, Match) | Yes |
-| A language chosen on WhatsApp is not used in the web and app chat, or on Telegram, and Taskiem does not say so when the person chooses | `api/languages.go` (waLanguage, setNumberLang) | Read only |
-| Everything about the language Taskiem writes in, and the language customers are told in, is under **Settings**, **Voice**, **Hearing**, **Languages**. Somebody who does not use voice will not look there | `web/src/pages/Voice.tsx:1783`; `mobile/lib/voice/voice_settings.dart:179` | Yes on the web |
-| After asking for an SMS, **Send a new code** on the web sends the next one by WhatsApp again, without saying so; the app repeats the SMS | `web/src/pages/WayIn.tsx` (CodeField, onResend) | Read only |
-| Signing up in chat, a number from another country is first offered **Start my business**, and only when they press it told "Signing up from chat is not open in your country yet." | `api/chat_signup.go` (the offer is sent before the country is checked) | Yes |
-| Taskiem's own code words are shown to people signing up: "the organisation name needs 2 to 80 characters" (the box says Business name), "agree to the terms and privacy notice to sign up (accept_terms)", all starting with small letters | `api/onboarding.go:240` and around | Yes |
-| Signing up with an email or in chat never asks if the person is 18 or over; signing up with a phone number does, and refuses without it | `api/onboarding.go`; `api/chat_signup.go` | Yes |
-| Signing up with a phone number accepts a web address or an email address as the person's name; the other two ways refuse it | `api/phone_signin.go:385` | Read only |
-| The kinds of business are named differently: "I bill customers for a service" on the web, "I bill for a service" in the app. The app's email sign-up offers "Just workflows"; the web's does not | `web/src/pages/StartSomething.tsx:16`; `mobile/lib/screens/sign_up.dart` | Read only |
-| The Members page shows "person+fdd0d50058a0f044@phone.taskiem.invalid" for an owner who joined by phone, not their number | `web/src/pages/Members.tsx` | Yes |
-| The sign-in link page shows the stars of WhatsApp's bold: "Send *sign in* to Taskiem in your chat for a new one." | `web/src/pages/SignInLink.tsx`; `api/chat_signin.go` | Yes |
-| Pressing **Sign in with a passkey** where it cannot work shows the browser's own technical words: "Resident credentials or empty 'allowCredentials' lists are not supported at this time." | `web/src/passkeys.ts`; `web/src/pages/Login.tsx` | Yes |
-| A person whose business is signed out at once by the 12-hour limit in the middle of work on the web is given no warning before it | `api/auth.go:269` | Read only |
-| The email about a changed password tells every owner to "tell your Taskiem administrator". A small trader has none | `api/password.go:360` | Yes |
-| Choose a new password says "administrators still sign in with their passkey" to everybody, also people with no passkey and no administrator | `web/src/pages/Password.tsx` | Yes |
-| In chat, `switch halima` with "Halima Cakes" and "Halima Sani's workflows" answers "Which organisation? Yours are:" with no buttons or numbers to choose, so the whole name must be typed | `api/whatsapp_chat.go` (switch) | Yes |
-| Chat, refusals and pages mix three words for the same thing: business, organisation and workspace ("Which organisation?", "Your organisations", "businesses and workspaces") | `engine/lang/messages/en.json` (wa.switch.*); `api/start.go` | Yes |
-| Published is shown twice beside each other after **Create and publish** ("Published Published. Open it in the editor") | `web/src/pages/Start.tsx` (CreateAndPublish) | Yes |
-| The web's **Languages** row says "What I hear and answer in, and voice notes on WhatsApp", but that page has nothing about voice notes | `web/src/pages/Voice.tsx:1789` | Yes |
-| In a chat set to Igbo, the help menu's heading is still "What would you like to do?" in English, with the line under it in Igbo | Taskiem's chat on the web, `help` | Yes |
-| The same language is "Naija" in chat and "Pidgin" on the settings page | `engine/lang/lang.go:54`; `web/src/pages/Voice.tsx` (LANGUAGE_NAMES) | Yes |
-| From a photo of a list with one person's name, number and bank on three lines makes three wrong lines ("No account number of 10 digits on this line.", "Which bank? None is named on this line."), not one person | `web/src/pages/PayBatch.tsx` (fromPhoto) | Yes |
-| The page that refuses for want of a proof says "Sign in on your old phone and add a way there". The usual reason is a passkey this browser cannot use, and the phone app cannot set a password once a way exists, so the advice does not work in the app | `mobile/lib/screens/second_proof.dart:33`; `web/src/pages/Switch.tsx` (ProofStep) | Read only |
-| Turning on **Only sign in with my passkey** signs the person out at once (they had signed in with a password), with no warning and no word after. They land on the first page, which asks for a phone number | `api/passkey_rule.go` (setPasskeyOnly); `web/src/pages/Account.tsx:1118` | Yes |
-| Turning on **Require passkeys for administrators** signs out the owner who did it with a password, and the page still says "off" as they are thrown out | `web/src/pages/Settings.tsx:106`; `api/passkey_rule.go` | Yes |
-| Sign out beside another phone in **Your phones** signs it out at the first tap, with no question | `mobile/lib/screens/signed_in.dart` (_PhonesPage) | Read only |
-| The web's Account page does not say whose account it is: no name in the page, no email, no role. A person in a business cannot see there which email they sign in with; they must go to You, Settings | `web/src/pages/Account.tsx` | Yes |
-| "Your account was made in a chat, so Taskiem cannot email you yet" is said to people who signed up on the web with their number | `web/src/pages/Account.tsx` (AddEmail); `mobile/lib/screens/settings_more.dart:249` | Yes on the web |
-| The email that proves a new device says "Consider changing your phone number in Settings". In a business on the web it is in Account | `api/second_proof.go` | Yes |
-| In chat, `email` from somebody whose email is there but not confirmed says "Add your email", as if there were none | `api/chat_doors.go` (waEmail) | Yes |
-| The chat says to set a PIN "under Settings › PIN" on the web app; in a business on the web it is in Account | `engine/lang/messages/en.json` (chatpin.web, chatpin.set_already) | Read only |
-| The phone's PIN page says "Until then, confirm with your passkey" when the PIN is locked, though nothing on that page takes a passkey | `mobile/lib/screens/you_pin.dart` | Read only |
-| Account uses words an owner does not know: "cannot be phished", "It also answers step-up on approvals", "synced", "An authenticator is enrolled" | `web/src/pages/Account.tsx` | Yes |
-| `sign out everywhere` answers "Signed out of the web everywhere: 12 session(s) ended", though phones are signed out too | `engine/lang/messages/en.json` (chat.signout.done) | Yes |
-| Messages on linked chat about bills, tasks and approvals cannot be turned off anywhere | `api/bills.go:597`; `api/staff_tasks.go` (tellAboutIn) | Read only |
-| No quiet hours for messages on chat or notifications | `engine/push/push.go`; `api/notifications.go` | Read only |
-| The six notification choices for a business cannot be seen or changed in the phone app, and nothing there says they are on the web | `mobile/lib/screens/signed_in.dart` (NotificationsPage) | Read only |
-| The page says "a domain, a connection, your data tables", "run", "published" and "workflow" to a shop owner | `web/src/lib/notifications.ts` | Yes |
-| The API key form lists 50 codes such as `run.resolve` with no words, though the server has words for each | `web/src/pages/Members.tsx:369`; `engine/access/access.go:134` | Yes |
-| The API key list does not say which environment a key is for | `api/auth.go:1155`; `web/src/pages/Members.tsx` | Yes |
-| Members & keys opened by somebody who may not see it shows **Add member** and the same refusal twice | `web/src/pages/Members.tsx` | Yes |
-| A key cannot be renewed, and its permissions cannot be changed; a new one must be made and put in the system | `api/auth.go` | Read only |
-| Others see only 8 of the 12 photos a business may add to its profile. Nothing on the page says so, on the web or the phone; the counter says "11 of 12 photos" | `engine/db/migrations/00401_link_explore.sql:27` (`LIMIT 8`), `engine/discover/discover.go:88`; `web/src/pages/BusinessProfile.tsx` | Yes |
-| More than 20 areas under **Areas you deliver to** are cut off without a word: the page says "Saved" and still shows all 22, and only 20 were kept | `web/src/lib/businessProfile.ts` (splitAreas), `mobile/lib/chat/profile_screen.dart:41` | Yes |
-| Choosing more photos than there is room for adds as many as fit and drops the rest without saying which | `web/src/pages/BusinessProfile.tsx` (addPhotos) | Yes |
-| Remove logo and removing a photo happen at once, with no question and no way back. On the web the small x sits on the photo itself | `web/src/pages/BusinessProfile.tsx`; `mobile/lib/chat/profile_screen.dart` | Yes on the web, phone read |
-| Leaving Your business in Explore with words not saved loses them without a warning, on both | the same two files | Read only |
-| A photo from a new phone camera (over 25 million pixels) is refused on the web with "not a usable image: 6000 by 5000 pixels is more than 25 million", and another kind of file with "a text/plain; charset=utf-8 file". Neither says what to do in plain words; an iPhone's HEIC photo is refused too | `engine/media/image.go:53,60` | Yes (HEIC read) |
-| With Linked businesses off, the chats' three dots still offer **Linked businesses** and **Your business in Explore**, which open "not turned on" | `web/src/pages/Links.tsx:595`; `mobile/lib/chat/chats.dart:977` | Web yes, phone read |
-| `find us` typed by someone who may not says "Only an owner or admin of Ada's Kitchen can link with other businesses.", which is not what they asked | `api/chat_links.go:147` | Yes |
-| Linking WhatsApp, Telegram or Slack with an email not confirmed yet says "confirm your email first, with the link we sent you (or ask for a new one), then try again", but these three cards have no button to ask for a new one. It is on Get started, and under Passkeys after a refusal there | `web/src/pages/Account.tsx` (WhatsApp, Telegram, Slack lack `ConfirmEmailFirst`); `mobile/lib/screens/settings_more.dart` | Yes on the web, phone read |
-| The email "A chat was linked to your Taskiem account" says to unlink it "under Account, Linked chats". There is no Linked chats on Account: there are cards called WhatsApp, Telegram and Slack, and on the phone Settings, Chats you work from | `api/chat_doors.go:343` | Yes |
-| On the phone, **Link it again** for a resting number opens an empty number box to type into; the web fills the number in | `mobile/lib/screens/settings_more.dart` (WhatsAppPage) | Read only |
-| `link again` typed in the chat, the words the page uses, answers a cashier "Only an owner or admin of Ada's Kitchen can link with other businesses." | `api/chat_links.go` | Yes |
-| Somebody whose number is not linked, who writes more than twice in some minutes, gets no answer at all | `api/whatsapp_chat.go:899` (wa-unbound limiter) | Yes |
-| The **Slack** card shows in every business, also where no owner has connected Slack. The person proves who they are first and only then reads "connect Slack first (one Slack connection in production)", which a member of staff cannot act on or understand | `web/src/pages/Account.tsx` (Slack), `api/slack.go:225,298` (enabled says only that Taskiem has an app) | Read only |
-| A Telegram link opened by an account that is on another Taskiem account is used up by the refusal: after unlinking there, the same link says "expired or was already used" | `engine/telegram/platform.go` (Redeem) | Yes |
-| Telegram accounts with no username show as "your Telegram account", so after changing to another account the page looks the same as before and the person cannot tell which is linked | `web/src/pages/Account.tsx:485`; `settings_more.dart` | Yes on the web |
-| An admin sees the whole connecting form and fills five boxes before reading "only an owner can connect a number on your own Meta app" | `web/src/pages/WhatsAppNumber.tsx`; `api/whatsapp_numbers.go:107` | Read only |
-| The 26 templates are submitted one by one, 26 presses; the list shows names such as `taskiem_stepup_link` and texts with `{{2}}` and `notify@1` | `web/src/pages/WhatsAppNumber.tsx` (Templates); `engine/whatsapp/templates.go` (Purpose) | Yes |
-| Refusals on the WhatsApp number form use the code's own names: "phone_number_id is the number's id…", "waba_id…", "the Graph API refused the token" | `api/whatsapp_numbers.go:114-160` | Yes |
-| A wrong Issuer URL shows raw machine words: "discovery at … failed: Get "https://…": resolve …: lookup … no such host: not_sent" | `api/sso.go:162` | Yes |
-| Encryption keys is written for engineers: "wrapped", "re-wrapped", "tenant key", "KMS", "egress IPs". It is in every owner's menu, a small shop's too | `web/src/pages/Keys.tsx`; `web/src/App.tsx` | Yes |
-| A key service that cannot be reached shows raw machine words: "vault_transit: cannot reach …: Post … lookup … no such host: not_sent: customer key unavailable" | `api/keys.go:228` | Yes |
-| Rotate tenant key asks "are you sure" before it says that a passkey is needed; an owner without one is sent away after saying yes | `web/src/pages/Keys.tsx:60` | Yes |
-| The Billing page speaks of "WhatsApp templates" and "AI tokens", and Plan limits of "runs": a trader cannot tell what they are | `web/src/pages/Billing.tsx`; `web/src/pages/Settings.tsx` (PlanLimits) | Yes |
-| `plan` in chat, after the subscription was cancelled during the trial, still says "After that it is ₦45,000.00 a month" and offers **Pay**; for a cancelled or granted plan it says "It renews on" a date; for a yearly plan it gives the monthly price | `api/chat_doors.go:651-664` | Yes (trial, granted); the rest read only |
-| `pay` in chat for a business on a granted plan answers "Paying could not start: conflict: the subscription is comped; change plans with POST /v1/billing/plan"; the same words come for a paid plan | `api/chat_doors.go:705`; `engine/billing/change.go:157` | Yes |
-| Cancel subscription and **Keep my subscription** say "Subscription cancelled" and "Subscription resumed", though nothing has ended yet | `web/src/pages/Billing.tsx:160,238` | Yes |
-| Enterprise & Regulated allows only 20 data tables, fewer than Growing Business (50): the plan names no number, so Taskiem's starting number is used. A business with more than 20 cannot move up to it | `deploy/plans.yaml` (enterprise); `engine/runtime/limits.go:235` | Yes (read from the limits of a business put on it) |
-| Nothing on Billing, in the emails about bills or in chat says how to reach a person at Taskiem. Somebody charged twice, or who wants a card removed or a bill corrected, has nowhere to ask | `web/src/pages/Billing.tsx`; `engine/billing/job.go` | Yes (looked for one) |
-| The days a business was paused are charged: a bill paid on day 20 covers the month from the day it was made, so 13 days without paying people or automatic work are paid for. Only when the whole month has passed does a new one start on the day of payment. Nothing says so before paying | `engine/billing/subscription.go:152` | Read only |
-| With **Orders** off, the shop's public page still has **Chat with us**, which opens "is not taking chats in Taskiem right now." | `api/areas.go:361` (republishForChat) | Yes |
-| In chat, the words of a part that is off (`stock rice`, `owed`) answer "Sorry, I did not understand that.", not that the part is off and who can turn it on | `api/chat_actions.go` | Yes |
-| Set up Schools on What your business uses opens Secrets & settings at the top, and the Schools box must be looked for further down | `web/src/pages/Areas.tsx:113` | Yes |
-| Pay people and **Payroll** stay in the menu under Money when Money and invoices is off | `web/src/App.tsx:620` | Yes |
-| After the agent's code has run out the owner reads "No business is waiting for your agreement. Ask the agent to start again.", also when the message came from another number than the one the agent wrote. It does not say which of the two | `api/agents.go` (consentReplies) | Yes |
+| A person whose business is signed out at once by the 12-hour limit in the middle of work on the web is given no warning before it. Left: the page is not told when the sign-in ends; that has to be sent to it first | `api/auth.go:269` | Read only |
+| Telegram accounts with no username show as "your Telegram account", so after changing to another account the page looks the same as before and the person cannot tell which is linked. Left: Telegram's own name for them has to be kept first, which needs a database change | `web/src/pages/Account.tsx:485`; `settings_more.dart` | Yes on the web |
+| Messages on linked chat about bills, tasks and approvals cannot be turned off anywhere. Left: needs a new setting on the web and the phone | `api/bills.go:597`; `api/staff_tasks.go` (tellAboutIn) | Read only |
+| No quiet hours for messages on chat or notifications. Left: needs a new setting | `engine/push/push.go`; `api/notifications.go` | Read only |
+| The six notification choices for a business cannot be seen or changed in the phone app; the page there now says they are on the web. Left: needs a new screen | `mobile/lib/screens/signed_in.dart` (NotificationsPage) | Read only |
+| A key cannot be renewed, and its permissions cannot be changed; a new one must be made and put in the system. Left: needs a new feature | `api/auth.go` | Read only |
+| Somebody whose number is not linked, who writes more than twice in some minutes, gets no answer at all. On purpose: the limit keeps strangers and other robots from costing money and answering each other for ever | `api/whatsapp_chat.go:899` (wa-unbound limiter) | Yes |
+| In chat, the words of a part that is off (`stock rice`, `owed`) answer "Sorry, I did not understand that.", not that the part is off and who can turn it on. On purpose: a part that is off has no words in the chat | `api/chat_actions.go` | Yes |
+| Pay people and **Payroll** stay in the menu under Money when Money and invoices is off. On purpose: What your business uses says these two are always there | `web/src/App.tsx:620` | Yes |
+| The app's email sign-up offers "Just workflows"; the web's does not. Left: the web has it under Start something. The other names are the same now | `mobile/lib/screens/sign_up.dart` | Read only |
+
+### For the user to decide
+
+| Question | Choices | What I would choose |
+| --- | --- | --- |
+| Somebody who lost the phone with their authenticator app can never take it off: a current code from it is asked for, and no owner can help (`api/governance.go`, removeTOTP). Who may take it off? | 1. Nobody, as now. 2. The person, with their passkey. 3. The person with a passkey, or an owner of the business, and the person is told | 3: a passkey is as strong as the code, and an owner can already remove lost passkeys |
+| Somebody whose only other way in is a confirmed email, and who loses their number, cannot get back in. The pages now say that an email alone is not enough. May **Forgot password** let them choose a first password from that email? (`api/password.go`, sendPasswordReset) | 1. No, as now. 2. Yes. 3. Yes, after a wait of 24 hours in which their other devices and chats are told | 3: nobody is shut out for good, and somebody who took over a mailbox is seen in time |
+| A confirmed email can never be changed. The chat now says so and no longer sends people to the web. May it be changed? (`api/chat_doors.go`, addEmail) | 1. No, as now. 2. Yes, with a passkey, password or authenticator code, a link to the new address, and a word to the old one. 3. Only by asking Taskiem | 2 |
+| An owner alone in their business cannot delete their account, because nothing closes a business. The pages say to make somebody else the owner (`api/person_account.go`; `web/src/lib/youaccount.ts`) | 1. Leave it. 2. They ask Taskiem, and staff close it. 3. A **Close this business** button, with a check for money and open orders, and some days to change their mind | 3, with 2 until it is built |
+| An owner who signed up inside WhatsApp and does not write for 90 days is shut out: the chat is their only way in, and signing in with the same number starts a second, empty account. They are now told a week before (`api/chat_dormant.go`; `api/phone_signin.go`) | 1. Only the warning, as now. 2. A chat that is the person's only way in never rests. 3. A code to the resting number lets them in, but only after a second proof | 1 for now, and ask for an email and a password at sign-up: a number can pass to somebody else, which is why chats rest |
+| One person who mutes a chat stops everybody in the business hearing of it (`api/customer_chat.go`; `api/link_chat.go`). Whose choice should it be? | 1. The whole business, as now, but the page says so first. 2. Each person for themselves. 3. Each for themselves, and an owner may mute for all | 2 |
+| Should signing up with an email or in a chat also ask if the person is 18 or over? Signing up with a phone number asks, and refuses without it. | (a) Ask in all three. (b) Ask in none, and let the terms say it. (c) Leave it. | I would choose (a). |
+| How many data tables should Enterprise & Regulated have? The plan names no number, so it gets 20, fewer than Growing Business (50), and a business with more than 20 cannot move up to it. | (a) 200. (b) No limit. (c) 50, as Growing Business. | I would choose (a). It is one line in `deploy/plans.yaml`. |
+| Should a business pay for the days it was paused? A bill paid on day 20 covers the month from the day it was made. The Billing page now says so before paying. | (a) Keep it. (b) Start the paid month on the day of payment. (c) Take the paused days off the next bill. | I would choose (b). |
+| Should an owner or admin see the phone number of a member who joined by phone? Members now says "Joined by phone or chat, no email yet" in place of a made-up email. | (a) Show no number. (b) Show the last four digits. (c) Show the whole number. | I would choose (b). |
 
 ## Found while writing the Team pages
 
-On 30 December 2026 the web and chat steps on the 12 Team pages were tried in demo businesses. Phone steps were read in the code and in the app's test pictures. 45 faults were fixed the same day and are not here: among them people added by email who could never sign in, forgotten shifts nobody could correct, a new role that took the place of an old one, tasks said by name that marked an order delivered, and a school that could not pay for its plan. **Tried** says which of the rest were seen.
-
-### Money, hours or private records are at risk
-
-| Problem | Where | Tried |
-| --- | --- | --- |
-| Change in the drawer, cash taken out during the shift, and cash paid for invoices and orders are not in the figure the cash counted is set against, and nothing on the form says so. (Counting from the last handover, not from midnight, was settled and fixed on 30 December 2026) | `api/chat_briefing.go` shiftSoldTx; `engine/stock/sales.go` ShiftTx | Read only |
-| Removing somebody closes their page for good: their hours, usual pay and note can no longer be read by anybody, just when the last wages are worked out. The question before **Remove** now warns of it, but the page should stay readable for a while | `api/staff.go` (removeStaff); `api/staff_figures.go` (member check); `web/src/pages/Staff.tsx` | Yes |
-| If yesterday's repeating task is still open, today's is added beside it, so a daily task nobody ticks piles up as many late ones | `api/staff_tasks.go:985` | Read only |
-| After joining a second business the chat moves to it, so the next "in" clocks the person in there and not where they work today. The answer names the business, but nothing warns them | `api/chat_invites.go`; `api/staff_clock.go` | Yes |
-| Adding a number that is already waiting sends the WhatsApp message again at once, however often: the 5 minutes hold only on **Send again** | `api/staff.go` (inviteStaff, staffInviteTx) | Yes |
-| A number that is not a mobile (01 333 4444) is taken and shown as "Invitation sent", though nothing can arrive | `engine/whatsapp/mask.go:27`; `api/staff.go` | Yes |
-| A task taken, done or sent back in chat leaves no line in the audit log; the same thing pressed on the web or the phone does | `api/staff_tasks.go:1150` waTaskPress, `:1298`, `:1357` (no `waAudit`) | Read only |
+On 30 December 2026 the web and chat steps on the 12 Team pages were tried in demo businesses. Phone steps were read in the code and in the app's test pictures. The list was gone over again on 31 December 2026: what a small, sure change could mend was mended, and only what is left is here. **Tried** says which were seen.
 
 ### Someone who should be told is not
 
 | Problem | Where | Tried |
 | --- | --- | --- |
-| Nobody is told when a person accepts or declines an invitation made by email. (For **Add staff** everybody who can add staff is told.) The owner must keep looking at Members | `api/auth.go:1043`; `api/invitations.go:93` | Yes for declining and accepting; the bell read in code |
-| When an order is finished or an invoice is paid or cancelled, a task about it closes by itself. Neither the person doing it nor the giver is told, and a photo that was asked for is never sent | `api/staff_tasks.go:1011` | Yes for cancelled; done read only |
-| When another manager reminds somebody, or gives the task to someone else, the message says the first giver did it ("Ada Obi reminds you", when Sam pressed it). The first giver is not told it was given to someone else or called off, and only the first giver hears that it is done | `api/staff_tasks.go:424` tellNewTask; `:830` passTask | Yes |
-| A task given to somebody else keeps its old time and there is no way to change it. If it was already late, or its reminder has gone, the new person gets no reminder and the giver is not told again that it is late | `api/staff_tasks.go:830`; the `staff_notices` keys are per task | Read only for the reminder; time Yes |
-| "A note for the next shift" does not reach the next shift if a cashier takes it. Only an owner, an admin, a shift manager and an operator get it, and it is kept nowhere but in that message | `api/chat_briefing.go:616` | Yes |
-| When one cashier takes a role's task, the others are not told, and neither is the person who gave it | `api/staff_tasks.go:732` | Yes |
-| The web and the phone take a day that has passed, and the task starts late with nobody told that it is late | `api/staff_tasks.go:196` check; `:287` | Yes on the web |
-| Nobody is told when an invitation runs out. (A no is told now, and one that ran out stays on **Staff** for two weeks) | `api/chat_invites.go:352` (inviteAnswer) | Yes |
-| An owner or admin who removes somebody is not told that repeating tasks of that person have stopped | `api/staff_tasks.go:931` | Read only |
-| A shift that starts after 23:45 is never told late: 15 minutes later it is the next day | `api/staff_clock.go` (staffNowTx looks only at today's hours) | Read only |
-| The message to a role does not say that a photo is wanted. The person learns it only after **I'll do it** | `api/staff_tasks.go:437` tellNewTask | Yes |
+| Nobody is told when an invitation runs out. (It stays on **Staff** for two weeks and says so, with **Send again**.) Left: the job that would tell cannot see invitations, so it needs a database change | `api/chat_invites.go` (inviteAnswer) | Yes |
+| Whoever gives a task on to someone else is not told when it is done; only the first giver is. Left: nothing keeps who gave it on, so it needs a database change | `api/staff_tasks.go` (passTask) | Yes |
 
 ### Someone gets stuck, or has to go somewhere else
 
 | Problem | Where | Tried |
 | --- | --- | --- |
-| Somebody who joins by accident, or has left the job, cannot leave the business: there is no way on the web, the phone or in chat | no route in `api/server.go` | Yes (looked for) |
-| A member of staff has no way to leave a business: no button on the web, on the phone or in chat. Somebody who joined the wrong one must ask an owner or an admin | `api/roles.go` (revokeRole needs member.manage); `web/src/pages/You.tsx`; `mobile/lib/screens/you.dart` | Read only |
-| Nobody can change their own name, or somebody else's, anywhere. A person who joined with no name stays "No name yet" until they are removed and added again | `api/server.go` (no route) | Yes: looked for |
-| A shift can be corrected on the web only, and a day somebody never clocked in cannot be added: only a shift that is there can be put right | `web/src/pages/Staff.tsx` (CorrectShift); `mobile/lib/chat/team_pages.dart`; `api/staff_clock.go` (correctClock) | Yes |
-| An invitation in Slack is not listed on **Staff**, and cannot be cancelled | `api/staff.go` (listStaff) | Read only |
-| An admin has **Approvals** in the menu and on Home for the shop's orders, but typing `approvals` in chat answers "You can't open Approvals in Ada's Kitchen. Ask the owner." | `api/chat_office_find.go` (waNamed) | Read only |
-| When somebody is removed from the business while on orders, those orders are not let go, as they are when they clock out | `api/staff.go` (leaveTx) | Read only |
-| Somebody more than 3 hours late is no longer "Not in yet" anywhere. The phone then shows them as **Off**, "off today", as if they were not due. So it does before they are due | `api/staff_clock.go` (staffLateUntil); `mobile/lib/chat/team_pages.dart` (state) | The list: read; the phone: Read only |
-| Taskiem's own answer to "how do I add staff" says type "add Kemi as cashier" with their number; typed as shown it answers `No data table matches "Kemi as cashier"` and never asks for the number. "add 0803... Kemi as my cashier" answers "There is no role called my_cashier" | `api/whatsapp_chat.go:1719`; `api/chat_invites.go:43` | Yes |
-| Refusals on Staff show code words an admin cannot read: "you cannot grant approver: it carries approval.decide, which you do not hold". The same words, "grant", come when an admin tries to remove an approver | `api/roles.go:263,268` | Yes |
-| **What they do** offers an admin roles they may not give (Approver, Gate), refused only at the end; and it offers **Gate** to a business that is not a school | `web/src/pages/Staff.tsx`; `mobile/lib/chat/team_pages.dart` | Yes on the web, phone read |
-| "I'm at work", "clock me in" and "is Kemi at the shop" typed are not understood; said by voice they are | `api/chat_office_find.go:355` | Yes, typed |
-| Where somebody clocked in shows on the web only; the phone does not have it | `mobile/lib/chat/team_pages.dart` | Read only |
-| In the Taskiem chat on the web, only the newest message's buttons work, and only for 30 minutes. **Done**, **Can't**, **I'll do it** and **Remind** on earlier messages look the same but do nothing when pressed. Staff with no WhatsApp who get two tasks can press only the last one | `api/chat_history.go:1103`, `:1156`; `web/src/pages/TaskiemChat.tsx:1228` | Yes |
-| On WhatsApp, outside 24 hours of the person's last message, a role's new task comes with no **I'll do it** button and no word of how to take it. `DONE` and the number is the only way in words, and that says it is finished | `api/staff_tasks.go:437`; template `taskiem_link_message` | Yes |
-| On the phone, a shift manager or operator who has no task of their own finds no way to Tasks on **Today** (**Your team** shows only for those who manage members, or who have an open task). While **Chat tools** is off, the Tasks tool is not there either, so they cannot open Tasks to give one or follow one | `mobile/lib/chat/today_tab.dart:1012`; `mobile/lib/chat/taskiem.dart:1251` | Read only |
-| Tapping **Can't** in chat sends the task back at once with "No reason given." It never asks why, says "Say why next time, so they know.", and a reason cannot be added after | `api/staff_tasks.go:1393` waTaskCant | Yes |
-| A photo sent before `DONE` is not kept for the task. A cashier is told "Your role in Ada's Kitchen does not include this. Ask an owner or an admin." | `api/whatsapp_chat.go:757` | Yes on WhatsApp |
-| "Hand over the shift to Sam" in chat answers "To hand over to Sam, open the page and count the cash. Then choose them there." There is nobody to choose on the form, and Sam is not named to anyone | `api/chat_office_find.go:201`; `web/src/pages/ChatStaff.tsx:332` | Yes on Telegram |
-| A cashier, a builder, an auditor and a viewer are given the handover link and the whole form with the day's sales. Only after counting and pressing **Hand over** are they told "handing a shift over is a shift manager's" | `api/chat_actions.go:268`; `api/chat_briefing.go:573` | Yes |
-| "my tasks" does not say which tasks want a photo or who gave them, and the numbers move as tasks are finished, so `DONE 2` sent twice closes two different tasks | `api/staff_tasks.go:1267` waMyTasks | Yes |
-| On the phone a task's photo can only be taken with the camera, never chosen from the gallery. With no camera the phone says "Choose a photo from your phone instead.", which it does not offer | `mobile/lib/chat/team_pages.dart:1305`; `mobile/lib/chat/pick_problem.dart` | Read only |
-| Nobody can finish a task for somebody else: an owner who sees it done, or whose staff have no phone that day, can only call it off or give it to themself | `api/staff_tasks.go:203` mayDo | Yes |
-| A task's words, person, time and photo cannot be changed once it is given; a repeating one can only be stopped | `api/staff_tasks.go`; no edit route | Yes |
-| An owner or an operator who may hand over has no **Handover** tool, and `/handover` answers "Sorry, I did not understand that." They must find it under `menu`, **Sales** | `web/src/lib/tools.ts:593` | Yes |
-| Audit log: there is no list of actions, no filter by person or day, and nothing older than the newest 200 entries can be opened except by **Export** | `web/src/pages/Audit.tsx:21`; `api/admin.go:530` | Yes |
-| **New role** opens and takes a whole form on a plan without roles of your own. Only **Save** says "the Growing Business plan does not include custom roles; upgrade on the Billing page" | `web/src/pages/Members.tsx:148`; `api/server.go:1069` | Yes |
-| An admin sees the × on roles they may not take (owner, approver, gate, a business role) and may tick a business role for a new member. Both end in a refusal in code words. Taking a role away says "you cannot grant owner: it carries approval.decide, which you do not hold" | `web/src/pages/Members.tsx`; `api/roles.go:248` | Yes |
-| The Approvals page offers **Delegate** to people who may not delegate; it ends in a refusal | `web/src/pages/Approvals.tsx`; `api/server.go:1090` | Seen; the refusal by the server's answer |
+| Somebody who joined by accident, or has left the job, cannot leave a business: no button on the web, on the phone or in chat. They must ask an owner or an admin. Left: needs a new button on all three, with its own question | no route in `api/server.go`; `web/src/pages/You.tsx`; `mobile/lib/screens/you.dart` | Yes: looked for |
+| Nobody can change their own name, or somebody else's, anywhere. A person who joined with no name stays "No name yet" until they are removed and added again. Left: needs a new form | `api/server.go` (no route) | Yes: looked for |
+| A shift can be corrected on the web only, and a day somebody never clocked in cannot be added. Left: needs a new screen on the phone, and a new form for a missed day | `web/src/pages/Staff.tsx` (CorrectShift); `mobile/lib/chat/team_pages.dart`; `api/staff_clock.go` (correctClock) | Yes |
+| Where somebody clocked in shows on the web only. Left: needs a new place on the phone | `mobile/lib/chat/team_pages.dart` | Read only |
+| A task's words and photo cannot be changed once it is given; a repeating one can only be stopped. (Its time can now be changed when it is given to someone else.) Left: needs a new form on the web and the phone | `api/staff_tasks.go`; no edit route | Yes |
+| Audit log: no list of actions, no filter by person or day, and its action words are code (`member.grant`). (Older entries now open with **Show older entries**.) Left: needs new filters, and words for every action | `web/src/pages/Audit.tsx`; `api/admin.go` | Yes |
 
-### Something said or shown is wrong, or hard to understand
+### For the user to decide
 
-| Problem | Where | Tried |
-| --- | --- | --- |
-| A photo over 10 MB on the web is refused with "add the photo (up to 10 MB)", as if none was sent; in chat with "The photo did not come through. Send it again.", which will fail again | `api/staff_tasks.go:745`; `:1434` | Yes |
-| A reminder made with `@Ada call the landlord by 11:45pm` is answered "I will remind you call the landlord, by 23:45" | `api/staff_tasks.go:1732`; `wa.office.remind_set` | Yes |
-| `@Tunde sweep the shop by 2` keeps "by 2" in the task's words and gives no time, without saying so | `api/staff_tasks.go` parseTaskWords | Yes |
-| A task you give yourself on the web or the phone tells you at once that "Ada Obi asked you: …". In chat it does not | `api/staff_tasks.go:690` giveTask | Yes on the web |
-| On the web, a minus sign in **Cash counted** is taken ("₦39,000 short") and refused only after **Hand over**; letters only make the button dead, with no word why | `web/src/pages/ChatStaff.tsx:349` | Yes |
-| The answer in the web Taskiem chat to "hand over my shift" links to the chat itself, without opening the form. The link on WhatsApp opens it | `api/chat_office_find.go:199` | Yes |
-| The **New role** form's limits, the audit log's action words and the roles' names in the list are code words (`order.handle`, `member.grant`, `shift_manager`) that a shop owner cannot read | `web/src/pages/Members.tsx`; `web/src/pages/Audit.tsx` | Yes |
+1. **How long should the page of somebody you removed stay readable?** It holds their hours, usual pay and your note, and now closes at once, just when the last wages are worked out.
+   - a) 60 days, for owners and admins only, to read and not to change (what I would choose)
+   - b) Always
+   - c) As now: closed at once. **Remove** warns of it
+2. **When yesterday's repeating task is still open, what should happen to it when today's comes?**
+   - a) Yesterday's closes as "not done", so that only today's is open, and its giver sees that (what I would choose)
+   - b) Both stay open, as now, and they pile up
+   - c) Today's does not come until yesterday's is done
+3. **At handover, should cash paid for invoices and orders, and cash taken out, count in the figure the cash is set against?** The form now says they do not.
+   - a) Yes, both, each on its own line (what I would choose)
+   - b) Only the cash paid in
+   - c) No, as now
+4. **Who should get "A note for the next shift"?** Now owners, admins, shift managers and operators. A cashier who takes the next shift does not.
+   - a) Also whoever clocks in next, the note only and no figures (what I would choose)
+   - b) All cashiers, the note only
+   - c) As now
+5. **May an owner or a manager finish a task for somebody else?** Now they can only call it off or give it to themselves.
+   - a) Yes, owners, admins and shift managers, and the person is told who did it (what I would choose)
+   - b) Owners only
+   - c) No, as now
 
 ## Found while writing the Desk pages
 
-On 30 and 31 December 2026 the web and chat steps on the 15 Desk pages were tried in demo businesses. Phone steps were read in the code and in the app's test pictures. 45 faults were fixed and are not here: among them a rider's cash counted twice as money in, orders cancelled while a rider was carrying them, buyers told they would be refunded the whole price when they paid only a fee, buyers who paid on their own website and were asked to pay again, orders from other tools lost with nobody told, and riders on the web and phone who could not record cash. **Tried** says which of the rest were seen.
+On 30 and 31 December 2026 the web and chat steps on the 15 Desk pages were tried in demo businesses. Phone steps were read in the code and in the app's test pictures. On 31 December 2026 the list was gone over again: what is below is what is left. **Tried** says whether each fault was seen happening or read in the code.
+
+### For the user to decide
+
+| Question | Choices | What I would choose |
+| --- | --- | --- |
+| Who earns when an owner or a manager presses **Confirmed** on a sales person's order? Today it is whoever pressed it: Profit says the owner "earned" the ₦500, and the sales person who holds the order earns nothing (`engine/desk/profit.go`, who := answeredBy) | 1. Whoever pressed it, as now. 2. The sales person who holds the order. 3. Nobody, when a manager pressed it | 2: the sales person did the work, and an owner does not earn commission from their own business |
+| Should a new rule for what sales people earn change days that are past? Today every old period is worked out with today's rule, so a person paid last month sees another figure for the same days (`engine/desk/profit.go`, one set of rules for all days) | 1. Change the past too, as now. 2. Keep the old rule for orders delivered before the change. 3. Ask from which day it starts | 2: what was paid stays as it was |
+| May an order form be taken off the desk? Today **Use the order desk** has nothing to undo it, so a business that stops calling buyers must turn off all of E-commerce (`web/src/pages/Desk.tsx` DeskForms; `api/desk.go`) | 1. No, as now. 2. Yes: new orders wait on **Orders**, and those on the desk are finished there. 3. Yes, and the desk's open orders move to **Orders** at once | 2 |
+| What is the Operator role for on the Desk? It has **Desk** in its menu, but no order is ever given to an operator, so the desk is always empty (`engine/desk/desk.go` peopleSQL; `engine/access/access.go`) | 1. Take **Desk** out of their menu. 2. Give them orders in turn, as a sales person. 3. Leave it | 1: an operator is not somebody who calls buyers, and fewer people then see buyers' numbers |
 
 ### Money or goods are at risk
 
 | Problem | Where | Tried |
 | --- | --- | --- |
-| Profit gives the order, its money and what it earns to whoever pressed **Confirmed**, not to the sales person who holds it. When an owner or a manager confirms a sales person's order, the page says the owner "earned" the ₦500 of **All sales people**, counts it as a cost, and the sales person who holds the order earns nothing. The sales person's own line on the desk says the same. **The user must decide** who earns it | `engine/desk/profit.go:984` (who := answeredBy), `:767` | Yes |
-| A change to what sales people earn rewrites the past: every old period is worked out with today's rule. A person paid last month by the old rule sees another figure for the same days. **The user must decide** | `engine/desk/profit.go:735` (one set of rules for all days) | Yes |
-| Orders from other tools and from a file take nothing off the stock and nothing off what the rider holds, so on Profit their goods cost ₦0. (The page now warns that goods with no cost are in the sum) | `engine/storefront/outside.go:117` (lines carry no stock item); `engine/desk/profit.go` (no_cost) | Yes |
-| Nothing takes back cash recorded for a rider, or a transfer counted for them. **Count this transfer** and **Record cash** act at one press, with no question | `web/src/pages/DeskAgents.tsx` (RiderMoney) | Yes |
-| What riders are paid from the wallet shows as "Money out" but not as a cost, so the profit on the Money page is too high by what riders were paid | `web/src/pages/Money.tsx` ("costs ₦0" after a ₦2,000 payout) | Yes |
-| Retiring a rider who still holds your stock makes the stock disappear from Agents with no warning ("They are offered no more deliveries, and keep the ones they made"). It stays off your shelf, so you cannot send or take it back; the only way is to add the rider again with the same number | `web/src/pages/StorefrontRiders.tsx:150`; `engine/riders/riders.go:613`; `api/desk_agents.go:116` (retired riders left out) | Yes |
-| A count or stock taken back cannot be put right: a wrong count is recorded as a loss at once, with no question asked, and "more" is refused with "send the rest to them rather than count it in" | `engine/riderstock/riderstock.go:352`; `web/src/pages/DeskAgents.tsx:420` | Yes |
-| Entering spending twice for one day replaces the first amount with no word, so a person who tops up an advert in the evening loses the morning's amount and the advert looks cheaper than it was | `engine/desk/profit.go:640` (ON CONFLICT DO UPDATE); `web/src/pages/DeskProfit.tsx:607` | Yes |
-| The link that Profit gives for an advert or marketer to **Your home page** (`https://shop?src=word`) does not count the orders it brings. The buyer opens the shop, fills the bag and presses Checkout, and the word is dropped on the way to the order form. The order shows under "No source", so an advert that sells looks like it brought nothing. For most shops this is the only link offered. A link to the order form itself (`/a/order?src=word`) and to a page that sells one product keep the word | `engine/publicweb/storefront.go:331` (OrderHref has no src); `api/desk_profit.go:283` (deskLinksTx gives the home page); only `forms.go:555` and `oneproduct.go:202` read the word | Yes |
-| A rider who uses Taskiem on the web or the phone app does not see the account number the customer was given for a transfer at the door, and has no **New number**. (**Cash received** and **Could not deliver** are there now) | `web/src/pages/RiderDeliveries.tsx`, `mobile/lib/chat/deliveries_tab.dart`; `api/link_deliveries.go` | Yes (web) |
-| A rider is never told that stock was recorded as lost against them, by a count or when some did not arrive, nor how many they are now held to have | `api/desk_agents.go:244-320` | Yes |
+| What riders are paid from the wallet shows as "Money out" but not as a cost, so the profit on the Money page is too high by what riders were paid. Left: the wallet's payment does not say which riders' payout it was, so a link between the two must be stored first | `engine/moneyreport/spending.go`; `engine/dispatch/payouts.go` | Yes |
+| Orders from other tools and from a file take nothing off the stock and nothing off what the rider holds, so on Profit their goods cost ₦0. (The page warns of it.) Left: matching another tool's goods to yours is a new feature | `engine/storefront/outside.go`; `engine/desk/profit.go` (no_cost) | Yes |
+| Nothing takes back cash recorded for a rider, a transfer counted for them, or stock recorded as lost. (Each now asks first.) Left: putting them back is a new feature | `web/src/pages/DeskAgents.tsx`; `engine/dispatch/cash.go`; `engine/riderstock/riderstock.go` | Yes |
+| A rider who uses Taskiem on the web or the phone app does not see the account number the customer was given for a transfer at the door, and has no **New number**. Left: it would show the shop's account number to another business, so the server must first say when that is allowed | `web/src/pages/RiderDeliveries.tsx`; `mobile/lib/chat/deliveries_tab.dart`; `api/link_deliveries.go` | Yes (web) |
 
 ### Someone who should be told is not
 
 | Problem | Where | Tried |
 | --- | --- | --- |
-| The buyer is told nothing when a delivery fails, or that it will be tried again on another day. (They are told now when the order closes) | `api/desk_work.go` DeskCouldNot | Yes |
-| A sales person whose first failed delivery nobody answers: there is no time limit and no reminder. Managers are told at once only when nobody has the order; otherwise not until the second failure | `api/desk_work.go` DeskCouldNot; `engine/desk/desk.go` CloseStaleTx, GiveLeftTx (only new orders) | Read only |
-| A sales person with no WhatsApp or Telegram linked is told of nothing: not a new order, not a failed delivery. Their screen has no bell, the notice written for them is refused to their session, and the phone app gives them no notifications. They must keep looking at the desk. | `api/desk.go:43` salesRoutes; `api/desk_work.go` deskTell, deskSend | Yes (no bell on the web); phone read only |
-| Once one sales person clocks in, the others who never clock in are given no orders for the next 14 days, and nobody is told why. If all are out, new orders wait with nobody. | `engine/desk/desk.go` peopleSQL | Yes |
-| Notices to managers (an order passed on, given on, or failed twice) come only in the bell. A manager who works on WhatsApp or Telegram never sees them. | `api/desk_work.go` deskTickTenant, DeskCouldNot | Yes |
-| A rider is told nothing when their fee is paid by weekly pay, **Pay riders now** or **Confirm, pay the fee**, unless they have a linked business on Taskiem. Only a payment from **Pay** tells them in their chat | `engine/dispatch/confirm.go:146`; `engine/dispatch/payouts.go` | Yes (no message after a ₦2,000 payout) |
-| When an order goes out a second time, after Could not deliver or after you took it back, the customer is not told it is on its way again, or who the new rider is: "on its way" is sent once for an order | `engine/dispatch/dispatch.go` (tellCustomer, key `step:on_the_way`) | Yes |
-| Stock sent to a rider who is on no chat app tells them nothing, and the page says only "Sent. It is on the way until they say it arrived." They cannot say it: only the business can record it, and nothing tells the business so | `api/desk_agents.go:328`; `web/src/pages/DeskAgents.tsx:362` | Yes |
-| "Not all the stock you sent arrived" reaches managers in the bell only. Nothing is sent to their WhatsApp or Telegram, so a manager who works in chat does not know (coverage `desk.md` row 133 said it did) | `api/desk_agents.go:431` (notices.AddTx, not alerts) | Yes |
-| Taskiem sends the buyer nothing when an order comes in from another tool or a file, and the buyer has no page for the order. The first word from Taskiem is "Your order AD-… is confirmed", with a number that is not the shop's own; nothing on the desk shows the shop's own number for it either | `engine/storefront/outside.go:166`; `web/src/pages/Desk.tsx` | Yes |
-| **Confirmed** says "Confirmed. The customer is told." even when nothing was sent. For an order to be paid after it is accepted, with no way to take the payment set up, the buyer heard nothing. | `web/src/pages/Desk.tsx:170`; `templates/library/ecommerce-order.json` (link) | Yes |
-| A WooCommerce order cancelled on the website stays on the desk here, and somebody must cancel it by hand. (The bell tells them now) | `api/desk_inbound.go` | Yes |
+| A sales person with no WhatsApp or Telegram linked is told of nothing. Their screen has no bell, and the phone app gives them no notifications. (They can now link a chat from the phone too, and the phone's desk refreshes itself.) Left: a bell for a person who sees only the desk is a new part of both apps | `api/desk.go` (salesRoutes); `api/desk_work.go` (deskTell) | Yes (web); phone read only |
+| The buyer is told nothing when an order comes in from another tool or a file. (The desk now shows the shop's own number for it.) Left: most shops send their own message, so this needs a choice for each link | `engine/storefront/outside.go` | Yes |
+| The buyer is told nothing at the moment a delivery fails. (They are now told the new day, that it is on its way again, and when it is closed.) Left on purpose: the sales person calls first | `api/desk_work.go` (DeskCouldNot) | Yes |
+| A WooCommerce order cancelled on the website stays on the desk here until somebody cancels it. Left on purpose: a rider may be out with it. Managers are told in the bell and in their chat | `api/desk_inbound.go` | Yes |
 
 ### Someone gets stuck, or has to go somewhere else
 
 | Problem | Where | Tried |
 | --- | --- | --- |
-| When **E-commerce** is off, a sales person's page still shows the lists, and one line: "E-commerce is not turned on for this business. An owner turns it on in Settings." Orders sent while it is off never reach the desk, even after it is on again. | `api/desk.go`; `engine/desk` | Yes for both (the order had to be accepted under Orders) |
-| A buyer who really wants both orders cannot have both. Confirming one cancels the one marked **The same order again**, and no screen lets a manager say they are separate, though the server can (release). The buyer must order again. | `web/src/pages/Desk.tsx:234` (Let it through shows for blocked only); `engine/desk/desk.go` ReleaseTx | Yes |
-| There is no way to take an order form off the desk. **Order forms** has **Use the order desk** and nothing to undo it, and the form's own page has no **Set up** while it has its steps. A business that stops calling buyers must turn all of E-commerce off, and then its orders are handled by nothing. **The user must decide** if a form can be taken off | `web/src/pages/Desk.tsx` DeskForms; `api/desk.go:449` | Yes |
-| **The extra product** can be saved on a form that does not sell in packages, and the row then says "Offers an extra for ₦1,500", but buyers never see it: the tick box shows only on a form with packages. | `web/src/pages/DeskMore.tsx`; `engine/publicweb/forms.go:647` | Yes |
-| **Not reached** can be pressed four times in a row in a few seconds. The fourth ends the order and tells the buyer you cannot take it, with no warning before it. | `engine/desk/desk.go` LaterTx; `web/src/pages/Desk.tsx` | Yes |
-| A sales person cannot link WhatsApp or Telegram in the phone app; they must find the web page in a browser. | `mobile/lib/app/sales_desk.dart` | Read only |
-| A person who is only a sales person gets the morning summary on WhatsApp or Telegram and cannot stop it: the switch is in **Settings**, **Notifications**, which they cannot open. | `web/src/App.tsx` (desk alone); `engine/moneydigest/moneydigest.go` BriefingRecipients | Read only |
-| In chat, `add Bisi 0803 777 1201 as sales person` is refused: "There is no role called sales_person", though every screen calls the role Sales person. `as sales` works. | `api/chat_invites.go` | Yes |
-| The Operator role has **Desk** in the menu, but no order is ever given to an operator: they are left out of the turns and out of **Give it to**. Their desk is always empty. | `engine/desk/desk.go` peopleSQL; `engine/access/access.go:206` | Yes |
-| A rider who has not tapped the link shows **Free**, and can be chosen for an order, but cannot accept it: the offer always runs out. By turn they are never offered anything, and nothing on the order says why | `engine/dispatch/dispatch.go:690`; `web/src/pages/Dispatch.tsx` (ChooseRider) | Yes (chosen: he gets an SMS with the joining link only) |
-| A business that rides for others but did not tick **I deliver for other businesses** in its Explore card has no **Availability** tool on the web, and the phone shows it **Orders** in place of the **Deliveries** tab. Nothing says why: a business added as a rider is not told to turn it on | `api/auth.go:731`; `mobile/lib/main.dart:901`; `web/src/lib/tools.ts:240` | Yes (web) |
-| On the phone, Riders, Deliveries and Pay riders are on no tab or menu. They open only from the **Deliveries** tile of the morning summary, from **Add a rider** while giving an order to a rider, or from a spoken answer about riders. An owner with no order waiting and the summary put away cannot find them | `mobile/lib/main.dart:949`, `mobile/lib/chat/taskiem.dart:1483`, `mobile/lib/chat/order_pickers.dart:647` | Read only |
-| Removing a payout still waiting for approval as **Mark not paid** is refused "the payout is still running and may yet pay; wait for it to finish, or stop its run first". An owner cannot tell what "stop its run" is: the way is to press **Reject** in Approvals | `engine/dispatch/payout.go`; `web/src/pages/Dispatch.tsx` | Yes |
-| Weekly pay cannot be turned off on **Pay riders**; only the day and time can be changed | `web/src/pages/Dispatch.tsx` (PaySetupModal); `mobile/lib/chat/riders_page.dart` (_PaySetup) | Yes (web) |
-| Turning on deliveries has no way back on the page: once on, the card is gone | `web/src/pages/Dispatch.tsx` (StorefrontDeliveries) | Read only |
-| A rider with nothing on who sends `my deliveries` or `jobs` in WhatsApp is not told "you have no delivery now". They get "This chat sends you updates from Ada's Kitchen. Send STOP to stop the latest one." or "To chat with Ada's Kitchen, open …", or no answer. STOP would end their deliveries | `api/dispatch.go` (the rider's words answer only while a delivery is open) | Yes |
-| When an order waits because a rider holds too little of the goods, sending them the rest and their "It arrived" does not offer the order to them. It goes on waiting until somebody presses **Offer to a free rider** on the order, and nothing says so | `engine/dispatch/dispatch.go:530`; `engine/riderstock/riderstock.go:177` | Yes |
-| A code has no **Change**. Typing the same word again under **Add a code** replaces the old one at once, with no warning: its limit and last day are lost and a code that was off is on again | `web/src/pages/DeskMore.tsx:232`; `engine/desk/codes.go:62` (ON CONFLICT DO UPDATE) | Yes |
-| The window that gives the link and the secret says "with the E-commerce guide, which says how an order is sent", with no link to it. An owner cannot find that guide from the app | `web/src/pages/DeskMore.tsx` (AddHook) | Yes |
-| A source's name cannot be changed, and two long names that begin alike give one word: the second takes the place of the first with no warning | `engine/desk/profit.go:537-609` | Read only |
-| A code with a limit is counted when the order is sent, not when it is delivered, so orders that nobody has called yet can use a code up. It comes back when they are cancelled, but the page says **Used up** meanwhile | `engine/storefront/discount.go:73`; `engine/desk/codes.go:45` | Yes |
+| Orders sent while **E-commerce** is off never reach the desk, even after it is on again; they must be accepted on **Orders**. Left: moving them back safely is a new feature. The page that turns it off says what stops | `api/desk.go`; `engine/desk` | Yes |
+| A business that rides for others but did not tick **I deliver for other businesses** has no **Availability** on the web, and the phone shows it **Orders** in place of **Deliveries**. Nothing says why. Left: the tick is also what lists them for others to find, so it cannot be set for them | `api/auth.go`; `mobile/lib/main.dart`; `web/src/lib/tools.ts` | Yes (web) |
+| On the phone, Riders, Deliveries and Pay riders are on no tab or menu. They open only from the **Deliveries** tile of the morning summary, from **Add a rider** while giving an order, or from a spoken answer. Left: where they belong is part of the app's layout | `mobile/lib/main.dart`; `mobile/lib/chat/taskiem.dart` | Read only |
+| Weekly pay cannot be turned off on **Pay riders**; only the day and time change. (Nothing is paid without the owner's yes.) Left: the server has no way to stop it from there | `web/src/pages/Dispatch.tsx` (PaySetupModal); `mobile/lib/chat/riders_page.dart` | Yes (web) |
+| Turning on deliveries has no way back on the page. Left: orders with a rider would need finishing first | `web/src/pages/Dispatch.tsx` (StorefrontDeliveries) | Read only |
+| An order that waits because a rider holds too little of the goods is not offered by itself when the rest arrives. (The notice now says to press **Offer to a free rider**.) Left: offering again by itself is a new step | `engine/dispatch/dispatch.go`; `engine/riderstock/riderstock.go` | Yes |
+| A code with a limit is counted when the order is sent, not when it is delivered, so orders nobody has called yet can use it up. Left on purpose: else more buyers than the limit could use it. The page now says so | `engine/storefront/discount.go`; `engine/desk/codes.go` | Yes |
 
 ### Something said or shown is wrong, or hard to understand
 
 | Problem | Where | Tried |
 | --- | --- | --- |
-| When a buyer sent the same order twice and one is confirmed, they get "Your order AD-… is confirmed" and, in the same minute, "Sorry, we cannot take your order AD-…" for the other, with no word that it is the duplicate. | `engine/desk/desk.go` ClosePairTx; `templates/library/ecommerce-order.json` | Yes |
-| A buyer paying a commitment fee reads "The rest, ₦9,500 of ₦10,500, is paid when it is ready." and, on the next line, "You pay the rest, ₦9,500, when it is delivered." The two do not agree. | `engine/publicweb/status.go:694` | Yes |
-| **Add a member with the Sales person role**, shown when nobody works the desk, opens Secrets & settings, where nobody can be added. The right pages are Staff, and Members & keys. | `web/src/pages/Desk.tsx:421` (`/settings`) | Yes |
-| The Desk on the phone does not refresh itself, unlike the web. A sales person who leaves it open sees no new order until they tap **Refresh**. | `mobile/lib/app/sales_desk.dart` | Read only |
-| After **Block this number** on an order, the **Blocked numbers** list on the same page does not show the new entry until the page is loaded again. | `web/src/pages/Desk.tsx` DeskBlockedList | Yes |
-| The blocked list cannot tell its entries apart. A number typed in shows only "Blocked by its number" and the time. The server takes a note, but the page has no box for one. | `web/src/pages/Desk.tsx` DeskBlockedList; `api/desk.go` blockDeskPhone | Yes |
-| Blocking a number that is on the list already says "Blocked", and nothing new shows. | `engine/desk/desk.go` BlockHashTx | Yes |
-| Turning **E-commerce** off lists the same workflow twice in the warning: "Orders from the desk (Give the order to a sales person)". | `engine/areas` Affected; `web/src/pages/Areas.tsx` | Yes |
-| The row's button still says **Open and call** on an order put aside until another day. | `web/src/pages/Desk.tsx` | Yes |
-| The approval of a riders' payout shows raw rows ("Accounts 1", "Riders 1", "NGN 2000") and does not say how much cash was taken off | `web/src/pages/Approvals.tsx` | Yes |
-| A cashier and a shift manager see **Confirm, pay the fee** and **Paid in cash** on a delivered order; pressing either is refused with "You do not have access to this." | `web/src/pages/Dispatch.tsx` (OrderDelivery) | Yes |
-| A cashier and a shift manager who open Riders see **Add a rider**, **Change**, **Send the link again**, **Retire** and **Pay riders**, all of which are refused only after pressing | `web/src/pages/StorefrontRiders.tsx` | Yes |
-| A shift manager and a cashier see **How orders are offered** on the web's Deliveries page; it is refused only after they open it (the phone hides it) | `web/src/pages/Dispatch.tsx` (StorefrontDeliveries) | Yes (the button, and the server's 403) |
-| An order the business marked paid in cash reads "Delivered, paid by transfer at the door" on its page | `web/src/lib/dispatch.ts` (delivery steps); `engine/dispatch/dispatch.go` | Yes |
-| A buyer who uses a code never sees what it took off. The form still says "Total: ₦7,000" when they press **Send order**, and the order's page then says Subtotal ₦6,000, Delivery ₦1,000, Total ₦6,400, with no line for the code. The sum looks wrong to the buyer and to the sales person | `engine/publicweb/templates/shared/shop.html:208`; the order's page (`/o/`) | Yes |
-| An order that was closed as "the same order again" is counted among the cancelled ones and lowers the confirmed and delivered rates, though the buyer took the goods | `engine/desk/profit.go:890` | Yes |
-| When an order cannot go to a rider who is short of goods, the notice is titled "No rider took AD-… to Yaba", though no rider was asked | `engine/dispatch/dispatch.go:725` | Yes |
-| After a file is refused, the red message stays on the page when the next file is brought in well: "3 orders brought in" shows together with "the file is not a CSV…" | `web/src/pages/DeskMore.tsx` (DeskInbound) | Yes |
-| Orders with no name for their source show the plain words `file`, `plain` and `woocommerce` to the owner ("From plain"), in place of the name the owner gave the link ("My website form") | `api/desk_inbound.go:44-45`; `web/src/lib/desk.ts:193` | Yes |
-| The card of a delivery in a rider's conversation shows **Delivered** at the door of an order that is not paid, and pressing it is refused with "take the payment first". The delivery's own page has **Cash received** | `mobile/lib/chat/order_view.dart`; `web/src/components/ChatToolForms.tsx` | Read only |
+| Orders from other tools are now named "WooCommerce", "Another website or tool" or "A file", but not by the name the owner gave the link ("My website"), so two WooCommerce shops are one line on Profit. Left: the order does not keep which link brought it in a form Profit reads | `engine/desk/desk.go` (OutsideSources); `engine/storefront/outside.go` | Yes |
 
 ## Found while writing the Payroll pages
 
-On 31 December 2026 the web and chat steps on the 15 Payroll pages were tried in demo businesses, joined to a stand-in for Payrolla. Phone steps, Telegram, Slack and the morning warnings were read in the code. 32 faults were fixed and are not here: among them a payroll that nobody was asked to approve again after it was sent back, a pay change that wiped the split and turned pension on, a wrong year prepared at once, a bonus given to the first person by mistake, an admin who could disconnect Payrolla with nobody told, and a sales person who could not see their own pay.
+Gone over again on 31 December 2026, in the code, with tests against the stand-in for Payrolla. Only what is left is here.
 
 ### Money can go wrong
 
 | Problem | Where | Tried |
 | --- | --- | --- |
-| A payment the bank returned can't be sent again anywhere in Taskiem, and nothing on the page says what to do next. The person's line says only "Returned by the bank", and the payroll stays **Partly paid** for ever. The message about it also comes as "1 not paid", with nothing to press. | `api/payroll_payment.go`, `web/src/pages/PayrollRun.tsx`, `mobile/lib/chat/payroll_run.dart` | Yes |
-| A deduction is taken off before tax, so an advance of ₦20,000 paid back takes less than ₦20,000 from the person's pay (₦18,600 with the stand-in Payrolla). The sheet does not say so | `web/src/pages/PayrollRun.tsx`, `mobile/lib/chat/payroll_run.dart` | Yes |
-| The wallet warning on a payroll counts only that payroll. With others approved or locked and still to be paid from the same Payrolla wallet, each page can say there is enough. The morning warning adds them together. | `api/payroll_runs.go:424` | Read only |
-| The chat promises "The bank's name for the account shows before you save" (and the card says "checked with the bank before you save"). When Taskiem can't look names up itself (no Taskiem wallet), the form shows the name only after the person is already added, and a first account is not held for approval. So a wrong account is seen only once it is live | `engine/lang/messages/en.json` payroll.staff.add_form; `web/src/pages/PayrollTeam.tsx` AddSheet | Yes |
-| A business with more than 500 employees in Payrolla cannot link the rest: only the first 500 are read, and nothing on **Staff in Payrolla** says so | `api/payroll.go:336` (payrollaEmployees) | Read only |
-| **Staff not in Payrolla** lists everybody not linked, also those who are already on the payroll. **Add to payroll** beside them invites a second entry, and is stopped only by the same phone number | `api/payroll_team.go` staff list; `web/src/pages/PayrollTeam.tsx:558` | Yes (Tunde, Sade, Dayo listed); double entry read only |
-
-### Someone who should be told is not
-
-| Problem | Where | Tried |
-| --- | --- | --- |
-| Nobody is told when a payroll is approved in Taskiem, only when it is approved in Payrolla. Where one person approves and another is to lock it, the second hears nothing, and an approved payroll that is not locked pays nobody. No warning is sent as pay day comes near for a payroll that is still waiting for approval or not locked. | `api/payroll_runs_chat.go` (`payrollaRunHeard`), `api/payroll_payment_chat.go` (`payrollFundsFor`) | Yes (no message on approving); Read only (pay day) |
-| When every payment of a payroll fails (**Failed**), nobody seems to be told: the messages after paying are only for "paid" and "partly paid". (**Pay the failed ones again** is offered now) | `api/payroll_payment_chat.go` | Read only |
-| The reason typed when a new salary account is rejected is not shown to the employee, or to whoever asked in Taskiem. The employee is told "Ask your employer why." | `api/payroll_team_heard.go` | Read only |
-| When none of the approvers has linked their Payrolla account in Taskiem, nobody is told in Taskiem that an account change waits | `api/payroll_team_heard.go:134` | Read only |
-| When an approver is unlinked by the owner, that person is not told. They find out when they next try to approve | `api/payroll_connect.go` (payrollApproverUnlink) | Yes |
-| **Disconnect** on Payroll settings always forces it, so automations of the business that use Payrolla stop with no warning, where **Connections** warns | `web/src/pages/PayrollSettings.tsx:177` (`?force=true`) | Read only |
+| A payment the bank returned can't be sent again from Taskiem, so the payroll stays **Partly paid**. Left: Payrolla has no way to send a returned payment again. The page and the message now say so, and what to do: check the account under Team and ask Payrolla. | `api/payroll_payment.go`, `connectors/payrolla` | Yes |
 
 ### A page or an answer says something wrong, or leaves you stuck
 
 | Problem | Where | Tried |
 | --- | --- | --- |
-| **Link my Payrolla account** is offered beside every free person in Payrolla's list, not only the one who looks like you. One who cannot approve (an Admin) can be linked: it works, says nothing, and then the person can approve nothing in Taskiem and must unlink to put it right | `web/src/pages/PayrollSettings.tsx:300` (mayLink); `api/payroll_connect.go:473` | Yes |
-| Somebody whose role has only "Prepare payroll" is shown **Payroll settings** at the bottom of Payroll on the web, but it answers "You do not have access to this." They can still get the setup by typing `payroll settings` | `api/server.go:1091`; `web/src/pages/Payroll.tsx` (the rows); `web/src/pages/PayrollSettings.tsx` | Yes |
-| Tax and pension says "Payroll isn't connected right now. The owner has been told." to staff of a business that never connected Payrolla: nobody was told anything | `web/src/pages/PayrollSchedules.tsx:38`; `api/payroll_reports.go` | Yes (state made by SQL) |
-| Payrolla's first refusal, for a business connected in one step, says "Payrolla no longer accepts the key: make a new one in Payrolla, Settings → Connected apps, and reconnect it in Taskiem." There is no key to make. Opened again, the page says it is not connected | `api/payroll.go` (the refused-key words) | Yes |
-| On the phone, Payrolla cannot be disconnected at all, and nothing says it is done on the web | `mobile/lib/chat/payroll_settings.dart` | Read only |
-| Payroll settings has no **Disconnect Payrolla** when Payrolla was connected with a key, or when the connection has ended: only **Reconnect Payrolla**. The owner must know to go to Build, Connections | `web/src/pages/PayrollSettings.tsx:112` (ConnectionSection) | Yes |
-| Somebody with no passkey who presses **Show PINs** reads "you have no passkey; add one under Account", with no button to it | `web/src/pages/PayrollSchedules.tsx`; `web/src/lib/` (stepUpAssert) | Yes |
-| Somebody who may see payroll but is not the owner gets a **Connect Payrolla** button on the Payroll page (web and phone), which leads only to "Ask the owner to connect Payrolla." | `web/src/pages/Payroll.tsx:84`; `mobile/lib/chat/payroll_page.dart:267` | Read only |
-| After connecting, or after saying no in Payrolla, the notice stays on Payroll settings each time the page is reloaded, because the address keeps it | `web/src/pages/PayrollSettings.tsx` (`linked`, `error` in the address) | Read only |
-| Payroll settings does not say **Test** for a practice Payrolla that was connected with a key; only the Payroll page does | `web/src/pages/PayrollSettings.tsx:140` (state key) | Read only |
-| Somebody with no payroll right who types `payroll settings` in the Taskiem chat reads "Sorry, I did not understand that." instead of being told it is not theirs to see | `api/payroll_reports_chat.go` | Yes |
-| When only the setup fails to load, Payroll settings says "Payrolla didn't take that. Try again in a minute.", words for something the person sent, though they only opened a page | `api/payroll_connect.go` (payrollaSays) | Yes |
-| On the web, **Staff in Payrolla** never says that employees in Payrolla are linked to nobody, or how many staff are linked; the phone does | `web/src/pages/Payroll.tsx` (staff page) | Yes |
-| `pension schedule for blah` in chat answers "Say which month, for example: prepare december payroll", the words of another task. `tax and pension`, the page's own name, is not understood at all | `api/payroll_reports_chat.go` | Yes |
-| **Show PINs** is offered, and asks for a passkey, when nobody in the pension schedule has a PIN on file. After it the page looks the same | `web/src/pages/PayrollSchedules.tsx` (reveal) | Yes |
-| The web's **Tax and pension** never adds up what is still to pay; the phone does | `web/src/pages/PayrollSchedules.tsx` | Yes |
-| **Reject** opens its sheet and takes the whole note before saying "Link your Payrolla account first". | `web/src/pages/PayrollRun.tsx` | Yes |
-| Once an owner takes payroll away from somebody, the web tells them "An owner can give it to you, under Team". The menu has **Members & keys** and **Staff** under Team, and neither is named. | `web/src/pages/Payroll.tsx` | Yes |
-| Whoever asked for a new salary account with only payroll.prepare cannot take it back, and an employee cannot withdraw their own from My pay | `api/payroll_team.go` (reject needs payroll.approve); `web/src/pages/PayrollTeam.tsx` | Yes (no button for either) |
-| A role with only payroll.approve is shown **Team** at the bottom of Payroll on the web, but the page says "You do not have access to this". In chat the same person gets everybody's names from "payroll team", with a link that does not open | `web/src/pages/Payroll.tsx`; `api/chat_office_find.go:70`, `:1189`; `api/payroll_team.go` | Yes |
-| A monthly pay over ₦100,000,000 is refused with "Give their monthly pay.", as if nothing was typed | `api/payroll_team.go` teamPayIn.clean | Yes |
-| Monthly pay on the payroll forms does not take "80k" ("Give their monthly pay."), though Pay people and the chat do | `web/src/lib/payrollteam.ts` addBody | Yes |
-| A first or last name, the basic, housing and transport parts and the pension choice can be changed on the web but not on the phone, and the phone does not say so | `mobile/lib/chat/payroll_team.dart` PayrollChangeSheet | Read only |
-| The phone's staff page has no **Add to payroll**; the web's has | `mobile/lib/chat/team_pages.dart:923` | Read only |
-| WhatsApp and web chat do not understand "my pay" alone, though the menu item is called My pay; only "open my pay" works | `api/chat_office_find.go:71` | Yes |
-| Somebody whose only role is the gate role cannot see My pay anywhere: the gate's phone is shared by whoever is at the gate, so their pay is kept off it on purpose. They need another way to see it. **The user must decide** | `api/desk.go` (ownPayAllowed), `api/schools.go` (gateAllowed) | Yes |
+| Somebody without a right reads "An owner can give it to you, under Team". The menu has **Members & keys** and **Staff** under Team, and neither is named. Left: it is one sentence shared by every page and quoted in about 70 help pages of all areas, so it must be changed everywhere at once. | `web/src/ui.tsx:51`; `mobile/lib/api/transport.dart` | Yes |
+| Whoever asked for a new salary account with only payroll.prepare cannot take it back, and an employee cannot withdraw their own from My pay. Left: Payrolla takes a rejection only from a linked approver. A newer request takes the place of the older one. | `api/payroll_team.go` (reject needs payroll.approve) | Yes |
+| **Reject** on an account change takes the whole note before it says "Link your Payrolla account first". A payroll's Reject now says it first; this one does not yet. Found on 31 December. | `web/src/pages/PayrollTeam.tsx` RejectSheet; `mobile/lib/chat/payroll_team.dart` PayrollRejectSheet | Read only |
+
+### For the user to decide
+
+| Question | Where | Tried |
+| --- | --- | --- |
+| Staff whose only role is the gate role cannot see My pay, because the gate's phone is shared. How should they see their pay? 1. As now: the employer gives them the payslip as a PDF or a link. 2. In their own WhatsApp chat with Taskiem, when they type `my payslip`, with a link that opens for them alone. 3. On the gate's phone, behind a PIN of their own. I would choose 2: nothing shows on the shared phone, and nobody must ask. | `api/desk.go` (ownPayAllowed), `api/schools.go` (gateAllowed) | Yes |
 
 ## Found while writing the Voice pages
 
-On 30 and 31 December 2026 the web and chat steps on the 12 Voice pages were tried in demo businesses, with a stand-in for the speech company. Phone steps were read in the code and in the app's test pictures. **Tried** says which. The worst were put right first and are not listed.
+On 30 and 31 December 2026 the web and chat steps on the 12 Voice pages were tried in demo businesses, with a stand-in for the speech company. Phone steps were read in the code and in the app's test pictures. On 31 December 2026 the list was gone over again: what is below is what is left. **Tried** says whether each fault was seen happening or read in the code.
 
-### Money, a private word or a recording is not where it should be
+### For the user to decide
 
-| Problem | Where | Tried |
+| Question | Choices | What I would choose |
 | --- | --- | --- |
-| **Money, needs a decision.** Cash that is short cannot be written down as what it was. Taskiem now refuses to record the full amount after "short" and the business is told, but an order is either paid or not: the ₦9,000 the rider holds is on nobody's record until the business records the order as paid, and then it is all of it. | `engine/dispatch/dispatch.go` (Cash), `engine/storefront` | Yes |
-| A PIN said in a voice note in the Taskiem chat itself is left out of the words, but the recording stays on that note until its keeping time. (In Voice, and on WhatsApp and Telegram, the recording is deleted or never kept.) | `api/whatsapp_voice.go`, `api/chat_voice_note.go` | Read only |
-| Say "Femi paid me 1,000 cash" and the customer gets an SMS receipt at once ("Ada's Kitchen: We received N1,000 for invoice INV-0004…"). Undo sends a second SMS ("Receipt RCT-2026-0002 was voided: the payment was undone."). The first-time note now warns of it. A name or an amount heard wrong reaches the wrong customer before anybody can look. | `api/voice_commands.go` (owe.paid is done at once), `web/src/voice.tsx` VoiceIntro, `mobile/lib/voice/voice_mic.dart` showVoiceIntro | Yes |
-| A school payment said by voice is recorded at once with a receipt ("Cash ₦5,000 from Tunde Bello (JSS 1 A) recorded… Receipt RCT-2026T1-0003.") and has no Undo at all. The first-time note now says so. | `api/voice_undo.go` | Yes |
-| With voice off, the settings page shows **Answer their own questions at once** as off ("Off while voice is off for the business") and it cannot be moved, but a customer who types "where is my order" on WhatsApp is still answered at once. An owner who thinks it is off is wrong, and must turn voice on to turn it off. | `api/voice_customers.go:424` (`set.on` is not looked at), `mobile/lib/voice/voice_customers.dart:693`, `web/src/pages/Voice.tsx` | Yes |
-| On WhatsApp the question about cash has no **Type it** or other amount, only "all of it" and the amount said as short. | `api/voice_riders.go` (`riderWords`) | Yes |
+| Where should cash that is short be written down? Taskiem refuses to record the full amount after "short" and the business is told, but an order is either paid or not: the ₦9,000 the rider holds is on nobody's record until the business records the order as paid, and then it is all of it (`engine/dispatch/dispatch.go` Cash, `engine/storefront`) | 1. Nowhere, as now: the business settles it with the rider. 2. Record what the rider holds against the rider, and leave the order not paid. 3. Let an order be part paid, with the rest still owed by the customer | 2 first: it is the smaller work, and the money is on somebody's record the same minute |
+| Should a payment that was only heard go into the books, and tell the customer, at once? "Femi paid me 1,000 cash" sends Femi an SMS receipt at once, and Undo sends a second one. A school payment is recorded at once with a receipt and has no Undo at all. A name or an amount heard wrong reaches the wrong person before anybody can look (`api/voice_commands.go` owe.paid, `api/voice_undo.go`) | 1. At once, as now: the first-time note warns of it. 2. Always wait for a tap when it tells a customer or makes a school receipt. 3. Record at once, but hold the message for 10 minutes, so that Undo tells nobody | 2: one tap, and no wrong receipt goes out |
+| May the voice change the amount of a payment that waits ("no, 2,400")? It now says that it cannot, and what to do (`api/voice_follow.go`) | 1. No, as now. 2. Yes: a new payment takes the old one's place, and the old one is cancelled. It still needs the PIN | 2: nothing is paid without the PIN, and only one is left to pay |
 
 ### Something said is lost, or nobody is told
 
 | Problem | Where | Tried |
 | --- | --- | --- |
-| Goods from a saved supplier lose the supplier: "received 3 bags of onions from Mama Risi at 30,000" says "I did not follow "Mama Risi"", then only adds to the stock. "what am I owing Mama Risi" then answers "You owe Mama Risi nothing that I know of." With "for 90,000" in place of "at 30,000" it offers a new product called "onions from Mama Risi". | the goods words, `api/voice_commands.go` | Yes |
-| A voice note saying "note …" in the Taskiem chat on the web is not kept as a note. "note the plate supplier go come on Saturday" was answered "About Suppliers. What would you like to do?". The microphone keeps the same words | `api/whatsapp_voice.go`, `api/chat_voice_note.go` | Yes |
-| "Tell someone to call the caterer" asks "Who is it for?"; the answer "Sam" is then kept as a note, "@Sam call the caterer", and no task is made | `api/voice_ask.go` (the answer is joined to the words) | Yes, before the fixes |
-| "Coke remain 30 bottles" and "Kemi's order is on the way" are quietly kept as notes. Nothing asks whether to count the stock or move the order. | `api/voice_everyday.go` | Yes |
-| An order said in a voice note in the Taskiem app ("I want 2 jollof rice, I will pick it up") makes no card for staff, though the same words on WhatsApp do. The settings page says "An order or a promise to pay waits for your tap", and does not say that this is only on WhatsApp. The customer sees "Not a question about your orders or invoices". | `api/voice_customers.go:1251` (`doorVoice` reads no order) | Yes |
-| An order and a question in one voice note: "is my order ready? I want 2 jollof rice" is answered about the old order and no order card is made (with no AI reader here), so the new order can be missed. | `api/voice_customers.go:478` | Yes |
-| "Emeka is not picking his phone", "the customer refused it" and "could not deliver, customer has no money" are kept as notes or not understood. A rider cannot say that a delivery failed. | `api/voice_riders.go:109` | Yes |
-| "AD-T7HDWF delivered, ₦10,500 cash recorded · Tola told", but no "is delivered" message went to Tola's number. She had had five messages that day for two orders. Two other customers got theirs. The rider and the business are told that she was told. | `engine/dispatch/dispatch.go:1644` (a refused message is only written in the log) | Yes; the reason is read only |
-| A rider on WhatsApp may send about 10 voice notes, then one every 30 seconds. After that each is answered "You have sent several voice notes just now. Please type your message.", and the step said is lost. A rider with three deliveries can reach it. | `api/voice_riders.go:1150` | Yes |
-| The business's order shows the whole of what was read again after an answer: "delivered tola's, ad-t7hdwf AD-T7HDWF collected 9000 short", which the rider never said. | `api/voice_riders.go` (`voiceRiderAnswered`) | Yes |
-| A parent who asked in the school's WhatsApp chat is told of their recorded promise by SMS, not in the chat, and with the admission number in place of the child's name. | `engine/schools` (`PlanDecidedAfter`) | Yes |
+| Goods said to come from a saved supplier, with no open order to them, go into the stock only: "received 3 bags of onions from Mama Risi at 30,000" does not write down that Mama Risi is owed. (The name of the goods and the price of each are right now.) Left: needs a way to keep goods bought without an order. | the goods words, `api/whatsapp_purchases.go` | Yes |
+| "Kemi's order is on the way" is quietly kept as a note. Nothing asks whether to move the order. Left: needs a new command for the business's side of a delivery. | `api/voice_named.go` | Yes |
+| An order said in a voice note in the Taskiem app ("I want 2 jollof rice, I will pick it up") makes no card for staff, though the same words on WhatsApp do. The settings page now says that this is only on WhatsApp. Left: needs a new part, orders read from app chats. | `api/voice_customers.go` (`doorVoice` reads no order) | Yes |
+| A parent who asked in the school's WhatsApp chat is told of their recorded promise by SMS, not in the chat, and with the admission number in place of the child's name. Left: on purpose, a text shows no child's name (decision 0039). | `engine/schools` (`PlanDecidedAfter`) | Yes |
 
 ### Someone gets stuck, or has to go somewhere else
 
 | Problem | Where | Tried |
 | --- | --- | --- |
-| A first debt said for a new customer can never be finished with the buttons. "Chidi Okafor owes 20,000": press Someone new, it asks how long customers get to pay; press 14 days, and it answers "That is not a phone number I can use" and asks who Chidi is again, round and round (a business that has not yet set how long customers get to pay) | `api/voice_ask.go` voiceAnswer (the pay-time answer is given to the phone question) | Yes |
-| "invoice Femi 2 cakes at 5,000 and delivery 1,500", with Femi new, asks "How much?" though both amounts were said. What Taskiem lacks is Femi's phone number, and only the smaller words say so. | `api/voice_ask.go` | Yes |
-| "run Orders", with an automation called Orders, answers about another one: "Orders from the desk needs inputs that cannot be entered here yet." | `api/chat_office_find.go` | Yes |
-| Two customers called Kunle: "accept Kunle's order" asks "Which order do you mean?" with four answers that read "AD-78HN2Q · Kunle · 1 × Parfait", "AD-SU94NK · Kunle · 1 × Parfait"… Nothing tells them apart: no family name, time or amount. | `api/voice_named.go` | Yes |
-| "remove 2 crates of coke" is not understood, typed or said ("used", "lost" and "spoilt" are). Nothing is changed. | `api/stock_words.go` | Yes |
-| A payment's amount cannot be changed by voice ("no, 2,400"). It now says so and what to do. Whether a new payment should take the old one's place needs a decision. | `api/voice_follow.go` | Yes |
-| "give Bayo 5k", "send 15 hundred to Mum" and "did I send 5k to Bayo?" are not understood. | the payment words | Yes |
-| The bank offered for an account number can be one the wallet does not pay to: "Signature Bank" was the only likely bank for 0123456783, and choosing it is answered "your Taskiem wallet does not pay to Signature Bank by that name: choose the bank from its list." | `api/pay_ask.go` (`payLikelyBanks`) | Yes, with the demo's short list of banks |
-| On WhatsApp and Telegram a question shows two answers at most, and nothing says there are more: airtime shows ₦100 and ₦200, of five amounts. | `api/voice_chat.go` (`voiceChatWordsOf`) | Yes |
-| "pay Bayo 5k and Mum 2k" is asked "Who is bayo?", though Bayo is saved. Two whole sentences ("send 5k to Bayo and send 2k to Chidi") work. | the payment words | Yes |
-| "transfer 5000 to Bayo's account" asks "Who is Bayo's account?", though Bayo is saved. | the payment words | Yes |
-| "Which DStv bouquet?" answered in words ("compact") is refused: "tap one of the choices". WhatsApp tells people to answer in words or a voice note, and shows only two of the bouquets. | `api/voice_commands.go` (`voiceAnswer`) | Yes, from the app; WhatsApp's words seen for other questions |
-| A rider's question that was never answered ("Which one did you deliver?") stays on top of Deliveries and of every single delivery, also for orders delivered since. After an hour of work there were seven. | `web/src/pages/RiderDeliveries.tsx`, `mobile/lib/chat/deliveries_tab.dart:263` | Yes on the web |
-| On Telegram "Which one did you pick up?" lists the deliveries with no buttons and does not say how to answer. The rider must say or type the whole thing again with the number. | `api/voice_riders_buttons.go:109` | Yes |
-| After accepting, a rider on WhatsApp can say "I can't take it" and give the delivery back. The same words in the app are refused with "Not now: the offer for AD-8XT9GF has passed", which is not the reason, and nothing says to call the business. | `api/voice_riders.go`, `engine/dispatch/linked.go` | Yes |
-| Questions in people's own words miss and give a menu: "what is low in stock", "who is free among my riders", "what did you record last". | the everyday words, `api/voice_everyday.go` | Yes |
-| "open voice" on WhatsApp replies "Here is Voice." with no link or button. | the chat's reply for a voice "open" | Yes |
-| **Change it** on a school reminder looks as if it changes the message, but opens the words that were said ("remind the Ezes"). The message itself can't be changed. Putting "remind Ebube Eze" there, a child on the roll, gave "Nobody owes in Ebube Eze, so there's no one to remind.", with the held reminder gone. | `web/src/pages/Voice.tsx` (reminder), `mobile/lib/voice/voice_school.dart` | Yes (web); read (phone) |
-| An invoice's "Notes about …" link shows only for some customers (a linked business; not for an ordinary customer or a debt), and it says "Notes about the customer" with no name | `web/src/pages/Invoices.tsx:1826`; `mobile/lib/chat/invoices_page.dart:919` | Yes (web) |
-| The phone does not offer About or Join on something kept with nothing to do; the web does | `mobile/lib/voice/voice_command.dart` | Read only |
-| A business with no wallet that says "buy 500 MTN airtime …" is told "Airtime and data aren't available on Taskiem yet: nothing was bought." It is available, once they turn on Receive money with Taskiem. | `api/bills_buy.go:901` | Yes |
-| On the web's payment box, the button says only **Pay ₦700**; a person with no passkey and no PIN learns it after pressing: "Paying needs a passkey: add one under Account first." | `web/src/pages/VoicePay.tsx` | Yes |
-| **Change** is on a purchase (airtime, light) on the phone but not on the web. On the phone it opens an empty form: the number and amount heard are not carried over. | `web/src/pages/VoicePay.tsx:263`, `mobile/lib/voice/voice_pay.dart:396` | Web yes, phone read only |
-| A customer who types `DELETE` with no voice note kept gets no answer; the word goes to the business as a message. | `api/voice_customers.go:1448` | Yes |
+| "did I send 5k to Bayo?" is not understood. Left: needs a new answer about one person's payments. | the payment words | Yes |
+| A school reminder's message can't be changed before it goes, only the words that were said. The button now says so: **Change what I heard**. Left: needs a new screen for the message. | `web/src/pages/Voice.tsx`, `mobile/lib/voice/voice_school.dart` | Yes (web); read (phone) |
+| On the web's payment box, the button says only **Pay ₦700**; a person with no passkey and no PIN learns it after pressing: "Paying needs a passkey: add one under Account first." Left: the server must first say how this person can confirm. | `web/src/pages/VoicePay.tsx` | Yes |
+| **Change** is on a purchase (airtime, light) on the phone but not on the web. On the phone it opens an empty form: the number and amount heard are not carried over. Left: needs a form that opens filled in, on both. | `web/src/pages/VoicePay.tsx:263`, `mobile/lib/voice/voice_pay.dart:396` | Web yes, phone read only |
+| An invoice's "Notes about …" link shows only for some customers (a linked business; not for an ordinary customer or a debt), and it says "Notes about the customer" with no name. Left: the invoice must first say which customer it is, without showing a number that is hidden from this person. | `web/src/pages/Invoices.tsx:1826`; `mobile/lib/chat/invoices_page.dart:919` | Yes (web) |
+| A customer who types `DELETE` with no voice note kept gets no answer; the word goes to the business as a message. Left: on purpose, it can be a word for the business. | `api/voice_customers.go:1448` | Yes |
 
 ### Something said or shown is wrong, or hard to understand
 
 | Problem | Where | Tried |
 | --- | --- | --- |
-| "open orders" by voice shows a big figure ₦9,500: the first order's price, taken from the list, not a total. A person may read it as all the open orders. | `api/voice_v2.go` voiceAnswerFrom | Yes |
-| A sale said by voice links to the whole Stock page under **See what it recorded**, not to that sale. | `web/src/pages/Voice.tsx` | Yes |
-| A run is asked about as a message: the web's title is **Message to check**, with "Send this?" and "Will be made when you send" over **Run** and "Nothing runs until you tap Run." It also says "Reply yes to start it or cancel." and "in prod". The phone has the title **Run to check**. | `web/src/pages/Voice.tsx`, the line in `api/automation_words.go` | Yes |
-| After **Send** on "remind everyone who owes me", saying it again the next minute offers the same people again and does not say they were just reminded. | the debtors' reminder words | Yes (offered; not sent a second time) |
-| Refusals typed in chat about tables and products still show words from inside the program: "it takes table.edit", "needs table.edit". Those met by voice for stock and debts are reworded. | `engine/lang/messages/en.json` (`wa.tables.*`, `wa.shop.*`) | Read only |
-| The switch Remind me in the evening is worded for one person ("me") but turns the reminder on or off for everybody in the business | `web/src/pages/Voice.tsx` voice settings; `mobile/lib/voice/voice_settings.dart` | Read only |
-| Names I listen for shows staff first names to a cashier as none, only riders, with a count that is not the business's (3 of 8), so it does not show what is really sent | `api/voice_v2.go` voiceNames | Yes |
-| Voice settings says "Use your voice … for everyone in the business", but a sales person who works only the order desk has no microphone and no Voice page | `web/src/pages/Voice.tsx` voice settings; `api/areas.go` | Yes |
-| Languages says of Pidgin "Beta: more waits for you to check", but a sale said in Pidgin is recorded at once like English | `web/src/pages/Voice.tsx` languages page; `mobile/lib/voice/voice_settings.dart:622` | Yes |
-| A sale said in Yoruba, Hausa or Igbo with "moi moi" is read right, then asks "I took that as “sold 2 moi for ₦3,000 cash”. I don't know the word “moi”." over the right item, which makes a person doubt it | `api/voice_tongues.go`; `engine/understanding/tongues` | Yes |
-| Somebody who may not see customers (a viewer) is offered Join it, A customer, and only told "Nothing found." for everyone, not that their role cannot | `web/src/pages/Voice.tsx:1412` JoinModal | Yes |
-| Typing by voice: "full stop new line please…" said without a pause writes the words "New line please…". The hint under the box says only to say “new line”, not to pause | `engine/voice/marks.go`; hint in `web/src/voiceType.tsx` | Yes (with words given by the demo, not a real voice) |
-| What is made from a note by typing says "The recording is no longer kept.", though it never had one and the note's own recording is still there | `web/src/pages/Voice.tsx` player | Yes |
-| A weekday said together with a date ("remind me on Friday 1 January to…") still gives a reminder with the date left inside its words | the chat's reader of reminders | Yes, before the fixes |
-| Voice off, said in chat to an owner: "Turn it on in Settings › Voice, on the web". The phone has it now too: Settings, Voice, Talking to Taskiem | `api/voice_commands.go` voiceOffFor | Read only |
-| After **Nothing to do** cancels a payment said, its voice note still reads "Ready to pay ₦1,100 to Bayo" under What I did. | `web/src/pages/Voice.tsx`, `mobile/lib/voice/voice_command.dart` | Yes on the web |
-| The rider sees two numbers for one delivery: AD-GXHMD7-D on the web's pages, AD-GXHMD7 in what Taskiem answers. | `engine/links/deliveries.go:129` | Yes |
-| The line under an answered voice note repeats the whole answer, with the customer's private tracking link in full, though the answer is the next message in the chat. | `web/src/lib/customervoice.ts:149` | Yes |
-| Asking staff to choose a shop is worded in two ways: **Pick up from** on the web, "Where will they pick it up?" on the phone. The coverage row said the phone has no such choice; it has. | `mobile/lib/chat/customer.dart:1211` | Read only |
-| Deleting a recording is worded in two ways: "Delete this recording?" and **Delete the recording** on the web, "Delete the recording?" and **Delete recording** on the phone. | `web/src/lib/customervoice.ts:222`, `mobile/lib/chat/customer.dart:1099` | Read only |
+| After **Send** on "remind everyone who owes me", saying it again the next minute offers the same people again and does not say they were just reminded. Left: needs a record of who was reminded and when. | the debtors' reminder words | Yes (offered; not sent a second time) |
+| Names I listen for shows staff first names to a cashier as none, only riders, with a count that is not the business's (3 of 8), so it does not show what is really sent. Left: a cashier may not see the team, so the page must first be able to give the number without the names. | `api/voice_v2.go` voiceNames | Yes |
 
 ## Found while writing the People pages
 
-On 30 and 31 December 2026 the web steps on the 14 People pages were tried in demo accounts. Phone steps were read in the code and in the app's test pictures. **Tried** says which. The worst were put right first and are not listed.
+On 30 and 31 December 2026 the web steps on the 14 People pages were tried in demo accounts. Phone steps were read in the code and in the app's test pictures. The list was gone over again on 31 December 2026: what a small, sure change could mend was mended, and only what is left is here. **Tried** says which were seen.
 
 ### Someone gets stuck, or has to go somewhere else
 
 | Problem | Where | Tried |
 | --- | --- | --- |
-| People who have each other's number still cannot find each other by it: **Who can find me by my number** starts as **My contacts**, which means people the other person already added on Taskiem. The words are now true and say to ask for the link; whether the setting should start as something else is a decision. | `engine/people/people.go` Defaults | Yes on the web; phone read only |
-| A person whose only role is **Sales person** (or the gate) and who signs in with an email cannot get to **You** at all, so cannot chat with people, although it is their own account. The desk has no switch, and the server answers "a sales person sees the order desk only". Signing in with a phone number works. | `api/desk.go` confined; `web/src/App.tsx:457`; `mobile/lib/main.dart:913` | Yes on the web; phone read only |
-| **From your contacts** asks for all a person's numbers, then finds nobody for the same reason: it needs both **Find me from contacts** and **Who can find me by my number**, and the second starts closed. The words now say why. | SQL function `taskiem_people_match`; `mobile/lib/chat/people_contacts.dart` | Read only |
-| **Contact info** for somebody you chat with but did not add has no way to add them, on web or phone. The server has none: `POST /v1/me/contacts` needs an `add_token` that only a search by number, a link or contact matching gives, and **Accept** is the only thing that adds a chat partner. It could send an `add_token` with an accepted chat; that is a new way to add, so it was left. | `api/people.go` addContact; `web/src/pages/PeopleChat.tsx` InfoSheet; `mobile/lib/chat/people_chat.dart` PersonInfoScreen | Web yes, phone read only |
-| After **Clear chat** (**Delete this group** on the phone) the group leaves your chats, and no list shows it until somebody writes. An admin who clears it cannot be the first to write, or reach **Group info**, unless they still have its link or address. Hiding is meant (`docs/spec/people-chatting.md`, `TestGroupsHistoryLeaveAndRemove`), so only the words were mended: both questions now say it, and to archive the group instead. Needs a decision: keep a cleared group in the list, or list it somewhere | `api/people_groups.go` (deleteGroupForMe); `web/src/lib/groups.ts` CLEAR_GROUP_WORDS; `mobile/lib/chat/group_info.dart` (deleteGroupFlow) | Yes on the web, before the new words |
-| After you block a member in **Group info** on the web, nothing beside them says so: the row still offers **Block**, and no **Unblock**. You must look in **Blocked people** | `web/src/pages/Groups.tsx` (MemberRow) | Yes |
+| **Contact info** for somebody you chat with but did not add has no way to add them, on web or phone. Left: the server needs a new way to add a person from a chat, and adding lets them see more of you | `api/people.go` addContact; `web/src/pages/PeopleChat.tsx` InfoSheet; `mobile/lib/chat/people_chat.dart` PersonInfoScreen | Web yes, phone read only |
 
 ### Something said or shown is wrong, or hard to understand
 
 | Problem | Where | Tried |
 | --- | --- | --- |
-| A share marked **Paid** and then set back to **Not paid yet** does not say who set it back: nothing is kept of it. In a group, a member sees "Marked paid by someone else", not the name: the server sends only `paid_by_me`. | `api/people_cards.go` splitPaidTx; `api/people_group_messages.go:268` | Read only |
-| With a device's preview turned off, the new notifications (added, let in, someone waiting) read as a new message in a group, which they are not | the push's preview-off words for kind `group` | Read only |
+| A share marked **Paid** and then set back to **Not paid yet** does not say who set it back. (In a group, the name of whoever marked it paid now shows.) Left: nothing is kept of it, so it needs a database change | `api/people_cards.go` splitPaidTx | Read only |
+
+### For the user to decide
+
+1. **Who should be able to find a person by their number, before that person chooses?** **Who can find me by my number** starts as **My contacts**, which means people they already added on Taskiem. So two people who have each other's number do not find each other, and **From your contacts** finds nobody until both change it. The words say so.
+   - a) People who have your number in their phone's contacts, and whose number is in yours (what I would choose; a stranger who tries numbers still learns nothing)
+   - b) Everybody who types the number
+   - c) As now, and people share their link
+2. **May somebody whose only role is Sales person or the gate, and who signs in with an email, open You, their own side?** Now the server refuses them, so they cannot chat with people. Signing in with a phone number works.
+   - a) Yes, their own side only; the business stays as closed to them as now (what I would choose)
+   - b) No, as now
+3. **After Clear chat, where should a group you are still in be?** Now it leaves your chats until somebody writes, and no list shows it. Hiding it was meant, and both questions say so.
+   - a) It stays hidden in your chats, but a list "Your groups" shows it (what I would choose)
+   - b) It stays in your chats, empty
+   - c) As now
 
 ## Found while writing the You pages
 
-On 31 December 2026 the web and chat steps on the 24 You pages were tried in demo accounts, with stand-ins for the banks. Phone steps were read in the code and in the app's test pictures. **Tried** says which. The worst were put right first and are not listed.
+Gone over again on 31 December 2026: what was mended is out. What is left is here, the worst first, each with why it was left. **Tried** says what was seen working and what was only read.
+
+### For the user to decide
+
+| Question | Choices | What I would choose |
+| --- | --- | --- |
+| May a person with no business add a passkey and an email on **You**? Today they cannot. So a payment to a saved account that changed can never be confirmed by them, and they cannot see or correct a saved account's number | 1. Yes, both, in Settings on You. 2. Only a passkey. 3. No: let their PIN and a code to their phone confirm these instead | 1. It is the same check as in a business |
+| May a person change their own name? When the bank says the BVN has another name, only Taskiem's support can correct it, and no wallet opens until then | 1. Yes, until the wallet is open. 2. Yes, always, with a proof and a note to their businesses. 3. No, support only | 1 |
+| "We found 1 order made with your number. Is it yours?" has no **Not mine**. Somebody with a second-hand number sees it for good | 1. Add **Not mine**, and hide those orders from them for good. 2. Add **Not now**, asked again after 30 days. 3. Leave it | 1 |
+| A business or workflows started by mistake cannot be taken away, and stops its owner from deleting their account | 1. The owner may remove one with no orders, money or other people in it. 2. Support removes it when asked. 3. Leave it | 1 |
+| After a business erases somebody, their chat is closed for good, on purpose. May they ever start again? | 1. No, as now. 2. Yes, as a new customer, if the person asks for it | 1 for now |
+| A person who reports a business in Discover never sees its products again, also if the moderators find nothing wrong. They are now told why | 1. For good, as now. 2. Until the moderators close the report. 3. Ask in the report: "Hide this business from me too?" | 2 |
+| "Your own WhatsApp number is switched off" does not tell the owner why. The reason staff write is kept from the owner and from Support on purpose: a test holds it so. | 1. As now: the owner writes to support to ask. 2. Staff write a second line, meant for the owner. 3. Show the owner the staff's own reason | 2. Staff's own words may name somebody who complained |
 
 ### Money, a private word or a check is not where it should be
 
 | Problem | Where | Tried |
 | --- | --- | --- |
-| Removing a PIN, or a phone that pays by fingerprint, asks for no proof and tells nobody. Anybody holding the open phone or computer can do it. | `api/whatsapp_pin.go` (removeWhatsAppPin); `api/fingerprint_me.go` (removeMeFingerprint) | PIN on the web yes, the rest read only |
-| **Privacy.** Opening **Discover** on the phone asks for the person's location before Taskiem says why. The iPhone's own question now names Discover; Android's says nothing | `mobile/lib/chat/market.dart` (MarketPlace), `mobile/lib/chat/discover.dart` (`_loadHome`) | Read only |
-| The notice that somebody asked for a copy of your data goes only to a device with notifications on and to a checked email. A person with neither, which is most who signed up by phone, is told nothing | `api/data_copy.go:131-137` | Yes: as Kemi, nothing was sent |
-| **Businesses that have your number** counts only orders and chats in the app. A business that has your number from WhatsApp or an invoice is not there, and the page does not say so | `api/person_account.go:886-912` | Read only |
-| After the erasure, **Privacy** still says "1 business has your number" and names the business | `api/person_account.go:908` (counts any chat) | Yes |
-| A share card paid from the wallet says "Marked paid by you", not that Taskiem saw the money. Either of them can press **Not paid yet** on it | `web/src/pages/PeopleChat.tsx` (split card), `api/you_pays.go` (settleYouShare) | Yes |
-| A first chat opened from a business's card that a friend shared, or from a link to `/you/chats/new?business=…`, still starts at once with no question. Only Discover asks | `web/src/pages/PersonChats.tsx`, `mobile/lib/chat/people_cards.dart` | Read only |
-
-### Someone who should be told is not
-
-| Problem | Where | Tried |
-| --- | --- | --- |
-| A person whose details a business erased gets no message about it (the chat now says so when it is opened), and their order disappears from **Orders** on You, also one the business has not finished | `api/admin.go:619` (erase), `web/src/pages/YouOrders.tsx` | Yes: AD-6XNRDF, not yet accepted |
-| "Your own WhatsApp number is switched off" does not say why, although staff must write a reason. Every other message of this kind says why | `api/ops_channels.go:215` | Read only |
-| Under the box the web says "Notifications are blocked in this browser, so we'll text you when they answer." That text is not always sent: only for a staff answer, at most once an hour, and only while the business has texts left | `web/src/pages/PersonChats.tsx` (TellMe) | Read only |
-
-### Needs your decision
-
-| Problem | Where | Tried |
-| --- | --- | --- |
-| **Needs a decision.** A person with no business cannot add a passkey or an email on **You**. So a payment to a saved account that changed since it was last paid can never be confirmed: only a passkey can, and they have none. The phone now says so. | `api/payments.go` (changed account); `web/src/pages/You.tsx`; `mobile/lib/screens/you.dart` | Read only |
-| **Needs a decision.** When the bank refuses to open a wallet because the BVN has another name, the person must ask Taskiem's support to correct their name: nobody can change their own name anywhere. A person whose name was typed short or wrong at sign-up cannot open a wallet until support does it. | `api/you_wallet.go` (openYouWallet, wallet name refusals); `web/src/pages/You.tsx:394` (the name has no button); `mobile/lib/screens/you.dart` (no way to change it) | Read only (the stand-in bank refuses nobody; the missing button was seen) |
-| "We found 1 order made with your number … Is it yours?" has only a yes. Somebody who got a second-hand number has no "Not mine", and the question stays on Orders for good. Not mended: remembering "Not mine" needs a new place in the database | `web/src/pages/YouOrders.tsx`, `mobile/lib/chat/your_orders.dart` | Yes (web); phone read only |
-| After a business erases somebody, their chat in Taskiem stays closed for good, on purpose (`docs/spec/taskiem-for-everyone.md`, An erased customer). Starting them afresh is not a small change: orders, ratings and sales are tied to the person, not only to the chat. Both sides are now told the truth | `api/customer_app.go` (appThreadTx), `api/customer_door_review_test.go` | Yes (test) |
-| A business or workflows started by mistake cannot be taken away. It then stops its owner from deleting their account | `api/start.go`, `api/person_account.go` | Read only |
+| A share card paid from the wallet says "Marked paid by you", not that Taskiem saw the money. Either of them can press **Not paid yet** on it. Left: whether it was paid by the wallet is not kept with the card, so it needs a new place in the database and a change on the web and the phone | `web/src/pages/PeopleChat.tsx` (split card), `api/you_pays.go` (settleYouShare) | Yes |
+| When a business erases somebody, their order disappears from **Orders** on You, also one the business has not finished. They are now told of the erasure. Left: the order is found by their number, and the number is what was erased | `web/src/pages/YouOrders.tsx`, `api/admin.go` | Yes |
 
 ### Someone gets stuck, or has to go somewhere else
 
 | Problem | Where | Tried |
 | --- | --- | --- |
-| You shows no list of the phones and computers signed in. A person with no business who loses one phone can only type *sign out everywhere* in the Taskiem chat on You, which signs out all of them. | `web/src/pages/You.tsx`; `mobile/lib/screens/you.dart` | Yes |
-| Filling Your bank account from a saved account needs a passkey: "Add a passkey to use a saved account here." A person with no business cannot add one, so the button never works for them. It fills the bank and leaves the number empty. | `web/src/pages/SavedFill.tsx:98` | Yes |
-| A person with no business cannot change the bank or number of an account they saved: "Add a passkey first: changing a saved account, or seeing its number in full, needs one." They cannot add a passkey on You, so they must remove it and save it again. | `api/saved.go:1080`; `web/src/pages/You.tsx` | Yes |
-| On the phone, You has no list of payments sent. A payment can be opened again only from its line in the Taskiem chat on You, and the notice that it ended opens the Wallet, not the payment. The web has the list, on **Send money**, but `menu` in the chat on You does not offer **Your payments** as a business's does. | `api/you_money_push.go:455` (Link "/you/wallet"); `mobile/lib/chat/payments_page.dart`; chat menu on You | Web yes, phone read only |
-| On the phone, Your bank account has no button to fill it from a saved account where the bank names accounts (everywhere the wallet works). The web has it. The person must type their own saved account again. | `mobile/lib/chat/people_cards.dart` (the button is only on the typed bank, `!_byBank`) | Read only |
-| The likely banks for a Taskiem wallet's own number (88...) do not include Wema Bank, where it is. A person paying a friend's Taskiem wallet must know to press **All banks**. Left: nothing in Taskiem says in one place that 88... numbers are Wema's. | `api/payments_banks.go`; seen for 8803920002 (offered Access Bank only) | Yes |
-| A booking made in the chat can be moved or cancelled only from the link in the message "Booked: …". The booking's card and its page under Orders on You have no way to change or cancel it, and before the business accepts there is no link at all | `web/src/pages/YouOrders.tsx` YouOrder, `mobile/lib/chat/your_orders.dart` | Yes (web); phone read only |
-| The limit on a business's tools (3, then one every 20 minutes) is said only after the form is filled in and yes is pressed, and not how long to wait | `api/tools_customers_door.go` doorToolConfirm | Yes |
-| A customer tells a business the 8-character reference of a tool's answer, but the business cannot search for it: it has to open the run and read the end of its number. Activity's box finds only an order or payment reference | `web/src/pages/Runs.tsx`, `api/runs.go` listRuns | Read only |
-| An order whose people each pay their own share says to pay "from the basket in your chat or group", with no link to that basket | `api/person_orders.go` payHowShares, `web/src/pages/YouOrders.tsx`, `mobile/lib/chat/your_orders.dart` | Read only |
-| When the business has no way to be paid in the app, **Pay for the order** in the basket still opens a page. The page says the business "will send you a way to pay here, or contact you about paying" | `api/people_baskets_place.go` (payBasketShare), the order's page | Yes: AD-G6YUC9 |
-| After a person reports a business in Discover, its products and services disappear for them for good, also if the moderators find nothing wrong. A product somebody shares with them then says "This business is not in Discover any more.", though the business still shows in the same Discover. Nothing tells them why | `api/discover_item.go` (discoverLookFail), `engine/db/migrations/01493_discover_item_page.sql` (p_reporter, no end) | Yes (server's answers), phone read |
-| On the phone, booking a service from Discover sends the booking at one tap on **Book**: no page to check it, and no place to write a note. The same booking from the business's chat has a note | `mobile/lib/chat/discover.dart` | Read only |
-| In Discover on the phone, a location that was refused once is not asked for again until the app is closed, not even after allowing it in the phone's settings. It is now said ("Taskiem can't tell where you are, so these are the best matches.") | `mobile/lib/chat/market.dart` (`MarketPlace._gaveUp`) | Read only |
-| In Pidgin, "abeg pay order P3ZTYL" is not understood: Taskiem answers with a menu about paying. "pay order P3ZTYL" works | `engine/lang/intents/pcm.json` (pay_order) | Yes |
-| On the phone the one who holds a basket cannot take out somebody else's item. The web can | `mobile/lib/chat/basket.dart` | Read only |
-| WhatsApp tells a person whose number is on Taskiem, but whose chat is not linked, to open the page `/account` to link it. A person in no business has no such page, so they cannot finish | `api/chat_signup.go` (`signup.number_taken`), `web/src/App.tsx` | Read only |
-| A person cannot close a question to Taskiem that is no longer needed. With 5 open they cannot ask about something new, and the refusal tells them to write it inside an unrelated question | `web/src/pages/Help.tsx`, `engine/db/migrations/02030_support_cases.sql:138` | Yes |
-| An owner of two businesses who opens the "asks to look inside" notification or link while in the other business sees "Nobody at Taskiem has asked", and must know to switch first | `web/src/pages/SupportAccess.tsx:42`, `api/ops_inside.go:241` | Read only |
-| A business told by its bell that its page is suspended is asked to "reply APPEAL": there is nothing to reply to in the bell, and no Appeal on the phone app's screens | `api/trust.go:280`, `:568`, `:900` | Read only |
-| Asking for help takes words only: no photo or screenshot can be added, on the web, the phone or in chat | `api/support.go`, `web/src/pages/Help.tsx`, `mobile/lib/chat/help.dart` | Yes on web |
-| On the phone, a person in no business has no Appearance on You: they cannot choose light or dark in the app | `mobile/lib/screens/you.dart`, `mobile/lib/screens/signed_in.dart` | Read only |
-| Typing `pin` or `change my pin` in the Taskiem chat on You answers "Sorry, I did not understand that." In a business's chat `pin` says where to set it. | `api/you_chat.go` | Yes |
+| You shows no list of the phones and computers signed in. A person with no business who loses one phone can only type *sign out everywhere*, which signs out all of them. Left: a new page | `web/src/pages/You.tsx`; `mobile/lib/screens/you.dart` | Yes |
+| WhatsApp tells a person whose number is on Taskiem, but whose chat is not linked, to open the page `/account` to link it. A person in no business has no such page. Left: linking a chat from You needs a new step | `api/chat_signup.go` (`signup.number_taken`), `web/src/App.tsx` | Read only |
+| A booking made in the chat can be moved or cancelled only from the link in "Booked: …", and not at all before the business accepts. Left: new buttons on the card and the order's page | `web/src/pages/YouOrders.tsx`, `mobile/lib/chat/your_orders.dart` | Yes (web); phone read only |
+| On the phone, You has no list of payments sent. The notice that one ended opens the Wallet, not the payment, and `menu` in the chat on You does not offer **Your payments**. Left: a new page on the phone | `api/you_money_push.go` (Link "/you/wallet"); `mobile/lib/chat/payments_page.dart` | Web yes, phone read only |
+| A person cannot close a question to Taskiem that is no longer needed. With 5 open they cannot ask about something new. Left: a new step on the web, the phone and in chat | `web/src/pages/Help.tsx`, `engine/db/migrations/02030_support_cases.sql` | Yes |
+| On the phone, Your bank account has no button to fill it from a saved account where the bank names accounts. The web has it. Left: the form asks the bank first and needs a new step there | `mobile/lib/chat/people_cards.dart` (`!_byBank`) | Read only |
+| On the phone, booking a service from Discover sends the booking at one tap on **Book**: no page to check it, and no place for a note. Left: a new page | `mobile/lib/chat/discover.dart` | Read only |
+| The likely banks for a Taskiem wallet's own number (88...) do not include Wema Bank, where it is. Left: nothing in Taskiem says in one place that 88... numbers are Wema's | `api/payments_banks.go` | Yes |
+| An order whose people each pay their own share says to pay "from the basket in your chat or group", with no link to it. Left: the order does not know its basket's chat | `api/person_orders.go` payHowShares | Read only |
+| The phone app's own screens have no Appeal for a suspended page. The bell now says to write APPEAL in the chat with Taskiem. Left: a new button | `mobile/lib/screens` | Read only |
+| Asking for help takes words only: no photo or screenshot. Left: a new feature | `api/support.go`, `web/src/pages/Help.tsx`, `mobile/lib/chat/help.dart` | Yes on web |
 
 ### Something said or shown is wrong, or hard to understand
 
 | Problem | Where | Tried |
 | --- | --- | --- |
-| When an owner answers on WhatsApp, the answer starts with the name of the business the chat is on, not the one that was asked about: "[Business] Done. Ngozi can look until..." for a request about Ada's Kitchen | `api/support_access.go` (`waAccess`) | Yes |
-| Workflows left without a name all get the same name. Five of them show as five rows called "Chioma Eze's workflows" | `api/start.go` | Yes |
-| The refusals on Start something start with a small letter and use Taskiem's own words: "the business name needs 2 to 80 characters...", "you have started the most businesses and workspaces for one day: try again tomorrow" | `api/start.go` | Yes |
-| Settings on You on the phone puts Notifications under the heading "Businesses", though it also holds people, groups and the wallet | `mobile/lib/screens/you.dart` | Read only |
-| The same choices have different names: "Order and booking news" on the web is "Updates" on the phone | `web/src/lib/youaccount.ts:28`, `mobile/lib/screens/you_account.dart:307` | Read only |
-| The phone's Delete your account always offers "Use my passkey" and "Use my password", even to somebody who has neither | `mobile/lib/screens/you_account.dart:678` | Read only |
-| The refusals in Help start with a small letter: "you have 5 questions open with us already: write in one of them" | `engine/db/migrations/02030_support_cases.sql:138`, `:375` | Yes |
-| A used "Take your account back" link opens as if it still works, and only says that it was used after the button is pressed. It then offers no hint that the account is already back | `web/src/pages/Reissued.tsx` (`AccountBack`) | Yes |
-| A person's own saved accounts show "Name not checked yet" until one is paid: they are not checked with the bank when they are saved. | `api/saved_check.go`; You, Settings, Your saved things | Yes |
-| The limits shown do not agree. The PIN page says a PIN pays up to ₦100,000 a payment and a fingerprint ₦500,000, and the Pay sheet says "Pays up to ₦100,000 now", but a new wallet moves at most ₦50,000 at a time and ₦50,000 a day. | `mobile/lib/screens/you_pin.dart`; `web/src/pages/PaySheet.tsx`; `api/you_wallet.go:757` | Yes |
-| The CSV of a person's wallet still has the inner words of a withdrawal ("Withdrawal wd-...") and does not say who sent money in. The PDF does both. | `engine/moneyreport/moneyreport.go` (ExportLogOf) | Read only |
-| A business's own withdrawals are still called "Withdrawal wd-..." or a long code in Transactions: which bank account each went to is kept nowhere a list can read. | `api/receive_money.go` (withdraw); `engine/moneyreport/payees.go` | Read only |
-| On a phone the same button has two names: **Pay from my wallet** on an order, an invoice or a share, and **Pay from wallet** on some of the business's cards in the chat | `mobile/lib/chat/cards.dart:856`, `mobile/lib/chat/door.dart:371` | Read only |
-| The web's **Ask in the chat** opens an empty message. The phone's **Ask to erase** writes the request for you | `web/src/pages/YouAccount.tsx` (YouPrivacyPage), `mobile/lib/screens/you_account.dart:343` | Yes on the web, read only on the phone |
-| In the copy, a chat with a business is listed by a code and not by its name: "Your chats with businesses: 01a2cb1c-1ed1-79bf-aaa5-6d2a9d272afe" | `api/data_copy.go` (chats called with "business", which is the id) | Yes |
-| In the copy, money is written in kobo with no naira sign ("Amount kobo 700000" for ₦7,000), with programmers' words such as "Settled", "Movement" and "iswallet/taskiem" | `api/data_copy.go` (copyHTML) | Yes |
-| A friend's **Your share** card shows a scam warning to somebody who has not added that friend as a contact, though they chat together | `web/src/pages/PeopleChat.tsx` | Yes |
+| The limits shown do not agree. The Pay sheet says a PIN "Pays up to ₦100,000 now", but a new wallet moves at most ₦50,000 at a time. Left: the PIN's limit is the same in every business and the wallet's is not. Over it, the wallet says its own limit | `mobile/lib/screens/you_pin.dart`; `web/src/pages/PaySheet.tsx`; `api/you_wallet.go` | Yes |
+| A person's own saved accounts show "Name not checked yet" until one is paid. Left: true as it stands; checking each one costs a call to the bank | `api/saved_check.go` | Yes |
+| A business's own withdrawals are still called "Withdrawal wd-..." in Transactions. Left: the account each went to is kept nowhere a list can read | `api/receive_money.go` (withdraw); `engine/moneyreport/payees.go` | Read only |
+| A friend's **Your share** card shows a scam warning to somebody who has not added that friend as a contact, though they chat. Left on purpose: a stranger who asks for money is what it is for | `web/src/pages/PeopleChat.tsx` | Yes |
 
 ## Found while writing the Schools pages
 
-On 31 December 2026 the web and chat steps on the 33 Schools pages were tried in five demo schools, with stand-ins for the banks. Phone steps were read in the code and in the app's test pictures. **Tried** says which. Sixty and more were put right the same day and are not listed: among them real report cards that the public check called forged, a students' file that could move a child to another family, a parent's payment marked as counted by somebody else's money, blank cells that wiped comments, a class called ready with only one test in, and held results let go to every family without asking first.
+On 31 December 2026 the web and chat steps on the 33 Schools pages were tried in five demo schools, with stand-ins for the banks. Phone steps were read in the code and in the app's test pictures. **Tried** says which. Gone over again on 31 December 2026, in the code, with tests: what could be put right was. Only what is left is here.
 
 ### For the user to decide
 
 | Problem | Where | Tried |
 | --- | --- | --- |
-| **Who may read a child's name.** On the web and the phone the names are hidden as C••• from everybody but an owner, and nobody else can be given the right in a ready-made role. But the same bursar, viewer or auditor reads them in full in the Taskiem chat (with the guardian's name and what is owed, and nothing is written in the Audit log), on the gate's screen (written in the Audit log), in a receipt's PDF (written), and on a published class's results and report cards. The places do not agree. **The user must decide** | `api/chat_school_said.go` (schoolCount), `api/chat_school_words.go` (schoolBalance, schoolOwes); `api/schools_clearance.go` (gateOrRead); `api/schools_cash.go` (getSchoolReceiptPDF); `api/schools_results.go` | Yes |
-| A Bursar, Operator or Admin can never read a child's or guardian's name on the web or the phone, nor search by name: only an owner may, and no ready-made role can be given it. The person who runs the fees office works from admission numbers alone, even for a student they typed in a minute before. Whether a Bursar may read and search by children's names: **The user must decide** | `engine/access/access.go:205`; `api/schools.go:47` (bursarRole) | Yes (bursar) |
-| A term skipped by mistake can still never be started, and a term started by mistake cannot be taken back, even when nothing was invoiced in it. Both screens now name the skipped term and ask first. The database holds a past term read-only on purpose (a trigger and its tests say so), so this was left. **The user must decide** | `engine/schools/terms.go` (StartTerm); `engine/db/migrations/00211` and `00913` (taskiem_school_term_guard) | Yes (new school) |
-| There is still no way for the school to end an approved payment plan: only a new plan replaces it. A plan paid up no longer protects the child, so it matters only while a plan runs. It needs a decision (who may end it, what the family is told). | `engine/schools/claims.go`, `web/src/pages/SchoolFamily.tsx`, `mobile/lib/school/school_chasing.dart` | Read only |
-| The family's page has no PDF of a fees receipt, only its number and the check page. The message no longer promises it. A link to a PDF with the child's name on a public page is not small and needs a decision | `engine/publicweb/family.go` | Yes |
-| A workflow that sends messages to every parent (receipts, reminders) can be turned off only by typing "stop" and its name in chat. Its own page on the web has no way to turn it off | `web/src/pages` (workflow page), `api/chat_office_do.go` | Yes |
+| **Who may read a child's name, and search by it?** On the web and the phone only an owner can; a Bursar, Operator or Admin works from admission numbers, even for a child they added a minute before, and no ready-made role can be given the right. But the same people read the names in the Taskiem chat (nothing is written in the Audit log), on the gate's screen, in a receipt's PDF and on published results. Choices: (1) give the Bursar names everywhere, written in the Audit log; (2) hide them in the chat and the receipt's PDF too; (3) leave it. I would choose 1: the fees office cannot work without names. | `engine/access/access.go`; `api/schools.go` (bursarRole); `api/chat_school_said.go`; `api/chat_school_words.go`; `api/schools_cash.go` (getSchoolReceiptPDF) | Yes |
+| **May a term that was skipped or started by mistake be put back?** Today it never can, even when nothing was invoiced in it. Both screens name the skipped term and ask first. Choices: (1) an owner may put it back while the new term has no invoice and no score; (2) leave it as it is. I would choose 1. The database refuses it on purpose now, so its rule must change too. | `engine/schools/terms.go` (StartTerm); `engine/db/migrations/00211` and `00913` (taskiem_school_term_guard) | Yes (new school) |
+| **Who may end an approved payment plan, and is the family told?** Nobody can end one now: only a new plan replaces it. Choices: (1) whoever may approve it may end it, with a reason the family is sent; (2) the same, and the family is not told; (3) leave it. I would choose 1. | `engine/schools/claims.go`, `web/src/pages/SchoolFamily.tsx`, `mobile/lib/school/school_chasing.dart` | Read only |
+| **Should a family be able to open a receipt as a PDF from its page?** It shows the number and the check page only. The PDF has the child's full name, and the page opens for anybody who has the link. Choices: (1) yes, while the link works; (2) yes, but with the admission number in place of the name; (3) no. I would choose 2. | `engine/publicweb/family.go` | Yes |
+| **Should the web have a button to turn off a workflow that messages every parent?** Today only typing "stop" and its name in chat does it. Choices: (1) a **Turn off** button on the workflow's page, for who may publish it; (2) leave it in chat. I would choose 1. | `web/src/pages` (workflow page), `api/chat_office_do.go` | Yes |
+| **Should the gate find a child by admission number?** Two children with one name can only be told apart by class, and the number finds nobody, on purpose. Choices: (1) yes, by the whole number only; (2) no. I would choose 1: it shows nothing that a name does not show. | `engine/schools/clearance.go` (GateSearch) | Yes |
 
 ### Somebody gets stuck, or must go round
 
 | Problem | Where | Tried |
 | --- | --- | --- |
-| A Bursar who types a child's name in **Search** on Students reads "No students match.", as if the child were not in the school. Nothing says that only an owner may search by name. | `web/src/pages/Schools.tsx:222` | Yes (bursar) |
-| A student's name and date of birth can be corrected only by bringing in a file with the same admission number: no page has a button for it, though the server can. A term that has not started cannot be removed on any page. | `web/src/pages/Schools.tsx`; `mobile/lib/school/students_page.dart`; `api/schools.go` | Read only |
-| A family with no children can be removed on the web only: the phone has no list of families, so such a family cannot be reached there. | `mobile/lib/school/students_page.dart` | Read only |
-| A parent paid a different amount from what they told the school (₦10,000, not ₦12,000): the claim stays open after the payment is counted, and the only way to close it is **Dismiss** with words that say what was counted. There is no "this payment answers it" | `engine/schools/claims.go` (claimsCounted) | Read only |
-| The family page shows no way to take back or correct a claim typed wrongly (₦120,000 for ₦12,000): it can only be sent again, and the wrong one stays until the school dismisses it. A dismissed claim cannot be opened again | `engine/publicweb/family.go`, `engine/schools/claims.go` | Yes |
-| `tools` and `/tools` in chat answer "Sorry, I did not understand that." when the chat's tools are not on for the business, though the help and the school's list of pages say to type it. A school then has no way to get its links from the chat | `api/chat_tool_requests.go:136` | Yes |
-| An invoice goes to another guardian only when the first one was erased. If the first guardian's phone is merely wrong or their messages are off, it does not: the page names the invoice nobody was sent, and the phone must be corrected. | `engine/schools/invoiceterm.go` (familyContacts) | Read only |
-| Money already paid on a term invoice that was voided is not moved to the new one. The page says so before the tick. | `engine/schools/invoiceterm.go` | Read only |
-| Schools › Payments on the web has no student search: the whole admission number must be typed. The page now shows whose it is, but a bursar sees the class and C•••, not the name | `web/src/pages/SchoolPayments.tsx` (PostPayment) | Yes |
-| Schools › Receipts finds a receipt only by its whole number: 0002, the child, the day or the amount finds nothing | `web/src/pages/SchoolReceipts.tsx`, `engine/schools/receipts.go` | Yes |
-| The gate finds nobody by the student's number, and shows no picture, so two children with the same name can only be told apart by class | `engine/schools/clearance.go` (GateSearch) | Yes |
-| An assessment cannot be moved up or down the list. A new one goes before the exam, so only a school that wants another order must type the names again. | `web/src/pages/SchoolResultsSetup.tsx`; `mobile/lib/school/results_setup.dart` | Read only |
-| Fees of a class: choosing another class, or pressing Copy, throws away what was typed and not saved, with no question. The phone asks first. | `web/src/pages/SchoolFees.tsx:124` (Class select), `:283` (Copy) | Yes |
-| A class can be saved with no fee items at all (₦0 for every student) without a question. | `web/src/pages/SchoolFees.tsx` (FeesEditor), `engine/schools/fees.go` | Yes |
-| In a small window with one **Why** box, the first press on **Cancel** does nothing: the microphone hint goes away as you press, the buttons jump up and the press misses. A second press works. Any box with voice typing may do it. | `web/src/voiceType.tsx:542` (the hint under the box); seen at **Decline the correction?** in `web/src/pages/SchoolResultsCheck.tsx` | Yes |
-| On the web, leaving comments not saved asks first when a link is pressed or the tab is closed, but not on the browser's **Back** button. It is the same on every page that asks. | `web/src/lib/leave.ts` | Read only |
+| A parent paid a different amount from what they told the school (₦10,000, not ₦12,000): the claim stays open after the payment is counted, and the only way to close it is **Dismiss** with words that say what was counted. Needs a new button, "this payment answers it", and a choice of payment. | `engine/schools/claims.go` (claimsCounted) | Read only |
+| The family page shows no way to take back or correct a claim typed wrongly (₦120,000 for ₦12,000), and a dismissed claim cannot be opened again. Needs a new button on the public page. | `engine/publicweb/family.go`, `engine/schools/claims.go` | Yes |
+| Money already paid on a term invoice that was voided is not moved to the new one. The page says so before the tick. Waits for the answer on voided invoices that were partly paid (Invoices). | `engine/schools/invoiceterm.go` | Read only |
+| An invoice goes to another guardian only when the first one was erased. If the first guardian's phone is wrong or their messages are off, the page names the invoice nobody was sent, and the phone must be corrected. On purpose: another parent is not sent a bill without somebody choosing it. | `engine/schools/invoiceterm.go` (familyContacts) | Read only |
+| A family with no children can be removed on the web only. Needs a new screen on the phone: a list of families. | `mobile/lib/school/students_page.dart` | Read only |
+| On the phone an assessment cannot be moved up or down the list: the names must be typed again. The web has **Move up**. | `mobile/lib/school/results_setup.dart` | Read only |
+| On the web, leaving comments or fees not saved asks first when a link is pressed or the tab is closed, but not on the browser's **Back** button. It is the same on every page that asks, so it is one change for all of them. | `web/src/lib/leave.ts` | Read only |
 
 ### What a page or message says, or who is told
 
 | Problem | Where | Tried |
 | --- | --- | --- |
-| "Close Tuesday again" and "Close yesterday now" on a day already closed do nothing: a day is closed once and the stored close is shown. The button on the phone promises a new one. | `mobile/lib/school/close_page.dart:130` (label), `engine/schools/close.go:461` | Yes (web); phone read only |
-| After a plan is answered and nobody could be reached, the card says "Copy the link below to pass it on", but there is no link on a plan's card. | `web/src/lib/schoolFamily.ts` (sentLine), `web/src/pages/SchoolFamily.tsx:238` | Read only |
-| Payment plan grace says a plan in arrears "puts the student back on Debtors". The student never left Debtors: they are listed all along, marked "Plan in good standing". | `web/src/pages/SchoolDebtors.tsx:557` | Yes |
-| The WhatsApp message with an account number still says "a receipt follows", also when the school does not send receipts. Its words are fixed with Meta, so changing them needs a new approval. The SMS and Telegram words are put right | `engine/whatsapp/templates.go` (taskiem_account_number) | Read only |
-| On the phone, the notice that families are not being sent receipts can only send the person to the web: templates are not on the phone | `mobile/lib/school/school_money.dart` | Read only |
-| Checking who gets a number through Flutterwave says "Every student who can have an account number on Flutterwave has one or is waiting", when no student has one | `web/src/lib/schoolAccounts.ts` (planSummary) | Yes |
-| A family with two children gets one message for each child's receipt, each with a different link to the same family page | `engine/schools/family.go` | Yes |
-| The clearance list for teachers carries every child's balance, and no list without amounts can be downloaded, though a list without amounts is written for workflows | `api/schools_clearance.go` (CSV), `engine/schools/clearance.go` (Summarise) | Yes |
-| On the web the bursar's own gate screen has the school's whole menu around it; handing that phone to somebody at the gate gives them everything | `web/src/pages/SchoolClearance.tsx` (SchoolGatePage) | Yes |
-| Those told "ready to check" are not told otherwise when a reading is undone after it. The class itself goes back to **Collecting** and cannot be approved. | `api/schools_readings.go` (undo) | Read only |
-| A person taken off a class or subject is not told; only the one newly named is. | `engine/schools/results_again.go` (tellNamed) | Read only |
-| If an earlier term is sent back for changes after the last term was published, the last term's cards keep that term's old figures until it is approved again. Nothing on the last term's class says so. | `engine/schools/results_view.go` (laterCards runs on publishing and on a correction) | Read only |
-| A correction that changes a child's average a great deal keeps the head's comment on the new card, though it may no longer fit ("Excellent" beside a low average). Only sending back before publishing works it out again. | `engine/schools/approval.go` (a correction never touches the head's comment) | Read only |
-| Promotions made before 31 December 2026 kept no list of who moved, and daily closes stored before then keep the inside numbers they were written with. The pages say the list was not kept. | `engine/schools/promotion.go`; `engine/schools/close.go` | Read only |
+| The WhatsApp message with an account number still says "a receipt follows", also when the school does not send receipts. Needs a new approval from Meta. | `engine/whatsapp/templates.go` (taskiem_account_number) | Read only |
+| If an earlier term is sent back for changes after the last term was published, the last term's cards keep that term's old figures until it is approved again. Nothing on the last term's class says so. Needs a new notice on the class. | `engine/schools/results_view.go` (laterCards runs on publishing and on a correction) | Read only |
+| A family with two children gets one message for each child's receipt, each with a different link to the same family page. Needs messages that join. | `engine/schools/family.go` | Yes |
+| On the phone, the notice that families are not being sent receipts can only send the person to the web: templates are not on the phone. Needs a new screen. | `mobile/lib/school/school_money.dart` | Read only |
+| Promotions made before 31 December 2026 kept no list of who moved, and daily closes stored before then keep the inside numbers they were written with. The pages say the list was not kept. It cannot be mended: the records were never made. | `engine/schools/promotion.go`; `engine/schools/close.go` | Read only |
 
 ### Smaller things
 
 | Problem | Where | Tried |
 | --- | --- | --- |
-| On the Fees part of a student's page the boxes Kind, As and Percent are too narrow at 1280 pixels: "A percent of the school's own fees" shows as "A percer". On a term's Fees, "Required" is cut the same way. | `web/src/pages/SchoolFees.tsx:672` | Yes |
-| On the phone a fee item can be added with ₦0; only the server refuses it, when the whole list is saved. | `mobile/lib/school/school_setup.dart` | Read only |
-| The automation `invoice_term` with `send` still sends all the term's drafts, not only those it made. `docs/schools.md` says so on purpose, so it was left. | `engine/schools/invoiceterm.go` (InvoiceTermOnce) | Read only |
-| A scheduled reminder run still sends a family one message for a rung a day, so a second child found by a later run the same day waits for the next. Only a send by hand covers the second child the same day. | `engine/schools/chasing.go` | Read only |
-| A long school name is cut into a half sentence in the name parents see at their bank: "SUNRISE NURSERY AND / ADA OBI" | `engine/schools/naming.go` | Yes |
-| The receipt's text message writes "NGN40,000" where every screen says ₦40,000. The naira sign makes a text message cost more, so it was left; the invoice's text message to the same parent uses ₦ | `engine/schools/receipts.go` (ReceiptShort) | Yes |
-| Clearance and the chat say "Partly paid", but results and invoices say "Part-paid" | `web/src/lib/schoolClearance.ts`, `web/src/lib/invoices.ts` | Yes |
+| A scheduled reminder run sends a family one message for a rung a day, so a second child found by a later run the same day waits for the next. Left: it is a day at most, and a send by hand covers both. | `engine/schools/chasing.go` | Read only |
+| The automation `invoice_term` with `send` sends all the term's drafts, not only those it made. On purpose: `docs/schools.md` says so. | `engine/schools/invoiceterm.go` (InvoiceTermOnce) | Read only |
+| The receipt's text message writes "NGN40,000" where every screen says ₦40,000. On purpose: the naira sign makes a text message cost more. | `engine/schools/receipts.go` (ReceiptShort) | Yes |
+| Clearance and the chat say "Partly paid", but results and invoices say "Part-paid". On purpose: it is clearance's own word in `docs/spec/schools.md`. | `web/src/lib/schoolClearance.ts`, `web/src/lib/invoices.ts` | Yes |
 
 ## Found while writing the Building pages
 
-On 31 December 2026 the web and chat steps on the 54 Building pages were tried in seven demo businesses, with stand-ins for the AI, the banks, the mail and the other services. Phone steps were read in the code and in the app's test pictures. **Tried** says which. About two hundred were put right the same day and are not listed: among them an order that still went to the supplier after a "no", a payment into the business's own account number that started nothing, a stopped workflow that looked live again after Publish but did nothing, and a page that showed naira as kobo.
+Gone over again on 31 December 2026: each fault recorded while the 54 Building pages were tried was looked at once more in the code. What was small and sure is put right and no longer listed. What is left needs a new feature, a new screen or a decision; each row says why. **Tried** says whether it was seen in a demo business or only read in the code.
 
 ### For the user to decide
 
-| Problem | Where | Tried |
+| Question | Choices | I would choose |
 | --- | --- | --- |
-| **Workflows that still go on after a "no".** An approval made before **If the answer is no** existed carries on after a no, on purpose, so that nothing live changes by itself. The same holds for workflows made from the template "Order from your suppliers when stock is low": the order still goes out after a no. The owner is told only when they open or publish the workflow. Taskiem could send each of those owners one message. **The user must decide** | `engine/ai/builder/ignored_no.go`; `workflow_versions.template_id` (reorder-from-supplier); `engine/alerts` (TellOwners) | Read only |
-| A page made before this fix, over a table that holds naira, still reads it as kobo (its meaning was kept on purpose). Nothing tells its owner; they must open the part and choose Naira | `engine/pages/money.go` | Yes |
-| A Builder cannot publish, but can start any live workflow for real, also one that pays or messages people, and cannot stop it again (no **Cancel run**). The role's name suggests only making | `engine/access/access.go` | Yes |
-| AI repair of failed runs can be turned off only by a call from a program. No screen has the switch | `api/repair.go` PUT /v1/repairs/settings | Yes |
-| A **Git-led** connection made for one environment still deploys to every environment that takes versions when published. The page now says so, by name, before connecting; the rule itself is as before | `api/environments.go` (deployTargets); `docs/git.md` ("Not yet") | Read only |
-| Every alert channel also gets everything Taskiem tells the owners by itself, with no rule for it. The page now says so; there is no choice to leave it out | `engine/alerts/alerts.go` (Notify); `web/src/pages/Alerts.tsx` | Read only |
-| A workflow cannot be renamed for good. Its **Name** can be changed and published, but the list, Activity, chat and the top of its page go on with the first name. Left as it is: pages, chat (`run`, `stop`, `publish`) and saved buttons find a workflow by that name, so changing it would break them. The words under the box now say so | `api/workflows.go`; `api/pages_actions.go:158` | Yes |
+| Should Taskiem tell owners whose workflow still goes on after a "no"? Those made before **If the answer is no**, and those from "Order from your suppliers when stock is low", carry on by design (`engine/ai/builder/ignored_no.go`) | One message to each such owner; say it only when they open the workflow, as now; make them all stop after a no | One message to each |
+| A page made before amounts could be marked as naira, over a table that holds naira still reads it as kobo. Should its owner be told? (`engine/pages/money.go`) | A note on the page's editor and one message; leave it | A note and one message |
+| A Builder cannot publish, but can start any live workflow, also one that pays, and cannot stop it. Is that right? (`engine/access/access.go`) | As now; may start only workflows that do not pay or message; may also cancel what they started | Only those that do not pay or message |
+| A Git-led connection made for one environment goes live in every environment that takes versions when published. The page says so first (`api/environments.go`) | As now; only its own environment | Only its own environment, for new connections |
+| Every alert channel also gets all that Taskiem tells the owners by itself (`engine/alerts/alerts.go`) | As now; a tick on each channel, on to start with | A tick on each channel |
+| A workflow's name cannot be changed for good: pages, chat and saved buttons find it by its first name (`api/workflows.go`) | As now; a second name for people to read; a real rename that changes the buttons too | A second name to read |
+| The same message sent twice within 30 days starts one run, so a shop sending {"low":"rice"} each morning is heard once (`engine/ingest/hooks.go`) | As now; a shorter time, such as an hour, for new addresses; ask on the trigger | A shorter time for new addresses |
+| A workflow whose form was deleted stays in the list for good and counts in the plan's number (`api/limits.go`) | As now; do not count it once its form is deleted; let owners delete a workflow | Do not count it |
 
 ### Somebody gets stuck, or must go round
 
 | Problem | Where | Tried |
 | --- | --- | --- |
-| A condition on Taskiem's own amounts compares in kobo and does not say so: "Total is more than 5000" on Orders means more than ₦50 | `web/src/pages/PageEditor.tsx` (Conditions); `engine/pages/records.go` | Read only |
-| A workflow made with the card **An order comes in** gives its steps nothing to use: no customer, no items, no total, not even after **Test workflow**. Only the one made from Storefront's **Set up** or a template has them. The same for a new form-less start such as **When you start it** until questions are added | `web/src/builder/triggers.ts:24` (no inputs added); `engine/ai/builder/dryrun.go` (no sample for an order) | Yes |
-| Two real messages with the same body within 30 days start one run, and the second answers "202 … duplicate" as if all is well. A shop that sends {"low":"rice"} each morning is heard once. Without the technical parts nothing says so | `engine/ingest/hooks.go` (bodyHash); `engine/runtime/store.go:107` | Yes |
-| USSD can only be set up by writing JSON: there is no way to choose it, or edit a menu, on the screen | `web/src/pages/USSDChannels.tsx`, `docs/ussd.md` | Yes |
-| An approval policy can be written only as code (JSON), with rules in CEL. An owner who wants "above ₦500,000 ask me too" cannot do it alone | `web/src/pages/Policies.tsx` | Yes |
-| After a form sells, its own questions cannot be changed anywhere: the workflow has no form any more, and Fronts shows no place for them. The window and the form's page now say so | `api/forms_sell.go`; `web/src/pages/StorefrontForms.tsx` | Looked on both pages |
-| One-time links cannot be seen again, counted or cancelled. A link sent to the wrong person works until it is used or expires; only pausing or closing the whole form stops it | `web/src/pages/FormPage.tsx`; `api/forms.go` (no list or delete of `form_links`) | Yes |
-| A member cannot be limited to one answer: the choice **Member** did nothing, so it is no longer offered, and a form that has it says so before publishing. Making it work is still to do | `api/forms.go` (`submitMemberForm`) | Yes |
-| A member cannot send a file in a form or under To fill in. The owner is warned before publishing, but the form can still be published with a required file that nobody can give | `web/src/pages/FormFill.tsx`; `api/readiness_forms.go` | Yes |
-| Staff have no list of the forms they may fill in, and the phone app has no page for them. A form for members is found only by its link, which someone must send them | `web/src/App.tsx`; `api/forms.go` (`memberForm`) | Yes |
-| Deleting a form, also one never published, leaves its workflow in **Workflows** for good, and it still counts among the 10 workflows of the smallest plan. There is no way to delete a workflow | `api/forms.go` (`deleteForm`); `api/limits.go:57` | Yes (the workflow stays) |
-| Someone who only approves for a business role (such as finance) sees **Open run** on every request, but the run answers "You do not have access to this. An owner can give it to you, under Team." So they cannot look closer before they say yes | `web/src/pages/Approvals.tsx`; `engine/access/access.go` (a business role has no run.read) | Yes |
-| A gate in **Environments** now asks first, but an admin who sets a wrong one still cannot put it back: "only an owner lifts or moves the gate on prod" | `api/environments.go` | Yes |
-| With the technical parts off, a gate still shows **Promote** and the names of all environments on the workflow, but **Environments** itself is hidden, so an owner cannot see or lift the gate that holds a version back | `web/src/pages/Editor.tsx` (Deployments); `web/src/pages/Settings.tsx:203` | Read only |
-| A **Platform-led** environment with a gate shows "from Git" and loses its **Promote** button and its **Takes versions** choice, though the server would still promote | `api/environments.go:151` (git is true for both modes); `web/src/pages/Editor.tsx:1160` | Read only |
-| A pull request that could not be opened can be tried again only by API | `web/src/pages/Editor.tsx`; `api/server.go:1148` | Read only |
-| An upgrade of an installed connector cannot be taken back: no way to return to the version before | `web/src/pages/Catalogue.tsx`, `api/catalogue.go` | Yes |
-| A variable and an environment still cannot be deleted. The pages now say so | `api/server.go` | Yes |
-| Older and rejected versions of a policy cannot be seen on the web, and a policy cannot be removed | `web/src/pages/Policies.tsx`; `api/server.go` (GET /v1/policies/{name} has them) | Yes |
-| **Start run** is offered on the Orders workflow, with boxes such as "Total kobo" and "Kind"; a person can start an order that does not exist | `web/src/pages/Editor.tsx` (StartRun) | Yes |
-| A required **Yes or no** on a public form can be sent without touching it, and counts as No | `engine/publicweb/formfields.go` (`parse`) | Yes |
-| For Prembly the address shows `{callback_token}` in place of its token, as the token is shown only once, when Prembly is connected. If it was not kept, Prembly must be connected again | `api/connection_webhooks.go` (triggerAddress) | Read only |
-| Deleting a channel now asks and names its rules, but a rule left with no channel stays **On** and is then refused: "choose at least one channel". No rule can be edited on the page, only deleted | `web/src/pages/Alerts.tsx`; `api/alerts.go` | Yes |
-| On the first screen of a USSD menu, "0. Language" is gone once the caller types a wrong choice or comes back with 00 | `api/ussd.go` (`opening` only with an empty path) | Yes |
-| After a **Must fill in** column the web chat still asks "Enter Name", but any stray message is taken as the value; there is no way to put the question aside there except `cancel` | `api/chat_tables_rows.go` | Yes |
-| A step that calls an address made by a formula, or from **Run code**, is not named before publishing when its host is not on the list: only a run shows it. | `api/readiness.go` (`writtenHost` reads only a host written out) | Yes (test) |
-| Two places still publish a workflow that pays with nobody asked first without saying so: Publish in the editor another company puts in its own site (the embed), and the second person's screen that approves a publish | `web/src/embed/EmbedApp.tsx`, the publish request's review | Read only |
-| `/add-sale 2 bags of rice 45000`, the template's own example, puts all of it in **What** and leaves **Amount** empty, so the row is saved with no amount unless the person corrects the form | the chat's form fill; `templates/library/tool-add-a-record.json` | Yes |
-| Two tables of one name from before (or made through the API, which still lets two share a name): in chat only `find` and `add to` can be answered with a number, so `rename` and `add column` cannot name the second. The web can rename it | `api/chat_tables_make.go`, `api/datatables.go` | Read only |
-| A table's name and description can be changed on the web, and the name in chat, but not on the phone's table page | `mobile/lib/chat/table_tool.dart` | Yes |
-| The phone has no way to work a tool's part out again. Pulling down only reads the page, so an answer under a minute old stays. The call exists and is never used | `mobile/lib/api/api.g.dart`; `mobile/lib/chat/pages_page.dart` | Read only |
-| On a phone with no page yet, Your pages is not on Today, so the way to Add a page from a starter is only by typing "open pages" | `mobile/lib/chat/today_tab.dart:461` | Read only |
+| Two real messages with the same body within 30 days start one run, and the second answers "202 … duplicate" as if all is well. A shop that sends {"low":"rice"} each morning is heard once. Without the technical parts nothing says so. **Left:** two sends of one message look the same as two real ones; for the user to decide, above | `engine/ingest/hooks.go` (bodyHash); `engine/runtime/store.go:107` | Yes |
+| USSD can only be set up by writing JSON: there is no way to choose it, or edit a menu, on the screen. **Left:** needs a menu builder, a new screen | `web/src/pages/USSDChannels.tsx`, `docs/ussd.md` | Yes |
+| An approval policy can be written only as code (JSON), with rules in CEL. An owner who wants "above ₦500,000 ask me too" cannot do it alone. **Left:** needs a rules builder, a new screen | `web/src/pages/Policies.tsx` | Yes |
+| After a form sells, its own questions cannot be changed anywhere: the workflow has no form any more, and Fronts shows no place for them. The window and the form's page now say so. **Left:** needs a new place to edit them | `api/forms_sell.go`; `web/src/pages/StorefrontForms.tsx` | Looked on both pages |
+| A member cannot be limited to one answer: the choice **Member** did nothing, so it is no longer offered, and a form that has it says so before publishing. Making it work is still to do. **Left:** forms already saved with it would start to refuse people | `api/forms.go` (`submitMemberForm`) | Yes |
+| A member cannot send a file in a form or under To fill in. The owner is warned before publishing, but the form can still be published with a required file that nobody can give. **Left:** uploading by a member is a new feature | `web/src/pages/FormFill.tsx`; `api/readiness_forms.go` | Yes |
+| Staff have no list of the forms they may fill in, and the phone app has no page for them. A form for members is found only by its link, which someone must send them. **Left:** a new page on the web and the phone | `web/src/App.tsx`; `api/forms.go` (`memberForm`) | Yes |
+| Deleting a form, also one never published, leaves its workflow in **Workflows** for good, and it still counts among the 10 workflows of the smallest plan. There is no way to delete a workflow. **Left:** for the user to decide, above | `api/forms.go` (`deleteForm`); `api/limits.go:57` | Yes (the workflow stays) |
+| A gate in **Environments** now asks first, but an admin who sets a wrong one still cannot put it back: "only an owner lifts or moves the gate on prod". **Left:** only an owner lifts a gate, on purpose | `api/environments.go` | Yes |
+| An upgrade of an installed connector cannot be taken back: no way to return to the version before. **Left:** a new feature | `web/src/pages/Catalogue.tsx`, `api/catalogue.go` | Yes |
+| A variable and an environment still cannot be deleted. The pages now say so. **Left:** workflows may still read them; a new feature with its own checks | `api/server.go` | Yes |
+| A policy cannot be removed (its older and rejected versions can now be read). **Left:** approval steps name it, so taking it away needs its own checks | `web/src/pages/Policies.tsx` | Yes |
+| For Prembly the address shows `{callback_token}` in place of its token, as the token is shown only once, when Prembly is connected. If it was not kept, Prembly must be connected again. **Left:** the token is never shown again, on purpose | `api/connection_webhooks.go` (triggerAddress) | Read only |
+| After a **Must fill in** column the web chat still asks "Enter Name", but any stray message is taken as the value; there is no way to put the question aside there except `cancel`. **Left:** the chat cannot tell a stray message from a value; `cancel` is offered | `api/chat_tables_rows.go` | Yes |
+| A step that calls an address made by a formula, or from **Run code**, is not named before publishing when its host is not on the list: only a run shows it. **Left:** the address is known only when it runs | `api/readiness.go` (`writtenHost` reads only a host written out) | Yes (test) |
+| The editor another company puts in its own site (the embed) still publishes a workflow that pays with nobody asked first, and does not say so. The second person's screen now does. **Left:** the embed has no way to read it, and a new one opens more of the business to another company's site | `web/src/embed/EmbedApp.tsx`; `api/embed.go` | Read only |
+| Two tables of one name from before (or made through the API, which still lets two share a name): in chat only `find` and `add to` can be answered with a number, so `rename` and `add column` cannot name the second. The web can rename it. **Left:** rare, and the web can do it | `api/chat_tables_make.go`, `api/datatables.go` | Read only |
+| A table's name and description can be changed on the web, and the name in chat, but not on the phone's table page. **Left:** a new sheet on the phone; typing the rename in chat works there | `mobile/lib/chat/table_tool.dart` | Yes |
+| On a phone with no page yet, Your pages is not on Today, so the way to Add a page from a starter is only by typing "open pages". **Left:** Today shows only what a business has | `mobile/lib/chat/today_tab.dart:461` | Read only |
 
 ### What a page or message says, or who is told
 
 | Problem | Where | Tried |
 | --- | --- | --- |
-| **A payment comes in** made before the card heard both ways still starts on card and link payments only, by rule. Its Settings tab offers **Start on both**; nothing tells an owner who does not open it | `web/src/pages/Editor.tsx` | Read only |
-| When another system is refused (wrong secret, plan unpaid, too many), nobody in the business is told or can see it on the workflow | `engine/ingest/hooks.go` (webhook) | Read only |
-| After **Get a new address** or a publish, nothing tells the people who used the old address; the page only warns in the question before it | `web/src/canvas/EmailTrigger.tsx` | Read only |
-| **A run takes longer than** also counts runs that only wait for a person's approval, so an ordinary waiting approval is reported as slow | `engine/alerts/alerts.go:491` | Read only |
-| **Failing steps** says "5 failed" for one step where one run failed: each try counts, and so does a person's own answer on **Resolve** | `api/dashboard.go` failures | Yes |
-| The report **Failed and reconciled effects** still loses its first two kinds of rows with the run's history. The page now says so and after how many days; the CSV does not | `api/reports.go` (effectsReport reads run_events) | Read only |
-| A role that nobody has is warned about in the editor and in the Publish box, not refused by the server: a role of the business exists only once somebody holds it, so the server cannot tell a new role from a wrong spelling | `web/src/pages/PageEditor.tsx` (WhoMayOpen) | Yes |
-| A button that tells a run something is grey for a person who may not start workflows. For one whose role the workflow leaves out, the refusal still comes after pressing: the run's own version decides, and the page does not read it when it is drawn. The same for a button that opens an approval | `api/pages_actions.go` (markActions) | Read only |
-| The answers a person gives in the middle of a job are not under **Form answers** on the run's page, only inside the step's **output**, as code | `web/src/pages/Run.tsx` | Yes |
+| **A payment comes in** made before the card heard both ways still starts on card and link payments only, by rule. Its Settings tab offers **Start on both**; nothing tells an owner who does not open it. **Left:** kept as saved, on purpose | `web/src/pages/Editor.tsx` | Read only |
+| When another system is refused (wrong secret, plan unpaid, too many), nobody in the business is told or can see it on the workflow. **Left:** a new message to owners | `engine/ingest/hooks.go` (webhook) | Read only |
+| After **Get a new address** or a publish, nothing tells the people who used the old address; the page only warns in the question before it. **Left:** Taskiem does not know who uses the address | `web/src/canvas/EmailTrigger.tsx` | Read only |
+| The report **Failed and reconciled effects** still loses its first two kinds of rows with the run's history. The page now says so and after how many days; the CSV does not. **Left:** a note inside the file would break the systems that read it | `api/reports.go` (effectsReport reads run_events) | Read only |
+| A role that nobody has is warned about in the editor and in the Publish box, not refused by the server: a role of the business exists only once somebody holds it, so the server cannot tell a new role from a wrong spelling. **Left:** the server cannot tell; the page warns | `web/src/pages/PageEditor.tsx` (WhoMayOpen) | Yes |
+| A button that tells a run something is grey for a person who may not start workflows. For one whose role the workflow leaves out, the refusal still comes after pressing: the run's own version decides, and the page does not read it when it is drawn. The same for a button that opens an approval. **Left:** the page would have to read every run as it is drawn; the press is still refused | `api/pages_actions.go` (markActions) | Read only |
+| The answers a person gives in the middle of a job are not under **Form answers** on the run's page, only inside the step's **output**, as code. **Left:** a new part on the run's page | `web/src/pages/Run.tsx` | Yes |
 
 ### Smaller things
 
 | Problem | Where | Tried |
 | --- | --- | --- |
-| **What happens** shows inside names ("b2c result", "outflow", "event") though the manifests have plain titles for many, and **Only these events** must be typed in code words instead of ticked | `web/src/pages/Editor.tsx:978` | Yes |
-| A workflow that starts on every payment counted towards an invoice shows as "An invoice is paid" on its Settings tab, and that start cannot be chosen there: only by a template or the technical parts | `web/src/pages/Editor.tsx` (TRIGGERS) | Yes |
-| **A linked business does something** counts for every linked business, with no way to name one | `web/src/pages/Editor.tsx`; `engine/links/events.go` | Read only |
-| In a step, the customer of a paid invoice, and the sender of an email, are offered only as one piece ("Customer, 3 fields", "From, 2 fields"). The name alone cannot be chosen | `web/src/builder/sources.ts` (withStarted lists the top fields only) | Yes |
-| "Waiting for your first email…" stops watching after the first one: later emails show only after the page is opened again | `web/src/canvas/EmailTrigger.tsx` (EmailAddressCard) | Read only |
-| A monthly schedule can only be on days 1 to 28; there is no "last day of the month", which is when many people are paid | `web/src/canvas/PlainPickers.tsx:58` | Yes |
-| The bars under **Last 14 days** show no number when you point at them; only a screen reader is told "7 runs in the last 14 days" | `web/src/pages/Workflows.tsx:173` | Read only |
-| **Resolve conflicting edits** shows each side as raw JSON even with the technical parts off, so a person who built the workflow by pictures has to read code to choose. | `web/src/pages/MergeDialog.tsx` | Yes |
-| **At most at once** on a For each shows 1 when nothing is set but a new step starts at 5, and the label does not say so. | `web/src/builder/ContainerSettings.tsx` (`max_concurrency ?? 1`), `web/src/lib/graph.ts` (`newStep`) | Read only |
-| **Allow host** accepts addresses that are always refused later (the hint under it says so), so the list can show a host that never works. | `api/admin.go:495` (`hostRe`) | Yes |
-| The bank is typed as a code in **Bank code**. The box now says what it is, but there is no list of banks to pick from | `web/src/canvas/StepPanel.tsx`, `web/src/lib/capwords.ts` | Yes |
-| **Look something up from the chat** still starts with the customer's phone and email, which are always hidden. The setting and the answer now say why, but the tool shows nothing useful until other columns are chosen | `templates/library/tool-look-up.json` | Yes |
-| New tables in the AI's review refuse a column typed as a person would ("Phone No"): "must be lower-case letters, digits and underscores", and the type list shows integer, boolean, json | `web/src/pages/AIBuild.tsx` TablesReview | Yes |
-| **A daily report with a button to the list** counts a day from 1am in Nigeria: a row added between midnight and 1am is not in that day's list or total. The total has no naira sign ("2 today, 6500 in all.") | `templates/library/tool-daily-report.json` (created_at from run.started_at in UTC) | Message yes; the hour read only |
-| "open dashboard" in the chat opens Home. There is a **Dashboard** in the Build menu that the chat cannot open | `api/chat_office_find.go:50` | Yes |
-| After **Draft it** on Workflows, the person must press **Draft it** a second time in the window, with the same words in it | `web/src/pages/Workflows.tsx`, `AIBuild.tsx` | Yes |
-| What a payment step gives back is still listed by its field's name ("payout id", "fee kobo") where a later step picks it | `web/src/builder/sources.ts`, `schemas/capabilities-v1.json` outputs | Read only |
-| The service that keeps the business's own tables is still called **Xenibase** in the list of services in a step's window | `connectors/xenibase/manifest.yaml`, `web/src/canvas/StepPanel.tsx` | Yes |
-| `channels` in a policy is accepted and does nothing | `engine/policy/policy.go:38` | Read only |
-| **Secrets** speaks to programmers with no word on who needs it ("Values are write-only. Steps read them as secrets.<name>; webhook triggers use webhook_<workflow id>."), and shows with the technical parts off | `web/src/pages/Settings.tsx` (Secrets) | Yes |
-| In the phone app, a date or a time asked under To fill in is typed (`2026-12-20`), with no calendar | `mobile/lib/chat/form_request.dart` | Read only |
-| Some words an owner meets while changing questions are for programmers: "The answer's key: trigger.body.<name>", "mark it with its x-pii category", "a redirect needs an https URL", "verify is phone or email" | `web/src/canvas/FormEditor.tsx`; `web/src/lib/forms.ts`; `engine/wd/form.go` | Yes |
-| Two tables with the same title cannot be told apart in "What should it show?" and "From which table?" | `web/src/pages/Pages.tsx` (NewPage); `web/src/pages/PageEditor.tsx` (AddPart) | Yes |
-| The browser's Back button leaves the page editor without asking (links, closing and reloading do ask). It is so on every screen that uses the house's warning | `web/src/lib/leave.ts` | Read only |
-| The cards describe services in program words ("NIP and book transfers", "STK push and query, C2B notifications", "Read, append, update and clear ranges"), and Paystack and every built-in part have no description at all | `connectors/*/manifest.yaml` (`description`) | Yes |
-| M-Pesa and MTN MoMo still label many optional boxes in program words ("PartyA", "Ocp-Apim-Subscription-Key", "initiator_password"), and give no place to find them: the repository's own papers do not say where | `connectors/{mpesa,mtnmomo}/manifest.yaml` | Read only |
-| Payrolla payouts are not named when a connection is disconnected | `api/oauthconnections.go` | Read only |
+| **A linked business does something** counts for every linked business, with no way to name one. **Left:** a new choice in the workflow contract | `web/src/pages/Editor.tsx`; `engine/links/events.go` | Read only |
+| A monthly schedule can only be on days 1 to 28; there is no "last day of the month", which is when many people are paid. **Left:** the clock Taskiem runs on has no last day of the month | `web/src/canvas/PlainPickers.tsx:58` | Yes |
+| The bank is typed as a code in **Bank code**. The box now says what it is, but there is no list of banks to pick from. **Left:** each payment service has its own list, read only once connected | `web/src/canvas/StepPanel.tsx`, `web/src/lib/capwords.ts` | Yes |
+| **Look something up from the chat** still starts with the customer's phone and email, which are always hidden. The setting and the answer now say why, but the tool shows nothing useful until other columns are chosen. **Left:** Taskiem cannot know which other columns the table has; the tool's settings ask | `templates/library/tool-look-up.json` | Yes |
+| The browser's Back button leaves the page editor without asking (links, closing and reloading do ask). It is so on every screen that uses the house's warning. **Left:** every screen would need another way of moving between pages | `web/src/lib/leave.ts` | Read only |
+| M-Pesa and MTN MoMo still label many optional boxes in program words ("PartyA", "Ocp-Apim-Subscription-Key", "initiator_password"), and give no place to find them: the repository's own papers do not say where. **Left:** nobody here can say where the services show them | `connectors/{mpesa,mtnmomo}/manifest.yaml` | Read only |
+| Payrolla payouts are not named when a connection is disconnected. **Left:** not looked into: it needs a real Payrolla account to see which payouts are meant | `api/oauthconnections.go` | Read only |
+
+Gone over again on 31 December 2026. What was seen in the code to be on a screen now is taken out. Not every item left was looked up again. What is left needs a new screen, or a decision.
+
+### For the user to decide
+
+| Question | Choices | I would choose |
+| --- | --- | --- |
+| The phone and the chat ask "are you sure?" before an order is accepted, and the web accepts at once, though it cannot be undone. Should the web ask too? | Ask on the web; leave it at once; accept at once with Undo for some seconds | Ask on the web |
+| The same thing has two names on the web and the phone (the table below). Which name should both use? | The phone's names; the web's names; choose line by line | The phone's, except **Fronts**, which needs a name of its own |
 
 ## Nowhere to do it
 
-The server can do these, and no screen or chat offers them.
+The server can do these, and no screen or chat offers them. **Left:** each needs a new screen or form.
 
-- Correct a student's name or date of birth, one at a time (a file can).
-- Remove a school term that has not started.
-- Remove a member's passkeys when they have lost them.
 - Rename a price list. Change a supplier's phone number (the server cannot either).
 - Change how you trade with a linked business when it was found with "Find a business" (always both ways).
 - Give an order to another member of staff. Send a failed WhatsApp message again.
-- Approve a colleague's change that came through Git. Turn AI repair on or off.
+- Approve a colleague's change that came through Git.
 
-Only by typing in chat: price a quote, turn a workflow off, change a table's title, sign out everywhere.
+Only by typing in chat: price a quote, turn a workflow off, sign out everywhere.
 
 ## On the web only, or the phone only
+
+**Left:** each is a new screen on the other side.
 
 | Web only | Phone only |
 | --- | --- |
 | The bell's list of notifications (checked) | New order from the Orders page, and undoing an order's step |
 | Most of the order desk: held, all, discount codes, agents, profit | See and report ratings |
-| Editing the shop's page: look, forms, its own address | "I paid another way" on an invoice; pay an order by transfer in the chat |
+| Editing the shop's page: look, forms, its own address | Pay an order by transfer in the chat |
 | Changing a password, the authenticator app, removing a passkey, billing | The list of phones a person is signed in on |
 | Say why an order is declined |  |
 | Days of stock left; count the shelf with a file | Count with the barcode; correct "Made today" |
 | Send a term's draft invoices | Products and services in Discover |
 | Take someone's item out of a shared basket | Pay an account number written in a person's chat |
 
-Accepting orders asks "are you sure?" on the phone and in chat. The web accepts at once, though it cannot be undone.
+Accepting orders asks "are you sure?" on the phone and in chat. The web accepts at once, though it cannot be undone. **Left:** for the user to decide, above.
 
-Invoicing a school term starts on "drafts" on the web and "Send now" on the phone (the phone shows who is charged, and the button says "Invoice and send 38", but it does not ask again).
+Invoicing a school term starts on "drafts" on the web and "Send now" on the phone (the phone shows who is charged, and the button says "Invoice and send 38", but it does not ask again). **Left:** each side says plainly what it will do.
 
 ## One thing, two names
+
+**Left:** for the user to decide, above. Tests, help pages and pictures on both sides use these names.
 
 | Web | Phone |
 | --- | --- |
@@ -1082,4 +657,4 @@ Invoicing a school term starts on "drafts" on the web and "Send now" on the phon
 
 ## In the code, never shown
 
-`AppSignUpScreen` (`mobile/lib/screens/app_sign_up.dart:19`), `ComingTab` (`mobile/lib/screens/home_tabs.dart:297`), and setting a PIN with a passkey on the phone (`mobile/lib/screens/you_pin.dart:378`).
+`AppSignUpScreen` (`mobile/lib/screens/app_sign_up.dart:19`) and setting a PIN with a passkey on the phone (`mobile/lib/screens/you_pin.dart:378`). **Left:** nobody meets them, and their own tests still use them.

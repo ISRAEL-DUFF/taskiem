@@ -34,9 +34,9 @@ interface Known {
 }
 
 const KNOWN: Record<string, Known> = {
-  failures: { title: "Failed runs", hint: "A run failed, or needs a person to check something. Owners, whoever started it and whoever published it." },
-  setup: { title: "Setup problems", hint: "Something Taskiem needs you to fix: a domain, a connection, your data tables. Owners. Also what waits for you as the second person, and the answer to what you asked for." },
-  finished: { title: "Your runs that finish", hint: "A run you started yourself finished." },
+  failures: { title: "Automatic jobs that fail", hint: "A job Taskiem does for you by itself failed, or needs a person to check something. Only owners are sent it." },
+  setup: { title: "Things to put right", hint: "Something needs you before it works again, such as your web address or a service you connected. Only owners. Also what waits for your yes as the second person, and the answer to what you asked for." },
+  finished: { title: "Jobs you started that finish", hint: "An automatic job you started yourself is done." },
   // Chat tools' diary lines (docs/spec/chat-tools.md §4); never by email.
   changes: {
     title: "Changes you make",
@@ -59,10 +59,11 @@ export function groupTitle(group: string): string {
   return words ? words.charAt(0).toUpperCase() + words.slice(1) : "Other";
 }
 
-/** The rows to show, in the server's order, unknown groups included. */
-export function groupRows(settings: readonly NotificationSetting[] | undefined): GroupRow[] {
+/** The rows to show, in the server's order, unknown groups included. Failed
+ * runs go to owners alone beyond the bell, so no one else is asked. */
+export function groupRows(settings: readonly NotificationSetting[] | undefined, owner = true): GroupRow[] {
   return (settings ?? [])
-    .filter((s) => s && typeof s.group === "string")
+    .filter((s) => s && typeof s.group === "string" && (owner || s.group !== "failures"))
     .map((s) => {
       const k = Object.hasOwn(KNOWN, s.group) ? KNOWN[s.group] : undefined;
       const title = k?.title ?? groupTitle(s.group);

@@ -112,7 +112,7 @@ The answer shows on a card in the chat, only to you. It sends you no text messag
 | What you see | What it means and what to do |
 | --- | --- |
 | "Some answers do not fit:" and the box, such as "Order number is missing" | That box is empty or wrong. Fill it in and try again. |
-| "Too many tries just now. Try again in a while." (web), or "Too many requests just now. Try again later." (phone) | You can use this business's tools 3 times one after another. After that you get one more use every 20 minutes. So after an hour of waiting you have 3 again. If you cannot wait, write to the business. |
+| "You have used this business's tools 3 times just now. You can use one again in 12 minutes." | You can use this business's tools 3 times one after another. After that you get one more use every 20 minutes. So after an hour of waiting you have 3 again. If you cannot wait, write to the business. |
 | "This business is busy right now. Try again later." | Too much is going on at the business. Try later. |
 | "This can't be done from here. Ask them here in the chat." | The tool cannot be used by customers now. Write to the business. |
 | "This isn't available any more." | The business took the tool away. |

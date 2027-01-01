@@ -132,12 +132,13 @@ export function totalsLine(t: ClearanceTotals | undefined): string {
   return `${s(t.students)}: ${t.cleared - none} cleared, ${t.partly_paid} partly paid, ${t.not_paid} not paid${none > 0 ? `, ${none} with no fees set yet` : ""}.`;
 }
 
-/** The path of the clearance list for a term and class, as JSON or CSV. */
-export function clearancePath(filter: { term?: string; class?: string }, format?: "csv", reveal?: boolean): string {
+/** The path of the clearance list for a term and class, as JSON or CSV; the file without what anyone owes for a teacher. */
+export function clearancePath(filter: { term?: string; class?: string }, format?: "csv", reveal?: boolean, amounts = true): string {
   const q = new URLSearchParams();
   if (filter.term) q.set("term", filter.term);
   if (filter.class) q.set("class", filter.class);
   if (format) q.set("format", format);
+  if (!amounts) q.set("amounts", "false");
   if (reveal) q.set("reveal", "true");
   const s = q.toString();
   return "/v1/schools/clearance" + (s ? "?" + s : "");

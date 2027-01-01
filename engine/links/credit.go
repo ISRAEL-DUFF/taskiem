@@ -282,7 +282,8 @@ func sideOf(docs []StatementDoc, terms *int, limit *int64) StatementSide {
 }
 
 // TermsDueOn is the due date an invoice to a linked buyer takes from the
-// seller's terms for the link, in scope: "" when none are set.
+// seller's terms for the link, in scope: "" when none are set, or the
+// buyer may not pay later any more.
 func TermsDueOn(ctx context.Context, tx pgx.Tx, seller, buyer uuid.UUID) (string, error) {
 	l, err := LinkWith(ctx, tx, buyer)
 	if errors.Is(err, ErrNotFound) {
@@ -292,7 +293,7 @@ func TermsDueOn(ctx context.Context, tx pgx.Tx, seller, buyer uuid.UUID) (string
 		return "", err
 	}
 	var days *int
-	err = tx.QueryRow(ctx, `SELECT terms_days FROM trade_settings WHERE tenant_id = $1 AND link_id = $2`, seller, l.ID).Scan(&days)
+	err = tx.QueryRow(ctx, `SELECT terms_days FROM trade_settings WHERE tenant_id = $1 AND link_id = $2 AND pay_later`, seller, l.ID).Scan(&days)
 	if errors.Is(err, pgx.ErrNoRows) || (err == nil && days == nil) {
 		return "", nil
 	}

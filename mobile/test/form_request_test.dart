@@ -159,6 +159,50 @@ void main() {
     });
   });
 
+  testWidgets('a date is picked off the calendar and a time on the wheel, never typed; pictured', (t) async {
+    final o = await open(
+      t,
+      request: {
+        ..._request,
+        'title': 'When do we deliver?',
+        'schema': {
+          'type': 'object',
+          'required': ['day'],
+          'properties': {
+            'day': {'type': 'string', 'title': 'Which day?', 'format': 'date', 'x-form': {'order': 1}},
+            'at': {'type': 'string', 'title': 'What time?', 'format': 'time', 'x-form': {'order': 2}},
+            'back': {'type': 'string', 'title': 'Day to come back', 'format': 'date', 'x-form': {'order': 3}},
+          },
+        },
+      },
+      size: const Size(390, 844),
+    );
+    expect(find.byType(EditableText), findsNothing);
+    await t.tap(find.bySemanticsLabel('Send'));
+    await settle(t);
+    expect(find.text('Answer Which day?.'), findsOneWidget);
+    await t.tap(find.text('Pick a date').first);
+    await settle(t);
+    await t.tap(find.text('20'));
+    await t.tap(find.text('OK'));
+    await settle(t);
+    expect(find.text('20 Nov 2026'), findsOneWidget);
+    expect(find.text('Answer Which day?.'), findsNothing);
+    expect(find.text('Answer this'), findsNothing);
+    await t.tap(find.text('Pick a time'));
+    await settle(t);
+    await t.tap(find.bySemanticsLabel('Set'));
+    await settle(t);
+    expect(find.text('Pick a time'), findsNothing);
+    await looks(t, 'form-request-dates');
+    await t.tap(find.bySemanticsLabel('Send'));
+    await settle(t);
+    final got = (jsonDecode(o.sent.single.substring(o.sent.single.indexOf('{'))) as Map)['answers'] as Map;
+    expect(got['day'], '2026-11-20');
+    expect(got['at'], matches(r'^\d\d:\d\d:00$'));
+    expect(got.containsKey('back'), isFalse);
+  });
+
   testWidgets('a rider proves a delivery: the location at the tap only, the camera, sent; pictured', (t) async {
     final o = await open(t);
     expect(find.text('Delivered'), findsWidgets);

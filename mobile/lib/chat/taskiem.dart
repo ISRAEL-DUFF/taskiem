@@ -56,7 +56,7 @@ import 'bills_page.dart' show BillsPage, openBill;
 import 'bills.dart' show buyBills;
 import 'menu_card.dart';
 import 'money_page.dart' show MoneyPage;
-import 'money_in_card.dart' show MatchedData, MatchedMessage, MoneyInChatCard, MoneyInData;
+import 'money_in_card.dart' show alertsBesides, MatchedData, MatchedMessage, MoneyInChatCard, MoneyInData;
 import 'owing.dart' show DebtPaidChatCard, DebtPaidData, DebtorsCardData, DebtorsChatCard, WhoOwesPage, owingChanged;
 import 'payments_page.dart' show SentPaymentsPage;
 import 'approval_card.dart' show ApprovalChatCard;
@@ -214,6 +214,10 @@ class TaskiemData extends ChangeNotifier {
   /// What a failed send gives back to the box.
   final _giveBack = StreamController<String>.broadcast();
   Stream<String> get givenBack => _giveBack.stream;
+
+  /// A file not sent, with its caption: back in the box while the screen is
+  /// there to take them.
+  void Function(PickedFile f, String caption)? onFileUnsent;
 
   Timer? _timer;
   StreamSubscription<LiveEvent>? _live;
@@ -603,8 +607,10 @@ class TaskiemData extends ChangeNotifier {
       _merge(TaskiemChat.fromJson(j as Map<String, dynamic>).messages);
     } on ApiError catch (e) {
       error = e.message;
+      onFileUnsent?.call(f, caption);
     } on Offline {
       error = 'You’re offline. Send it again when you’re back online.';
+      onFileUnsent?.call(f, caption);
     } finally {
       busy = false;
       _changed();
@@ -1088,6 +1094,13 @@ class _TaskiemScreenState extends State<TaskiemScreen> with Polling {
     _back = widget.data.givenBack.listen((words) {
       if (_text.text.isEmpty || _tags.waitAgain()) putWords(_text, words);
     });
+    widget.data.onFileUnsent = _fileUnsent;
+  }
+
+  void _fileUnsent(PickedFile f, String caption) {
+    if (!mounted) return;
+    _composer.currentState?.putBack(f);
+    if (_text.text.isEmpty && caption.isNotEmpty) putWords(_text, caption);
   }
 
   void _owing() => unawaited(widget.data.pull().catchError((Object _) {}));
@@ -1104,6 +1117,7 @@ class _TaskiemScreenState extends State<TaskiemScreen> with Polling {
     _runs.dispose();
     widget.data.chats.viewingTaskiem = false;
     _back?.cancel();
+    if (widget.data.onFileUnsent == _fileUnsent) widget.data.onFileUnsent = null;
     _tags.dispose();
     _text.dispose();
     super.dispose();
@@ -1509,7 +1523,7 @@ class _TaskiemScreenState extends State<TaskiemScreen> with Polling {
                     const SizedBox(height: 2),
                   ],
                   AlertCards(
-                    alerts: d.alerts,
+                    alerts: alertsBesides(d.alerts, [for (final x in d.messages ?? const <TaskiemLine>[]) x.m]),
                     auth: d.chats.auth,
                     chats: d.chats,
                     now: d.chats.now(),
@@ -1831,7 +1845,9 @@ class _TaskiemScreenState extends State<TaskiemScreen> with Polling {
               first: first,
               read: answered.contains(x.id),
               choice: pressed[x.id],
-              pressable: x.id == pressable && !d.busy,
+              // A task's buttons press for as long as it is open: the server
+              // gives their ids on every message about it.
+              pressable: (x.id == pressable || (x.m.buttons?.any((b) => b.id?.startsWith('tsk:') ?? false) ?? false)) && !d.busy,
               onPress: (b) => d.say(reply: b.id, text: b.title),
               onLink: (u) => openTaskiemLink(context, d.chats.auth, u, onDone: d.pull, live: d.chats.live),
               known: known,

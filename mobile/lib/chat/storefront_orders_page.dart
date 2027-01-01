@@ -1857,10 +1857,17 @@ class OrderDeliveryState extends State<OrderDelivery> {
           primary: false,
           onTap: _busy
               ? null
-              : () => _run(() async {
-                  await _t.send('POST', '/v1/storefront/orders/$_ref/confirm', body: {'how': 'cash'});
-                  _said = '';
-                }, 'Paid in cash'),
+              : () async {
+                  // As the web asks: it goes in the records as money out.
+                  final fee = _int(cur['fee_kobo']);
+                  final yes = await askSure(this.context,
+                      title: 'Did you pay ${_str(cur['rider'])} in cash?', body: 'Their fee${fee > 0 ? ' of ${naira(fee)}' : ''} is recorded as money out.', icon: 'b-cash', ok: 'Yes, paid in cash', cancel: 'Go back');
+                  if (!yes || !mounted) return;
+                  await _run(() async {
+                    await _t.send('POST', '/v1/storefront/orders/$_ref/confirm', body: {'how': 'cash'});
+                    _said = '';
+                  }, 'Paid in cash');
+                },
         ),
       ],
     ];

@@ -162,7 +162,7 @@ There is nothing to set here.
 
 - It does not let one person ask and also approve.
 - It does not let you take back a correction you asked for.
-- It does not change the head's comment. If the new average is very different, the old comment stays on the new card.
+- It does not change the head's comment. If the new average is very different, the old comment stays on the new card. Taskiem says so before you approve. Read it again beside the new average.
 - It does not work on a class that is not published.
 - Nothing here can be done in chat.
 

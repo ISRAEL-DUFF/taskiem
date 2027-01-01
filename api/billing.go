@@ -37,6 +37,7 @@ func (s *Server) billingRoutes(r chi.Router) {
 	r.With(manage, s.tenantWide).Post("/payments/{reference}/check", s.checkBillingPayment)
 	r.With(manage, s.tenantWide).Post("/plan", s.changePlan)
 	r.With(manage, s.tenantWide).Post("/cancel", s.cancelSubscription)
+	r.With(manage, s.tenantWide).Delete("/card", s.removeBillingCard)
 }
 
 func billingBy(r *http.Request) string {
@@ -232,6 +233,15 @@ func (s *Server) changePlan(w http.ResponseWriter, r *http.Request) {
 type cancelReq struct {
 	// Resume undoes a cancellation before the period ends.
 	Resume bool `json:"resume,omitempty"`
+}
+
+// removeBillingCard forgets the saved card: DELETE /v1/billing/card.
+func (s *Server) removeBillingCard(w http.ResponseWriter, r *http.Request) {
+	if err := s.Billing.RemoveCard(r.Context(), principalFrom(r.Context()).TenantID, billingBy(r)); err != nil {
+		s.billingFail(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (s *Server) cancelSubscription(w http.ResponseWriter, r *http.Request) {

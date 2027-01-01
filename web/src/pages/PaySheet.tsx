@@ -171,10 +171,16 @@ export function usePayConfirm(
   // The proof was sent and no answer came: it may have gone.
   const [lost, setLost] = useState(false);
   const yes = useRef(false);
-  // A yes to paying again is for that payment only.
+  // A yes to paying again, and what was asked or refused, is for that
+  // payment only: another one (a number typed anew) starts clean.
   useEffect(() => {
     yes.current = false;
     setLost(false);
+    setAgain(undefined);
+    setAsk(undefined);
+    setError(undefined);
+    setCode("");
+    setPin("");
   }, [x?.id]);
 
   const send = (proof: Record<string, unknown>) =>

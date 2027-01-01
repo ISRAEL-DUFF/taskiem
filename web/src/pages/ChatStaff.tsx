@@ -355,6 +355,9 @@ export function HandoverSheet({
     cash.trim() === ""
       ? undefined
       : Math.round(Number(cash.replace(/[,\s₦]/g, "")) * 100);
+  // What is typed is an amount, with no minus sign: said at once, not after
+  // Hand over.
+  const wrong = counted !== undefined && !(counted >= 0);
   const sold = h?.sales?.by_how.cash ?? 0;
   const send = async () => {
     setBusy(true);
@@ -385,7 +388,7 @@ export function HandoverSheet({
           type="button"
           className="tk-cta"
           disabled={
-            busy || !h || (counted !== undefined && Number.isNaN(counted))
+            busy || !h || wrong
           }
           onClick={() => void send()}
         >
@@ -453,9 +456,11 @@ export function HandoverSheet({
           <KitField
             label="Cash counted (₦)"
             hint={
-              counted !== undefined && !Number.isNaN(counted)
-                ? `${cashWords(counted, sold, formatPrice)} · ${formatPrice(sold)} sold in cash`
-                : `${formatPrice(sold)} sold in cash. Take out the change the till started with first.`
+              wrong
+                ? "Type only an amount, like 45,000. No minus sign and no letters."
+                : counted !== undefined
+                  ? `${cashWords(counted, sold, formatPrice)} · ${formatPrice(sold)} sold in cash`
+                  : `${formatPrice(sold)} sold in cash. Take out the change the till started with first. Cash paid for invoices and orders, and cash taken out, are not in this figure: say them in the note.`
             }
           >
             <input

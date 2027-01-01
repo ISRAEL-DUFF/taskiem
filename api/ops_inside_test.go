@@ -76,7 +76,7 @@ func TestLookInside(t *testing.T) {
 	ask(sup, sk, 409, "orders")
 	w.srv.WaitBackground()
 	sent := w.graph.Sent(mama)[before:]
-	if len(sent) != 1 || !strings.Contains(sent[0].Text, "https://app.taskiem.test/support-access") {
+	if len(sent) != 1 || !strings.Contains(sent[0].Text, "https://app.taskiem.test/support-access?business=") {
 		t.Fatalf("the owner is asked: %+v", sent)
 	}
 	sup.must(204, "POST", base+"/access/"+first+"/end", nil)
@@ -96,7 +96,7 @@ func TestLookInside(t *testing.T) {
 	other.must(404, "POST", "/v1/support-access/"+first+"/allow", nil)
 	other.must(200, "GET", "/v1/support-access", nil)
 	mails := len(mail.all())
-	if got := w.press(t, mama, "access:yes:"+first); len(got) != 1 || !strings.Contains(got[0].Text, "can look until") {
+	if got := w.press(t, mama, "access:yes:"+first); len(got) != 1 || !strings.Contains(got[0].Text, "can look until") || !strings.HasPrefix(got[0].Text, "[") {
 		t.Fatalf("yes: %+v", got)
 	}
 	if got := sentTo(t, w.world, mail, mails, "sup@taskiem.test"); len(got) != 1 || !strings.Contains(got[0], "said yes") {

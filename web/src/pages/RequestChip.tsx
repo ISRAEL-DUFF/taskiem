@@ -5,6 +5,7 @@ import { Icon } from "../icons";
 import { mightBeRequest, parseRequest, type Request } from "../lib/intents";
 import type { StockView } from "../lib/stock";
 import type { TradeOrder } from "../lib/tradeorders";
+import { toolsFor } from "../lib/tools";
 import { useLoad } from "../ui";
 
 // A typed request (docs/spec/chat-tools.md §4): when the words ask for
@@ -32,7 +33,7 @@ export const fromServer = (r: ServerRequest): Request => ({
 });
 
 export function RequestChip({ text, onOpen }: { text: string; onOpen: (r: Request) => void }) {
-  const { can } = useAuth();
+  const { can, me } = useAuth();
   // What requests name is loaded once words look like one.
   const armed = mightBeRequest(text);
   const things = useLoad(
@@ -73,7 +74,8 @@ export function RequestChip({ text, onOpen }: { text: string; onOpen: (r: Reques
     };
   }, [armed, req, text]);
   const shown = req ?? (read?.text === text ? read.req : null);
-  if (!shown) return null;
+  // Offered only to those whose tool it is: to others it would open nothing.
+  if (!shown || !toolsFor(can, "", me?.roles, me?.delivers).some((t) => t.key === shown.tool)) return null;
   return (
     <div className="tk-request" data-testid="request-chip">
       <button type="button" className="tk-request-btn" onClick={() => onOpen(shown)}>

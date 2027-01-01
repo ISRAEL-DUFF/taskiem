@@ -435,7 +435,14 @@ func TestDeskAtWork(t *testing.T) {
 	if n := len(w.graph.Sent(bisiWA)) - before; n != 2 {
 		t.Fatalf("%d cards in the morning", n)
 	}
-	if got := w.press(t, bisiWA, nr); len(got) != 1 || !strings.Contains(got[0].Text, "lapsed as never reached") {
+	// The fourth ends it, so it is asked first.
+	if got := w.press(t, bisiWA, nr); len(got) != 1 || !strings.Contains(got[0].Text, "was not reached 3 times already") || got[0].Buttons[0].ID != "dsk:nrx:"+r3 {
+		t.Fatalf("not asked first: %+v", got)
+	}
+	if s := status(r3); s != "received" {
+		t.Fatalf("ended before the answer: %s", s)
+	}
+	if got := w.press(t, bisiWA, "dsk:nrx:"+r3); len(got) != 1 || !strings.Contains(got[0].Text, "lapsed as never reached") {
 		t.Fatalf("fourth: %+v", got)
 	}
 	w.env.Drain(t)
@@ -1823,6 +1830,10 @@ func TestDeskCodes(t *testing.T) {
 	ada.must(400, "PUT", "/v1/desk/forms/more", map[string]any{"action_id": nil, "extra": map[string]any{"item": "1", "price_kobo": 5}})
 	ada.must(409, "PUT", "/v1/desk/forms/more", map[string]any{"action_id": uuid.NewString(), "codes": true})
 	bisi.must(403, "PUT", "/v1/desk/forms/more", map[string]any{"action_id": nil, "codes": true})
+	// An extra shows under packages: the form gets them.
+	if _, err := w.env.DB.Admin.Exec(ctx, `UPDATE storefront_actions SET form = '{"type":"object","properties":{"pack":{"type":"object","x-form":{"widget":"packages","list":"products","item":"1","packages":[{"qty":1,"price_kobo":500000}]}}}}' WHERE tenant_id = $1 AND kind = 'order' AND builtin`, w.biz); err != nil {
+		t.Fatal(err)
+	}
 	more := ada.must(200, "PUT", "/v1/desk/forms/more", map[string]any{"action_id": nil, "codes": true,
 		"extra": map[string]any{"item": "1", "price_kobo": 300000, "label": "Add one more"}})["forms"].([]any)[0].(map[string]any)
 	if more["codes"] != true || more["extra"].(map[string]any)["price_kobo"] != float64(300000) || more["commitment_kobo"] != float64(0) {

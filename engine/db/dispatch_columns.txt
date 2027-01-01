@@ -2746,3 +2746,8 @@ alert_emails.tenant_id
 alert_emails.attempts
 alert_emails.claimed_until
 alert_emails.created_at
+alert_rules.kind
+alerts.tenant_id
+alerts.kind
+alerts.dedup_key
+tenant_byok_keys.id

@@ -20,6 +20,8 @@ export interface FormMore {
   codes: boolean;
   commitment_kobo: number;
   pay_on_delivery: boolean;
+  /** Whether it sells in packages: an extra shows only under those. */
+  packages: boolean;
 }
 
 export interface DiscountCode {

@@ -31,7 +31,7 @@ To add a person who has only a phone number, use **Add staff** instead. It sends
 ## Words you will see
 
 - **Member**: a person who is in your business.
-- **Role**: what a person may do, such as **cashier**. On this page, roles show in small letters, such as **shift_manager**.
+- **Role**: what a person may do, such as **cashier**. A role you made shows by its name, such as **Order packer** for `order_packer`.
 - **Password, if you want to choose it**: a first password you may choose for a new person. You can leave it empty.
 - **Business role**: a name you make up, such as "Payroll approver". It decides approvals that name it, and nothing else.
 - **Pending invitations**: people you added by email who have not accepted yet.
@@ -66,7 +66,7 @@ The person gets an email that says what to do next. If email is not on for your 
 2. Type their **Email**. Check it well.
 3. Type their **Name**.
 4. Leave **Password, if you want to choose it** empty. A new person then joins with the link in the email. If you would rather choose their first password, type one of 12 characters or more.
-5. Under **Roles**, tick what they need. **viewer** is ticked for you: untick it if they do not need it.
+5. Under **Roles**, tick what they need. **Viewer** is ticked for you: untick it if they do not need it.
 6. Press **Send the invitation**. If you typed a password, the button says **Add them**.
 
 **What happens next:** the page says "Email sent to" and their address. If it says that the email did not go, they are saved: check the address, then press **Send the email again** under **Pending invitations**.
@@ -85,9 +85,9 @@ There is no edit button beside a person. You add them again with the same email,
 **On the web**
 
 1. In the menu, under Team, choose **Members & keys**.
-2. Find the person and copy the email under their name. A person who joined by phone also has one there, made by Taskiem.
+2. Find the person and copy the email under their name. If it says "Joined by phone or chat, no email yet", press **Give a role** beside them instead, tick the role and press **Give the role**: that is all.
 3. Press **Invite someone**. Type that same **Email**. Leave the name and the password empty.
-4. Under **Roles**, tick the new role. Untick **viewer** if they do not need it.
+4. Under **Roles**, tick the new role. Untick **Viewer** if they do not need it.
 5. Press **Send the invitation**. The button has this name for everybody, but no email goes to a person who is in already.
 
 **What happens next:** the page says "Role given". The new role shows beside their name, and works at once. They get no email, so tell them. If they have the page open, they refresh it.
@@ -98,7 +98,7 @@ There is no edit button beside a person. You add them again with the same email,
 
 **On the web**
 
-1. Give them the new role first: press **Invite someone**, type their email, tick the new role, untick **viewer**, and press **Send the invitation**.
+1. Give them the new role first: press **Invite someone**, type their email, tick the new role, untick **Viewer**, and press **Send the invitation**.
 2. Then press the × on the old role beside their name, and agree.
 
 Do it in this order. If you take their only role first, they leave the business.
@@ -130,11 +130,32 @@ A business role is a name that approvals can use. For example, an approval can w
 1. In the menu, under Team, choose **Members & keys**. Press **Invite someone**.
 2. Type the person's **Email**. If they are already in the business, use the email under their name.
 3. Under **A new business role**, type the name in words, such as "Payroll approver". For more than one, put a comma between them. If the name was used before, tick it under **Business roles**.
-4. Untick **viewer** if they do not need it. Press **Send the invitation**.
+4. Untick **Viewer** if they do not need it. Press **Send the invitation**.
 
 **What happens next:** the role shows beside their name as **payroll_approver**. Approvals that wait for that name now come to them.
 
 **To undo it:** press the × on the role beside their name.
+
+### Remove the passkeys of somebody who lost them
+
+Only an owner or an admin can, and only for a person whose role they may give. If the person is in another business too, Taskiem refuses: they ask Taskiem for help. Check with the person first, by voice or face to face, that they asked for it.
+
+**On the web**
+
+1. Choose **Team**, then **Members & keys**, and find the person under **Members**.
+2. Press **Remove passkeys** beside them, and press OK.
+
+**On the phone**
+
+You cannot do this in the phone app.
+
+**In chat**
+
+You cannot do this in chat.
+
+**What happens next:** you see "Passkeys removed". They are told that it was removed, and are signed out everywhere. They sign in again with their password or a code. Then they can add a new passkey.
+
+**To undo it:** you cannot put a passkey back. The person adds a new one.
 
 ### See who has not accepted, and send the email again or withdraw
 
@@ -188,7 +209,7 @@ It does nothing for a person who already has a Taskiem account.
 
 - **What it does:** says what the person may do.
 - **Choices:** the roles you may give. You can tick more than one, and must choose at least one, or a business role.
-- **Starts as:** **viewer** is ticked.
+- **Starts as:** **Viewer** is ticked.
 - **When you change it:** it adds to the roles the person has. It never takes one away.
 - **Who can change it:** an owner or an admin. An admin sees fewer roles than an owner.
 - **Where:** web: Members & keys, **Invite someone**.
@@ -218,7 +239,7 @@ It does nothing for a person who already has a Taskiem account.
 | "You are invited to" your business "on Taskiem", with the role and how to accept | The person, by email | You add somebody who is new with no password, or who has an account |
 | "You were added to" your business "on Taskiem", with the role and where to sign in | The person, by email | They are in at once: you gave a new person a password, or their email is on a web address your company verified |
 
-These emails cannot be turned off. Email may not be on yet for every business. Nobody is told when you give one more role, take a role away or withdraw an invitation. Every change is kept in the audit log.
+These emails cannot be turned off. Email may not be on yet for every business. Nobody is told when you give one more role, take a role away or withdraw an invitation. When the person accepts or says no to an invitation, everybody who can add members is told, in the bell and on their linked chats: "Kemi joined Ada's Kitchen", or the email address and "said no to joining Ada's Kitchen". Every change is kept in the audit log.
 
 ## If something goes wrong
 
@@ -228,8 +249,9 @@ These emails cannot be turned off. Email may not be on yet for every business. N
 | "email and at least one role are required" | No role is ticked, or the email is not complete | Tick a role and check the email |
 | "confirm your email address first: open the link we sent you, or ask for a new one from Get started" | Your own email is not confirmed | Open the link in your email, or ask for a new one from **Get started** |
 | "only an owner can grant owner" | You are not an owner | Ask an owner |
-| "you cannot grant owner: it carries approval.decide, which you do not hold" | You are an admin, and the role does more than you may do. The page says "grant" also when you try to take the role away | Ask an owner |
-| "payroll_approver decides who approves: granting it needs approval.decide" | You are an admin, and tried to give a business role | Ask an owner |
+| "you cannot give or take away the role approver: it can do what you may not:" and what it can do | The role does more than you may do | Ask an owner |
+| "only somebody who decides approvals can give or take away the role payroll_approver. Ask an owner" | You do not decide approvals, and it is a business role | Ask an owner |
+| There is no × on a role | You may not take that role away | Ask an owner |
 | "a business keeps at least one owner" | You tried to take **owner** from the only owner | Make another owner first |
 | The person says they got no email | It is in spam, the email address has a mistake, or email is not on | Look at the address under **Pending invitations**, and press **Send the email again** there. If they have a Taskiem account, the invitation also waits there when they sign in |
 | "Saved, but the email to" an address "did not go" | The address has a mistake, or the email could not be sent just then | Check the address, then press **Send the email again** under **Pending invitations** |
@@ -244,7 +266,6 @@ These emails cannot be turned off. Email may not be on yet for every business. N
 
 - It is not on the phone or in chat.
 - It does not change a person's name, email or password. An owner cannot do that for somebody else.
-- It has no button to remove the passkeys of a person who lost them.
 - It does not change the role in an invitation that waits. You can add a role by inviting again, but not take one out. Withdraw it and invite again.
 
 ## Questions people ask
@@ -253,7 +274,7 @@ These emails cannot be turned off. Email may not be on yet for every business. N
 
 **What is the difference between Add staff and Invite someone?** **Add staff** uses a mobile number and sends an invitation on WhatsApp. **Invite someone** uses an email address and sends an email.
 
-**How do I promote my cashier to manager?** Press **Invite someone**, add them again with the same email, tick **shift_manager**, and then press the × on **cashier**.
+**How do I promote my cashier to manager?** Press **Invite someone**, add them again with the same email, tick **Shift manager**, and then press the × on **cashier**.
 
 **I be admin. Why I no see owner for the list of roles?** An admin cannot give a role that does more than an admin does. Only an owner makes an owner.
 

@@ -3,7 +3,9 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { ApiError, del, get, post, put, putForm, type ProofWays } from "../api";
 import { useAuth } from "../auth";
+import { getDraft, setDraft } from "../lib/drafts";
 import { dateLabel } from "../lib/invoices";
+import { eraseDraft, personDraftKey } from "../lib/personchat";
 import { sentWords, showPhone, testModeVia } from "../lib/phone";
 import { browserEnv, disableYouPush, enableYouPush, findYouDevice, previewWords, pushSupport, serverKey, setYouPreview, type PushDevice } from "../lib/push";
 import {
@@ -277,6 +279,8 @@ export function YouPrivacyLinks() {
 
 /** /you/settings/privacy. */
 export function YouPrivacyPage() {
+  // The request is written in the chat's box, unless they left words there.
+  const writeErase = (chat: string) => !getDraft(personDraftKey(chat)) && setDraft(personDraftKey(chat), eraseDraft);
   const view = useLoad(() => get<YouPrivacy>("/v1/me/privacy"), []);
   const p = view.data;
   return (
@@ -305,16 +309,19 @@ export function YouPrivacyPage() {
           <section className="card" aria-labelledby="privacy-holders" data-testid="privacy-businesses">
             <h2 id="privacy-holders">Businesses that have your number</h2>
             <p className="hint">{holdersWords(p.businesses.length)}</p>
+            <p className="hint" data-testid="privacy-counted">
+              This counts your orders and your chats in Taskiem. A business can also have your number from WhatsApp, a call or an invoice.
+            </p>
             {p.businesses.length > 0 && (
               <Items label="Businesses that have your number">
                 {p.businesses.map((b) => (
                   <Row key={b.business_id} letter={b.business} title={b.business} sub={<span className="sub">{privacyLine(b, dateLabel)}</span>} testid="privacy-business">
                     {b.chat_id ? (
-                      <Link className="button small" to={`/you/chats/${encodeURIComponent(b.chat_id)}`}>
+                      <Link className="button small" to={`/you/chats/${encodeURIComponent(b.chat_id)}`} onClick={() => writeErase(b.chat_id ?? "")}>
                         Ask in the chat<span className="sr-only"> with {b.business}</span>
                       </Link>
                     ) : (
-                      <Link className="button small" to={`/you/chats/new?business=${encodeURIComponent(b.business_id)}`}>
+                      <Link className="button small" to={`/you/chats/new?business=${encodeURIComponent(b.business_id)}`} state={{ name: b.business, draft: eraseDraft }}>
                         Start a chat<span className="sr-only"> with {b.business}</span>
                       </Link>
                     )}
@@ -328,7 +335,7 @@ export function YouPrivacyPage() {
             <p>{p.erase.words}</p>
             {p.erase.how === "ask_in_chat" && (
               <p className="hint">
-                Open the business's chat above and ask it there. If it does not answer, use Report in the chat. Deleting your account does not erase what businesses keep.
+                Ask in the chat opens the business's chat with the request written for you: check it and send it. If it does not answer, use Report in the chat. Deleting your account does not erase what businesses keep.
               </p>
             )}
           </section>

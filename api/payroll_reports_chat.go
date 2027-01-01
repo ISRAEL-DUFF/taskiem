@@ -22,18 +22,30 @@ import (
 
 var (
 	payrollSettingsWords = regexp.MustCompile(`(?i)^\s*(?:show\s+(?:me\s+)?(?:the\s+|my\s+)?)?payroll\s+(?:settings|setup)\s*[.?!]?\s*$`)
+	payrollTaxPageWords  = regexp.MustCompile(`(?i)^\s*(?:show\s+(?:me\s+)?|open\s+)?(?:the\s+|my\s+|our\s+)?tax\s+(?:and|&)\s+pensions?(?:\s+schedules?)?\s*[.?!]?\s*$`)
 	payrollScheduleWords = regexp.MustCompile(`(?i)^\s*(?:show\s+(?:me\s+)?)?(?:the\s+)?(paye|tax|pension|nhf|nhis|housing\s+fund|health\s+insurance)\s+schedules?(?:\s+for\s+([a-z]+)(?:\s+(\d{4}))?)?\s*[.?!]?\s*$`)
 )
 
-// waPayrollReports answers "payroll settings" and "<kind> schedule for
-// <month>"; false when the message is neither, or the person may not see
-// the payroll.
+// waPayrollReports answers "payroll settings", "tax and pension" and
+// "<kind> schedule for <month>"; false when the message is none of them.
+// Somebody who may not see the payroll is told so.
 func (s *Server) waPayrollReports(ctx context.Context, c *chat, text string) (bool, error) {
-	if c.p == nil || c.p.UserID == uuid.Nil || c.tenant.ID == uuid.Nil || c.ch == nil || c.state != stateIdle || c.in.Reply != "" || !c.p.Can(PermPayrollSee) {
+	if c.p == nil || c.p.UserID == uuid.Nil || c.tenant.ID == uuid.Nil || c.ch == nil || c.state != stateIdle || c.in.Reply != "" {
+		return false, nil
+	}
+	if !c.p.Can(PermPayrollSee) {
+		// Not where the gate or the order desk is all they have
+		// (chat_confined.go answers those), nor in one's own thread.
+		if !c.p.you && (payrollSettingsWords.MatchString(text) || payrollTaxPageWords.MatchString(text) || payrollScheduleWords.MatchString(text)) {
+			return true, c.say(ctx, s, c.t("payroll.not_allowed"))
+		}
 		return false, nil
 	}
 	if payrollSettingsWords.MatchString(text) {
 		return true, s.payrollSettingsChat(ctx, c)
+	}
+	if payrollTaxPageWords.MatchString(text) {
+		return true, c.say(ctx, s, c.t("payroll.schedule.page", "url", s.payrollURL("/payroll/schedules")))
 	}
 	if m := payrollScheduleWords.FindStringSubmatch(text); m != nil {
 		return true, s.payrollScheduleChat(ctx, c, m[1], m[2], m[3])
@@ -106,7 +118,7 @@ func (s *Server) payrollScheduleChat(ctx context.Context, c *chat, word, month, 
 	if month != "" {
 		var ok bool
 		if period, ok = payrollMonth(time.Now().In(lagos()), month, year); !ok {
-			return c.say(ctx, s, c.t("payroll.prepare.which"))
+			return c.say(ctx, s, c.t("payroll.schedule.which", "kind", scheduleTitles[kind]))
 		}
 	}
 	cl, err := s.reportsClient(ctx, c.p)

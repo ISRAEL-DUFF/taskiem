@@ -1350,12 +1350,12 @@ export function CardSheet({ base, m, onClose }: { base: string; m: Pick<PeopleMe
           )}
           {o.live.delivery && <p>{o.live.delivery.line}</p>}
           {biz && o.card.type === "product" && (
-            <Link className="button primary" to={sharedChatPath(biz, "shop")} data-testid="people-card-order">
+            <Link className="button primary" to={sharedChatPath(biz, "shop")} state={{ name: o.live.business?.name ?? o.card.business }} data-testid="people-card-order">
               Order from their shop
             </Link>
           )}
           {biz && o.card.type === "business" && (o.live.business?.takes_chats ?? true) && (
-            <Link className="button primary" to={sharedChatPath(biz)} data-testid="people-card-chat">
+            <Link className="button primary" to={sharedChatPath(biz)} state={{ name: o.live.business?.name ?? o.card.business }} data-testid="people-card-chat">
               Chat with them
             </Link>
           )}

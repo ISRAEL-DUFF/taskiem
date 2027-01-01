@@ -91,7 +91,7 @@ test("a policy routes an approval that needs an authenticator code", async ({
   ).trim();
   await ann.getByLabel("Code from the app").fill(totp(secret));
   await ann.getByRole("button", { name: "Confirm" }).click();
-  await expect(ann.getByText("An authenticator is enrolled.")).toBeVisible();
+  await expect(ann.getByText("Your authenticator app is set up.")).toBeVisible();
 
   await ann.getByRole("link", { name: "Approvals" }).click();
   const card = ann.getByTestId("approval");

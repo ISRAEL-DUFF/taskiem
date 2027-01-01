@@ -277,6 +277,28 @@ bool savedFound(SavedObject x, String typed) {
   return '${x.title}\n${x.name}\n${x.hint}'.toLowerCase().contains(q);
 }
 
+/// What removing it does, asked first: everybody's reminders on it, and its
+/// name (the web's removeWords).
+String savedRemoveWords(SavedObject x) {
+  final n = x.reminded ?? 0;
+  return [
+    if (x.kind == 'smart') 'The things it holds stay saved under their own names.',
+    if (n == 1) 'The reminder on it ends.',
+    if (n > 1) 'The $n reminders on it end, for everyone who set one.',
+    'Its name is free to use again.',
+  ].join(' ');
+}
+
+/// "Insurance due: 16 Jan 2027, every year".
+String savedReminderWords(SavedObjectRemindersItem r) => '${r.field}: ${r.day == null ? 'on its day' : savedDateWords('${r.day}')}${r.yearly ? ', every year' : ''}';
+
+/// A phone's end ("••6789"), an email's first letter and what follows its @.
+String _ends(String key, String v) {
+  final at = v.lastIndexOf('@');
+  if (key == 'email' && at > 0) return '${v.substring(0, 1)}•••${v.substring(at)}';
+  return '••${v.length > 4 ? v.substring(v.length - 4) : v}';
+}
+
 /// One saved thing. Pops 'change' or 'remove' for the page to do, null when
 /// put away.
 class SavedOneSheet extends StatefulWidget {
@@ -333,7 +355,7 @@ class _SavedOneSheetState extends State<SavedOneSheet> {
         figure: true,
         words: _number.isEmpty ? masked : savedDigits(_number),
         spoken: _number.isEmpty ? _hiddenSaid(masked) : _number.split('').join(' '),
-        end: _number.isEmpty ? _act('Show', 'Show the number', () => unawaited(_show())) : _copies('Account number', _number),
+        end: _number.isNotEmpty ? _copies('Account number', _number) : (_x.toChange ? _act('Show', 'Show the number', () => unawaited(_show())) : null),
       ),
       if ((d.bankName ?? '').isNotEmpty) TkShownFact(label: 'Bank', words: d.bankName!, end: _copies('Bank', d.bankName!)),
       c.checked
@@ -363,7 +385,10 @@ class _SavedOneSheetState extends State<SavedOneSheet> {
     // A bill's number first: it is what is read out to pay it.
     for (final f in [...?savedFields[_x.kind]]..sort((a, b) => (b.key == 'number' ? 1 : 0) - (a.key == 'number' ? 1 : 0)))
       if ((savedField(_x.details, f.key) ?? '').trim() case final v when v.isNotEmpty)
-        TkShownFact(
+        if (!_x.toChange && (f.key == 'phone' || f.key == 'email'))
+          // Who may not change it sees only its end, as in the list.
+          TkShownFact(label: f.label, words: _ends(f.key, v), spoken: _hiddenSaid(_ends(f.key, v)))
+        else TkShownFact(
           label: f.label,
           figure: f.key == 'number',
           words: f.key == 'birthday' ? savedDateWords(v) : savedDigits(v),
@@ -390,7 +415,9 @@ class _SavedOneSheetState extends State<SavedOneSheet> {
             lock: f.sensitive ?? false,
             words: sealed ? savedMasked(v) : savedDigits(savedShownValue(f, v)),
             spoken: sealed ? _hiddenSaid(v) : null,
-            end: sealed
+            end: sealed && !_x.toChange
+                ? null
+                : sealed
                 ? _act('Show', 'Show the ${f.label.toLowerCase()}', () => unawaited(_show()))
                 : (const {'date', 'choice', 'money', 'file'}.contains(f.type) ? null : _copies(f.label, v)),
           );
@@ -451,16 +478,19 @@ class _SavedOneSheetState extends State<SavedOneSheet> {
           ],
           // The runs that read it: a person's own are never read by runs.
           if (!widget.api.mine) SavedRunsSection(auth: widget.api.auth, id: _x.id),
+          for (final r in _x.reminders ?? const <SavedObjectRemindersItem>[]) TkShownFact(label: 'You are reminded', words: savedReminderWords(r)),
+          if (_x.toChange) ...[
           const SizedBox(height: 14),
           const TkOpenLine(),
           TkPanel(
             inset: 56,
             children: [
               TkListRow(title: 'Change', icon: 'b-note', onTap: () => Navigator.of(context).pop('change')),
-              TkListRow(title: 'Remove', sub: 'Its name is free to use again', icon: 'b-trash', danger: true, onTap: () => Navigator.of(context).pop('remove')),
+              TkListRow(title: 'Remove', sub: (_x.reminded ?? 0) > 0 ? 'The reminders on it end too' : 'Its name is free to use again', icon: 'b-trash', danger: true, onTap: () => Navigator.of(context).pop('remove')),
             ],
           ),
-          if (bank || sealed) ...[
+          ],
+          if (_x.toChange && (bank || sealed)) ...[
             const SizedBox(height: 6),
             TkQuiet(bank ? 'Seeing the number, or changing the account, asks for your passkey.' : 'Showing what is sealed asks for your passkey.'),
           ],

@@ -2498,6 +2498,24 @@ void main() {
     q.dispose();
   });
 
+  testWidgets('a payment let go never reads as ready; what was typed has no recording to miss; it is joined by hand', (t) async {
+    final s = _Server();
+    final q = VoiceQueue(_auth(s));
+    const id = '66666666-6666-4666-8666-666666666668';
+    s.notes = [
+      {...s.cmd(id), 'state': 'nothing', 'has_recording': false, 'seconds': 0, 'words': 'send 1100 to Bayo', 'line': 'Ready to pay ₦1,100 to Bayo.', 'links': <Object>[]},
+    ];
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: VoiceCommandPage(auth: q.auth, command: VoiceCommand(s.notes.first))));
+    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await t.pumpAndSettle();
+    expect(find.text('Let go, nothing was paid'), findsOneWidget);
+    expect(find.textContaining('Ready to pay'), findsNothing);
+    expect(find.text('The recording is no longer kept.'), findsNothing);
+    expect(find.text('Join it to a customer or product'), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
+    q.dispose();
+  });
+
   testWidgets('a note joined to a customer or product by hand, and let go of (A7)', (t) async {
     final s = _Server();
     final a = _auth(s)..me = Me.fromJson({...Fixture('chats').json('/v1/me'), 'permissions': ['table.read']});

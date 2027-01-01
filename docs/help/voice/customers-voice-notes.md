@@ -36,7 +36,7 @@ Example: Tayo sends Ada's Kitchen a voice note on WhatsApp: "I want 2 jollof ric
 
 - **Voice note**: what the customer recorded. The words are under it, in quotation marks.
 - **kept to 30 Jan**: the last day the sound can be played.
-- **Answered at once**: Taskiem answered this one from the customer's own records.
+- **Answered at once**: Taskiem answered this one from the customer's own records. A few words of the answer are beside it. The whole answer is the next message.
 - **An order in their words**: a card with the order Taskiem read in the voice note.
 - **A promise to pay, in their words**: the same kind of card, for a parent at your school who says when they will pay.
 - **Your own number**: a WhatsApp number that belongs to your business and is connected to Taskiem.
@@ -107,7 +107,7 @@ A plain order reads best, such as "I want 2 jollof rice, I will pick it up" or "
 
 1. Under the voice note, read the card **An order in their words**.
 2. Tap **Make the order**.
-3. If it asks "Where will they pick it up?", choose the shop.
+3. If it asks **Pick up from**, choose the shop.
 
 **In chat**
 
@@ -189,7 +189,7 @@ Do this when a customer asks you to.
 **On the web**
 
 1. In the customer's chat, press the arrow on the voice note, then **Delete the recording**.
-2. A box asks "Delete this recording?" Press **Delete the recording**.
+2. A box asks "Delete the recording?" Press **Delete recording**.
 
 **On the phone**
 
@@ -232,6 +232,8 @@ Send a voice note to the business's own WhatsApp number, as you do to anybody. S
 
 You can type the same words.
 
+On WhatsApp you can ask and order in one voice note: "is my order ready? I want 2 jollof rice". You get the answer, and the business sees the order.
+
 If you want to cancel, complain, ask for your money back, or say that you have paid, say so. A person at the business reads it and answers you. Keep a voice note under 1 minute.
 
 **What happens next:** if Taskiem can answer from your own records, the answer comes at once. If not, your voice note goes to the business and somebody there answers you. In the Taskiem app you see "Sent to Ada's Kitchen: they answer this one themselves." On WhatsApp you are told nothing until they answer.
@@ -244,7 +246,7 @@ If you want to cancel, complain, ask for your money back, or say that you have p
 
 1. Open your chat with the business, on your own side, **You**.
 2. Press the arrow on your voice note, then **Delete the recording**.
-3. Press **Delete the recording** again.
+3. Press **Delete recording**.
 
 **On the phone**
 
@@ -278,7 +280,7 @@ These are in **Voice settings**, under **Customers' voice notes**.
 - **What it does:** answers "is my order ready?", "where is my delivery?" and "what do I owe?" for you, spoken or typed. It uses only that customer's own records.
 - **Choices:** on or off.
 - **Starts as:** on.
-- **When you change it:** off, every question waits for you. Orders and promises are still read. While voice is off for the business, the page shows this as off and it does not move, but questions customers **type** are still answered at once. To stop those, turn voice on, turn this off, then turn voice off again.
+- **When you change it:** off, every question waits for you. Orders and promises are still read. While voice is off for the business, the questions customers **type** are still answered as long as this is on. You can turn it off then too.
 - **Who can change it:** an owner or an admin.
 - **Where:** web, **Customers' voice notes**, **Answer their own questions at once**; phone, **Customers' voice notes**, **Their own questions**.
 
@@ -289,7 +291,7 @@ These are in **Voice settings**, under **Customers' voice notes**.
 - **Starts as:** nothing chosen. It shows only when the order is for pickup and you have two or more such shops.
 - **When you change it:** the customer's message names that shop and its address.
 - **Who can change it:** an owner, an admin, a shift manager or a cashier.
-- **Where:** web, on the card, after **Make the order**; phone, "Where will they pick it up?".
+- **Where:** web, on the card, after **Make the order**; phone, **Pick up from**, after **Make the order**.
 
 ## Messages it sends
 

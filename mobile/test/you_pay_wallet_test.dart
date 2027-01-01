@@ -478,7 +478,7 @@ void main() {
     await openBusiness(t, api);
     expect(find.text('You pay once they accept it.'), findsOneWidget);
     expect(find.text('Pay by transfer'), findsNothing);
-    expect(find.text('Pay from wallet'), findsNothing);
+    expect(find.text('Pay from my wallet'), findsNothing);
     await drain(t);
   });
 
@@ -878,7 +878,7 @@ void main() {
     await drain(t);
   });
 
-  // An invoice card with its two ways (Pay by transfer, Pay from wallet),
+  // An invoice card with its two ways (Pay by transfer, Pay from my wallet),
   // as the server reads it now: [wallet] its `pay_from_wallet`.
   List<Map<String, dynamic>> waysCard({bool wallet = true, bool paid = false}) => [
     {
@@ -910,10 +910,10 @@ void main() {
         return paysPayment('p3', pays, kobo: 1250000, wallet: false, status: 'sending');
       });
       await openBusiness(t, api, mode: mode);
-      expect(find.text('Pay from wallet'), findsOneWidget);
+      expect(find.text('Pay from my wallet'), findsOneWidget);
       expect(find.text('Pay by transfer'), findsOneWidget);
       await snap(t, 'wallet-card-ways-${mode.name}');
-      await press(t, find.text('Pay from wallet'));
+      await press(t, find.text('Pay from my wallet'));
       await payWithPin(t, 'Pay ₦12,500');
       // At the bank: on its way, never "Successful" yet.
       expect(find.text('On its way'), findsWidgets);
@@ -923,7 +923,7 @@ void main() {
       await press(t, find.text('Done').last);
       // The card waits: Paying, no way to pay again.
       expect(find.text('Paying ₦12,500…'), findsOneWidget);
-      expect(find.text('Pay from wallet'), findsNothing);
+      expect(find.text('Pay from my wallet'), findsNothing);
       expect(find.text('Pay by transfer'), findsNothing);
       await snap(t, 'wallet-card-paying-${mode.name}');
       // It lands: the card reads paid.
@@ -931,7 +931,7 @@ void main() {
       await t.pump(const Duration(seconds: 5));
       await settle(t);
       expect(find.text('Paying ₦12,500…'), findsNothing);
-      expect(find.text('Pay from wallet'), findsNothing);
+      expect(find.text('Pay from my wallet'), findsNothing);
       await drain(t);
     });
   }
@@ -948,17 +948,17 @@ void main() {
     await openBusiness(t, api);
     expect(find.text('Paying ₦12,500…'), findsOneWidget);
     expect(find.text('Pay by transfer'), findsNothing);
-    expect(find.text('Pay from wallet'), findsNothing);
+    expect(find.text('Pay from my wallet'), findsNothing);
     await drain(t);
   });
 
-  testWidgets('a person whose wallet is not ready: no Pay from wallet, whatever ways_to_pay says; Pay by transfer stays', (t) async {
+  testWidgets('a person whose wallet is not ready: no Pay from my wallet, whatever ways_to_pay says; Pay by transfer stays', (t) async {
     phone(t);
     final api = businessChat(messages: () => waysCard(wallet: false));
     api.routes['GET /v1/me/chats/c1/invoices/inv1/transfer'] = (_) => {'invoice': 'INV-0007', 'reference': 'r1', 'state': 'none', 'due_kobo': 1250000, 'pay_from_wallet': false};
     await openBusiness(t, api);
     expect(find.text('Pay by transfer'), findsOneWidget);
-    expect(find.text('Pay from wallet'), findsNothing);
+    expect(find.text('Pay from my wallet'), findsNothing);
     expect(find.text(_wallet), findsNothing);
     await drain(t);
   });

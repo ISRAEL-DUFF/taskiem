@@ -46,12 +46,12 @@ export function PeopleYouMessage() {
     <section className="card" data-testid="people-you-message">
       <h2 style={{ marginTop: 0 }}>People you message</h2>
       {!on ? (
-        <p className="hint">Your workflows text people outside the business. Updates on WhatsApp and Telegram are not set up on this Taskiem yet.</p>
+        <p className="hint">Taskiem sends people outside the business a text message (SMS). Messages on WhatsApp and Telegram are not set up yet.</p>
       ) : (
         <>
           <p className="hint">
-            Staff who don't use Taskiem, and your customers, can get your workflows' messages on {apps} instead of by text. They tap a link once and choose
-            their app; forms that send people updates offer it on their thank-you page. Nobody needs a chat ID.
+            Staff who don't use Taskiem, and your customers, can get your messages on {apps} instead of by text (SMS). They open your link once and choose
+            their app. Some of your forms offer it too, after a person sends the form.
           </p>
           {v.page_url && (
             <>
@@ -109,7 +109,7 @@ export function PeopleYouMessage() {
                   className="danger"
                   disabled={act.busy}
                   onClick={() =>
-                    confirm(`Stop messaging ${c.phone} on chat apps? Your workflows text them instead.`) &&
+                    confirm(`Stop messaging ${c.phone} on chat apps? Your messages go to them by text (SMS) instead.`) &&
                     void act.run(async () => (await del(`/v1/reach/contacts/${c.id}`), view.reload()), "Removed")
                   }
                 >

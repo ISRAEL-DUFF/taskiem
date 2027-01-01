@@ -355,7 +355,7 @@ describe("client-side checks", () => {
       'a form never asks for passwords, PINs, card details or one-time codes ("card_number")',
     );
     expect(pub).toContain(
-      '"bvn" looks like an identifier: mark it with its x-pii category so it is sealed',
+      '"bvn" looks like a private number: choose which under Personal data, so it is locked away',
     );
     expect(pub).toContain(
       '"nin" may be asked only on a link or members form, or a public form with verify on',

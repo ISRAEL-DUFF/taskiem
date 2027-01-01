@@ -534,7 +534,7 @@ func (s *Server) pageToolAnswer(ctx context.Context, pc *pageCtx, b pages.Block,
 	}
 	raw, _ := json.Marshal(inputs)
 	if probs := s.inputProblems(t.Workflow, t.Version, def, raw); len(probs) > 0 {
-		return got, toolInputError(probs)
+		return got, toolInputError(s.problemsSaid(t.Workflow, t.Version, def, probs))
 	}
 	run, _, err := s.runTool(ctx, p, t, inputs, toolChannelAPI, "")
 	if err != nil {

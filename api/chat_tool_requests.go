@@ -112,6 +112,32 @@ func (s *Server) toolLink(tool string, r *toolRequest) string {
 	return strings.TrimRight(s.PublicURL, "/") + "/chat?" + q.Encode()
 }
 
+const toolsHead = "Your tools, on the web:"
+
+// schoolToolLines are a school's pages on the web (with schools on), for
+// those who read the school: all of them, or those want starts.
+func (s *Server) schoolToolLines(ctx context.Context, c *chat, want string) ([]string, error) {
+	if c.p == nil || staffTools(c.p.Roles) != nil || !c.p.Can(PermSchoolRead) {
+		return nil, nil
+	}
+	var on bool
+	if err := db0(ctx, s, c.tenant.ID, func(tx pgx.Tx) error {
+		var err error
+		on, err = schools.Enabled(ctx, tx, c.tenant.ID)
+		return err
+	}); err != nil || !on {
+		return nil, err
+	}
+	var lines []string
+	for _, t := range schoolTools {
+		if !c.p.Can(t.perm) || (want != "" && !strings.HasPrefix(t.key, want) && !strings.HasPrefix(strings.ToLower(t.title), want)) {
+			continue
+		}
+		lines = append(lines, fmt.Sprintf("• %s: %s", t.title, strings.TrimRight(s.PublicURL, "/")+t.path))
+	}
+	return lines, nil
+}
+
 // waToolsCommand answers "tools", "/tools" and "/<tool>" with chat tools
 // on: links to the tools the person may open (false: not one).
 func (s *Server) waToolsCommand(ctx context.Context, c *chat, cmd string) (bool, error) {
@@ -133,6 +159,17 @@ func (s *Server) waToolsCommand(ctx context.Context, c *chat, cmd string) (bool,
 		ownWords = c.t("wa.tool.yours") + "\n" + strings.Join(own, "\n")
 	}
 	if !c.tools {
+		// A school's pages are the school's, not the tools panel's: its links
+		// come whether or not the panel is on.
+		if cmd == "tools" || cmd == "/tools" || cmd == "my tools" {
+			lines, err := s.schoolToolLines(ctx, c, "")
+			if err != nil {
+				return false, err
+			}
+			if len(lines) > 0 {
+				ownWords = strings.TrimSuffix(toolsHead+"\n"+strings.Join(lines, "\n")+"\n\n"+ownWords, "\n\n")
+			}
+		}
 		if ownWords == "" {
 			return false, nil
 		}
@@ -157,26 +194,14 @@ func (s *Server) waToolsCommand(ctx context.Context, c *chat, cmd string) (bool,
 		}
 		lines = append(lines, fmt.Sprintf("• %s: %s", t.title, s.toolLink(t.key, nil)))
 	}
-	// A school's (with schools on): its pages on the web, for those who
-	// read the school.
-	if only == nil && c.p.Can(PermSchoolRead) {
-		var on bool
-		if err := db0(ctx, s, c.tenant.ID, func(tx pgx.Tx) error {
-			var err error
-			on, err = schools.Enabled(ctx, tx, c.tenant.ID)
-			return err
-		}); err != nil {
-			return false, err
-		}
-		for _, t := range schoolTools {
-			if !on || !c.p.Can(t.perm) {
-				continue
-			}
-			if want != "" && !strings.HasPrefix(t.key, want) && !strings.HasPrefix(strings.ToLower(t.title), want) {
-				continue
-			}
-			lines = append(lines, fmt.Sprintf("• %s: %s", t.title, strings.TrimRight(s.PublicURL, "/")+t.path))
-		}
+	school, err := s.schoolToolLines(ctx, c, want)
+	if err != nil {
+		return false, err
+	}
+	lines = append(lines, school...)
+	// Handing a shift over is the menu's too, for whoever may do it.
+	if len(lines) == 0 && want == "handover" {
+		return true, s.menuAct(ctx, c, "sales.handover")
 	}
 	// "/start" and the like are not tools: left to what reads them.
 	if len(lines) == 0 {
@@ -185,7 +210,7 @@ func (s *Server) waToolsCommand(ctx context.Context, c *chat, cmd string) (bool,
 		}
 		return false, nil
 	}
-	head := "Your tools, on the web:"
+	head := toolsHead
 	if want != "" {
 		head = "Open it on the web:"
 	}

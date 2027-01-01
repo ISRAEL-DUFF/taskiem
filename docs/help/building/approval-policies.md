@@ -100,7 +100,7 @@ You cannot do this in chat.
 
 **What happens next:** the new version takes the old one's place. Runs that already started keep the version they started with, so a request that waits now is not changed.
 
-**To undo it:** the page does not show old versions. Keep a copy of the text before you change it, then save that copy.
+**To undo it:** open **Its other versions** on the policy, copy the text of the old one, and save it under the same name.
 
 ### Agree to a colleague's change
 
@@ -251,7 +251,7 @@ When a workflow uses the policy, each person who must agree is told that somethi
 - It has no form with boxes and buttons. The rule is written as code.
 - It does not change what your staff may pay in **Pay people**. That limit is set there.
 - It does not change requests that already wait.
-- It does not show old or rejected versions, and a policy cannot be deleted.
+- A policy cannot be deleted. Its old and rejected versions stay under **Its other versions**.
 - It does not know a person by name. It names roles. To ask one person, use a business role that only they hold.
 
 ## Questions people ask

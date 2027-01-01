@@ -689,6 +689,11 @@ void main() {
     await settle(t);
     expect(acts.last, {'block': 'list', 'row': 'd1', 'action': 1, 'yes': true});
     await t.pump(const Duration(seconds: 4));
+    // Pulled down, what the tool worked out is worked out again first.
+    api.calls.clear();
+    await t.widget<TkPageScreen>(find.byType(TkPageScreen)).onRefresh!();
+    await settle(t);
+    expect([for (final c in api.calls) '${c.method} ${c.url.path}'].take(2), ['POST /v1/pages/deliveries/refresh', 'GET /v1/pages/deliveries/view']);
   });
 
   // g-pages-notif: a page opened from a Tell me message's link reads its

@@ -923,7 +923,7 @@ export function answerProblem(
   const empty =
     value === undefined ||
     (Array.isArray(value) && value.length === 0) ||
-    ((w === "checkbox" || w === "consent") && value !== true && required);
+    (w === "consent" && value !== true && required);
   if (empty) {
     if (!required) return "";
     return w === "consent"
@@ -1250,7 +1250,7 @@ export function fieldProblems(
       if (cat === "")
         out.push({
           path: at,
-          message: `"${name}" looks like an identifier: mark it with its x-pii category so it is sealed`,
+          message: `"${name}" looks like a private number: choose which under Personal data, so it is locked away`,
         });
       else if (anonymous)
         out.push({
@@ -1314,11 +1314,11 @@ export function formProblems(
   const access = cfg.access ?? "public";
   if (!cfg.title?.trim()) add("/title", "a form needs a title");
   if (cfg.verify && access === "members")
-    add("/verify", "verify is phone or email, and members forms need none");
+    add("/verify", "a code goes to a phone or an email: choose one, or none. A form for members needs none, as they are signed in");
   if (cfg.after?.mode === "redirect" && !cfg.after.url?.startsWith("https://"))
     add(
       "/after/url",
-      "a redirect needs an https URL on one of the organisation's verified websites",
+      "the page to open after must start with https:// and be on a website of yours that Taskiem has checked",
     );
   const props = schema?.properties ?? {};
   if (Object.keys(props).length === 0)

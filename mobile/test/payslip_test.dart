@@ -15,6 +15,7 @@ import 'package:taskiem/api/api.g.dart';
 import 'package:taskiem/api/transport.dart';
 import 'package:taskiem/app/auth.dart';
 import 'package:taskiem/app/session.dart';
+import 'package:taskiem/chat/invoices_page.dart' show shortDayToday;
 import 'package:taskiem/chat/attachments.dart' as attachments;
 import 'package:taskiem/chat/payroll_run.dart';
 import 'package:taskiem/chat/payroll_team.dart' show MyPayPage;
@@ -214,7 +215,10 @@ void _stand(_Api api, _State s) {
 }
 
 void main() {
-  setUpAll(loadFonts);
+  setUpAll(() {
+    shortDayToday = () => DateTime.utc(2026, 12, 1);
+    return loadFonts();
+  });
 
   Future<void> settle(WidgetTester t) async {
     for (var i = 0; i < 8; i++) {

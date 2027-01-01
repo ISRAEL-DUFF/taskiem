@@ -197,17 +197,18 @@ A business may ask you to cancel. The order says, for example, "Rivers Foods Ltd
 
 1. Open the order.
 2. Press **Keep the order** to say no.
-3. Press **Cancel the order** to cancel. If they have paid, the button is **Cancel and refund**. Answer the question.
+3. Press **Cancel the order** to cancel. If they have paid, the button is **Cancel and refund**.
+4. Write why if you want to. They are told. Then press **Cancel it**, or **Cancel and refund it**. **Keep it** goes back.
 
 **On the phone**
 
-Open the order and tap **Keep the order**, or **Cancel the order** or **Cancel and refund**. When it asks, tap the same again. **Keep it** goes back.
+Open the order and tap **Keep the order**, or **Cancel the order** or **Cancel and refund**. Write why if you want to: they are told. Then tap the same again. **Keep it** goes back.
 
 **In chat**
 
 If they paid, the card in your chat with them has **Cancel and refund** and **Keep the order**. If they have not paid, open the order.
 
-**What happens next:** they are told what you chose. There is no box for a reason. After a cancel the goods go back to your stock. If they paid, the money goes back from your Taskiem wallet to theirs by itself, when both of you have a wallet and yours has enough.
+**What happens next:** they are told what you chose, and why if you wrote it. After a cancel the goods go back to your stock. If they paid, the money goes back from your Taskiem wallet to theirs by itself, when both of you have a wallet and yours has enough.
 
 **To undo it:** a cancelled order cannot be brought back. After **Keep the order**, you can still cancel.
 
@@ -316,7 +317,8 @@ There are no settings on these pages. These other settings change how the orders
 | The order has no buttons | It does not wait for you now, or it needs an owner or an admin: the words at the top say which. |
 | An item "has no price; change the order to give it yours" | Press **Change** and write your price. |
 | "the buyer priced some lines; someone who sets prices accepts it" | Ask an owner or an admin to accept it. |
-| "cancel needs storefront.manage" or another step that "needs storefront.manage" | Your role cannot do this. Ask an owner or an admin. |
+| "your role cannot do this with an order; ask an owner or an admin" | Ask an owner or an admin. |
+| "Their offer has lapsed, so it cannot be accepted." | Press **Change** and send your price, or decline it. |
 | "has not paid for" the order "yet; prepare it once they do" | Wait until it says **Paid**. |
 | "You have not let them pay later." | They asked to pay later. If you accept, they get the goods first. Or decline it. |
 | "is over" their "limit, so it waits for you" | They would owe more than you allow. You can still accept it. |
@@ -324,7 +326,7 @@ There are no settings on these pages. These other settings change how the orders
 | "is more than the" number "ordered; change the order first" | You cannot deliver more than they ordered. |
 | "nothing delivered is a cancel, not a delivery" | Cancel the order instead. |
 | "a change that supplies nothing is a decline" | Decline it instead. |
-| "give" an item "a price" when you write an order | That item has no price in your stock. Choose **Another, named here** and write its name and price. |
+| "give" an item "a price" when you write an order | That item has no price in your stock. Type one in **Price each**. |
 | "does not buy from you on Taskiem" | You are not linked as their supplier. |
 | "has not marked you as its supplier on Taskiem yet; they do it under Suppliers, On Taskiem" | Ask them to do that first. |
 | "an order is at most ₦100,000,000" | Make two orders. |

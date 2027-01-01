@@ -2,6 +2,7 @@ package api_test
 
 import (
 	"context"
+	"strings"
 	"testing"
 )
 
@@ -37,6 +38,13 @@ func TestListRunsByCorrelationKey(t *testing.T) {
 	}
 	if got := ids(acme, "?correlation_key=ORDER"); len(got) != 0 {
 		t.Errorf("a prefix matched %v: the key must match exactly", got)
+	}
+	// The reference on a tool's answer, in any case, in the caller's own.
+	if got := ids(acme, "?correlation_key="+strings.ToUpper(a1[len(a1)-8:])); len(got) != 1 || got[0] != a1 {
+		t.Errorf("by the end of its number: %v, want [%s]", got, a1)
+	}
+	if got := ids(other, "?correlation_key="+a1[len(a1)-8:]); len(got) != 0 {
+		t.Errorf("another business's run by the end of its number: %v", got)
 	}
 	if got := ids(acme, ""); len(got) != 2 {
 		t.Errorf("unfiltered: %v, want Acme's 2 runs", got)

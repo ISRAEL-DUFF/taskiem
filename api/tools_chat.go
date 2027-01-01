@@ -169,7 +169,7 @@ func (s *Server) waToolReady(ctx context.Context, c *chat, data chatData) (bool,
 	if err := s.saveSession(ctx, c, stateIdle, chatData{}, 0); err != nil {
 		return true, err
 	}
-	lines, err := s.maskedLines(ctx, c.tenant.ID, chatInputWords(data.Inputs), 12)
+	lines, err := s.inputLines(ctx, c, data)
 	if err != nil {
 		return true, err
 	}
@@ -251,7 +251,7 @@ func (s *Server) waToolRun(ctx context.Context, c *chat, t toolRow, data chatDat
 	}
 	raw, _ := json.Marshal(input)
 	if probs := s.inputProblems(t.Workflow, t.Version, def, raw); len(probs) > 0 {
-		return c.say(ctx, s, c.t("wa.run.bad_inputs", "workflow", t.Name, "problems", whatsapp.SafeText(strings.Join(probs, "; "))))
+		return c.say(ctx, s, c.t("wa.run.bad_inputs", "workflow", t.Name, "problems", whatsapp.SafeText(strings.Join(s.problemsSaid(t.Workflow, t.Version, def, probs), "; "))))
 	}
 	if err := s.claimButton(ctx, c.p, data.Button); err != nil {
 		var taken errButtonTaken

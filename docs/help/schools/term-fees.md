@@ -69,7 +69,7 @@ Do this for each class. The term can be one that has not started yet.
 7. Check the line under the list. It says what every student pays.
 8. Press **Save** and the class's name, such as **Save JSS 1's fees**.
 
-Save before you choose another class. Choosing another class throws away what you did not save, and does not ask.
+Save before you choose another class. If you did not, Taskiem asks first. Press **Keep editing** to stay and save, or **Leave them** to lose the changes.
 
 **On the phone**
 
@@ -80,6 +80,8 @@ Save before you choose another class. Choosing another class throws away what yo
 5. For money you pass on, fill in **Collected for (optional)**. Tap **Add it**.
 6. Do the same for each item, and check **Every student pays**.
 7. Tap **Save** and the class's name at the foot. Nothing is saved before this.
+
+If the list is empty, or holds only optional items, Taskiem asks before it saves. A class with no fees is not invoiced.
 
 **What happens next:** the web says, for example, "Saved JSS 1's fees: ₦83,000 for every student." The phone says "JSS 1's fees saved". The class now shows its amount in the list of classes. No family is told.
 
@@ -111,7 +113,7 @@ If you change an item's **name**, the students who take it stay ticked. Take car
 
 ### Copy fees from last term or from another class
 
-Copying **replaces** the whole list of the class you are on, and saves at once. On the web it does not ask first.
+Copying **replaces** the whole list of the class you are on, and saves at once. It asks first only if you have changes you did not save.
 
 **On the web**
 

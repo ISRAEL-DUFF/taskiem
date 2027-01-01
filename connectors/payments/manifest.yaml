@@ -8,6 +8,7 @@ manifest: connector/v1
 id: payments
 version: 1.0.0
 name: Payments
+description: "Payments to people from your chat. Prepares a payment for somebody who may pay to confirm; it never sends money by itself."
 category: other
 regions: [NG]
 auth:

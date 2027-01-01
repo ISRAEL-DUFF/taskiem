@@ -5,7 +5,7 @@ manifest: connector/v1
 id: lenco
 version: 1.0.0
 name: Lenco
-description: Bank transfers, balances, name enquiry and virtual accounts on Lenco business accounts.
+description: "Send money to banks, read balances, find the name on an account, and give customers account numbers to pay into, from Lenco business accounts."
 category: payments
 kind: rail
 regions: [NG]
@@ -176,6 +176,7 @@ triggers:
   # Lenco sends every event to the one URL registered with support.
   event:
     type: webhook
+    title: "Transactions and customers' account numbers"
     verify: { scheme: hmac_sha512, header: X-Lenco-Signature, key_derivation: sha256_hex, secret_field: api_token }
     events: [transaction.successful, transaction.failed, virtual-account.transaction, virtual-account.transaction.settled, virtual-account.rejected-transaction]
     event_type: =body.event

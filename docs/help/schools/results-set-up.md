@@ -97,7 +97,7 @@ The marks must add up to 100. The last assessment in the list is the one Taskiem
 1. Open **Set-up** and find **Scores**.
 2. Type the name and the most marks of each assessment, such as CA1 and 20.
 3. To add one, press **Add an assessment**. The new line goes before the last one, so the exam stays last.
-4. To take one away, press **Remove** beside it.
+4. To take one away, press **Remove** beside it. To put it earlier in the list, press **Move up**.
 5. Read the line under the list. It says which one is the exam, such as "The last one, Exam, is the exam", and what a blank score means.
 6. Check that it says "Adds up to 100". Press **Save set-up**.
 
@@ -372,7 +372,7 @@ Nothing is saved until the problem is put right. Two problems can show one after
 - This page does not show the set-up an old term used. To see an old term's grades and pass mark, open a student's results for that term.
 - It cannot give one class or one subject its own marks, grades or pass mark. The set-up is for the whole school.
 - It does not take half marks for an assessment's most marks. A student's own score can have up to two decimal places.
-- You cannot move an assessment up or down the list. A new one goes before the last, so the exam stays last. For another order, type the names again.
+- On the phone you cannot move an assessment up or down the list. Use **Move up** on the web, or type the names again.
 
 ## Questions people ask
 

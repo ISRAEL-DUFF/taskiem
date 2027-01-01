@@ -1617,7 +1617,9 @@ func (s *Server) payrollChangeReject(ctx context.Context, c *chat, said, note st
 		return err
 	}
 	s.teamChatAudit(ctx, c, "payroll.bank_change_reject", bankChangeTarget(ch.ID), nil)
-	s.payrollBankDecided(ctx, c.tenant.ID, s.ownBankMove(ctx, c.p, nil, ch.ID, bankRejected, name, ""))
+	mv := s.ownBankMove(ctx, c.p, nil, ch.ID, bankRejected, name, "")
+	mv.Note = note
+	s.payrollBankDecided(ctx, c.tenant.ID, mv)
 	return c.say(ctx, s, c.t("payroll.change.rejected", "name", whatsapp.SafeText(name)))
 }
 

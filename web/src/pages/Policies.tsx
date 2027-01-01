@@ -22,6 +22,30 @@ function savedWords(s: PolicySaved): string {
   return `Version ${s.version} of ${s.name} is saved and active for new runs.`;
 }
 
+/** The policy's other versions, older and refused ones too, read when opened. */
+function OtherVersions({ p }: { p: PolicyVersion }) {
+  const [open, setOpen] = useState(false);
+  const { data, error } = useLoad(() => (open ? get<{ versions: PolicyVersion[] }>(`/v1/policies/${p.name}`) : Promise.resolve(undefined)), [open, p.name, p.version]);
+  return (
+    <details onToggle={(e) => setOpen(e.currentTarget.open)} data-testid="policy-versions">
+      <summary>Its other versions</summary>
+      <ErrorBox error={error} />
+      {data?.versions
+        .filter((v) => v.version !== p.version)
+        .map((v) => (
+          <div key={v.version}>
+            <div className="toolbar">
+              <strong className="grow">v{v.version}</strong>
+              <Badge value={v.state} />
+              <span className="hint">{fmtTime(v.created_at)}</span>
+            </div>
+            <Json value={v.document} />
+          </div>
+        ))}
+    </details>
+  );
+}
+
 /**
  * Approval policies (spec 9.1): reusable rules an approval step names. The
  * first rule whose condition holds for the approval's subject sets who
@@ -71,6 +95,7 @@ export function Policies() {
             </span>
           </div>
           <Json value={p.document} />
+          {p.version > 1 && <OtherVersions p={p} />}
           <div className="toolbar" style={{ marginTop: 8 }}>
             {manage && (
               <button onClick={() => (setName(p.name), setDoc(p.document))} disabled={act.busy}>

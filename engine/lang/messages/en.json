@@ -195,7 +195,7 @@
       "context": "Five wrong consent codes: the onboarding is locked until the agent makes a new code"
     },
     "agent.consent_none": {
-      "text": "No business is waiting for your agreement. Ask the agent to start again.",
+      "text": "No business is waiting for your agreement with this code. It works for a short time, and only from the phone number you gave the agent. Check that this is that number; if it is, ask the agent to start again.",
       "reviewed": true,
       "context": "AGREE and a code arrived, but no onboarding is waiting for this number"
     },
@@ -538,6 +538,16 @@
       "text": "We could not deliver your order {reference}, so it is closed. Your payment of {total} will be refunded.",
       "reviewed": true,
       "context": "SMS to a customer who had paid: their delivery could not be made and the order is closed"
+    },
+    "customer.order_retry": {
+      "text": "We could not deliver your order {reference}. We will bring it again on {day}.",
+      "reviewed": true,
+      "context": "SMS to a customer: their delivery could not be made and is tried again on a day ({day} is as Mon 5 Jan)"
+    },
+    "customer.order_duplicate": {
+      "text": "Your order {reference} is the same as your order {other}, so we kept {other} and closed this one. Nothing is wrong with {other}.",
+      "reviewed": true,
+      "context": "SMS to a customer: they sent the same order twice, one was confirmed ({other}) and this one ({reference}) is closed as the same"
     },
     "customer.order_declined_refund": {
       "text": "Sorry, we cannot take your order {reference}. Your payment of {total} will be refunded.",
@@ -995,14 +1005,19 @@
       "context": "After choosing a language whose catalogue is unreviewed"
     },
     "lang.switched": {
-      "text": "From now on I will write to you in {language}.",
+      "text": "From now on I will write to you in {language} in this chat. Your other chats with Taskiem keep their own language.",
       "reviewed": true,
-      "context": "A language was chosen"
+      "context": "A language was chosen: it is this chat's own (WhatsApp, Telegram, Slack and the chat on the web and app each keep one)"
     },
     "lang.unavailable": {
       "text": "{name} is not available here. Languages here: {languages}.",
       "reviewed": true,
       "context": "A language that is not on"
+    },
+    "lang.offer": {
+      "text": "To chat in {language}, send *language {name}*.",
+      "reviewed": true,
+      "context": "After \"Sorry, I did not understand that.\", when the message was in another language than the one the person chose: how to change it, said in that language. {name} is the word to type, such as pidgin"
     },
     "menu.about": {
       "text": "About {topic}. What would you like to do?",
@@ -1935,7 +1950,7 @@
       "context": "A question a menu row asks in the chat (api/chat_actions.go)"
     },
     "menu.riders.add.ask.phone": {
-      "text": "What's {name}'s phone number?",
+      "text": "What's {name}'s phone number? They get a message with a link when you add them.",
       "reviewed": true,
       "context": "A question a menu row asks in the chat (api/chat_actions.go)"
     },
@@ -3019,6 +3034,26 @@
       "reviewed": true,
       "context": "To a rider after they said not all the stock came"
     },
+    "rider.fees_paid_less": {
+      "text": "{owed} you still held for the business was taken off first.",
+      "reviewed": true,
+      "context": "After rider.fees_paid: cash of the business the rider still held was taken off what they were paid"
+    },
+    "rider.fees_paid": {
+      "text": "Your delivery fees are paid: {amount} went to your bank account.",
+      "reviewed": true,
+      "context": "To a rider: a payout of their delivery fees went to their bank account"
+    },
+    "rider.stock_lost": {
+      "text": "{lost} × {item} was recorded as lost from the stock with you. The record says you hold {held} now. If that is wrong, tell the business today.",
+      "reviewed": true,
+      "context": "To a rider: the business recorded some of its stock with them as lost, after a count or when some did not arrive, and how many it now records with them"
+    },
+    "rider.no_jobs": {
+      "text": "You have no delivery now. New ones come to you here.",
+      "reviewed": true,
+      "context": "A rider asked for their deliveries and has none open"
+    },
     "rider.stock_answered": {
       "text": "That stock was answered already.",
       "reviewed": true,
@@ -3069,6 +3104,11 @@
       "reviewed": true,
       "context": "A rider said delivered on an order paid at the door, with no cash said: asked"
     },
+    "rider.voice.cash_other": {
+      "text": "Another amount? Say or type it, like: {example}",
+      "reviewed": true,
+      "context": "Under the question about cash on WhatsApp and Telegram: how to give another amount; {example} is words to say or type"
+    },
     "rider.voice.cash_short": {
       "text": "{amount}, short",
       "reviewed": true,
@@ -3088,6 +3128,11 @@
       "text": "{reference} delivered · {told} told",
       "reviewed": true,
       "context": "A rider's step said by voice, done: delivered, the customer told"
+    },
+    "rider.voice.failed_tap": {
+      "text": "Nothing was marked for {reference} yet. Open it, tap Could not deliver and choose why: the business is told.",
+      "reviewed": true,
+      "context": "A rider said in the app that a delivery could not be made: where to mark it"
     },
     "rider.voice.neither": {
       "text": "Neither",
@@ -3129,6 +3174,11 @@
       "reviewed": true,
       "context": "A rider's word said on one delivery's page, that delivery no longer theirs to move (delivered, taken back, cancelled); {ref} is its reference"
     },
+    "rider.voice.not_told": {
+      "text": "{customer} was not told: the message could not go. Please tell them, or ask {business} to.",
+      "reviewed": true,
+      "context": "After a rider's step said by voice: the message to the customer could not be sent"
+    },
     "rider.voice.not_understood": {
       "text": "I didn't catch a step in that. Say picked up, on my way, at the door, delivered or customer not home.",
       "reviewed": true,
@@ -3169,6 +3219,11 @@
       "reviewed": true,
       "context": "A rider's step said by voice, done: picked up, the customer told"
     },
+    "rider.voice.say_again": {
+      "text": "Say or type it again with its number, like: {example}",
+      "reviewed": true,
+      "context": "Under a question to a rider with no buttons (Telegram): how to answer; {example} is words to say or type"
+    },
     "rider.voice.short": {
       "text": "{reference}: {amount} collected, {due} is due · {business} told, nothing recorded",
       "reviewed": true,
@@ -3188,6 +3243,11 @@
       "text": "Which one did you deliver?",
       "reviewed": true,
       "context": "Asked when two or more deliveries fit a rider's word"
+    },
+    "rider.voice.which_failed": {
+      "text": "Which one could you not deliver?",
+      "reviewed": true,
+      "context": "A rider could not make a delivery and has more than one: asked which"
     },
     "rider.voice.which_not_home": {
       "text": "Which customer is not home?",
@@ -3380,9 +3440,14 @@
       "context": "A Telegram sign-up shared a number that is an account with an email or password: a link to link this Telegram went to that account's email"
     },
     "door.email_is": {
-      "text": "Your account's email is {email}. To change it, use your profile on the web.",
+      "text": "Your account's email is {email}. It is confirmed, and a confirmed email cannot be changed yet.",
       "reviewed": true,
       "context": "'email' in chat from someone whose account's email is confirmed already. {email} is it"
+    },
+    "door.email_unconfirmed": {
+      "text": "Your email is {email}, but it is not confirmed yet. Open the link we sent to it. For a new link, or another address, send email, then the address, like this: email ada@example.com",
+      "reviewed": true,
+      "context": "'email' in chat from someone whose account has an email they have not confirmed. {email} is it"
     },
     "door.email_ask": {
       "text": "Add your email to get receipts and invoices from Taskiem by mail. Send email, then the address, like this: email ada@example.com",
@@ -3424,6 +3489,31 @@
       "reviewed": true,
       "context": "'plan' in chat for a paid plan. {plan} the plan, {price} a month, {date} when it renews"
     },
+    "door.plan_given": {
+      "text": "You are on {plan}, free of charge. There is nothing to pay.",
+      "reviewed": true,
+      "context": "'plan' or 'pay' in chat when Taskiem gave the plan free, with no end. {plan} the plan"
+    },
+    "door.plan_given_until": {
+      "text": "You are on {plan}, free of charge until {date}. There is nothing to pay now.",
+      "reviewed": true,
+      "context": "'plan' or 'pay' in chat when Taskiem gave the plan free until a day. {plan} the plan, {date} the day"
+    },
+    "door.plan_ended": {
+      "text": "Your subscription has ended. To use {plan} again, tap Pay.",
+      "reviewed": true,
+      "context": "'plan' in chat when the subscription was cancelled and has ended; a Pay button may follow. {plan} the plan it was on"
+    },
+    "door.plan_ending": {
+      "text": "You are on {plan}. You cancelled it: it goes on until {date}, then stops, and you are not charged again. To keep it, open Billing on the web.",
+      "reviewed": true,
+      "context": "'plan' in chat when the subscription was cancelled and has not ended yet, a trial too. {plan} the plan, {date} when it ends"
+    },
+    "door.plan_active_year": {
+      "text": "You are on {plan}, {price} a year. It renews on {date}.",
+      "reviewed": true,
+      "context": "'plan' in chat for a plan paid by the year. {plan} the plan, {price} a year, {date} when it renews"
+    },
     "door.button_pay": {
       "text": "Pay",
       "reviewed": true,
@@ -3448,6 +3538,11 @@
       "text": "Nothing is owed right now.",
       "reviewed": true,
       "context": "Pay when nothing is owed"
+    },
+    "door.pay_trial": {
+      "text": "This pays for {plan}, one month. The paid month starts when you pay, so the free days you have left end. There are other plans: see them on the web under Settings, Billing.",
+      "reviewed": true,
+      "context": "'pay' in chat during the free trial, before door.pay_link. {plan} the plan being paid for"
     },
     "door.pay_link": {
       "text": "Pay {amount} here, by card or bank transfer:",
@@ -3549,6 +3644,11 @@
       "reviewed": true,
       "context": "The person joined the business. {org} is it"
     },
+    "invite.moved": {
+      "text": "This chat is on {org} now, so \"in\" and \"out\" count your hours there. To go back to your other business, send switch.",
+      "reviewed": true,
+      "context": "Added when the person is of another business too: the chat has moved to {org}. in, out and switch are words to send, and stay in English"
+    },
     "invite.button_ask": {
       "text": "Ask to join {org}",
       "reviewed": true,
@@ -3615,7 +3715,7 @@
       "context": "A one-time Telegram link that is unknown, expired or spent; {where} is the account page"
     },
     "tg.link_taken": {
-      "text": "This Telegram account is linked to another Taskiem account. Unlink it there first.",
+      "text": "This Telegram account is linked to another Taskiem account. Unlink it there first, then make a new link here: this one is used up.",
       "reviewed": true,
       "context": "The Telegram account opening a link is already linked to someone else"
     },
@@ -3780,7 +3880,7 @@
       "context": "The approval closed"
     },
     "wa.approval.denied": {
-      "text": "You cannot decide approvals in {org} (it takes approval.decide).",
+      "text": "You cannot decide approvals in {org}. An owner can give it to you, under Team.",
       "reviewed": true,
       "context": "A decision without approval.decide"
     },
@@ -4355,7 +4455,7 @@
       "context": "Saving a chat build met a newer version that changes the same steps; nothing saved; {link} is ' at <url>' or empty"
     },
     "wa.build.denied": {
-      "text": "You cannot build workflows in {org} (it takes workflow.edit).",
+      "text": "You cannot build workflows in {org}. An owner can give it to you, under Team.",
       "reviewed": true,
       "context": "build without workflow.edit"
     },
@@ -4720,12 +4820,12 @@
       "context": "Where a purchase is delivered could not be set; the reason follows"
     },
     "wa.remind.set": {
-      "text": "I'll remind you on {date} that @{name}'s {label} is due, and each year after. Say *my reminders* to see them.",
+      "text": "On {date} I'll remind you about @{name}'s {label}, and each year after. Say *my reminders* to see them.",
       "reviewed": true,
       "context": "A reminder was set on a saved thing's date field, yearly"
     },
     "wa.remind.set_once": {
-      "text": "I'll remind you on {date} that @{name}'s {label} is due. Say *my reminders* to see them.",
+      "text": "On {date} I'll remind you about @{name}'s {label}. Say *my reminders* to see them.",
       "reviewed": true,
       "context": "A reminder was set on a saved thing's date field, once"
     },
@@ -5490,7 +5590,7 @@
       "context": "An inputs form no longer needed"
     },
     "wa.form.inputs": {
-      "text": "{workflow} needs {count} input(s). Tap *{cta}* to enter them; you confirm before it starts. Send *cancel* to stop.",
+      "text": "Questions for {workflow}: {count}. Tap *{cta}* to enter them; you confirm before it starts. Send *cancel* to stop.",
       "reviewed": true,
       "context": "The message carrying an inputs form; {cta} is button.fill_in"
     },
@@ -5775,12 +5875,12 @@
       "context": "Help line"
     },
     "wa.help.switch": {
-      "text": "• *switch* and an organisation's name: work in another one",
+      "text": "• *switch* and a business's name: work in another one",
       "reviewed": true,
       "context": "Help line"
     },
     "wa.help.tables": {
-      "text": "• *tables*: your organisation's data tables",
+      "text": "• *tables*: your business's data tables",
       "reviewed": true,
       "context": "Help line"
     },
@@ -6155,12 +6255,12 @@
       "context": "The period of a spending answer, starting its sentence"
     },
     "wa.no_org": {
-      "text": "Your Taskiem account has no active organisation.",
+      "text": "Your Taskiem account is in no business now.",
       "reviewed": true,
       "context": "The person belongs to no active organisation"
     },
     "wa.not_member": {
-      "text": "Your Taskiem account is not a member of this organisation.",
+      "text": "Your Taskiem account is not in this business.",
       "reviewed": true,
       "context": "Own number: the person is not in that organisation"
     },
@@ -6290,7 +6390,7 @@
       "context": "Public menu: item not deployed"
     },
     "wa.publish.ask_someone": {
-      "text": "It is saved as a draft. Someone who can publish in your organisation can now publish it.",
+      "text": "It is saved as a draft. Someone who can publish in your business can now publish it.",
       "reviewed": true,
       "context": "Saved, and the person cannot publish"
     },
@@ -6315,7 +6415,7 @@
       "context": "Publishing from chat failed"
     },
     "wa.publish.in_app": {
-      "text": "Your organisation reviews changes in Git, so publish it in the app: {link}",
+      "text": "Your business reviews changes in Git, so publish it in the app: {link}",
       "reviewed": true,
       "context": "Chat cannot publish for a Git-reviewed organisation"
     },
@@ -6475,7 +6575,7 @@
       "context": "The workflow changed while confirming"
     },
     "wa.run.confirm": {
-      "text": "Start {workflow} (version {version}) in {env}?\n\nReply *yes* to start it or *cancel*.",
+      "text": "Start {workflow}?\n\nReply *yes* to start it or *cancel*.",
       "reviewed": true,
       "context": "The summary before a run without inputs"
     },
@@ -6485,12 +6585,12 @@
       "context": "Under the question to start a workflow from chat: the inputs it has that are not needed, so chat did not ask them"
     },
     "wa.run.confirm_inputs": {
-      "text": "Start {workflow} (version {version}) in {env} with:\n{inputs}\n\nReply *yes* to start it or *cancel*.",
+      "text": "Start {workflow} with:\n{inputs}\n\nReply *yes* to start it or *cancel*.",
       "reviewed": true,
       "context": "The summary before a run with inputs (masked)"
     },
     "wa.run.denied": {
-      "text": "You cannot start runs in {org} (it takes run.start).",
+      "text": "You cannot start runs in {org}. An owner can give it to you, under Team.",
       "reviewed": true,
       "context": "run without run.start"
     },
@@ -6605,7 +6705,7 @@
       "context": "A plan limit refused the run; {reason} in English"
     },
     "wa.run.needs_inputs": {
-      "text": "{workflow} needs {count} input(s). Send *cancel* to stop.\n\n{prompt}",
+      "text": "Questions for {workflow}: {count}. Send *cancel* to stop.\n\n{prompt}",
       "reviewed": true,
       "context": "run: inputs asked one by one; {prompt} is the first field's question (English)"
     },
@@ -6613,6 +6713,11 @@
       "text": "No workflow deployed in {env} matches {name}. Send *run* and the workflow's name.",
       "reviewed": true,
       "context": "run: no deployed workflow matches; {name} is quoted"
+    },
+    "wa.run.not_published": {
+      "text": "{workflow} is not published yet, so it cannot run. Publish it in Taskiem first, then ask me again. Nothing was started.",
+      "reviewed": true,
+      "context": "Asked to run an automation that exists by that very name but was never published"
     },
     "wa.run.started": {
       "text": "Started {workflow}. I will tell you when it finishes.",
@@ -7960,7 +8065,7 @@
       "context": "Suppliers and purchase orders need storefront.manage"
     },
     "wa.supplier.how": {
-      "text": "Write it like *add supplier Dangote Depot 0803 123 4567 for rice, indomie*.",
+      "text": "Write it like *add supplier Dangote Depot 0803 123 4567*.",
       "reviewed": true,
       "context": "add supplier with words that could not be read"
     },
@@ -7990,7 +8095,7 @@
       "context": "A supplier added, whose text message with the link could not go"
     },
     "wa.suppliers.none": {
-      "text": "No suppliers yet. Send *add supplier Dangote Depot 0803 123 4567 for rice, indomie*.",
+      "text": "No suppliers yet. Send *add supplier Dangote Depot 0803 123 4567*.",
       "reviewed": true,
       "context": "suppliers with none kept"
     },
@@ -8000,12 +8105,12 @@
       "context": "The suppliers list's first line"
     },
     "wa.suppliers.line": {
-      "text": "• {name}: {open} open orders, owed {owed}",
+      "text": "• {name}: open orders: {open}, owed {owed}",
       "reviewed": true,
       "context": "A supplier in the list"
     },
     "wa.suppliers.line_no_owed": {
-      "text": "• {name}: {open} open orders",
+      "text": "• {name}: open orders: {open}",
       "reviewed": true,
       "context": "A linked supplier in the list, for someone who may not see its bills"
     },
@@ -8125,7 +8230,7 @@
       "context": "A payment to a supplier recorded as an expense"
     },
     "wa.help.purchases": {
-      "text": "• *add supplier Dangote Depot 0803 123 4567 for rice*, *suppliers*, *order from Dangote*, *received 50 cartons of indomie*, *paid Dangote 425,000 transfer*: suppliers and their orders",
+      "text": "• *add supplier Dangote Depot 0803 123 4567*, *suppliers*, *order from Dangote*, *received 50 cartons of indomie*, *paid Dangote 425,000 transfer*: suppliers and their orders",
       "reviewed": true,
       "context": "Help: suppliers and purchase orders"
     },
@@ -8230,7 +8335,7 @@
       "context": "\"password\" from someone with no email yet"
     },
     "wa.signin.sso": {
-      "text": "Your organisation signs in with its own company account: {link}",
+      "text": "Your business signs in with its own company account: {link}",
       "reviewed": true,
       "context": "Single sign-on is enforced: no password link"
     },
@@ -8238,6 +8343,11 @@
       "text": "Signing in on the web is not set up on this Taskiem.",
       "reviewed": true,
       "context": "No public URL for links"
+    },
+    "wa.signin.too_many": {
+      "text": "I have sent you several sign-in links in the last hour. Open the newest one. If it no longer works, wait an hour, then send *sign in* again, or sign in another way: {link}",
+      "reviewed": true,
+      "context": "\"sign in\" for a fourth time in an hour: three links an hour are sent"
     },
     "wa.signin.here": {
       "text": "You are signed in here already. To sign in on another phone or computer, open Taskiem there and use your number or email.",
@@ -8294,6 +8404,11 @@
       "reviewed": true,
       "context": "Told after the PIN that pays and approves was set or changed"
     },
+    "account.told.pin_removed": {
+      "text": "The PIN of your Taskiem account was removed. Not you? Send *sign out everywhere*.",
+      "reviewed": true,
+      "context": "Told after the PIN that pays and approves was removed"
+    },
     "account.told.totp_added": {
       "text": "An authenticator app was added to your Taskiem account. Not you? Send *sign out everywhere*.",
       "reviewed": true,
@@ -8319,6 +8434,11 @@
       "reviewed": true,
       "context": "Told after paying by fingerprint was turned on, on a phone; {name} is the phone"
     },
+    "account.told.fingerprint_removed": {
+      "text": "Paying by fingerprint was turned off for your Taskiem account, on {name}. Not you? Send *sign out everywhere*.",
+      "reviewed": true,
+      "context": "Told after a phone that pays by fingerprint was removed; {name} is the phone"
+    },
     "account.passkey_only.on": {
       "text": "Signing in to Taskiem only with your passkey is now on: your password and chat no longer sign you in on the web. Not you? Send *sign out everywhere*.",
       "reviewed": true,
@@ -8335,9 +8455,9 @@
       "context": "\"sign out everywhere\", asked before it is done"
     },
     "chat.signout.done": {
-      "text": "Signed out of the web everywhere: {count} session(s) ended. Your chat goes on as before.",
+      "text": "Signed out everywhere, on the web and on phones. Places signed out: {count}. This chat goes on as before.",
       "reviewed": true,
-      "context": "\"sign out everywhere\": every web session of the person ended"
+      "context": "\"sign out everywhere\": every session of the person ended, on the web and in the app"
     },
     "chat.signout.none": {
       "text": "You were not signed in on the web anywhere.",
@@ -8345,7 +8465,7 @@
       "context": "\"sign out everywhere\" with no web session"
     },
     "wa.status.denied": {
-      "text": "You cannot see runs in {org} (it takes run.read).",
+      "text": "You cannot see runs in {org}. An owner can give it to you, under Team.",
       "reviewed": true,
       "context": "status without run.read"
     },
@@ -8380,7 +8500,7 @@
       "context": "status: one run"
     },
     "wa.status.waiting": {
-      "text": "{count} approval(s) waiting for you: send *approvals*.",
+      "text": "Waiting for your approval: {count}. Send *approvals*.",
       "reviewed": true,
       "context": "status: approvals waiting"
     },
@@ -8390,7 +8510,7 @@
       "context": "A decision waits for step-up in the web app"
     },
     "wa.switch.current": {
-      "text": "You are working in {org}. Your organisations:\n{list}\nSend *switch* and a name to change.",
+      "text": "You are working in {org}. Your businesses:\n{list}\nSend *switch* and a name to change.",
       "reviewed": true,
       "context": "switch without a name"
     },
@@ -8400,7 +8520,7 @@
       "context": "switch done"
     },
     "wa.switch.which": {
-      "text": "Which organisation? Yours are:\n{list}",
+      "text": "Which business? Yours are:\n{list}",
       "reviewed": true,
       "context": "switch matched none or several"
     },
@@ -8605,7 +8725,7 @@
       "context": "rate limit on files"
     },
     "wa.file.too_big": {
-      "text": "That file is over 2 MB. Send a smaller one, or use Import on the Tables page{link}.",
+      "text": "That file is over 2 MB. Send a smaller one, or save it as CSV and use *Import CSV* on the Tables page{link}.",
       "reviewed": true,
       "context": "a file over 2 MB; {link} is ' at <url>'"
     },
@@ -9650,12 +9770,12 @@
       "context": "A dormant binding wrote, with no PIN to prove it. {days} is the dormancy period, {where} the account page"
     },
     "chatpin.web": {
-      "text": "Set your PIN in the Taskiem app or the web app, under Settings › PIN, at {where}: we send a code to your phone first, or you confirm with your passkey.",
+      "text": "Set your PIN in the Taskiem app, under Settings › PIN, or on the web at {where}: we send a code to your phone first, or you confirm with your passkey.",
       "reviewed": true,
       "context": "pin: the person has a password, passkey or authenticator, so sets the PIN in the app or on the web, with a code to their phone or their passkey. {where} is the account page"
     },
     "chatpin.set_already": {
-      "text": "You have a PIN already. To change it, open Settings › PIN in the Taskiem app or the web app, at {where}: we send a code to this number first.",
+      "text": "You have a PIN already. To change it, open Settings › PIN in the Taskiem app, or {where} on the web: we send a code to this number first.",
       "reviewed": true,
       "context": "'pin' in chat from someone who has a PIN already: changing it is done in the app or on the web, with a code to their phone. {where} is the web app's Account page"
     },
@@ -10674,6 +10794,16 @@
       "reviewed": true,
       "context": "The person may not ask or answer for links"
     },
+    "link.again": {
+      "text": "This chat is linked already, and it works: there is nothing to link again. To link with another business, send *link* and its name.",
+      "reviewed": true,
+      "context": "\"link again\", the words of the account page, typed in a chat that is linked and works"
+    },
+    "link.find_denied": {
+      "text": "Only an owner or admin of {org} can choose whether other businesses find it.",
+      "reviewed": true,
+      "context": "\"find us\" or \"hide us\" from someone who may not change it"
+    },
     "link.stopped": {
       "text": "You can't ask new businesses to link for now, because many said no. The ones you are linked to stay. To talk about it, write to Taskiem's support.",
       "reviewed": true,
@@ -10703,6 +10833,21 @@
       "text": "Blocked. Requests from *{name}* will not reach you.",
       "reviewed": true,
       "context": "Blocked a business's requests"
+    },
+    "link.block_open": {
+      "text": "*{name}* already trades with you. Blocking also ends the orders open between you: {orders}.",
+      "reviewed": true,
+      "context": "Block pressed in chat on a request from a business we already trade with: what it ends, before it is done; {orders} are references"
+    },
+    "link.block_refund": {
+      "text": "{amount} they paid goes back to them.",
+      "reviewed": true,
+      "context": "After link.block_open: what was paid for orders cancelled goes back; {amount} like ₦56,000"
+    },
+    "link.block_sure": {
+      "text": "Nothing is blocked yet, and they are not told. Press Block to go ahead, or send *links* to answer the request another way.",
+      "reviewed": true,
+      "context": "Last line before Block is pressed again; *links* is a word to type"
     },
     "link.accepted_title": {
       "text": "{name} accepted your link",
@@ -11000,7 +11145,7 @@
       "context": "Staff would accept an offer under the lowest price: the owner decides"
     },
     "deal.owner_body": {
-      "text": "Order {reference}: {why}. Accept or decline it in the Taskiem chat.",
+      "text": "Order {reference}: {why}. Agree to it in the Taskiem chat, or open the chat with the business to answer it another way.",
       "reviewed": true,
       "context": "Why the owner is asked about an offer"
     },
@@ -11798,6 +11943,11 @@
       "text": "Order {reference} to *{business}* no longer waits: you are within your credit limit.",
       "reviewed": true,
       "context": "The buyer's waiting order is within its limit again"
+    },
+    "order.link.within_limit_asks": {
+      "text": "Order {reference} to *{business}* is within your credit limit again. They still have to accept it.",
+      "reviewed": true,
+      "context": "As order.link.within_limit, where the seller does not accept orders by themselves: it still has to answer"
     },
     "order.link.over_limit_seller_title": {
       "text": "{buyer}'s order {reference} is over their limit",
@@ -12825,7 +12975,7 @@
       "context": "A prepared payment's warning: never paid before"
     },
     "wa.pay.changed": {
-      "text": "This account changed since it was last paid: the owner's OK is asked.",
+      "text": "This account changed since it was last paid. Check it with them first. If the one paying is not an owner, it waits for an owner's OK.",
       "reviewed": true,
       "context": "A prepared payment's warning: the saved account's number changed"
     },
@@ -12978,6 +13128,11 @@
       "text": "{business} paid you {amount} for {for} on {date}, to your account ending {last4}.",
       "reviewed": true,
       "context": "A payment told to the person paid (a rider, a staff member) once the bank confirmed it: who paid, how much, what for, the day, their account's last four digits. Never who approved, the balance or the fee"
+    },
+    "wa.pay.payee.paid_plain": {
+      "text": "{business} paid you {amount} on {date}, to your account ending {last4}.",
+      "reviewed": true,
+      "context": "As wa.pay.payee.paid, when what it was for was not said"
     },
     "wa.pay.payee.back": {
       "text": "The {amount} {business} paid you on {date} did not reach your account: the bank sent it back. They have been told.",
@@ -13358,6 +13513,51 @@
       "text": "You can't do that to the payroll here. Ask the owner.",
       "reviewed": true,
       "context": "This month's payroll (P4b-3, api/payroll_runs.go): a person without the permission"
+    },
+    "payroll.short_together": {
+      "text": "Your Payrolla wallet has {available}. This payroll and the others paid by {date} need {needed} together: short by {short}. Add money before {date}.",
+      "reviewed": true,
+      "context": "Payroll (api/payroll_runs.go, api/payroll_payment_chat.go): the wallet warning, with other payrolls paid before this one"
+    },
+    "payroll.told.approved_here": {
+      "text": "{period} payroll was approved by {by}. Nobody is paid until it is locked too.",
+      "reviewed": true,
+      "context": "Payroll (api/payroll_runs.go, api/payroll_payment_chat.go): told to the others who may approve, when someone approves in Taskiem"
+    },
+    "payroll.told.not_approved": {
+      "text": "{period} payroll pays on {date}, but it is still waiting for approval. Nobody is paid until it is approved and locked.",
+      "reviewed": true,
+      "context": "Payroll (api/payroll_runs.go, api/payroll_payment_chat.go): pay day is near and the payroll still waits for approval"
+    },
+    "payroll.told.not_locked": {
+      "text": "{period} payroll pays on {date}. It is approved, but not locked. Nobody is paid until it is locked.",
+      "reviewed": true,
+      "context": "Payroll (api/payroll_runs.go, api/payroll_payment_chat.go): pay day is near and the payroll is approved, not locked"
+    },
+    "payroll.told.returned": {
+      "text": "Sent back by the bank: {who}. Taskiem can't send these again. Check their account under Team on the Payroll page, and ask Payrolla how to pay them.",
+      "reviewed": true,
+      "context": "Payroll (api/payroll_runs.go, api/payroll_payment_chat.go): under who was not paid, for payments the bank sent back"
+    },
+    "payroll.unlinked.title": {
+      "text": "Your Payrolla account was unlinked",
+      "reviewed": true,
+      "context": "Payroll (api/payroll_runs.go, api/payroll_payment_chat.go): told to an approver whom an owner unlinked"
+    },
+    "payroll.unlinked.body": {
+      "text": "{by} unlinked it from Taskiem, so you can't approve payroll here now. Ask them why, or link it again in Payroll settings.",
+      "reviewed": true,
+      "context": "Payroll (api/payroll_runs.go, api/payroll_payment_chat.go): told to an approver whom an owner unlinked"
+    },
+    "payroll.schedule.which": {
+      "text": "Say which month, for example: {kind} schedule for december",
+      "reviewed": true,
+      "context": "Payroll (api/payroll_runs.go, api/payroll_payment_chat.go): a schedule asked for a month nobody knows"
+    },
+    "payroll.schedule.page": {
+      "text": "Your tax and pension schedules are here: {url}\nFor one, say for example: pension schedule for december",
+      "reviewed": true,
+      "context": "Payroll (api/payroll_runs.go, api/payroll_payment_chat.go): \"tax and pension\": the page, and how to ask for one"
     },
     "payroll.told.rejected": {
       "text": "{by} sent back {period} payroll: {note}",
@@ -13780,7 +13980,7 @@
       "context": "Account changes by chat (api/payroll_chat_words.go): on the web, in the app and on Slack, a link to Account changes, whose sheet takes the code"
     },
     "payroll.change.reject_how": {
-      "text": "To turn it down, say: reject {whose} account change, and why.",
+      "text": "To turn it down, say: reject {whose} account change, and why. They are told the reason.",
       "reviewed": true,
       "context": "Account changes by chat (api/payroll_chat_words.go): \"reject … account change\" without a note ({whose}: musa's, or the)"
     },
@@ -13810,7 +14010,7 @@
       "context": "Account changes by chat (api/payroll_chat_words.go): more than one change, and no name or a name of two people"
     },
     "payroll.staff.add_form": {
-      "text": "Add {name} to payroll in this form, with their pay and bank account. The bank's name for the account shows before you save: {url}",
+      "text": "Add {name} to payroll in this form, with their pay and bank account. The bank checks the account, and you see the name on it: {url}",
       "reviewed": true,
       "context": "Staff by chat (api/payroll_chat_words.go): \"add musa to payroll\" for a staff member not yet in Payrolla: the Add someone form, filled in from them"
     },
@@ -14794,6 +14994,11 @@
       "reviewed": true,
       "context": "Grouping words named a saved thing that does not exist, or things of different owners"
     },
+    "wa.smart.not_yours": {
+      "text": "Those are {org}'s saved things. Only its owners and admins change them.",
+      "reviewed": true,
+      "context": "Someone who may use the business's saved things but not change them asked to group, ungroup or change some"
+    },
     "wa.smart.no_nesting": {
       "text": "@{name} is a group already. A group cannot hold another group.",
       "reviewed": true,
@@ -14925,7 +15130,7 @@
       "context": "The network said and the number's prefix differ"
     },
     "wa.airtime.not_yet": {
-      "text": "Airtime and data aren't available on Taskiem yet: nothing was bought.",
+      "text": "Nothing was bought: airtime and data are paid from your Taskiem wallet, and it is not turned on. In a business, an owner turns on *Receive money with Taskiem* in Settings › Payments.",
       "reviewed": true,
       "context": "A recharge was read but no provider that sells airtime is connected"
     },
@@ -14940,7 +15145,7 @@
       "context": "A Smarto has no account with a TV provider (DStv, GOtv)"
     },
     "wa.bill.not_yet": {
-      "text": "Electricity and TV aren't available on Taskiem yet: nothing was bought.",
+      "text": "Nothing was bought: electricity and TV are paid from your Taskiem wallet, and it is not turned on. In a business, an owner turns on *Receive money with Taskiem* in Settings › Payments.",
       "reviewed": true,
       "context": "A light bill or a TV subscription was read but no payments account that sells them is connected"
     },
@@ -15038,6 +15243,11 @@
       "text": "Your orders are under Orders, on You: each one says where it is.",
       "reviewed": true,
       "context": "On You, the person asked where their order is"
+    },
+    "you.chat.pin": {
+      "text": "Set or change your PIN under Settings, on You. We send a code to your phone first. Never type your PIN in a chat.",
+      "reviewed": true,
+      "context": "On You, the person typed pin or change my pin: a PIN is never typed in the chat"
     },
     "you.chat.no_wallet": {
       "text": "Open your Taskiem wallet first: Wallet, on You.",
@@ -15375,12 +15585,12 @@
       "context": "Staff by chat (api/payroll_add.go): the button that opens the Add someone form, in WhatsApp (a Flow's button, at most 30 characters) and on Telegram (a Mini App's button)"
     },
     "payroll.staff.add_flow": {
-      "text": "Add {name} to payroll in this form: their pay, then their bank account. The bank's name for the account shows before you save. Tap *{cta}*.",
+      "text": "Add {name} to payroll in this form: their pay, then their bank account. The bank checks the account, and you see the name on it. Tap *{cta}*.",
       "reviewed": true,
       "context": "Staff by chat (api/payroll_add_flow.go): \"add musa to payroll\" on WhatsApp with Flows set up: the message carrying the Add someone form; {cta} is payroll.staff.add_cta"
     },
     "payroll.staff.add_mini_app": {
-      "text": "Add {name} to payroll in this form, with their pay and bank account. The bank's name for the account shows before you save.",
+      "text": "Add {name} to payroll in this form, with their pay and bank account. The bank checks the account, and you see the name on it.",
       "reviewed": true,
       "context": "Staff by chat (api/payroll_add.go): \"add musa to payroll\" on Telegram: the message over the button that opens the Add someone form as a Mini App"
     },
@@ -16715,7 +16925,7 @@
       "context": "Someone asked to hand over their shift; the page opens from here"
     },
     "wa.office.handover_to": {
-      "text": "To hand over to {name}, open the page and count the cash. Then choose them there.",
+      "text": "To hand over, open the page and count the cash. Write in the note that {name} takes over.",
       "reviewed": true,
       "context": "The same, with the person who takes over named"
     },

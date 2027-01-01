@@ -107,7 +107,7 @@ Type `what failed`. The answer has a list, under "What failed:", with the time o
 
 1. Type a part of the workflow's name in the search box, the name of the person who started it, or paste a run's code. You can also type what started it, such as "order" or "schedule".
 2. For more, press **More filters**. Choose the workflow, the environment, or the days under **Started from** and **to**.
-3. If you have the reference of an order or a payment, type the whole of it in **Order or payment reference** and press Enter.
+3. If you have the reference of an order or a payment, type the whole of it in **Order, payment or tool reference** and press Enter. The 8 letters and numbers a customer reads on a tool's answer work too, for the last 90 days.
 4. If the run is older, press **Load older runs** at the bottom. It brings 50 more each time.
 
 The search box looks only in the runs that are on the page. A person's name works only for those who manage members, such as an owner and an admin. Others see "someone in your business". The filters look in all runs, apart from **Started from**, which works on what is on the page too.
@@ -175,7 +175,7 @@ These only choose what you see. They change nothing for other people.
 - **Who can change it:** everybody who can see Activity.
 - **Where:** web, Activity, **More filters**.
 
-### Order or payment reference
+### Order, payment or tool reference
 
 - **What it does:** finds the runs of one order or payment.
 - **Choices:** the whole reference, exactly as it is written. A part of it finds nothing.

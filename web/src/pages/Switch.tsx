@@ -178,10 +178,10 @@ function SSOStep({ business, onClose, dest }: { business: Business; onClose: () 
   const act = useAction();
   return (
     <Modal title={`Open ${business.name}`} onClose={onClose}>
-      <p>{business.name} asks you to sign in with your organisation's sign-in.</p>
+      <p>{business.name} asks you to sign in with your company's sign-in.</p>
       {none ? (
         <>
-          <p>Sign out, then sign in to {business.name} with your organisation's email.</p>
+          <p>Sign out, then sign in to {business.name} with your company's email.</p>
           <button className="primary" onClick={() => void logout()}>
             Sign out
           </button>
@@ -200,7 +200,7 @@ function SSOStep({ business, onClose, dest }: { business: Business; onClose: () 
             }, false)
           }
         >
-          Continue with your organisation's sign-in
+          Continue with your company's sign-in
         </button>
       )}
       <ErrorBox error={act.error} />
@@ -312,8 +312,8 @@ export function ProofStep({
         {none && (
           <p data-testid="no-way-here">
             {ways.passkey
-              ? "Your passkey can't be used in this browser. Sign in on your old phone, or on a device with your passkey, and add an email or a password there."
-              : "You have no other way to prove it's you on this device. Sign in on your old phone and add a way there: an email, a password or a passkey."}
+              ? "Your passkey can't be used in this browser. Open Taskiem on a device where your passkey works, or where you are still signed in, such as your old phone, and add an email there."
+              : "You have no other way to prove it's you on this device. Open Taskiem where you are still signed in, such as your old phone, and add an email or a passkey there."}
           </p>
         )}
         {passkey && (

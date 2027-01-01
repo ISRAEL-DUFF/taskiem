@@ -588,8 +588,9 @@ export function PlanGrace() {
         Payment plan grace
       </h2>
       <p className="hint">
-        An approved plan is in good standing while what the family has paid since it was approved covers every instalment past its date, plus this many days of grace. A plan in arrears puts
-        the student back on Debtors, and the bursar is told each time an instalment is missed.
+        An approved plan is in good standing while what the family has paid since it was approved covers every instalment past its date, plus this many days of grace. The family gets no
+        reminders until then. When the plan falls behind, reminders start again, and the bursar is told each time an instalment is missed. The student stays on Debtors all the while, marked
+        with how the plan stands.
       </p>
       <ErrorBox error={settings.error} />
       <form

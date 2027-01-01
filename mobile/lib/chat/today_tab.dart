@@ -1015,7 +1015,9 @@ class _TodayTabState extends State<_Today> with Polling {
             inset: 56,
             children: pinnedPageRows(context, _auth, _pages, backLabel: 'Back to Today'),
           ),
-        if (_clock != null || (_tasks != null && _tasks!.any((x) => x['state'] == 'open')))
+        // Those who give tasks (Tasks.tsx: member.manage or invoice.manage)
+        // always have the way to Tasks here, with none of their own too.
+        if (_clock != null || (_tasks != null && (_auth.can('invoice.manage') || _tasks!.any((x) => x['state'] == 'open'))))
           TkSection(
             title: 'Your team',
             inset: 56,

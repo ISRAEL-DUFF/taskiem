@@ -289,7 +289,7 @@ String effectWords(Map<String, dynamic> e) {
   final n = kobo(e['cards']), f = kobo(e['families']), lost = kobo(e['unreached']);
   final cards = n == 0 ? 'No report card changes' : '${count(n, 'new report card')} ${n == 1 ? 'is' : 'are'} made';
   final told = f == 0 ? 'no family is messaged' : '${_families(f)} ${f == 1 ? 'is' : 'are'} messaged at once, as ${f == 1 ? 'its child’s' : 'their children’s'} own result changes';
-  return '$cards, and $told.${lost > 0 ? ' ${_families(lost)} can’t be reached.' : ''} This can’t be undone.';
+  return '$cards, and $told.${lost > 0 ? ' ${_families(lost)} can’t be reached.' : ''}${n > 0 ? ' The head’s comment stays as it is: read it again beside the new average.' : ''} This can’t be undone.';
 }
 
 /// What it did, once approved (the web's effectDone).

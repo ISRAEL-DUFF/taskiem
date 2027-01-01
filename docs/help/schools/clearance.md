@@ -99,18 +99,19 @@ Write one of these to Taskiem:
 **On the web**
 
 1. On **Clearance**, choose the class if you want only one.
-2. Press **Download CSV**. It opens in Excel or Google Sheets.
+2. Press **Download without amounts**. It opens in Excel or Google Sheets. For your own use, **Download CSV** has what is left to pay too.
 
 **On the phone**
 
 1. On **Clearance**, tap **Share as a spreadsheet** at the top.
-2. Choose where to send it.
+2. Tap **Without amounts** for a teacher. **With amounts** has what is left to pay too.
+3. Choose where to send it.
 
 **In chat**
 
 Taskiem does not send the file. It answers with the names.
 
-**What happens next:** the file has the class, number, name, whether the child is cleared, why, and what is left to pay. So it shows amounts. Take that column out if the teacher should not see it. If names are hidden for you, they are hidden in the file.
+**What happens next:** the file has the class, number, name, whether the child is cleared, and why. Without amounts, it does not show what anybody owes. If names are hidden for you, they are hidden in the file.
 
 **To undo it:** there is nothing to undo. The list is as it was at that moment.
 

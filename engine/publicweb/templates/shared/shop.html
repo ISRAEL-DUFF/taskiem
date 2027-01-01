@@ -154,7 +154,7 @@ notices before it. A look's stylesheet draws them. */}}
 {{with .Held}}<ul class="rcpt-held">{{range .}}<li>{{.}}</li>{{end}}</ul>{{end}}
 <ul class="rcpt-lines">{{range .Lines}}<li>{{if .Small}}<img src="{{.Small}}" alt="" width="56" height="56" loading="lazy" decoding="async">{{else}}<span class="rcpt-img" aria-hidden="true"></span>{{end}}<span class="rcpt-what"><strong>{{.Qty}} × {{.Name}}</strong>{{with .Choices}}<span>{{.}}</span>{{end}}</span><span class="rcpt-amt">{{.Amount}}</span></li>
 {{end}}</ul>
-<dl class="rcpt-sums"><dt>Subtotal</dt><dd>{{.Subtotal}}</dd>{{with .Delivery}}<dt>Delivery</dt><dd>{{.}}</dd>{{end}}<dt class="rcpt-total">Total</dt><dd class="rcpt-total">{{.Total}}</dd></dl>
+<dl class="rcpt-sums"><dt>Subtotal</dt><dd>{{.Subtotal}}</dd>{{with .Discount}}<dt>Discount</dt><dd>−{{.}}</dd>{{end}}{{with .Delivery}}<dt>Delivery</dt><dd>{{.}}</dd>{{end}}<dt class="rcpt-total">Total</dt><dd class="rcpt-total">{{.Total}}</dd></dl>
 {{with .Way}}<p class="rcpt-way">{{.}}</p>{{end}}</section>
 {{with .Tickets}}<section class="rcpt rcpt-tickets" aria-labelledby="rcpt-t-h"><h2 id="rcpt-t-h">Your ticket codes</h2>
 <ol class="rcpt-codes">{{range .}}<li><strong class="rcpt-code">{{.Code}}</strong><span>{{.Event}}{{with .When}} · {{.}}{{end}}</span>{{if .In}}<span class="badge">Let in</span>{{end}}</li>{{end}}</ol>
@@ -205,7 +205,7 @@ its packages, the warning line, and a frame's messages to its website. */}}
 {{end}}<p class="total" data-total aria-live="polite"></p>
 </fieldset>{{end}}{{end}}
 
-{{define "sfnotice"}}{{if and .Codes (ne .Step "bag")}}<div class="field sell-code"><label for="f-code">Have a code? <span class="hint">Optional</span></label><input id="f-code" name="code" type="text" value="{{.Code}}" maxlength="20" autocapitalize="characters" autocomplete="off" spellcheck="false"></div>
+{{define "sfnotice"}}{{if and .Codes (ne .Step "bag")}}<div class="field sell-code"><label for="f-code">Have a code? <span class="hint">Optional. It comes off the total when you send the order</span></label><input id="f-code" name="code" type="text" value="{{.Code}}" maxlength="20" autocapitalize="characters" autocomplete="off" spellcheck="false"></div>
 {{end}}{{with .Commitment}}{{if ne $.Step "bag"}}<p class="hint sell-commit" role="note">If you choose to pay on delivery, you pay {{.}} now to confirm your order and the rest when it arrives.</p>
 {{end}}{{end}}{{with .Notice}}<p class="sell-notice" role="note">{{.}}</p>{{end}}{{end}}
 

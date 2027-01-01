@@ -341,7 +341,7 @@ void main() {
     });
   }
 
-  testWidgets('the Pay sheet: the phone found the account, so nothing sent to the AI and the setting not asked', (t) async {
+  testWidgets('the Pay sheet: the phone found the account, so nothing sent to the AI; the setting read only to say who may read it', (t) async {
     phone(t);
     final api = _Api();
     banks(api);
@@ -350,7 +350,8 @@ void main() {
     await t.pumpWidget(paySheet(api));
     await settle(t);
     await fromPhoto(t);
-    expect(api.sent('GET', '/v1/settings/ai-photo-reading'), isEmpty);
+    // Before the photo is chosen: whether the AI may read it is said true.
+    expect(api.sent('GET', '/v1/settings/ai-photo-reading'), hasLength(1));
     expect(api.uploads(), isEmpty);
     await t.pumpWidget(const SizedBox());
     await t.pump(const Duration(seconds: 5));
@@ -413,7 +414,11 @@ void main() {
     api.routes['POST /v1/payments/read'] = (_) => {'found': false};
     await t.pumpWidget(paySheet(api));
     await settle(t);
-    await fromPhoto(t);
+    await t.tap(find.bySemanticsLabel(RegExp('^Fill from a photo')));
+    await settle(t);
+    expect(find.text('Read on this phone only. The photo is not sent or kept.'), findsOneWidget);
+    await t.tap(find.text('Choose from your photos'));
+    await settle(t);
     expect(find.text('No account number in that photo. Type it in.'), findsOneWidget);
     expect(api.uploads(), isEmpty);
     await t.pumpWidget(const SizedBox());

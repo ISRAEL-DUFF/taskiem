@@ -45,7 +45,7 @@ describe("an order paid later on the seller's terms, on its card", () => {
     expect(said(card("purchase", "auto_accepted", { terms_days: 30 }))).toEqual([`${R} accepted order PO-0007`, "₦56,000 · you pay later, within 30 days", "Accepted"]);
     expect(said(card("purchase", "accept", {}, { note: "Thank you", was_kobo: 6_000_000 }))[1]).toBe("₦56,000 · was ₦60,000 · you pay later · “Thank you”");
     const over = card("order", "ordered", { terms_days: 30, limit_kobo: 50_000_000, left_kobo: 2_000_000, over_kobo: 3_600_000 });
-    expect(said(over)).toEqual([`${R} sent order PO-0007`, "₦56,000 · to pay later. It waits for you: it is ₦36,000 over their limit", "New"]);
+    expect(said(over)).toEqual([`${R} sent order PO-0007`, "₦56,000 · to pay later. It waits for you: it is over their limit", "New"]);
     expect(said(over, card("order", "accept", {}))[1]).toBe("₦56,000 · to pay later");
     expect(said(card("order", "ordered", { needs_limit: true }, { waits: { why: "limit" } }))[1]).toBe("₦56,000 · to pay later. It waits for you: they have no limit yet");
     // An older server says nothing of it: as it read before.

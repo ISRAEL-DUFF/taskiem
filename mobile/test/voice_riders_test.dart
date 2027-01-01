@@ -156,6 +156,12 @@ void main() {
     return (r, auth);
   }
 
+  test('a delivery has one reference: the business’s, never the rider’s own “-D”', () {
+    expect(deliveryRef(const {'order_reference': 'AD-GXHMD7-D'}), 'AD-GXHMD7');
+    expect(deliveryRef(const {'order_reference': 'AD-GXHMD7-D4K'}), 'AD-GXHMD7');
+    expect(deliveryRef(const {'order_reference': '', 'reference': 'AD-GXHMD7'}), 'AD-GXHMD7');
+  });
+
   test('a rider’s command: its delivery, its step in words, Wrong one?', () {
     final c = VoiceCommand(_delivered);
     expect(voiceIsDelivery(c), isTrue);

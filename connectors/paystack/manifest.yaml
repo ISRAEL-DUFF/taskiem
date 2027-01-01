@@ -4,6 +4,7 @@ manifest: connector/v1
 id: paystack
 version: 1.0.0
 name: Paystack
+description: "Take card, transfer and USSD payments, send money to banks, check names and balances, and hear when a payment or transfer goes through, on Paystack."
 category: payments
 kind: rail
 regions: [NG, GH, KE, ZA, CI]

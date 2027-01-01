@@ -92,7 +92,7 @@ It is part of the plan as **AI building**. It may not be on yet for every busine
 **On the web**
 
 1. Open **Build**, choose **Workflows**, and type in "Describe a job". Press **Draft it**.
-2. A window opens with your words in it. Add anything you left out, or tap the microphone and speak. Press **Draft it** again.
+2. A window opens with your words in it. Add anything you left out, or tap the microphone and speak. If you changed it, press **Draft it** again: the first draft is already being made.
 3. Wait. It can take a minute or two.
 4. Read **In plain steps**, **What the AI assumed** and any **Warnings**.
 5. Under **Before it can run**, connect or fill in what is missing, or leave it for later.
@@ -146,7 +146,7 @@ Sometimes the draft keeps a list you do not have yet, such as visitors. The web 
 
 1. Look at each table under **New tables**. Untick **Make the table** if you do not want it.
 2. Change a column's name or type, tick **Required**, press **Remove**, or press **Add a column**.
-3. Write names in small letters with no spaces, such as `phone_no`. A space is refused.
+3. Type a column's name as you would say it, such as "Phone No".
 4. Press **Save as draft**. The tables are made at the same time.
 
 **On the phone**
@@ -221,7 +221,7 @@ Building sends no message to your customers. The practice runs send nothing and 
 | "too many AI builds at once; try again shortly" or "You have asked for several builds just now." | Too many in a short time. | Wait a minute. |
 | "this month's AI budget is used up; build the workflow on the canvas instead (runs are not affected)" | The plan's AI for the month is finished. | Use a template, build by hand, or wait for next month. Workflows you have go on. |
 | "Taskiem has paused AI for everyone for now. Try again later." | AI is off for everybody for a while. | Try later. |
-| "You cannot build workflows in … (it takes workflow.edit)." | Your role may not build. | Ask an owner. |
+| "You cannot build workflows in …. An owner can give it to you, under Team." | Your role may not build. | Ask an owner. |
 | **Change it with AI** cannot be pressed | You have changes not yet saved. | Save them first. |
 | "I am still drafting your workflow" | It is not ready. | Wait, or type `cancel`. |
 

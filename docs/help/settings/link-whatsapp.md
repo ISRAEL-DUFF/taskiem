@@ -73,7 +73,7 @@ You need the phone that has this WhatsApp near you. Your email must be confirmed
 3. Tap **Send a code**.
 4. Type the code under **The code we sent** and tap **Link**.
 
-If a passkey is the only way you have to prove it is you, the phone says "This needs your passkey. Do it on the web, where Taskiem asks for it."
+If a passkey is the only way you have to prove it is you, your phone asks for it when you go on.
 
 **In chat**
 
@@ -156,7 +156,7 @@ You cannot change the number in chat.
 
 ### Wake a number that is resting
 
-A number rests when you have not written to Taskiem from it for 90 days. Reading Taskiem's messages does not count: you must write. While it rests, Taskiem sends it nothing about your business and does nothing you type there. Taskiem does not tell you that it has started to rest.
+A number rests when you have not written to Taskiem from it for 90 days. Reading Taskiem's messages does not count: you must write. A week before, Taskiem tells you there and in the bell to write something. While it rests, Taskiem sends it nothing about your business and does nothing you type there. Taskiem does not tell you that it has started to rest.
 
 If you started your business in WhatsApp, add an email under **Account** now, before this can happen. While the number rests, it cannot be used to sign in either. If a page says "This number is new to Taskiem", do not press **Create**: that makes a second, empty account.
 
@@ -237,7 +237,7 @@ Nobody in the business is sent a message when you link or unlink. The **Audit lo
 | --- | --- | --- |
 | "enter your password to confirm it is you" | The password is empty or wrong. | Type it again, or choose a new one from the sign-in page. |
 | "that authenticator code is not right, or was already used" | The code is old, or was used once. | Wait for the next code in your app. |
-| "confirm your email first, with the link we sent you (or ask for a new one), then try again" | Your email is not confirmed. | Find our first email and press its link. For a new one, open **Get started** at the top of the menu, and press **Send the link again**. |
+| "confirm your email first, with the link we sent you (or ask for a new one), then try again" | Your email is not confirmed. | Find our first email and press its link. For a new one, press **Send me a new link** under these words. |
 | "enter the number in international form, e.g. +2348012345678" | The number is short or has a mistake. | Type it with +234 in front. |
 | "that number is linked to another Taskiem account; unlink it there first" | The number is on another account, perhaps an older one of yours. | Sign in to that account and unlink it. |
 | "the code could not be sent to that number; check it is on WhatsApp and try again" | WhatsApp did not take the message. | Check the number, and that it is on WhatsApp. |

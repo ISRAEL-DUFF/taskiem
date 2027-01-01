@@ -485,7 +485,7 @@ void main() {
     testWidgets('an invoice due: two buttons; Pay by transfer puts its card in the thread', (t) async {
       final api = await open(t, () => [invoiceMessage()]);
       expect(_label('Pay by transfer'), findsOneWidget);
-      expect(_label('Pay from wallet'), findsOneWidget);
+      expect(_label('Pay from my wallet'), findsOneWidget);
       expect(find.text('To pay'), findsOneWidget);
       expect(api.sent('GET', '/v1/me/chats/c1/invoices/I31/transfer'), hasLength(1), reason: 'read once: no number yet, nothing drawn');
       expect(find.textContaining('PAY BY TRANSFER'), findsNothing);
@@ -517,7 +517,7 @@ void main() {
       pdfPages = (bytes, name, onPage) => const SizedBox();
       addTearDown(() => pdfPages = was);
       expect(find.text('Paid'), findsWidgets);
-      expect(_label('Pay from wallet'), findsNothing);
+      expect(_label('Pay from my wallet'), findsNothing);
       expect(find.text('You paid ₦85,000 from your wallet'), findsOneWidget);
       expect(find.text('Credit with Ada’s Kitchen'), findsOneWidget);
       await _press(t, 'View receipt RCT-2026-0117');

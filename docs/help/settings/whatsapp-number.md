@@ -69,7 +69,7 @@ Read this before you press **Connect**. From that moment, messages from this bus
 5. Leave **The number is on our own Meta app** ticked. Copy the **App secret**.
 6. In **Verify token**, type any long word of 16 characters or more. Keep it for step 8.
 7. Press **Connect**. Taskiem asks if you are sure, because all messages change to this number from now. Press OK.
-8. The page now shows two endings of web addresses, one for the "webhook callback" and one for "WhatsApp Flows". Ask Taskiem for the first part, which the page does not show. Paste the full addresses at Meta, under WhatsApp, then Configuration, with your verify token.
+8. The page now shows two web addresses, one for the "webhook callback" and one for "WhatsApp Flows". Paste them at Meta, under WhatsApp, then Configuration, with your verify token. If an address does not start with `https`, ask Taskiem for the first part.
 9. Go down to **Templates** and submit each one.
 
 Never send the token or the App secret to anybody in a chat. Whoever has them can send as your business.
@@ -82,20 +82,19 @@ You cannot do this in the phone app. Use the web on a computer.
 
 You cannot do this in chat.
 
-**What happens next:** you see "Connected:" and your number. Customers' messages come into **Chats** only after step 8 is done. Meta also checks your business name; until it accepts the name, people see only the number.
+**What happens next:** you see "Connected:" and your number. Customers' messages come into **Chats** only after step 8 is done. Until one has come, the page says "No message has come from WhatsApp to this number yet." Write to the number from another phone, then open the page again: it says when the last message came. Meta also checks your business name; until it accepts the name, people see only the number.
 
 **To undo it:** press **Disconnect**.
 
 ### Submit your templates to Meta
 
-There are 26. You submit each one with its own button, once.
+There are 26. Submit them all together, or one by one.
 
 **On the web**
 
 1. Open **Settings**, **Secrets & settings**, and go down to **WhatsApp number**, then **Templates**.
-2. Press **Submit** beside a template. It changes to "Waiting for Meta".
-3. Do the same for the others.
-4. Later, press **Check now** to see what Meta answered.
+2. Press **Submit all** and the number of them. Each changes to "Waiting for Meta". For only one, press **Submit** beside it.
+3. Later, press **Check now** to see what Meta answered.
 
 **On the phone**
 
@@ -216,18 +215,18 @@ Templates count against your plan. **Plan limits**, lower on the same page, show
 
 | What you see | Why | What to do |
 | --- | --- | --- |
-| "phone_number_id is the number's id in WhatsApp Manager (digits)" | You typed the phone number, or letters. | Copy the Phone number ID from Meta. |
-| "waba_id is the WhatsApp Business Account id (digits)" | The second box is wrong. | Copy the WhatsApp Business Account ID from the same page at Meta. |
-| "a number on your own Meta app needs its app_secret and a verify_token of at least 16 characters" | One of the two is short or empty. | Copy the whole App secret. Choose a longer word for the verify token. |
-| "the Graph API refused the token for that phone number id; check both" | The token is wrong or old, or is for another number. | Make a new token at Meta and choose **Never** for when it expires. |
+| "the Phone number id is only digits: …" | You typed the phone number, or letters. | Copy the Phone number ID from Meta. |
+| "the WhatsApp Business Account id is only digits: …" | The second box is wrong. | Copy the WhatsApp Business Account ID from the same page at Meta. |
+| "a number on your own Meta app needs its App secret, …" | One of the two is short or empty. | Copy the whole App secret. Choose a longer word for the verify token. |
+| "Meta did not accept the access token for that Phone number id. …" | The token is wrong or old, or is for another number. | Make a new token at Meta and choose **Never** for when it expires. |
 | "only an owner can connect a number on your own Meta app" | You are an admin. | Ask an owner. |
-| "that number is connected to another organisation" | Another business on Taskiem uses it. | Disconnect it there first. |
-| "that is the shared number" | You typed the details of Taskiem's number. | Use the details of your own. |
-| "the Flows public key could not be uploaded to the number; WhatsApp forms will not work from it until it is" | The number is connected, but Meta did not take one part. | Disconnect and connect again. |
+| "that number is connected to another business" | Another business on Taskiem uses it. | Disconnect it there first. |
+| "that is Taskiem's own shared number: use a number of your business" | You typed the details of Taskiem's number. | Use the details of your own. |
+| "The number is connected, but WhatsApp forms do not open from it yet. …" | The number is connected, but Meta did not take one part. | Disconnect and connect again. |
 | **Rejected** beside a template | Meta did not accept it. The reason is under it. | Look at it in WhatsApp Manager. |
 | "Meta did not list the account's templates" | The token was made without one of its two permissions. | Make a new token with both, disconnect, and connect again. |
 | "with other words than ours" | The template at Meta was changed. | Put Taskiem's words back in WhatsApp Manager. |
-| Customers write and nothing comes to **Chats** | The web address or the verify token at Meta is wrong. | Do step 8 again, under WhatsApp, then Configuration. |
+| Customers write and nothing comes to **Chats**, or the page says "No message has come from WhatsApp to this number yet." | The web address or the verify token at Meta is wrong. | Do step 8 again, under WhatsApp, then Configuration. |
 
 ## What it does not do
 

@@ -1432,7 +1432,8 @@ buddy's words: what it hears better, and more of what is said is done.
   is read again; the others stay as they are.*
 - **Settings › Voice › Hearing › Languages** (phone and web, owner):
   each language with its state (*Ready* when its words are checked,
-  *Beta: more waits for you to check* until then), English and the
+  *Beta: more waits for you to check* until then; Pidgin says *Beta: a
+  sale is recorded at once, as in English*), English and the
   operator's always on, the others switched on or off; *I answer in*, the
   business's language (each person can still choose their own in their
   chat). It is `GET`/`PUT /v1/languages`. (Its *Voice notes on WhatsApp*
@@ -2043,6 +2044,10 @@ cash recorded only when it matches what is due, and WhatsApp riders.
     Wrong one?, lifts that.
 - **A step said not to have happened** ("I have not picked up", "not at
   the door yet", "I no fit deliver am") moves nothing and tells nobody.
+- **Could not deliver** is never marked by the words: the answer names the
+  delivery and asks for the tap that says why.
+- **A customer's message that was refused** (too many to one number) is
+  said, "Halima was not told", in place of "Halima told".
 - **Customer not home** tells the customer and the business, and the
   delivery stays at the door. It is also a tap: `POST
   /v1/trade-orders/{id}/not_home`. Said again within the

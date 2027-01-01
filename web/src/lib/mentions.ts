@@ -176,6 +176,17 @@ export function alreadyPicked(q: MentionQuery, names: Iterable<string>): boolean
   return [...names].some((n) => said.startsWith(`${n.toLowerCase()} `));
 }
 
+/** Whether Enter sends the words as they are, in the chat with Taskiem,
+ * which reads names typed by hand: a name typed whole ("pay @mum"), or a
+ * new one being given ("group @a and @b as @new", "save this as @mum").
+ * Anything half typed is still taken from the list. */
+export function saysItself(text: string, q: MentionQuery, first: Pick<Suggestion, "kind" | "name" | "body">): boolean {
+  if (q.mark !== "@" || !q.query || /\s/.test(q.query)) return false;
+  const before = text.slice(0, q.start);
+  if (/^\s*(?:group|save|keep)\b.*\b(?:as|called|named)\s+$/is.test(before) || /^\s*rename\b.*\b(?:to|as)\s+$/is.test(before)) return true;
+  return first.kind === "saved" && first.body === undefined && first.name.toLowerCase() === q.query.toLowerCase();
+}
+
 /** Two words or more after "@" that nothing offered has (the Taskiem row,
  * always offered, aside): the message ran on past a name typed by hand. */
 export const ranPast = (q: MentionQuery, groups: SuggestionGroup[]): boolean =>

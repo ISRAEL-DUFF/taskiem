@@ -98,6 +98,8 @@ func TestChatPaysPastedAccount(t *testing.T) {
 		pastedSend:      ".",
 		pastedSendFor:   ", for Taskiem survey.",
 		pastedBankAfter: ", for Taskiem survey.",
+		// The details with an amount and no word to pay: made ready too.
+		"9128940507 Moniepoint Folami aliat 22k": ".",
 	} {
 		said, kinds := chatSay(t, owner, path, m)
 		if !strings.Contains(said, "Ready to pay ₦22,000 to BAYO RICE MILLS, Moniepoint Microfinance Bank ••0507"+want) || !strings.Contains(fmt.Sprint(kinds), "pay_ready") {

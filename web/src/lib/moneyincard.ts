@@ -69,6 +69,17 @@ export function parseMoneyIn(text: string): MoneyInCard | undefined {
   }
 }
 
+/** The alerts to draw under the messages: not "is not matched yet" of a
+ * payment whose own card, still asking, is among them. */
+export function alertsBesides<A extends { key: string }>(alerts: A[] | undefined, messages: { kind: string; text: string }[] | undefined): A[] | undefined {
+  const asking = new Set<string>();
+  for (const m of messages ?? []) {
+    const c = m.kind === "money_in" ? parseMoneyIn(m.text) : undefined;
+    if (c && (c.state === "ask" || c.state === "none")) asking.add(`unmatched:${c.entry_id}`);
+  }
+  return asking.size ? alerts?.filter((a) => !asking.has(a.key)) : alerts;
+}
+
 /** A matched message's JSON, or undefined when it cannot be read. */
 export function parseMatched(text: string): MatchedCard | undefined {
   try {

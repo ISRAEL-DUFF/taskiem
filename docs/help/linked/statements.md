@@ -110,7 +110,7 @@ Open the statement. **Credit limit** and **Left to use** are under the amount. T
 
 **On the phone**
 
-Open the statement. A bar shows how much of the credit is used, and **Credit** shows **Credit limit** and **Left to use**. When nothing is open, the phone does not show them. Use the web then.
+Open the statement. A bar shows how much of the credit is used, and **Credit** shows **Credit limit** and **Left to use**. They show when nothing is open too.
 
 **In chat**
 

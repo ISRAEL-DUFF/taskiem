@@ -71,6 +71,44 @@ export function byMonth(list: PayrollSchedule[]): { period: string; words: strin
   return out;
 }
 
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/** What is still to pay: its total, by kind in the order given, and when
+ * ("due 10 Dec"; "first due 7 Dec" where they differ). The phone's
+ * schedulesToPay is the same. */
+export function schedulesToPay(list: PayrollSchedule[]): { total_kobo: number; kinds: { title: string; kobo: number }[]; due: string } {
+  const open = list.filter((s) => s.state === "to_pay");
+  const kinds = new Map<string, number>();
+  for (const s of open) kinds.set(s.title, (kinds.get(s.title) ?? 0) + s.total_kobo);
+  // "Due 10 Dec" says no year when it is this one: the first one after its
+  // payroll's month. "Due 10 Jan 2027" says its own.
+  let first: { at: number; words: string } | undefined;
+  const days = new Set<number>();
+  for (const s of open) {
+    const m = /^Due (\d+) ([A-Z][a-z]{2})(?: (\d{4}))?$/.exec(s.when ?? "");
+    const month = MONTHS.indexOf(m?.[2] ?? "");
+    if (!m || month < 0) continue;
+    const [y = NaN, mo = NaN] = s.period.split("-").map(Number);
+    const from = m[3] ? Number(m[3]) * 12 + month : y * 12 + mo - 1;
+    if (!Number.isFinite(from)) continue;
+    const at = (from + ((((month - from) % 12) + 12) % 12)) * 31 + Number(m[1]);
+    days.add(at);
+    if (!first || at < first.at) first = { at, words: [m[1], m[2], m[3]].filter(Boolean).join(" ") };
+  }
+  return {
+    total_kobo: open.reduce((n, s) => n + s.total_kobo, 0),
+    kinds: [...kinds].map(([title, kobo]) => ({ title, kobo })).filter((k) => k.kobo > 0),
+    due: first ? (days.size > 1 ? `first due ${first.words}` : `due ${first.words}`) : "",
+  };
+}
+
+/** "due 10 Dec", starting a line. */
+export const dueWords = (due: string) => due.charAt(0).toUpperCase() + due.slice(1);
+
+/** Whether a refusal says this person has no passkey (the server's
+ * step-up words). */
+export const noPasskey = (message: string) => /you have no passkey/i.test(message);
+
 /** The icon and its tone for a schedule's row. */
 export function scheduleTone(s: PayrollSchedule): "warn" | "ok" | "muted" {
   if (s.state === "paid") return "ok";

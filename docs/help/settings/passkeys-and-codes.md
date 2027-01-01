@@ -230,7 +230,7 @@ You cannot set it up in chat.
 
 ### Sign in only with your passkey
 
-**Read this first.** If you turn this on and lose your only passkey, your businesses do not open, and no page lets you back in. Add passkeys on two devices first. If you signed in with a password or a code, you are signed out at once and must sign in with the passkey.
+**Read this first.** If you turn this on and lose your only passkey, your businesses do not open, and you cannot let yourself back in: an owner of your business must remove the lost passkey for you. Add passkeys on two devices first. If you signed in with a password or a code, Taskiem asks first, then signs you out, and you must sign in with the passkey.
 
 **On the web**
 
@@ -256,7 +256,7 @@ This is on the web only.
 - **What it does:** stops your password, your chat and codes from opening your businesses.
 - **Choices:** on or off.
 - **Starts as:** off.
-- **When you change it:** it holds from the next sign-in, in every business. You are signed out if you had not used a passkey.
+- **When you change it:** it holds from the next sign-in, in every business. If you had not used a passkey, Taskiem asks first, then signs you out.
 - **Who can change it:** you, for yourself, once you have a passkey.
 - **Where:** web only, **Account**.
 
@@ -274,7 +274,7 @@ This is on the web only.
 - **What it does:** makes every owner and administrator of the business sign in with a passkey.
 - **Choices:** on or off.
 - **Starts as:** off.
-- **When you change it:** administrators without a passkey are asked to add one when they next sign in. Other staff sign in as before. You are signed out if you had signed in with a password.
+- **When you change it:** administrators without a passkey are asked to add one when they next sign in. Other staff sign in as before. If you had signed in with a password, Taskiem asks first, then signs you out.
 - **Who can change it:** an owner who has a passkey of their own.
 - **Where:** web only. In the menu, under **Settings**, choose **Secrets & settings**, then **Security**.
 
@@ -295,7 +295,7 @@ On the web, an administrator with no passkey sees a bar at the top: "Add a passk
 | What you lost | What to do |
 | --- | --- |
 | The phone with your passkey | Sign in another way, then remove that passkey on the web. If your phone's maker keeps your passkeys, the same passkey may already be on your new phone. |
-| Your only passkey, with **Only sign in with my passkey** on | No page lets you in to your businesses. Another owner cannot reset it on a screen either. |
+| Your only passkey, with **Only sign in with my passkey** on | No page lets you in to your businesses. Ask an owner of your business to open **Team**, then **Members & keys** on the web, and press **Remove passkeys** beside your name. Then sign in with your password or a code. If you are the only owner, or you are in another business too, ask Taskiem for help. |
 | Your PIN | Set a new one with a code to your phone or your passkey. |
 | Your phone number, and you need a new PIN | Change your number first, or use a passkey. |
 | The phone with your authenticator app | If you kept the key, put it in the app on your new phone. If not, you cannot remove the old one. Use your passkey for approvals. |
@@ -309,7 +309,7 @@ On the web, an administrator with no passkey sees a bar at the top: "Add a passk
 | "confirm your email first, with the link we sent you (or ask for a new one), then try again" | Press **Send me a new link**, open the email, then try again. |
 | "It has been more than 10 minutes since you signed in." | You have no other proof yet. Press **Sign in again**. In the app, sign out and sign in. Then add it. |
 | "sign in with your passkey" | Your account or your business allows only a passkey. Press **Sign in with a passkey**. |
-| "administrators sign in with a passkey: add one to continue" | The owner requires it. Add a passkey now to go on. |
+| "administrators sign in with a passkey: add one to continue" | The owner requires it. Add a passkey now to go on. The phone app shows the page for it by itself: add one, then sign in with it. |
 | "this passkey may have been copied; sign in another way and remove it" | Sign in with your password, remove that passkey and add a new one. |
 | "Add a passkey of your own first, on your Account page." | An owner needs one before requiring them of others. |
 

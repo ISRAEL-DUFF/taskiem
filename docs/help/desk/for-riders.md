@@ -215,7 +215,7 @@ Do not hand over the goods before the order is paid or you have the cash.
 
 **In chat**
 
-1. Type `my deliveries`. You see each one you have now, from every business you ride for, and what to send next.
+1. Type `my deliveries`. You see each one you have now, from every business you ride for, and what to send next. If you have none, you read "You have no delivery now. New ones come to you here."
 
 **On the web**
 
@@ -303,6 +303,8 @@ The fee, the areas you cover and the time to answer are set by the business.
 | You | You did not answer in time | "The offer of TK-A1B2C3 has passed." | Your chat |
 | You | The business takes it back | "Ada's Kitchen took TK-A1B2C3 back: you don't need to deliver it." | Your chat |
 | You | The customer's transfer comes in | "Paid. Hand TK-A1B2C3 over and tap Delivered." | Your chat |
+| You | The business pays your fees to your bank | "Your delivery fees are paid: ₦2,000 went to your bank account." If you held their cash: "₦500 you still held for the business was taken off first." | Your chat |
+| You | The business records some of the goods with you as lost | "2 × Jollof rice was recorded as lost from the stock with you. The record says you hold 10 now. If that is wrong, tell the business today." | Your chat |
 | The customer | You picked it up | It is on its way, with your name and number | SMS, or the chat they ordered in |
 | The customer | You are at the door | You are at the door. If they still owe, the account number | The same |
 | The customer | You delivered it | It is delivered. They may be asked to rate it | The same |

@@ -205,6 +205,18 @@ var (
 // worth of fuel" is spending.
 var notUnits = []string{"worth", "naira", "kobo"}
 
+// ParseCame reads what came or was bought, "10 bags of rice for 400,000":
+// a price "for" all of them is what they all came to; "at", or "each", is
+// for one.
+func ParseCame(rest string) (Added, bool) {
+	a, ok := ParseAdd("add " + rest)
+	if ok && a.CostKobo != nil && a.Quantity > 1 && boughtForRe.MatchString(rest) {
+		one := *a.CostKobo / a.Quantity
+		a.CostKobo = &one
+	}
+	return a, ok
+}
+
 // ParseBought reads what follows a word for buying ("bought", "buy" and
 // the other languages' words) when it is a quantity in a unit: "10 bags
 // of rice at 1,500", "5 cartons of Indomie". That is stock, not an
@@ -213,13 +225,7 @@ var notUnits = []string{"worth", "naira", "kobo"}
 func ParseBought(rest string) (Added, bool) {
 	rest = fromRe.ReplaceAllString(strings.TrimSpace(rest), "$1")
 	rest = boughtHowRe.ReplaceAllString(rest, "")
-	a, ok := ParseAdd("add " + rest)
-	if ok && a.CostKobo != nil && a.Quantity > 1 && boughtForRe.MatchString(rest) {
-		// "10 bags for 400,000" is what they all came to; "at", or "each",
-		// is for one.
-		one := *a.CostKobo / a.Quantity
-		a.CostKobo = &one
-	}
+	a, ok := ParseCame(rest)
 	if !ok || a.Unit == "" || slices.Contains(notUnits, strings.ToLower(a.Unit)) {
 		return Added{}, false
 	}

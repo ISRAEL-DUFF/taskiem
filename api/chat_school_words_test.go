@@ -89,6 +89,8 @@ func TestSchoolWordsTyped(t *testing.T) {
 
 	wantSaid(t, owner, "who owes in JSS2A?", "JSS 2 A owes ₦300,000: 2 students, 2 overdue.", "Ada Obi, JSS 2 A: ₦150,000", "days late", "All 2 are on Debtors.")
 	wantSaid(t, owner, "who still owes in JSS 2", "JSS 2 owes ₦450,000: 3 students")
+	// The school's pages, with the chat's tools panel off.
+	wantSaid(t, owner, "tools", "Your tools, on the web:", "• Students: ", "/schools/debtors", "• Receipts: ")
 	wantSaid(t, owner, "who owes", "The whole school owes ₦600,000: 4 students")
 	wantSaid(t, owner, "who owes in SS 3", "no class called SS 3")
 

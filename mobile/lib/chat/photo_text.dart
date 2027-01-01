@@ -145,12 +145,16 @@ class PhotoReading {
 /// it read (its words may be ''; the photo kept in memory meanwhile, for
 /// Taskiem's AI), or null when put away or it could not be read (said
 /// in a toast). The picker's copy of the photo is deleted once read.
-Future<PhotoReading?> readPhotoFromPhone(BuildContext context, {String title = 'Read a photo'}) async {
+Future<PhotoReading?> readPhotoFromPhone(BuildContext context, {String title = 'Read a photo', PhotoAI? ai}) async {
   if (_reading) return null;
+  // Who may read it, said true: the AI only where the business lets it.
+  // Slow to say, the AI is named, which is the one to know of.
+  final alone = ai != null && !await ai.on().timeout(const Duration(seconds: 2), onTimeout: () => true);
+  if (!context.mounted || _reading) return null;
   final from = await pickAction(
     context,
     title: title,
-    note: photoReadNote,
+    note: alone ? photoReadHere : photoReadNote,
     actions: const [('camera', 'Take a photo', 'b-camera', false), ('gallery', 'Choose from your photos', 'b-upload', false)],
   );
   if (from == null || !context.mounted) return null;
@@ -231,6 +235,9 @@ Future<String?> _words(String path) async {
 /// On the sheet that takes the photo: who may read it.
 const photoReadNote = 'What this phone can’t read, Taskiem’s AI may. The photo is not kept.';
 
+/// The same, where an owner turned the AI off or there is none here.
+const photoReadHere = 'Read on this phone only. The photo is not sent or kept.';
+
 /// Said when a photo has no words the phone could read.
 const noWordsInPhoto = 'No words in that photo. Type it in.';
 
@@ -244,6 +251,27 @@ String filledFromPhoto({bool unsure = false, bool cut = false}) => unsure
 
 /// Said while a chat's photo is read.
 const readingPhotoWords = 'Reading the photo…';
+
+/// photoText.ts onePersonALine: a list where each person takes the same few
+/// lines (a name, then a number, then a bank), each person put on one line,
+/// as the list is read. Words laid out any other way stay as they are.
+String onePersonALine(String words) {
+  final lines = words.split('\n').map((l) => l.trim()).where((l) => l.isNotEmpty).toList();
+  final numbers = [
+    for (final (i, l) in lines.indexed)
+      if (RegExp(r'^[\d -]+$').hasMatch(l) && l.replaceAll(RegExp(r'\D'), '').length == 10) i,
+  ];
+  if (numbers.isEmpty || lines.length % numbers.length != 0) return words;
+  final each = lines.length ~/ numbers.length;
+  if (each < 2 || each > 4 || numbers.first >= each) return words;
+  for (final (i, n) in numbers.indexed) {
+    if (n != numbers.first + i * each) return words;
+  }
+  // Another line with a whole account number in it is somebody of its own.
+  final ten = RegExp(r'(^|\D)\d(?:[ -]?\d){9}(?!\d)');
+  if (lines.indexed.any((x) => !numbers.contains(x.$1) && ten.hasMatch(x.$2))) return words;
+  return [for (var i = 0; i < numbers.length; i++) lines.skip(i * each).take(each).join(', ')].join('\n');
+}
 
 /// Reading photos with AI (I3), for one screen: a photo the phone found
 /// nothing in is read by Taskiem's AI, unless an owner turned that off or

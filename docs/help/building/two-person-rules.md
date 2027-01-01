@@ -107,7 +107,7 @@ If you made a tool with Taskiem in chat and publish it there, the rule holds too
 
 **On the web**
 
-1. In the menu, choose **Approvals** and find **Publishing to review**.
+1. In the menu, choose **Approvals** and find **Publishing to review**. If the version pays with nobody asked first, or still lacks something, Taskiem says so when you press **Publish**, and the button becomes **Publish anyway**.
 2. Read what changed, under the workflow's name. Press the name to open that version and read it whole.
 3. Press **Publish** to make it live. It does not ask again. Or press **Reject**, write why, and press **Reject** again.
 

@@ -706,10 +706,21 @@ func (s *Server) billPayeeOf(ctx context.Context, tenant, person uuid.UUID, in b
 // pickBiller is the biller of a purchase: by its id, else by the name said
 // (or the saved account's provider), else for a phone by its network.
 func pickBiller(list []biller, id, said, number, category string) (biller, string, bool) {
+	// The network the number's prefix shows, when it is not the one named
+	// or tapped: said before the purchase is confirmed.
+	other := func(b biller) string {
+		if category != "airtime" && category != "data" {
+			return ""
+		}
+		if n := saved.Network(number); n != "" && !strings.EqualFold(n, b.short()) {
+			return n
+		}
+		return ""
+	}
 	if id != "" {
 		for _, b := range list {
 			if b.ID == id {
-				return b, "", true
+				return b, other(b), true
 			}
 		}
 		return biller{}, "", false
@@ -730,13 +741,7 @@ func pickBiller(list []biller, id, said, number, category string) (biller, strin
 		return out
 	}
 	if m := match(said); len(m) == 1 {
-		guess := ""
-		if category == "airtime" || category == "data" {
-			if n := saved.Network(number); n != "" && !strings.EqualFold(n, m[0].short()) {
-				guess = n
-			}
-		}
-		return m[0], guess, true
+		return m[0], other(m[0]), true
 	}
 	if category == "airtime" || category == "data" {
 		if m := match(saved.Network(number)); len(m) == 1 {
@@ -827,6 +832,10 @@ func (s *Server) createBillPurchase(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := s.tx(r, func(tx pgx.Tx) error {
+		var err error
+		if x.WillWait, err = payNeedsTx(r.Context(), tx, p, slices.Contains(p.Roles, "owner"), x); err != nil {
+			return err
+		}
 		return auditTx(r, tx, "payment.prepare", x.ID.String(), map[string]any{"amount_kobo": x.AmountKobo, "purpose": x.Purpose, "kind": "bill", "biller": x.bankCode})
 	}); err != nil {
 		s.fail(w, r, err)

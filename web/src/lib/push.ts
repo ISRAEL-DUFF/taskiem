@@ -38,7 +38,7 @@ export const KIND_WORDS: Record<PushKind, { title: string; sub: string }> = {
   },
   orders: {
     title: "Orders and money",
-    sub: "New orders, bills, payments and reminders",
+    sub: "New orders, bills, payments, tasks and reminders",
   },
   approvals: {
     title: "Approvals",

@@ -58,6 +58,9 @@ void main() {
   test('riders and their pay in words', () {
     final r = (_riders['riders'] as List).cast<Map<String, dynamic>>();
     expect(stateLine(r[0]), 'Busy till 15:00');
+    // Reached by SMS alone, they cannot accept an order.
+    expect(stateLine({...r[1], 'active': true}), 'Link not tapped');
+    expect(stateLine({...r[1], 'active': true, 'link_id': 'l1'}), 'Free');
     expect(stateLine(r[1]), 'On leave');
     expect(riderSub(r[0]), 'Lekki · ₦1,000 a delivery · On WhatsApp · rated 4.5 of 5 (2)');
     expect(riderSub(r[1]), 'All areas · By SMS until they tap the link');

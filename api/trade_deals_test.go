@@ -2,6 +2,7 @@ package api_test
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -180,4 +181,20 @@ func TestTradeDeal(t *testing.T) {
 		t.Fatal(err)
 	}
 	seller.must(409, "POST", "/v1/trade-orders/"+lid+"/accept", nil)
+
+	// Nor is the seller's price back, once it lapsed at the buyer.
+	seller.must(200, "POST", "/v1/trade-orders/"+lid+"/change", map[string]any{"total_kobo": 39500000, "note": "Last price"})
+	poID := late["id"].(string)
+	if _, err := w.env.DB.Admin.Exec(ctx, `UPDATE purchase_orders SET deal_until = now() - interval '1 minute' WHERE id = $1`, poID); err != nil {
+		t.Fatal(err)
+	}
+	if _, body := buyer.do("POST", "/v1/stock/purchases/"+poID+"/accept-change", nil); !strings.Contains(fmt.Sprint(body), "their price on "+ref+" has lapsed") {
+		t.Fatalf("a lapsed price accepted: %v", body)
+	}
+	// Declined with no reason given, the word of the step before is not
+	// said as one.
+	seller.must(200, "POST", "/v1/trade-orders/"+lid+"/decline", nil)
+	if p := buyer.must(200, "GET", "/v1/stock/purchases/"+poID, nil)["purchase"].(map[string]any); p["seller_status"] != "declined" || p["seller_note"] != nil && p["seller_note"] != "" {
+		t.Fatalf("declined: %v", p)
+	}
 }

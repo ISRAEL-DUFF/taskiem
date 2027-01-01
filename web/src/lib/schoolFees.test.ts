@@ -8,11 +8,13 @@ import {
   emptyDiscount,
   emptyFeeRow,
   feeRows,
+  feeRowsChanged,
   feeRowsProblem,
   feeRowsRequest,
   feeRowsTotals,
   invoicedLine,
   needsApproval,
+  noFeesAsk,
   planSummary,
   savedFeesLine,
   termTotals,
@@ -51,6 +53,21 @@ describe("fee structures", () => {
     const fees = { class_id: "c", class: "JSS 1 A", items: [], required_kobo: 11_800_000, pass_through_kobo: 0 };
     expect(savedFeesLine({ fees, drafts_updated: 0 })).toBe("Saved JSS 1 A's fees: ₦118,000 for every student.");
     expect(savedFeesLine({ fees, drafts_updated: 2 })).toMatch(/2 draft invoices follow the change/);
+  });
+});
+
+describe("fees not saved, and a class with none", () => {
+  it("knows a change from an empty row added", () => {
+    const start = rows.slice(0, 3);
+    expect(feeRowsChanged([...start, emptyFeeRow()], start)).toBe(false);
+    expect(feeRowsChanged(start.slice(1), start)).toBe(true);
+    expect(feeRowsChanged(start.map((r, i) => (i === 0 ? { ...r, amount: "90,000" } : r)), start)).toBe(true);
+    expect(feeRowsChanged([...start, { ...emptyFeeRow(), name: "Books" }], start)).toBe(true);
+  });
+  it("asks before a class is saved with nothing every student pays", () => {
+    expect(noFeesAsk(rows, "JSS 1 A")).toBeUndefined();
+    expect(noFeesAsk([emptyFeeRow()], "JSS 1 A")).toMatchObject({ title: "Save JSS 1 A with no fees?", body: "Nobody in JSS 1 A is invoiced for the term while it has no fees." });
+    expect(noFeesAsk(rows.slice(1, 2), "JSS 1 A")).toMatchObject({ title: "Save JSS 1 A with only optional items?", ok: "Save it so" });
   });
 });
 

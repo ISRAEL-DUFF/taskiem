@@ -107,6 +107,12 @@ func TestBusinessLinksByChat(t *testing.T) {
 		t.Fatalf("Dangote told: %+v", told)
 	}
 	accept := told[0].Buttons[0].ID
+	// The bell says it in plain words: no chat stars, and one of it.
+	for _, n := range dangote.must(200, "GET", "/v1/notifications", nil)["notifications"].([]any) {
+		if s := fmt.Sprint(n.(map[string]any)["title"], n.(map[string]any)["body"]); strings.Contains(s, "*") || strings.Contains(s, "times)") {
+			t.Errorf("the bell: %s", s)
+		}
+	}
 	lid := dangote.must(200, "GET", "/v1/links", nil)["links"].([]any)[0].(map[string]any)["id"].(string)
 	// Signed as an approval's buttons are: a token, not the link's id.
 	if !strings.HasPrefix(accept, "tk1.") || told[0].Buttons[0].Title != "Accept" || strings.Contains(accept, lid) {

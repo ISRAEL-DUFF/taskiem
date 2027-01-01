@@ -192,7 +192,7 @@ func (s *Server) sayBillPrepared(ctx context.Context, c *chat, in billIn) error 
 		if err != nil {
 			return err
 		}
-		return c.say(ctx, s, c.t("wa.bill.not_yet"))
+		return s.sayNoRail(ctx, c, c.t("wa.bill.not_yet"))
 	}
 	x, err := s.prepareBill(ctx, c.tenant.ID, c.p.UserID, in, c.p.Actor())
 	var pr payRefused

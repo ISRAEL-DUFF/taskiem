@@ -441,6 +441,11 @@ export function sourceLink(url: string, word: string): string {
   return `${url}${url.includes("?") ? "&" : "?"}src=${encodeURIComponent(word)}`;
 }
 
+/** What is entered already as spent on a source for the same day, or the same month; undefined when nothing is. */
+export function spentAlready(list: SourceSpend[], word: string, day: string, month: boolean): SourceSpend | undefined {
+  return list.find((x) => x.word === word && x.whole_month === month && (month ? x.day.slice(0, 7) === day.slice(0, 7) : x.day === day));
+}
+
 /** An entry of spending in a line: "₦1,500 on 8 Dec 2026" or "₦31,000 for December 2026". */
 export function spendWords(s: SourceSpend): string {
   const d = new Date(`${s.day}T12:00:00Z`);

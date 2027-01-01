@@ -29,7 +29,7 @@ import 'groups.dart' show askSure, pickAction;
 import 'my_chat.dart' show sayFailure;
 import 'pay_chip.dart' show PayForms, askToSave, mayPayFromMessages;
 import 'pay_many.dart' show BatchSheet, PayManySheet, PayRow;
-import 'pay_sheet.dart' show pickPayBank;
+import 'pay_sheet.dart' show payPurposes, pickPayBank;
 import 'words.dart' show naira;
 
 /// The message a row comes from: its chat's kind (taskiem, link,
@@ -157,6 +157,8 @@ Future<void> addReadingToList(BuildContext context, Auth auth, PayForms forms, R
         bankName: bySaved ? null : bank,
         name: (r.name ?? '').trim().isEmpty ? null : r.name!.trim(),
         amountKobo: kobo >= 100 ? kobo : null,
+        // What the message says it is for, when it is one of the choices.
+        purpose: [for (final (words, key) in payPurposes) if (words == (r.payFor ?? '').trim()) key].firstOrNull,
         source: PayCollectionSource(kind: from.kind, chat: from.chat, message: from.message, from: from.from.isEmpty ? null : from.from),
       ),
     );

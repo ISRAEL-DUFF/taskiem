@@ -220,6 +220,7 @@ They come in the bell, and on the WhatsApp, Telegram or Slack a person connected
 | --- | --- |
 | I can't see the buttons | Your role may not answer, it is the other side's turn, or the price has lapsed. |
 | "This offer lapsed: nothing to answer" | 48 hours passed. Seller: an owner or an admin opens the order and presses **Change** to send your price. Buyer: send a new offer. |
+| "The price" the seller "sent back has lapsed." | 48 hours passed, so you cannot accept it. Ask them to send it again, or cancel the order. |
 | "their offer on P-7QX4KD has lapsed; send them your price instead" | Press **Change** on the order and send your price. |
 | "A price in naira, like 770,000 or 770k." | Type the amount in numbers. |
 | "A counter is more than their ₦50,000." | You are the seller. Send more than they offered, or accept. |

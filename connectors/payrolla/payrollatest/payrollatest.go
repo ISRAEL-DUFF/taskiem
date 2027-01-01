@@ -148,6 +148,8 @@ type Fake struct {
 	extra      []route
 	refusals   map[string]refusal // method + " " + path -> what it answers instead
 	n          int
+	// failedQuietly: FailAllQuietly.
+	failedQuietly bool
 }
 
 type refusal struct {
@@ -243,6 +245,18 @@ func (f *Fake) AddApprover(a Approver) {
 		a.Channel, a.Hint = "SMS", "•••• 4567"
 	}
 	f.approvers = append(f.approvers, &a)
+}
+
+// SetCanApprove changes whether a Payrolla user may approve, as the
+// owner changing their role in Payrolla does.
+func (f *Fake) SetCanApprove(user string, can bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, a := range f.approvers {
+		if a.UserID == user {
+			a.CanApprove = can
+		}
+	}
 }
 
 // Approvers are the approvers as they are now.

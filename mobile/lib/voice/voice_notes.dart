@@ -20,7 +20,7 @@ import '../kit/list.dart' show TkEmpty, TkLoading, TkSearchBox;
 import '../kit/look.dart' show TkFace;
 import '../kit/mobile.dart';
 import '../kit/open.dart' show TkOpen;
-import '../kit/open_money.dart' show TkGoes;
+import '../kit/open_money.dart' show TkGoes, TkQuiet;
 import '../kit/open_stock.dart' show TkThingHead;
 import '../kit/page.dart';
 import '../theme/look.dart';
@@ -242,6 +242,9 @@ class _VoiceJoinPageState extends State<VoiceJoinPage> {
       ),
       children: [
         if (_error != null) TkErrorBox(_error!),
+        // The customers are for who works with orders or keeps the debts.
+        if (!loading && customers.isEmpty && !const ['storefront.manage', 'order.handle', 'invoice.manage'].any(widget.auth.can))
+          const TkQuiet('Your role does not show customers. Ask who manages the business to join it, or join a product.'),
         if (loading)
           const TkLoading(label: 'Loading…')
         else if (customers.isEmpty && owing.isEmpty && products.isEmpty)

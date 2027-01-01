@@ -103,6 +103,9 @@ void main() {
     expect(deskHold({}), '');
     expect(deskHold({'hold': 'not_taken', 'hold_count': 2}), '2 orders from this number were not taken before');
     expect(deskHold({'hold': 'again', 'hold_ref': 'DE-9'}), contains('see DE-9'));
+    expect(deskHold({'hold': 'again', 'hold_ref': 'DE-9', 'released': true}), 'Much like DE-9. A manager said they are two orders.');
+    expect(deskConfirmed({'buyer_not_told': false}), 'Confirmed. The customer is told.');
+    expect(deskConfirmed({'buyer_not_told': true}), startsWith('Confirmed. The buyer was not told to pay'));
   });
 
   testWidgets('a delivery that failed: try again, on a day, or close', (t) async {
@@ -203,6 +206,73 @@ void main() {
     expect(sent.last, {'answer': 'confirmed'});
     // The last toast leaves.
     await t.pump(const Duration(seconds: 8));
+  });
+
+  testWidgets('the last call not reached is asked first, and the shop’s own number shows', (t) async {
+    final sent = <Object?>[];
+    order['attempts'] = 3;
+    order['outside_ref'] = '1045';
+    addTearDown(() => (order['attempts'] = 0, order.remove('outside_ref')));
+    await open(t, [order], sent: sent);
+    await t.tap(find.text('1 × Smart Ear Cleaner'));
+    await settle(t);
+    expect(find.text('The shop’s number: 1045'), findsOneWidget);
+    await t.tap(find.text('Not reached'));
+    await settle(t);
+    expect(sent, isEmpty);
+    expect(find.text('Cancel DE-1?'), findsOneWidget);
+    await looks(t, 'sales-desk-last-call');
+    await t.tap(find.text('Go back'));
+    await settle(t);
+    expect(sent, isEmpty);
+    await t.tap(find.text('Not reached'));
+    await settle(t);
+    await t.tap(find.text('Not reached, cancel it'));
+    await settle(t);
+    expect(sent.last, {'answer': 'not_reached'});
+    await t.pump(const Duration(seconds: 8));
+  });
+
+  testWidgets('it reads again by itself, and their chats and morning summary are set from it', (t) async {
+    t.view.physicalSize = const Size(390, 1600);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    var reads = 0;
+    final sent = <Object?>[];
+    final auth = Fixture('chats').auth(
+      also: (req) async {
+        switch (req.url.path) {
+          case '/v1/desk/orders':
+            reads++;
+            return reads == 2 ? http.Response('{"error":"Not read just now."}', 500) : _ok({'orders': [order]});
+          case '/v1/me/whatsapp':
+            return _ok({'enabled': true, 'pin': {'set': false}, 'flows': true, 'verified': false});
+          case '/v1/me/telegram':
+            return _ok({'enabled': false, 'linked': false});
+          case '/v1/desk/briefing':
+            if (req.method == 'PUT') sent.add(jsonDecode(req.body));
+            return _ok({'on': true});
+        }
+        return null;
+      },
+    );
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: SalesDeskScreen(auth: auth, onSignOut: () {})));
+    await settle(t);
+    expect(reads, 1);
+    await t.pump(const Duration(seconds: 30));
+    await settle(t);
+    expect(reads, 2);
+    expect(find.text('Your orders could not be read'), findsNothing, reason: 'the orders shown stay');
+    expect(find.text('Telegram'), findsNothing, reason: 'not on this Taskiem');
+    await looks(t, 'sales-desk-chats');
+    await t.tap(find.bySemanticsLabel('Morning summary').last);
+    await settle(t);
+    expect(sent, [{'on': false}]);
+    await t.tap(find.text('WhatsApp'));
+    await settle(t);
+    expect(find.textContaining('Each order given to you comes to this chat'), findsOneWidget);
+    expect(find.text('Set your PIN'), findsNothing);
+    await looks(t, 'sales-desk-whatsapp');
   });
 
   testWidgets('a list answered after another tab was opened is not shown under it, nor the last tab’s problem', (t) async {

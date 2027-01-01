@@ -368,6 +368,15 @@ func (s *Server) signupOffer(ctx context.Context, sc *signupChat, text string) e
 	} else if s.signupModelRoute(ctx, sc, text) {
 		return s.signupBegin(ctx, sc)
 	}
+	if number := signupNumber(sc); number != "" && sc.user == uuid.Nil && !s.signupCountryOpen(number) {
+		// Not offered what their country would then refuse (signupOpen).
+		// Told by the number's country alone, never whether it is known.
+		bs := []whatsapp.Button{{ID: "su:have", Title: sc.t("signup.button_have")}}
+		if offersCustomer(sc.ch) {
+			bs = append(bs, whatsapp.Button{ID: "su:customer", Title: sc.t("signup.button_customer")})
+		}
+		return s.suSay(ctx, sc, sc.t("signup.country"), bs...)
+	}
 	if offersCustomer(sc.ch) {
 		// WhatsApp allows three buttons: Not now is typing "no" (§12),
 		// read as such only just after this (taskiem_chat_signup_offer_taken).
@@ -385,17 +394,23 @@ func (s *Server) signupOffer(ctx context.Context, sc *signupChat, text string) e
 		whatsapp.Button{ID: "su:no", Title: sc.t("signup.button_no")})
 }
 
+// signupCountryOpen reports whether sign-up in chat is open where a
+// number is from.
+func (s *Server) signupCountryOpen(number string) bool {
+	codes := s.ChatSignup.Countries
+	if len(codes) == 0 {
+		codes = []string{"234"}
+	}
+	return slices.ContainsFunc(codes, func(c string) bool { return strings.HasPrefix(number, "+"+c) })
+}
+
 // signupOpen checks the country and the limits before a business is
 // begun or made: "" when it may go on, else what to say.
 func (s *Server) signupOpen(ctx context.Context, sc *signupChat, number string) (string, error) {
 	// The countries are where sign-up is open: a person with an account
 	// makes another business wherever they are.
 	if number != "" && sc.user == uuid.Nil {
-		codes := s.ChatSignup.Countries
-		if len(codes) == 0 {
-			codes = []string{"234"}
-		}
-		if !slices.ContainsFunc(codes, func(c string) bool { return strings.HasPrefix(number, "+"+c) }) {
+		if !s.signupCountryOpen(number) {
 			s.signupTried(ctx, sc.ch.Name(), "country", number)
 			return sc.t("signup.country"), nil
 		}

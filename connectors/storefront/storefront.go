@@ -135,6 +135,15 @@ func (a *actions) notify(ctx context.Context, req connector.Request) (connector.
 			return connector.Response{}, fmt.Errorf("no customer message %q: %w", say, effects.ErrFatal)
 		}
 		var kv []string
+		if of, ok := a.ops.(interface {
+			SayOf(ctx context.Context, tenant uuid.UUID, reference, say string) (string, []string, error)
+		}); ok {
+			as, more, err := of.SayOf(ctx, c.Tenant, ref, say)
+			if err != nil {
+				return connector.Response{}, classify(err)
+			}
+			id, kv = "customer."+as, more
+		}
 		if vars, ok := req.Input["vars"].(map[string]any); ok {
 			if fee, _ := vars["late_fee"].(string); say == "hire_late" && fee == "₦0" {
 				id = "customer.hire_late_no_fee" // no late fee is set: none is named

@@ -277,7 +277,9 @@ func TestDiscoverItemPage(t *testing.T) {
 	tolu.must(400, "GET", "/v1/discover/"+mamasID+"/items/"+top+"?kind=rental", nil)
 	tolu.must(404, "GET", "/v1/discover/not-a-business/items/"+top, nil)
 	chidi.must(202, "POST", "/v1/discover/"+mamasID+"/report", map[string]any{"reason": "other", "note": "Not what it says"})
-	chidi.must(404, "GET", "/v1/discover/"+mamasID+"/items/"+top, nil)
+	if e := chidi.must(404, "GET", "/v1/discover/"+mamasID+"/items/"+top, nil); e["error"] != "You reported this business, so its products and services are not shown to you." {
+		t.Fatalf("to the one who reported it: %v", e)
+	}
 	chidi.must(404, "GET", "/v1/discover/"+mamasID+"/services/"+svc+"/times", nil)
 	itemPage(t, bayo, mamasID, "product", top)
 	mamas.must(200, "PUT", "/v1/settings/discover", map[string]any{"listed": false})

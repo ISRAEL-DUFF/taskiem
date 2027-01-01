@@ -560,6 +560,20 @@ func youSays(t *testing.T, c *client, text string) (string, string, []any) {
 	return reply, payment, buttons
 }
 
+// The amount after the name, and a saved name with no @: the payment is made
+// ready as "send 5k to @adeyemi" is.
+func TestYouPayWords(t *testing.T) {
+	w := newYouPayWorld(t)
+	tolu, toluID, _, _ := w.person(t, "+2348031119061")
+	w.pin(t, toluID)
+	tolu.must(201, "POST", "/v1/me/saved", map[string]any{"name": "adeyemi", "title": "Adeyemi", "bank_name": "GTBank", "account_number": fitting(t, "058", "012345670")})
+	for _, words := range []string{"send @adeyemi 5k", "send 5k to adeyemi"} {
+		if got, id, _ := youSays(t, tolu, words); id == "" || !strings.Contains(got, "₦5,000") {
+			t.Fatalf("%q: %q", words, got)
+		}
+	}
+}
+
 // Bills on You (§5 Bills): the billers, their plans and a customer
 // checked; airtime, data, prepaid electricity with its token on the
 // receipt and TV, from the API and from words in the Taskiem chat on You,
@@ -674,6 +688,16 @@ func TestYouTaskiemChat(t *testing.T) {
 	}
 	if got, _, _ := youSays(t, kemi, "send 5k to 0123456789 gtbank"); !strings.Contains(got, "Open your Taskiem wallet first") {
 		t.Fatalf("paying before a wallet: %q", got)
+	}
+	// Airtime, light and an account number alone: the same, never "not
+	// available on Taskiem yet" or a business's step.
+	for _, words := range []string{"recharge 500 MTN to 08031234567", "buy 5k electricity for meter " + iswallettest.KnownMeter, "0123456789 gtbank"} {
+		if got, _, _ := youSays(t, kemi, words); !strings.Contains(got, "Open your Taskiem wallet first") {
+			t.Fatalf("%q before a wallet: %q", words, got)
+		}
+	}
+	if got, _, _ := youSays(t, kemi, "remind me when @car insurance is due"); !strings.Contains(got, "nothing saved as @car") {
+		t.Fatalf("a reminder about nothing saved: %q", got)
 	}
 
 	tolu, toluID, space, _ := w.person(t, "+2348031119041")

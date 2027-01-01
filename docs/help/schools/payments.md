@@ -66,7 +66,7 @@ Count the money, or see that the transfer arrived, before you record it. Check t
 **On the web**
 
 1. In the menu, choose **Schools**, then **Payments**.
-2. Under **Post a payment**, type the child's **Student (admission number)**. Below the form you see whose number it is, with the class. The name is hidden, as **C•••**, if you may not see names.
+2. Under **Post a payment**, type the child's **Student (admission number)**. After two letters or figures, the children who match show under the box: choose one. An owner can type a name here too. Below the form you see whose number it is, with the class. The name is hidden, as **C•••**, if you may not see names.
 3. Type the **Amount (₦)**.
 4. Choose **How it was paid**: **Cash**, **Transfer to the school's account**, **POS** or **Another way**.
 5. If it was not today, choose the **Date paid**.
@@ -231,7 +231,7 @@ When a payment is undone, a family that was sent its receipt is told once. The p
 
 - It does not take money, and it does not read your POS machine. It only records what you already received.
 - It does not check with your bank that a transfer arrived.
-- It does not search for a child by name on the web. Type the whole admission number, or start from the student's page.
+- It does not search by a name that is hidden from you. Type the admission number, or start from the student's page.
 - It does not let you change a recorded payment.
 - It does not send the receipt to the parent by itself.
 - It is not for shop sales or other income.

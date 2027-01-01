@@ -304,7 +304,7 @@ class _YouNotificationsPageState extends State<YouNotificationsPage> {
             inset: 56,
             children: [
               _turn('b-chat', 'Messages', 'When someone at a business writes to you', n.messages, put((v) => PutMyNotificationsRequest(messages: v), (v) => _with(n, messages: v))),
-              _turn('b-bell', 'Updates', 'News of your orders and bookings', n.updates, put((v) => PutMyNotificationsRequest(updates: v), (v) => _with(n, updates: v))),
+              _turn('b-bell', 'Order and booking news', 'Your order is on its way, your booking is confirmed', n.updates, put((v) => PutMyNotificationsRequest(updates: v), (v) => _with(n, updates: v))),
               _turn('b-tag', 'Offers', 'From businesses you said yes to', n.offers, put((v) => PutMyNotificationsRequest(offers: v), (v) => _with(n, offers: v))),
             ],
           ),
@@ -434,6 +434,7 @@ class _YouPrivacyPageState extends State<YouPrivacyPage> {
                   ),
             ],
           ),
+          const TkQuiet('This counts your orders and your chats in Taskiem. A business can also have your number from WhatsApp, a call or an invoice.'),
           TkSection(
             title: 'Having your details erased',
             children: [
@@ -627,6 +628,7 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
   Widget _page(BuildContext context) {
     final look = TkLook.of(context);
     final way = _blocked == null ? _way : null;
+    final ways = ownProofs(widget.auth);
     // Large text: at the page's end, as the foot would leave no room for
     // what is typed over the keyboard.
     final large = MediaQuery.textScalerOf(context).scale(10) > 13;
@@ -676,8 +678,8 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
               children: [
                 if (_hasPhone)
                   TkListRow(title: _busy ? 'Sending…' : 'Send a code to ${keepPhonesWhole(showPhone(_phone!))}', titleLines: 3, icon: 'b-phone', trailing: const TkGoes(), onTap: _busy ? null : _sendCode),
-                TkListRow(title: 'Use my passkey', icon: 'b-key', trailing: const TkGoes(), onTap: _busy ? null : _withPasskey),
-                TkListRow(title: 'Use my password', icon: 'b-lock', trailing: const TkGoes(), onTap: _busy ? null : () => setState(() => (_way = _Proof.password, _error = null))),
+                if (ways.passkey) TkListRow(title: 'Use my passkey', icon: 'b-key', trailing: const TkGoes(), onTap: _busy ? null : _withPasskey),
+                if (ways.password) TkListRow(title: 'Use my password', icon: 'b-lock', trailing: const TkGoes(), onTap: _busy ? null : () => setState(() => (_way = _Proof.password, _error = null))),
               ],
             ),
         ],

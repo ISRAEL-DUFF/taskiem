@@ -5,6 +5,7 @@ manifest: connector/v1
 id: storefront
 version: 1.0.0
 name: Storefront
+description: "Your storefront's orders and bookings. Accepts, declines and completes them, and tells the customer."
 category: other
 regions: [NG]
 auth:

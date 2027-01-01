@@ -303,7 +303,7 @@ The microphone in a chat's message box is a different one. In a chat with a pers
 
 Record a voice note in WhatsApp or Telegram as you always do.
 
-**What happens next:** in the **Taskiem** chat, the answer starts with what was heard and "Voice notes are in beta, so please check this." "who owes me", spoken there, was answered with the list of debtors. Nobody else in the business can play this voice note, not even the owner.
+**What happens next:** in the **Taskiem** chat, the answer starts with what was heard and "Voice notes are in beta, so please check this." "who owes me", spoken there, was answered with the list of debtors. Nobody else in the business can play this voice note, not even the owner. Words that begin with "note" are kept as a note, and you find them in **Voice**, under **Notes**.
 
 **To undo it:** nothing is recorded until you agree to what Taskiem reads back. To take away the recording in the Taskiem chat, see Your recordings (`voice/recordings`).
 
@@ -332,7 +332,8 @@ No WhatsApp message, text message or email is sent for a note.
 | My sale was kept as a note | You said "note" first, or the sale came after a note with no pause | Say the sale again, alone. Then delete the note |
 | "Kept, nothing to do" | Taskiem heard nothing about the business | **Keep it as a note** |
 | The customer's name is not under **About** | The customer is not in your invoices or debts, another has the same first name, or your role may not send invoices | Say the full name, or **Join it to a customer or product** |
-| "Nothing found." when you join a customer | The customer never wrote to you in a chat and owes nothing, or your role may not see customers | **Change the words** so that they hold the full name |
+| "Nothing found." when you join a customer | The customer never wrote to you in a chat and owes nothing, or their name is written another way | **Change the words** so that they hold the full name |
+| "Your role does not show customers." when you join one | Your role may not see customers | Ask who manages the business to join it, or join a product |
 | "a note is joined to 6 names at most" | The note has 6 names already | Take one off first |
 | The note did not come back on its day | No day was heard, or the setting is off | Look at **The day it is about** on the note, and change the words. Ask an owner about the setting |
 | "only a note, or something kept with nothing to do, is deleted" | It recorded something, such as a sale | Undo the sale instead |

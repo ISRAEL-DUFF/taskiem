@@ -302,12 +302,13 @@ export function chatPath(p: Pick<DiscoverProfile, "business" | "chat">, tool?: "
   return { to: `/you/chats/new?${q.toString()}` };
 }
 
-/** Before a first chat with a business found in Discover: what it will
+/** Before a first chat with a business found in Discover, on a card a
+ * friend shared or from a link: what it will
  * see of the person, in the words of the chat's own notice. Nothing is
  * sent to it until they agree. */
-export const firstChatAsk = (name: string) => ({
-  title: `Start a chat with ${name}?`,
-  body: `${name} will see your name and phone number, for your orders and deliveries. Messages with businesses can be read by Taskiem to help with your orders.`,
+export const firstChatAsk = (name = "") => ({
+  title: `Start a chat with ${name || "this business"}?`,
+  body: `${name || "The business"} will see your name and phone number, for your orders and deliveries. Messages with businesses can be read by Taskiem to help with your orders.`,
   ok: "Start the chat",
   cancel: "Not now",
 });

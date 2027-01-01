@@ -146,7 +146,7 @@ The same button is on the card that says one item is running low. That card show
 | An order to a supplier | Receive order, and its number |
 | A low item | Restock Chapman |
 
-**What happens next:** the person gets the task like any other. A task given with the button closes by itself: as done when the order is ready or completed, or the invoice is paid, and as called off when the order or invoice is cancelled. Nobody is told of this. A task about a bill, a supplier order or a low item stays open until somebody presses **Done**.
+**What happens next:** the person gets the task like any other. A task given with the button closes by itself: as done when the order is ready or completed, or the invoice is paid, and as called off when the order or invoice is cancelled. Whoever has it and whoever gave it are told why it closed, and that no photo is needed. A task about a bill, a supplier order or a low item stays open until somebody presses **Done**.
 
 **To undo it:** call the task off in **Tasks**. The order or invoice does not change.
 
@@ -169,7 +169,7 @@ If your role may give tasks, choose your own name under **Who it is for**. Every
 
 Write `remind me tomorrow at 10 to call Bisi`. Anybody can do this, whatever their role. See Words that work (`chat/words-that-work`).
 
-**What happens next:** given in **Tasks**, you first get it like any task: "Ada Obi asked you". Then Taskiem tells you when the time comes, not before it: "Reminder: call the landlord". With **Any time**, it does not remind you.
+**What happens next:** Taskiem tells you when the time comes, not before it: "Reminder: call the landlord". With **Any time**, it stays in your tasks and does not remind you.
 
 **To undo it:** open **Tasks** and press **Done** on it.
 
@@ -191,7 +191,7 @@ Everybody who may give a task sets these, once for each task. None of them can b
 - **What it does:** says who gets the task.
 - **Choices:** one person in the business, or anyone in one role that somebody has. **Any owner** is not on the list. In chat you can write `@owner`.
 - **Starts as:** nobody chosen.
-- **When you change it:** after the task is given, use **Give to someone else** in **Tasks**. The old person is told, and the new one gets the task with the same time.
+- **When you change it:** after the task is given, use **Give to someone else** in **Tasks**. The old person is told, and the new one gets the task. You can give it a new time then, or keep the one it has.
 - **Who can change it:** the owner, admin, shift manager or operator giving the task.
 - **Where:** web, phone, and after the `@` in chat.
 
@@ -200,16 +200,16 @@ Everybody who may give a task sets these, once for each task. None of them can b
 - **What it does:** says when the task is due, and if it comes back.
 - **Choices:** **Any time**, **By a time**, **Every day** (**Daily** on the phone) or **Every week** (**Weekly** on the phone).
 - **Starts as:** **Any time**.
-- **When you change it:** you cannot change it once the task is given. Call the task off, or stop the repeating one, and give a new one.
+- **When you change it:** you cannot change it once the task is given, except that **Give to someone else** can set a new time. Or call the task off, or stop the repeating one, and give a new one.
 - **Who can change it:** the owner, admin, shift manager or operator giving the task.
 - **Where:** web, phone, and in your message in chat.
 
 ### The day and the time
 
 - **What it does:** sets when the task is due. The person is reminded 30 minutes before. After it, the task is late and you are told.
-- **Choices:** any day and any time, in Nigerian time. For **Every week**, one day of the week. A day that has passed is taken too: the task is late from the start.
+- **Choices:** any day and any time, in Nigerian time. For **Every week**, one day of the week. A time that has passed is refused: "That time has passed. Choose a later one."
 - **Starts as:** today for the day, Monday for a weekly task, and no time. You must choose a time.
-- **When you change it:** you cannot change it once the task is given.
+- **When you change it:** only when you give the task to someone else.
 - **Who can change it:** the owner, admin, shift manager or operator giving the task.
 - **Where:** web and phone. In chat it is in your words. The table below says how chat reads them.
 
@@ -221,7 +221,7 @@ Everybody who may give a task sets these, once for each task. None of them can b
 | `on Saturday`, with no time | 18:00 on Saturday |
 | `by 3pm on 5 January` | 15:00 on that day |
 | `in two hours` | two hours from now |
-| `by 2`, with no am or pm | no time: "by 2" stays in the words of the task |
+| `by 2`, with no am or pm | no time: "by 2" stays in the words of the task, and the question says so |
 | nothing about time | no time |
 
 ### A photo when it is done
@@ -236,7 +236,8 @@ Everybody who may give a task sets these, once for each task. None of them can b
 ## Messages it sends
 
 - **To the person:** "Ada Obi asked you: count the float, by tomorrow 07:00", with **Done** and **Can't**.
-- **To everyone in the role:** "Ada Obi asked any cashier: wash the coolers, by tomorrow 18:00. The first to take it has it.", with **I'll do it**. It does not say that a photo is wanted. They are told that when they take it.
+- **To everyone in the role:** "Ada Obi asked any cashier: wash the coolers, by tomorrow 18:00. The first to take it has it.", with **I'll do it**. It says if a photo is wanted, and that they can also reply `I'LL DO IT`.
+- **To you:** who took it, when one of a role does.
 - **Where it goes:** the bell on the web, and every chat the person has linked: WhatsApp, Telegram and Slack. If they have none, it goes to their chat with Taskiem. On their phone it can also show as a notification, if they turned on **Alerts**.
 - **To customers:** nothing.
 
@@ -281,7 +282,7 @@ The question waits 15 minutes. After that, or if you wrote something else first,
 
 ## What it does not do
 
-- It does not let you change a task you gave. Call it off and give a new one.
+- It does not let you change the words of a task you gave. Call it off and give a new one.
 - It does not give one task to several named people. Give each of them their own, or use a role.
 - It does not repeat every month, every hour, or on two days of the week. For two days, make two weekly tasks.
 - It does not end a repeating task on a date. You stop it.

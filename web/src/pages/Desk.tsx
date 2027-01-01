@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
-import { ApiError, get, post } from "../api";
+import { ApiError, get, post, put } from "../api";
 import { useAuth } from "../auth";
-import { DESK_VIEWS, MAX_TRIES, REASON_WORDS, STATE_WORDS, asideWords, deliveryWords, deskBadge, deskViews, holdWords, holderWords, laterDays, payWords, reasonWords, telHref, toCallFirst, whereWords, type DeskBlocked, type DeskBuyer, type DeskForm, type DeskOrder, type DeskPerson, type DeskView, type SourceNames } from "../lib/desk";
+import { DESK_VIEWS, LAST_CALL, MAX_TRIES, REASON_WORDS, STATE_WORDS, asideWords, awayWords, confirmedWords, deliveryWords, deskBadge, deskViews, holdWords, holderWords, laterDays, openWords, outsideWords, payWords, reasonWords, telHref, toCallFirst, whereWords, type DeskBlocked, type DeskBuyer, type DeskForm, type DeskOrder, type DeskPerson, type DeskView, type SourceNames } from "../lib/desk";
 import { del } from "../api";
 import { confirmLine, firstCallLine, mineWords, type MyFigures, type ProfitView } from "../lib/profit";
 import { moreWords } from "../lib/deskMore";
@@ -25,7 +25,7 @@ interface DeskList {
   reasons: string[];
 }
 
-function DeskScreen() {
+function DeskScreen({ onBlocked }: { onBlocked?: () => void }) {
   const { can } = useAuth();
   const names = useSourceNames(can("desk.manage"));
   const [view, setView] = useState<DeskView>("call");
@@ -68,7 +68,7 @@ function DeskScreen() {
   // when someone else answers it.
   const row = data?.orders.find((o) => o.reference === open);
   const stands = row ? [row.state, row.delivery, row.hold, row.released, row.holder_id, row.attempts].join() : "";
-  const opened = open && data && <DeskOrderOpen key={open} reference={open} stands={stands} half={half} beside={split} manages={data.manages} reasons={data.reasons} names={names} onClose={() => setOpen(null)} onChanged={() => answered(open)} />;
+  const opened = open && data && <DeskOrderOpen key={open} reference={open} stands={stands} half={half} beside={split} manages={data.manages} reasons={data.reasons} names={names} onClose={() => setOpen(null)} onChanged={() => answered(open)} onBlocked={onBlocked} />;
   const about = (o: DeskOrder) =>
     [o.state === "new" ? asideWords(o) : "", deliveryWords(o), holdWords(o)].filter(Boolean).map((line) => (
       <span key={line} className="sub block">
@@ -195,7 +195,7 @@ function DeskScreen() {
                   className={o.state === "new" || o.delivery === "failed" ? "primary small" : "small"}
                   onClick={() => setOpen(o.reference)}
                 >
-                  {o.delivery === "failed" ? "Open and decide" : o.state === "new" && !(o.hold === "blocked" && !o.released) ? "Open and call" : "Open"}
+                  {openWords(o)}
                 </button>
               </Row>
             );
@@ -217,7 +217,7 @@ interface HalfAnswer {
 }
 
 /** One order to call about: beside the list, or in a sheet over it. */
-function DeskOrderOpen({ reference, stands, half, beside, manages, reasons, names, onClose, onChanged }: { reference: string; stands: string; half: RefObject<HalfAnswer | null>; beside: boolean; manages: boolean; reasons: string[]; names: SourceNames; onClose: () => void; onChanged: () => void }) {
+function DeskOrderOpen({ reference, stands, half, beside, manages, reasons, names, onClose, onChanged, onBlocked }: { reference: string; stands: string; half: RefObject<HalfAnswer | null>; beside: boolean; manages: boolean; reasons: string[]; names: SourceNames; onClose: () => void; onChanged: () => void; onBlocked?: () => void }) {
   const one = useLoad(() => get<{ order: DeskOrder; buyer: DeskBuyer }>(`/v1/desk/orders/${encodeURIComponent(reference)}`), [reference]);
   const people = useLoad(() => (manages ? get<{ people: DeskPerson[] }>("/v1/desk/people") : Promise.resolve({ people: [] as DeskPerson[] })), [manages]);
   const act = useAction();
@@ -244,9 +244,10 @@ function DeskOrderOpen({ reference, stands, half, beside, manages, reasons, name
   const b = one.data?.buyer;
   const answer = (a: "confirmed" | "cancelled") =>
     act.run(async () => {
-      await post(`/v1/desk/orders/${encodeURIComponent(reference)}/answer`, a === "cancelled" ? { answer: a, reason } : { answer: a });
+      const out = await post<{ buyer_not_told?: boolean }>(`/v1/desk/orders/${encodeURIComponent(reference)}/answer`, a === "cancelled" ? { answer: a, reason } : { answer: a });
+      toast(a === "confirmed" ? confirmedWords(out) : "Cancelled. The customer is told.");
       onChanged();
-    }, a === "confirmed" ? "Confirmed. The customer is told." : "Cancelled. The customer is told.");
+    }, false);
   const aside = (a: "not_reached" | "not_now") =>
     act.run(async () => {
       const out = await post<{ lapsed: boolean }>(`/v1/desk/orders/${encodeURIComponent(reference)}/answer`, a === "not_now" ? { answer: a, day } : { answer: a });
@@ -257,12 +258,16 @@ function DeskOrderOpen({ reference, stands, half, beside, manages, reasons, name
     act.run(async () => {
       await post(`/v1/desk/orders/${encodeURIComponent(reference)}/delivery`, onDay ? { action, day: onDay } : { action });
       onChanged();
-    }, action === "close" ? "Closed. The order is cancelled." : onDay ? "Kept. It goes out again that morning." : "Offered to a rider again.");
+    }, action === "close" ? "Closed. The order is cancelled." : onDay ? "Kept. It goes out again that morning, and the customer is told the day." : "Offered to a rider again.");
   const manage = (what: "release" | "block") =>
     act.run(async () => {
-      await post(`/v1/desk/orders/${encodeURIComponent(reference)}/${what}`, {});
+      const out = await post<{ already?: boolean }>(`/v1/desk/orders/${encodeURIComponent(reference)}/${what}`, {});
+      if (what === "block") {
+        toast(out?.already ? "This number was on your blocked list already." : "This number is on your blocked list now.");
+        onBlocked?.();
+      } else toast(o?.hold === "again" ? "Kept as two orders. Confirming one no longer closes the other." : "Let through. It is given to a sales person shortly.");
       onChanged();
-    }, what === "release" ? "Let through. It is given to a sales person shortly." : "This number is on your blocked list now.");
+    }, false);
   const give = () =>
     act.run(async () => {
       await post(`/v1/desk/orders/${encodeURIComponent(reference)}/give`, { to: to === "nobody" ? null : to });
@@ -279,6 +284,7 @@ function DeskOrderOpen({ reference, stands, half, beside, manages, reasons, name
             {naira(o.total_kobo)} <span className="hint">· {o.reference}</span>
           </p>
           {[whereWords(o, names), payWords(o)].some(Boolean) && <p className="hint">{[whereWords(o, names), payWords(o)].filter(Boolean).join(" · ")}</p>}
+          {outsideWords(o) && <p className="hint">{outsideWords(o)}</p>}
           {!!o.discount_kobo && (
             <p className="hint">
               {naira(o.discount_kobo)} taken off{o.discount_code ? ` with the code ${o.discount_code}` : ""}
@@ -322,6 +328,13 @@ function DeskOrderOpen({ reference, stands, half, beside, manages, reasons, name
             <div className="row-actions">
               <button type="button" className="primary" disabled={act.busy} onClick={() => void manage("release")}>
                 Let it through
+              </button>
+            </div>
+          )}
+          {manages && o.state === "new" && o.hold === "again" && !o.released && (
+            <div className="row-actions">
+              <button type="button" disabled={act.busy} onClick={() => void manage("release")}>
+                They are two orders
               </button>
             </div>
           )}
@@ -382,7 +395,7 @@ function DeskOrderOpen({ reference, stands, half, beside, manages, reasons, name
               <button type="button" className="primary" disabled={act.busy} onClick={() => void answer("confirmed")}>
                 Confirmed
               </button>
-              <button type="button" disabled={act.busy} onClick={() => void aside("not_reached")}>
+              <button type="button" disabled={act.busy} onClick={() => (o.attempts < LAST_CALL || window.confirm(`This is call ${o.attempts + 1}, the last one. ${o.reference} is cancelled and the customer is told you cannot take it. Go on?`)) && void aside("not_reached")}>
                 Not reached
               </button>
               <button type="button" disabled={act.busy} onClick={() => setAsking("later")}>
@@ -504,7 +517,7 @@ function DeskForms() {
       <p className="hint">A form on the desk gives each order to one sales person. Their Confirmed accepts the order, as your own Accept does.</p>
       {nobody && (
         <p className="warning" role="note">
-          Nobody works the desk yet. <Link to="/settings">Add a member with the Sales person role</Link>, or orders wait here for you.
+          Nobody works the desk yet. <Link to="/members">Add a member with the Sales person role</Link>, or orders wait here for you.
         </p>
       )}
       <ErrorBox error={forms.error} />
@@ -571,10 +584,11 @@ function DeskForms() {
 }
 
 /** The business's blocked list: entries without numbers, and a number added. */
-function DeskBlockedList() {
-  const list = useLoad(() => get<{ blocked: DeskBlocked[] }>("/v1/desk/blocked"), []);
+function DeskBlockedList({ asOf }: { asOf: number }) {
+  const list = useLoad(() => get<{ blocked: DeskBlocked[] }>("/v1/desk/blocked"), [asOf]);
   const act = useAction();
   const [phone, setPhone] = useState("");
+  const [note, setNote] = useState("");
   const rows = list.data?.blocked;
   return (
     <section aria-labelledby="desk-blocked-h" className="desk-forms">
@@ -597,14 +611,19 @@ function DeskBlockedList() {
         onSubmit={(e) => {
           e.preventDefault();
           void act.run(async () => {
-            await post("/v1/desk/blocked", { phone });
+            const out = await post<{ already?: boolean }>("/v1/desk/blocked", { phone, note: note.trim() });
+            toast(out?.already ? "This number was on the list already." : "Blocked");
             setPhone("");
+            setNote("");
             list.reload();
-          }, "Blocked");
+          }, false);
         }}
       >
         <Field label="Block a number">
           <input type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="0803 123 4567" autoComplete="off" />
+        </Field>
+        <Field label="A note to know it by (optional)">
+          <input type="text" value={note} onChange={(e) => setNote(e.target.value)} maxLength={200} placeholder="Refused three times" autoComplete="off" />
         </Field>
         <button type="submit" disabled={act.busy || !phone.trim()}>
           Block
@@ -618,17 +637,20 @@ function DeskBlockedList() {
 /** E-commerce > Desk. */
 export function DeskPage() {
   const { can } = useAuth();
+  // Counts the numbers blocked from an order, so the list below reads again.
+  const [blocked, setBlocked] = useState(0);
   return (
     <>
       <PageHeader title="Desk" description="Orders to confirm with the buyer before anything is sent. Call, then say Confirmed or Cancelled." />
       {!can("desk.manage") && <DeskMine />}
       {can("desk.manage") && <DeskRate />}
-      <DeskScreen />
+      {can("desk.manage") && <DeskAway />}
+      <DeskScreen onBlocked={() => setBlocked((n) => n + 1)} />
       {can("desk.manage") && (
         <div className="desk-setup">
           {can("storefront.manage") && <DeskForms />}
           <DeskCodes />
-          <DeskBlockedList />
+          <DeskBlockedList asOf={blocked} />
         </div>
       )}
     </>
@@ -658,6 +680,45 @@ function DeskRate() {
       {line && call && <br />}
       {call && <span data-testid="desk-first-call">{line ? call : `Last 7 days: ${call.charAt(0).toLowerCase()}${call.slice(1)}`}</span>}
     </p>
+  );
+}
+
+/** A manager's line: who is clocked out, and so given no orders. */
+function DeskAway() {
+  const view = useLoad(() => get<{ people: DeskPerson[] }>("/v1/desk/people").catch(() => null), []);
+  const words = awayWords(view.data?.people ?? []);
+  if (!words) return null;
+  return (
+    <p className="sub desk-mine" data-testid="desk-away">
+      {words}
+    </p>
+  );
+}
+
+/** A sales person's own morning summary: on or off. Their screen has no Settings. */
+function DeskBriefing() {
+  const view = useLoad(() => get<{ on: boolean }>("/v1/desk/briefing").catch(() => null), []);
+  const act = useAction();
+  if (!view.data) return null;
+  return (
+    <>
+      <label className="agent-keeps">
+        <input
+          type="checkbox"
+          checked={view.data.on}
+          disabled={act.busy}
+          onChange={(e) => {
+            const on = e.target.checked;
+            void act.run(async () => (await put("/v1/desk/briefing", { on }), view.reload()), on ? "On. It comes each morning." : "Off. It no longer comes.");
+          }}
+        />
+        <span>
+          Send me the morning summary
+          <span className="sub">One message a day in the chat you linked. Your orders still come when this is off.</span>
+        </span>
+      </label>
+      <ErrorBox error={act.error} />
+    </>
   );
 }
 
@@ -698,6 +759,7 @@ export function DeskHome() {
           </summary>
           <WhatsApp about={SALES_WHATSAPP} />
           <Telegram about={SALES_TELEGRAM} />
+          <DeskBriefing />
         </details>
       </div>
     </main>

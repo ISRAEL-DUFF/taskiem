@@ -487,7 +487,7 @@ var everydayShapes = []everydayShape{
 	evSays(`(?:send|give|show|get)\s+(?:me\s+)?(?:my|our|the)\s+(?:account\s+|bank\s+)?statement(?:\s+(?:for|of)\s+(.{3,20}?))?|(?:i\s+(?:need|want)\s+)?my\s+statement(?:\s+(?:for|of)\s+(.{3,20}?))?`, "my statement for $1 $2", "read", "money.week"),
 
 	// --- a price ---
-	{re: evRe(`(?:how\s+much|what(?:'s|\s+is)\s+the\s+price)\s+(?:(?:is|are|for|of|na|be|do\s+(?:i|we)\s+sell|(?:i|we)\s+dey\s+sell)\s+)*(?:an?\s+|one\s+|1\s+|the\s+|our\s+|my\s+)?(.{2,40}?)(?:\s+(?:again|now|dey\s+go))?`), asks: true, to: func(m []string, w everydayWorld) (everydayRead, bool) {
+	{re: evRe(`(?:how\s+much|what(?:'s|\s+is)\s+the\s+price|(?:the\s+)?price\s+(?:of|for))\s+(?:(?:is|are|for|of|na|be|do\s+(?:i|we)\s+sell|(?:i|we)\s+dey\s+sell)\s+)*(?:an?\s+|one\s+|1\s+|the\s+|our\s+|my\s+)?(.{2,40}?)(?:\s+(?:again|now|dey\s+go))?`), asks: true, to: func(m []string, w everydayWorld) (everydayRead, bool) {
 		name := evThing(m[1])
 		if name == "" || notAnItem.MatchString(m[1]) || w.has == nil || !w.has(name) {
 			return everydayRead{}, false

@@ -194,6 +194,7 @@ export function BillPage({ onChanged }: { /** Told when it is read again: the li
             </div>
           )}
           {sentLine(b) && <p className="hint">{sentLine(b)}</p>}
+          {b.uncounted?.map((p) => <Uncounted key={p.payment_id} bill={b} payment={p} onDone={reload} />)}
           {can("invoice.manage") && <BillPay bill={b} onDone={reload} />}
           {b.disputed && (
             <div className="warning" role="note" data-testid="bill-queried">
@@ -346,6 +347,9 @@ function BillPay({ bill, onDone }: { bill: Bill; onDone: () => void }) {
  * Taskiem wallet, set up by the first Pay from wallet; turned off, bills
  * offer transfer only. The account they are paid from, and who approves. */
 function PayingBills() {
+  const { me, can } = useAuth();
+  // The server's rule: only who may pay changes how bills are paid.
+  const may = can("money.pay") || !!me?.roles.includes("owner");
   const settings = useLoad(() => get<BillPayOn>("/v1/bills/pay/settings"), []);
   const act = useAction();
   const s = settings.data;
@@ -356,14 +360,15 @@ function PayingBills() {
     <section className="card" aria-labelledby="paying-bills" data-testid="paying-bills">
       <h2 id="paying-bills">Paying bills</h2>
       <ErrorBox error={act.error} />
+      {!may && <p className="hint">An owner, or someone who may pay, changes these.</p>}
       <label className="switch-line">
-        <input type="checkbox" checked={s.on} disabled={act.busy} onChange={(e) => change({ on: e.target.checked }, e.target.checked ? "Paying bills from your wallet is on" : "Paying bills from your wallet is off")} />{" "}
+        <input type="checkbox" checked={s.on} disabled={act.busy || !may} onChange={(e) => change({ on: e.target.checked }, e.target.checked ? "Paying bills from your wallet is on" : "Paying bills from your wallet is off")} />{" "}
         Pay bills from Taskiem
       </label>
-      <p className="hint">{s.on ? "Pay suppliers' bills from their chat, at once" : "Bills offer Pay by transfer only"}</p>
+      <p className="hint">{s.on ? "Pay suppliers' bills from their chat, at once" : "Bills are not paid from your wallet. The other ways to pay stay."}</p>
       {s.waiting && <p className="hint">Waiting for {namesWords(s.waiting.approvers)} to approve paying bills from your wallet</p>}
       <Field label="Pay from" hint={payFromLine(s.account)}>
-        <select value={s.account?.connection ?? ""} disabled={act.busy || s.accounts.length === 0} onChange={(e) => change({ account: e.target.value }, "Saved")}>
+        <select value={s.account?.connection ?? ""} disabled={act.busy || !may || s.accounts.length === 0} onChange={(e) => change({ account: e.target.value }, "Saved")}>
           {s.accounts.map((a) => (
             <option key={a.connection} value={a.connection}>
               {a.name}
@@ -372,7 +377,7 @@ function PayingBills() {
         </select>
       </Field>
       <Field label="Who approves" hint={approverLine(s.approver_role)}>
-        <select value={s.approver_role} disabled={act.busy} onChange={(e) => change({ approver_role: e.target.value }, "Saved")}>
+        <select value={s.approver_role} disabled={act.busy || !may} onChange={(e) => change({ approver_role: e.target.value }, "Saved")}>
           {s.roles.map((r) => (
             <option key={r} value={r}>
               {roleWords(r)}
@@ -381,6 +386,30 @@ function PayingBills() {
         </select>
       </Field>
     </section>
+  );
+}
+
+/** A payment that reached the supplier and is not counted towards their
+ * invoice after three days: the business says it was for this bill, and the
+ * supplier is told. */
+function Uncounted({ bill, payment, onDone }: { bill: Bill; payment: { payment_id: string; amount_kobo: number }; onDone: () => void }) {
+  const act = useAction();
+  return (
+    <div className="warning" role="note" data-testid="bill-uncounted">
+      <p>
+        Your {naira(payment.amount_kobo)} reached {bill.supplier_name}, but it is not counted towards {bill.reference} yet. They may have counted it on an older invoice.
+      </p>
+      <ErrorBox error={act.error} />
+      <button
+        type="button"
+        disabled={act.busy}
+        onClick={() =>
+          void act.run(async () => (await post(`${billPath(bill.id)}/payments/${encodeURIComponent(payment.payment_id)}/confirm-pair`), onDone()), `Noted, and ${bill.supplier_name} is told`)
+        }
+      >
+        It was for this bill
+      </button>
+    </div>
   );
 }
 
@@ -410,6 +439,11 @@ function BillActions({ bill, onDone }: { bill: Bill; onDone: () => void }) {
       {open === "declare" && (
         <Modal title="Paid outside Taskiem" onClose={close}>
           <p className="hint">Your own record, and {bill.supplier_name} is told. It counts as paid once they confirm they got it.</p>
+          {bill.declared_paid_kobo > 0 && (
+            <p className="hint" data-testid="declared-already">
+              You already said you paid {naira(bill.declared_paid_kobo)}. This is added to it, and cannot be taken back.
+            </p>
+          )}
           <Field label="Amount (₦)">
             <input inputMode="decimal" value={amount} placeholder="25,000" onChange={(e) => setAmount(e.target.value)} />
           </Field>

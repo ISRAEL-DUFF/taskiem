@@ -53,6 +53,12 @@ class _Places extends PlaceFinder {
   final PlaceProblem? problem;
   int asked = 0;
 
+  /// The phone allows it, whatever it can read.
+  late bool allows = problem == null;
+
+  @override
+  Future<bool> allowed() async => allows;
+
   @override
   Future<({double lat, double lng, double? accuracy})> here() async {
     asked++;
@@ -128,7 +134,23 @@ void main() {
     await drain(t);
   });
 
-  testWidgets('where the phone is: asked once on opening with no area, sent as near, Nearest sorts with it; km to Sold by', (t) async {
+  testWidgets('not allowed yet: opening Discover does not ask the phone; Nearest does', (t) async {
+    phone(t, 2400);
+    final places = _Places()..allows = false;
+    marketPlaceFinder = places;
+    final api = marketApi();
+    await pump(t, DiscoverTab(auth: api.auth(), onOpenChat: _open));
+    expect(api.body(api.sent('POST', '/v1/discover/home').single), <String, dynamic>{});
+    expect(places.asked, 0);
+    await press(t, find.bySemanticsLabel('See all: Food across Nigeria'));
+    await press(t, find.bySemanticsLabel(RegExp('^Sort: ')));
+    await press(t, find.text('Nearest').last);
+    expect(places.asked, 1, reason: 'they picked Nearest: now the phone asks');
+    expect(api.body(api.sent('POST', '/v1/discover/items').last)['near'], {'lat': 6.5244, 'lng': 3.3792});
+    await drain(t);
+  });
+
+  testWidgets('where the phone is: read on opening with no area where it is allowed, sent as near, Nearest sorts with it; km to Sold by', (t) async {
     phone(t, 2400);
     final places = _Places();
     marketPlaceFinder = places;
@@ -154,7 +176,7 @@ void main() {
     await drain(t);
   });
 
-  testWidgets('the phone says no: no near, no words about it, best matches; Nearest asks no more', (t) async {
+  testWidgets('the phone says no: no near, no words about it, best matches; only Nearest asks', (t) async {
     phone(t, 2400);
     final places = _Places(PlaceProblem.refusedForever);
     marketPlaceFinder = places;
@@ -168,7 +190,7 @@ void main() {
     await press(t, find.text('Nearest').last);
     expect(api.body(api.sent('POST', '/v1/discover/items').last), {'kind': 'product', 'category': 'food', 'sort': 'nearest'});
     expect(find.byType(TkProductGrid), findsOneWidget);
-    expect(places.asked, 1, reason: 'not asked again after a no');
+    expect(places.asked, 1, reason: 'only as Nearest was picked');
     await drain(t);
   });
 

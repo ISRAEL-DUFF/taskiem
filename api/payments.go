@@ -136,6 +136,10 @@ type payment struct {
 	// still waits for their own OK, which did not reach it: confirming it
 	// again gives it.
 	AwaitsYourOK bool `json:"awaits_your_ok"`
+	// WillWait: not confirmed yet, and why the owner's OK is asked once the
+	// person asking confirms it (as NeedsOK says it after): said on the
+	// sheet before they do. Empty when it goes at once.
+	WillWait string `json:"will_wait,omitempty"`
 	// Smart: the Smarto its account was taken from, and that part's label
 	// ("Adeyemi · GTB"); Change offers its other accounts.
 	Smart *paymentSmart `json:"smart,omitempty"`
@@ -883,6 +887,10 @@ func (s *Server) createPayment(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := s.tx(r, func(tx pgx.Tx) error {
+		var err error
+		if x.WillWait, err = payNeedsTx(r.Context(), tx, p, slices.Contains(p.Roles, "owner"), x); err != nil {
+			return err
+		}
 		return auditTx(r, tx, "payment.prepare", x.ID.String(), map[string]any{"amount_kobo": x.AmountKobo, "purpose": x.Purpose, "payee": x.Payee, "personal": x.Personal})
 	}); err != nil {
 		s.fail(w, r, err)
@@ -1296,6 +1304,41 @@ func (x payment) paysDeliveries() bool {
 	return x.RiderID != nil && x.Purpose == "delivery" && !x.Personal
 }
 
+// payNeedsTx is why x waits for the owner's OK when p confirms it: over
+// p's limit, a changed account, a first payment to it; "" when it goes at
+// once.
+func payNeedsTx(ctx context.Context, tx pgx.Tx, p *Principal, owner bool, x payment) (string, error) {
+	// An owner's own passkey is the owner's OK: a changed account they pay
+	// was said (changed_account) before they confirmed, and is in the
+	// audit with the confirmation.
+	if owner {
+		return "", nil
+	}
+	var needs []string
+	one, day, err := payLimitOf(ctx, tx, p.TenantID, p.Roles)
+	if err != nil {
+		return "", err
+	}
+	var today int64
+	if err := tx.QueryRow(ctx, `SELECT COALESCE(sum(amount_kobo), 0) FROM payments WHERE confirmed_by = $1
+		AND status IN ('sending', 'waiting_ok', 'paid', 'unknown') AND confirmed_at > date_trunc('day', now() AT TIME ZONE 'Africa/Lagos') AT TIME ZONE 'Africa/Lagos'`,
+		p.Actor()).Scan(&today); err != nil {
+		return "", err
+	}
+	if x.AmountKobo > one || today+x.AmountKobo > day {
+		needs = append(needs, "limit")
+	}
+	if x.ChangedAccount {
+		needs = append(needs, "changed")
+	}
+	// An account never paid before (a saved account deleted and saved
+	// again with another number is one): the owner's OK.
+	if x.FirstPayment {
+		needs = append(needs, "first")
+	}
+	return strings.Join(needs, ","), nil
+}
+
 // confirmCheckTx checks a payment can be confirmed by p, and why the
 // owner's OK is asked (over p's limit, a changed account), if it is. With
 // claim it is claimed for p as it will be sent (sending, or waiting_ok),
@@ -1348,32 +1391,9 @@ func (s *Server) confirmCheckTx(ctx context.Context, tx pgx.Tx, p *Principal, ow
 			return x, "", refusePay(http.StatusConflict, "pay_again", fmt.Sprintf("%s was paid for deliveries after this was prepared. Pay again?", x.Payee))
 		}
 	}
-	var needs []string
-	// An owner's own passkey is the owner's OK: a changed account they pay
-	// was said (changed_account) before they confirmed, and is in the
-	// audit with the confirmation.
-	if !owner {
-		one, day, err := payLimitOf(ctx, tx, p.TenantID, p.Roles)
-		if err != nil {
-			return x, "", err
-		}
-		var today int64
-		if err := tx.QueryRow(ctx, `SELECT COALESCE(sum(amount_kobo), 0) FROM payments WHERE confirmed_by = $1
-			AND status IN ('sending', 'waiting_ok', 'paid', 'unknown') AND confirmed_at > date_trunc('day', now() AT TIME ZONE 'Africa/Lagos') AT TIME ZONE 'Africa/Lagos'`,
-			p.Actor()).Scan(&today); err != nil {
-			return x, "", err
-		}
-		if x.AmountKobo > one || today+x.AmountKobo > day {
-			needs = append(needs, "limit")
-		}
-		if x.ChangedAccount {
-			needs = append(needs, "changed")
-		}
-		// An account never paid before (a saved account deleted and saved
-		// again with another number is one): the owner's OK.
-		if x.FirstPayment {
-			needs = append(needs, "first")
-		}
+	need, err := payNeedsTx(ctx, tx, p, owner, x)
+	if err != nil {
+		return x, "", err
 	}
 	// A person's own money space (money_space.go): one owner, no OK to
 	// ask; its wallet's tier and the person's own daily limit hold, with
@@ -1384,7 +1404,6 @@ func (s *Server) confirmCheckTx(ctx context.Context, tx pgx.Tx, p *Principal, ow
 			return x, "", err
 		}
 	}
-	need := strings.Join(needs, ",")
 	if claim {
 		x.Status = "sending"
 		if need != "" {
@@ -1770,6 +1789,9 @@ func (s *Server) getPayment(w http.ResponseWriter, r *http.Request) {
 		}
 		if x.Status == "prepared" {
 			x.Again, err = paidAgainTx(r.Context(), tx, principalFrom(r.Context()).TenantID, x)
+		}
+		if p := principalFrom(r.Context()); err == nil && x.Status == "prepared" && p.Can(PermMoneyPay) {
+			x.WillWait, err = payNeedsTx(r.Context(), tx, p, slices.Contains(p.Roles, "owner"), x)
 		}
 		if err == nil {
 			x.AwaitsYourOK, err = awaitsPayerTx(r.Context(), tx, x, principalFrom(r.Context()))
@@ -2175,6 +2197,9 @@ func (s *Server) payAgain(w http.ResponseWriter, r *http.Request) {
 			if x.Voice, err = s.paymentVoiceTx(ctx, tx, p, x); err != nil {
 				return err
 			}
+		}
+		if x.WillWait, err = payNeedsTx(ctx, tx, p, slices.Contains(p.Roles, "owner"), x); err != nil {
+			return err
 		}
 		return auditTx(r, tx, "payment.prepare", x.ID.String(), map[string]any{"amount_kobo": x.AmountKobo, "purpose": x.Purpose, "again_of": id})
 	}); err != nil {

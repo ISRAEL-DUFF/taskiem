@@ -198,3 +198,33 @@ func TestSCIMKeyHeldToOwnersStanding(t *testing.T) {
 		t.Errorf("bookkeeper after the owner's key deactivated them: %q", got)
 	}
 }
+
+// Someone the company's list adds is told by email that they are in, and how
+// to sign in; someone already in hears nothing.
+func TestSCIMTellsThePerson(t *testing.T) {
+	w := ssoWorld(t)
+	mail := mailWorld(t, w)
+	owner := w.tenant(t, "Bank", "owner@bank.test")
+	key := owner.must(201, "POST", "/v1/api-keys", map[string]any{"name": "Okta SCIM", "permissions": []string{"scim.provision"}})["key"].(string)
+	scim := &client{t: t, base: w.base, token: key}
+	owner.must(200, "PUT", "/v1/scim", map[string]any{"default_roles": []string{"viewer"}, "group_roles": map[string]any{}})
+	add := func(email string) []string {
+		t.Helper()
+		n := len(mail.all())
+		scim.must(201, "POST", "/scim/v2/Users", map[string]any{"userName": email, "emails": []any{map[string]any{"value": email, "primary": true}}}, "Content-Type", "application/scim+json")
+		w.srv.WaitBackground()
+		return mail.all()[n:]
+	}
+	sent := add("ada@bank.test")
+	if len(sent) != 1 || !strings.Contains(sent[0], "To: ada@bank.test") || !strings.Contains(sent[0], "You were added to Bank on Taskiem") || !strings.Contains(sent[0], "/login") {
+		t.Fatalf("the person added: %q", sent)
+	}
+	if sent := add("owner@bank.test"); len(sent) != 0 {
+		t.Fatalf("someone in already: %q", sent)
+	}
+	// An account elsewhere is asked, not added: the invitation.
+	w.tenant(t, "Beta", "bola@beta.test")
+	if sent := add("bola@beta.test"); len(sent) != 1 || strings.Contains(sent[0], "You were added") {
+		t.Fatalf("an account elsewhere: %q", sent)
+	}
+}

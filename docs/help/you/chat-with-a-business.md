@@ -304,7 +304,7 @@ There is no **Sales** page. In the chat, press the four squares, **Open tools**,
 
 - **What it does:** turns on notifications in the browser you are using.
 - **Choices:** on, when you press it.
-- **Starts as:** off. In a browser that cannot show notifications you read "We'll text you when they answer."
+- **Starts as:** off. In a browser that cannot show notifications you read "We may text you when someone there answers, at most once an hour."
 - **When you change it:** you read "We'll tell you on this device when they answer." It is for all your chats in this browser.
 - **Who can change it:** you.
 - **Where:** web only, under the message box. To stop it, block notifications from Taskiem in your browser's own settings. To choose what you are told about, open **Settings** on **You**, then **Notifications**.

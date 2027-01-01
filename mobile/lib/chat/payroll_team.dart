@@ -40,7 +40,7 @@ import 'customer.dart' show phoneWords;
 import 'groups.dart' show askSure, pickOneOf;
 import 'live.dart' show ChatLive, LiveEvent, LivePayrollBankChange;
 import 'payroll_code.dart';
-import 'payroll_page.dart' show peopleCount;
+import 'payroll_page.dart' show PayrollStaffPage, peopleCount;
 import 'payroll_settings.dart' show payrollKey;
 import 'payslip.dart' show MyPayGreen, MyPayslipsSection, payNotTheirs;
 import 'product_form.dart' show SaveKey;
@@ -213,6 +213,9 @@ class _AccountFieldsState extends State<_AccountFields> {
   }
 }
 
+/// "Looks like Tunde Ade, already on payroll (same phone)".
+String payrollLooksLike(GetPayrollTeamResponseStaffItemOnPayroll o) => 'Looks like ${o.name}, already on payroll (same ${o.by})';
+
 /// Add someone to payroll; from a staff member when [from] is given, or
 /// from a name said in the chat ([name]). From the chat's card ([card]),
 /// saving it makes the card the done card. It pops the person added.
@@ -225,6 +228,15 @@ class PayrollAddSheet extends StatefulWidget {
 
   @override
   State<PayrollAddSheet> createState() => _PayrollAddSheetState();
+}
+
+/// Add to payroll from a staff member's own page: the form filled in from
+/// them, as Team has them now. True once they are added.
+Future<bool> addStaffToPayroll(BuildContext context, Auth auth, String user, String name) async {
+  final team = await auth.api.getPayrollTeam();
+  final from = team.staff.where((s) => s.userId == user).firstOrNull;
+  if (!context.mounted) return false;
+  return await showTkOpenSheet<PayrollTeamMember>(context, (_) => PayrollAddSheet(auth: auth, from: from, name: name)) != null;
 }
 
 /// Today, for the Add someone form's start date (tests set a day).
@@ -425,6 +437,15 @@ class _PayrollAddSheetState extends State<PayrollAddSheet> with TkSending {
       secondUnder: true,
       onSecond: () => Navigator.of(context).pop(),
       children: [
+        if (widget.from?.onPayroll != null)
+          TkCallout(
+            key: const ValueKey('payroll-add-looks-like'),
+            leading: TkSquare('b-alert', color: TkLook.of(context).orange),
+            title: payrollLooksLike(widget.from!.onPayroll!),
+            sub: 'Then don’t add them again: an owner links them under Staff in Payrolla.',
+            subLines: 4,
+            color: TkLook.of(context).orange,
+          ),
         TkFormGroup(
           title: 'Who',
           children: [
@@ -607,7 +628,7 @@ class _PayrollAddChatCardState extends State<PayrollAddChatCard> {
           children: [
             who('Not on payroll yet'),
             const SizedBox(height: 7),
-            const TkSlipSmall('Their pay and bank account go in a form, checked with the bank before you save.'),
+            const TkSlipSmall('Their pay and bank account go in a form. The bank checks the account, and you see the name on it.'),
             TkSlipAnswers([slipAnswer(_busy ? 'Opening…' : 'Add to payroll', _busy ? null : () => unawaited(_open()), said: 'Add ${widget.name} to payroll')], start: true),
           ],
         ),
@@ -703,8 +724,8 @@ class _PayrollChangeSheetState extends State<PayrollChangeSheet> with TkSending 
         TkCallout(
           leading: TkSquare('b-phone', color: look.teal),
           title: 'Phone: ${(m.phone ?? '').isEmpty ? 'none' : phoneWords(m.phone!)}',
-          sub: 'A phone number is changed in Payrolla. Payrolla keeps no job title.',
-          subLines: 3,
+          sub: 'A phone number is changed in Payrolla. Payrolla keeps no job title. Their name, the parts of their pay and pension are changed on Taskiem’s web.',
+          subLines: 6,
           color: look.teal,
         ),
       ],
@@ -896,6 +917,31 @@ class _PayrollTeamPageState extends State<_TeamOpen> {
     }
   }
 
+  /// A staff member linked to nobody in Payrolla. One who looks to be on
+  /// payroll is linked, not added again: the same name may be somebody else,
+  /// the same phone or email is not.
+  Widget _notIn(GetPayrollTeamResponseStaffItem s) {
+    final on = s.onPayroll;
+    final sub = on == null ? 'Not on payroll yet' : payrollLooksLike(on);
+    void add() => unawaited(_add(s));
+    void link() => unawaited(_push(context, PayrollStaffPage(auth: _auth, backLabel: 'Back to Team')).then((_) => _load()));
+    final may = on == null || on.by == 'name'
+        ? (label: 'Add', said: 'Add ${s.name} to payroll', tap: add)
+        : _auth.can('payroll.read')
+        ? (label: 'Link', said: 'Link ${s.name} in Staff in Payrolla', tap: link)
+        : null;
+    return TkListRow(
+      title: s.name.isEmpty ? (s.email ?? 'Someone') : s.name,
+      letters: s.name,
+      sub: sub,
+      subLines: 3,
+      titleLines: 2,
+      semanticsLabel: '${s.name}: ${sub[0].toLowerCase()}${sub.substring(1)}',
+      trailing: may == null ? null : TkInWords(label: may.label, semantics: may.said, size: 15, onTap: may.tap),
+      onTap: may?.tap,
+    );
+  }
+
   Widget _row(PayrollTeamMember m, bool prepare) {
     final pay = m.pay;
     final left = m.status == 'left';
@@ -948,15 +994,7 @@ class _PayrollTeamPageState extends State<_TeamOpen> {
             count: t.staff.length,
             children: [
               for (final s in t.staff)
-                TkListRow(
-                  title: s.name.isEmpty ? (s.email ?? 'Someone') : s.name,
-                  letters: s.name,
-                  sub: 'Not on payroll yet',
-                  titleLines: 2,
-                  semanticsLabel: '${s.name}: not on payroll yet',
-                  trailing: TkInWords(label: 'Add', semantics: 'Add ${s.name} to payroll', size: 15, onTap: () => unawaited(_add(s))),
-                  onTap: () => unawaited(_add(s)),
-                ),
+                _notIn(s),
             ],
           ),
       ],
@@ -1154,7 +1192,7 @@ class _PayrollRejectSheetState extends State<PayrollRejectSheet> with TkSending 
         const TkOpenLine(dashed: true),
         if (c.mine && c.onlyApprover != true)
           TkCallout(leading: TkSquare('b-person', color: look.teal), title: 'You asked for this, so someone else must approve it.', sub: 'You can still take it back here.', subLines: 3, color: look.teal),
-        tkOnLine(TkKitField(label: 'Why, in a few words', child: TkTextBox(key: const ValueKey('payroll-reject-note'), controller: _note, max: 300, lines: 2))),
+        tkOnLine(TkKitField(label: 'Why, in a few words (they are told this)', child: TkTextBox(key: const ValueKey('payroll-reject-note'), controller: _note, max: 300, lines: 2))),
       ],
     );
   }

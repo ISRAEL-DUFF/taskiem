@@ -103,8 +103,8 @@ func parseRiderWords(key []byte, channel, addr, payload string) (uuid.UUID, stri
 // riderAsk sends a rider's question: on WhatsApp with a button for each
 // answer (three at most, WhatsApp's own most), each title within its 20
 // characters; elsewhere, or when the words are too long, the question in
-// text, answered by saying it again as before.
-func (s *Server) riderAsk(ctx context.Context, ch chatChannel, channel, addr string, tenant uuid.UUID, text string, choices []riderChoice) error {
+// text with how to answer (again), by saying or typing it.
+func (s *Server) riderAsk(ctx context.Context, ch chatChannel, channel, addr string, tenant uuid.UUID, text, again string, choices []riderChoice) error {
 	var buttons []whatsapp.Button
 	if channel == reach.WhatsApp {
 		key := s.chatSigner().Key
@@ -126,6 +126,9 @@ func (s *Server) riderAsk(ctx context.Context, ch chatChannel, channel, addr str
 		}
 	}
 	if len(buttons) == 0 {
+		if again != "" {
+			text += "\n" + again
+		}
 		return s.waSay(ctx, ch, addr, "", text)
 	}
 	_, err := ch.Send(ctx, addr, whatsapp.Message{Tenant: tenant, Text: text, Buttons: buttons})
@@ -168,5 +171,7 @@ func (s *Server) riderWordsPress(ctx context.Context, ch chatChannel, channel, a
 	if m := riderWordRef.FindStringSubmatch(strings.ToLower(words)); m != nil && riderActionWords[m[1]] != "" {
 		return true, s.riderWhich(ctx, ch, channel, addr, l, list, riderActionWords[m[1]], m[1], strings.ToUpper(m[2]))
 	}
+	// Kept as the rider said it, without what the button added.
+	ctx = context.WithValue(ctx, riderHeardKey{}, strings.TrimSpace(riderTail.ReplaceAllString(words, "")))
 	return s.riderWords(ctx, ch, channel, addr, own, tenant, s.riderJobsOf(ctx, list), words, 0)
 }

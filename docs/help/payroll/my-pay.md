@@ -43,7 +43,7 @@ Only your own pay is there. Your workmates cannot open it.
 
 - **Web:** in the menu, under Money, choose **My pay**. If you may see the whole payroll, choose **Payroll**, then **My pay**.
 - **Phone:** open the app's **Settings**. Under **Your account**, tap **My pay**. If you may see the whole payroll, it is at the bottom of the **Payroll** page, under **Yours**.
-- **Chat:** type `open my pay`. For the payslip itself, type `my payslip`.
+- **Chat:** type `my pay` for your payslips, or `open my pay` for a link to the page. For the newest payslip, type `my payslip`.
 
 ## Who can use it
 
@@ -101,7 +101,7 @@ Have the phone whose number Payrolla has for you. Payrolla texts a code to it. Y
 
 Type `change my salary account`. You get a link to My pay. You cannot give the account number or the code in the chat.
 
-**What happens next:** the page says "Held for your employer to approve." and shows the account you are still paid into. Approvers who linked their Payrolla account are told. When they approve it, your next pay goes to the new account.
+**What happens next:** the page says "Held for your employer to approve." and shows the account you are still paid into. Approvers who linked their Payrolla account are told. If none has, those who may approve are told to link theirs. When they approve it, your next pay goes to the new account.
 
 **To undo it:** before you type the code, close the form and nothing changes. After that you cannot take it back on My pay. Ask your employer to reject it, or ask for another account: the newer request takes the place of the older one.
 
@@ -143,10 +143,10 @@ My pay has no switches. The one thing you can change is your salary account.
 | "Your payslip for November is ready" | You | Payrolla gives out the payslip | A card in your chat with Taskiem. Also one chat app you linked, with a link and no amount |
 | A code of 6 digits | You | You ask for a new salary account, or press **Send a new code** | A text from Payrolla to the phone it has for you |
 | "Your new salary account was approved. You're paid into it from now on." | You | An approver approves it | The bell on the web, and your linked WhatsApp or Telegram, or else email |
-| "Your salary account change was not approved. You're still paid into your current account. Ask your employer why." | You | An approver rejects it | The bell on the web, and your linked WhatsApp or Telegram, or else email |
-| Your new account is waiting | Those who approve payroll, if they linked their Payrolla account | You type the code | The bell on the web, and their linked WhatsApp or Telegram, or else email |
+| "Your salary account change was not approved. You're still paid into your current account." and why, if your employer gave a reason in Taskiem. If not, "Ask your employer why." | You | An approver rejects it | The bell on the web, and your linked WhatsApp or Telegram, or else email |
+| Your new account is waiting | Those who approve payroll and linked their Payrolla account. If none did, everybody who may approve | You type the code | The bell on the web, and their linked WhatsApp or Telegram, or else email |
 
-The payslip can be open on My pay before the message comes. You can turn off the chat and email messages about your account under **Setup problems**, on the web in **Settings**, **Notifications**. Messages on WhatsApp, Telegram, Slack and email may not be on yet for every business.
+The payslip can be open on My pay before the message comes. You can turn off the chat and email messages about your account under **Things to put right**, on the web in **Settings**, **Notifications**. Messages on WhatsApp, Telegram, Slack and email may not be on yet for every business.
 
 Never give the code to anybody, not even your employer or somebody who says they are from Taskiem or Payrolla. Taskiem never asks you to send an account number, a PIN or a code in a message.
 

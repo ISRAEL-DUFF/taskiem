@@ -389,6 +389,15 @@ func TestFieldAgentsOnTelegram(t *testing.T) {
 	agentIn(404, "GET", "/v1/storefront", nil)
 	agentIn(200, "PUT", "/v1/storefront", map[string]any{"slug": "mama-bisi", "draft": map[string]any{"name": "Mama Bisi Foods", "phone": "0803 123 4567",
 		"template": "bold", "accent": "orange"}})
+	// Published before the visit is recorded, it waits for Taskiem's check:
+	// the owner is told that, and that nothing is needed of them.
+	if pub := agentIn(200, "POST", "/v1/storefront/publish", nil); pub["status"] != "in_review" {
+		t.Fatalf("published before the visit: %v", pub)
+	}
+	var told int
+	if err := w.env.DB.Admin.QueryRow(ctx, `SELECT count(*) FROM notifications WHERE title = 'Taskiem is checking your page' AND body LIKE '%do not need to do anything%'`).Scan(&told); err != nil || told != 1 {
+		t.Fatalf("the owner told their page is checked: %d %v", told, err)
+	}
 	if st, out := agentRaw(t, agent, "/v1/agent/sessions/"+sid+"/attest?lat=6.4541&lng=3.3947", photo(t)); st != 201 {
 		t.Fatalf("attest: %d %v", st, out)
 	}

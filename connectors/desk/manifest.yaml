@@ -8,6 +8,7 @@ manifest: connector/v1
 id: desk
 version: 1.0.0
 name: Order desk
+description: "Your order desk. Gives an order to a sales person and waits for their answer."
 category: other
 regions: [NG]
 auth:

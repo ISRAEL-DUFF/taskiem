@@ -20,7 +20,7 @@ manifest: connector/v1
 id: africastalking
 version: 1.0.0
 name: Africa's Talking
-description: Bulk SMS, the SMS inbox and airtime across Africa, with delivery reports, incoming SMS and airtime status callbacks.
+description: "Send and receive SMS and send airtime across Africa, and hear whether each message was delivered, with Africa's Talking."
 category: messaging
 regions: [KE, UG, TZ, RW, NG, MW, ZM, CI, ET, ZA]
 auth:
@@ -176,18 +176,21 @@ triggers:
   # money with a read (get_airtime_status).
   delivery_report:
     type: webhook
+    title: "A text message was delivered, or failed"
     verify: { scheme: query_secret, query: token, secret_field: callback_token }
     event_type: =body.status
     dedup: =body.id + ":" + body.status
     correlation: =body.id
   incoming_sms:
     type: webhook
+    title: "A text message came in"
     verify: { scheme: query_secret, query: token, secret_field: callback_token }
     event_type: '="incoming_sms"'
     dedup: =body.id
     correlation: =body.from
   airtime_status:
     type: webhook
+    title: "Airtime you sent went through, or failed"
     verify: { scheme: query_secret, query: token, secret_field: callback_token }
     event_type: =body.status
     dedup: =body.requestId + ":" + body.status

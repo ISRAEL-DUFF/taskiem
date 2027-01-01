@@ -1098,6 +1098,9 @@ func (s *Server) taskiemRowsTx(ctx context.Context, tx pgx.Tx, p *Principal, row
 	if err := s.attachLiveButtons(ctx, tx, p, out); err != nil {
 		return nil, err
 	}
+	if err := s.attachTaskButtons(ctx, tx, p, out); err != nil { // staff_tasks.go
+		return nil, err
+	}
 	return out, s.attachPurchaseSlips(ctx, tx, p, out) // chat_order_slip.go
 }
 
@@ -1158,7 +1161,8 @@ func (s *Server) clearLiveButtons(ctx context.Context, tenant, user uuid.UUID) {
 
 // attachLiveButtons gives the answer the live buttons belong to its buttons'
 // ids, when it is among these messages and they have not expired. Every
-// other message has its buttons by title only.
+// other message has its buttons by title only, but for a task's
+// (attachTaskButtons).
 func (s *Server) attachLiveButtons(ctx context.Context, tx pgx.Tx, p *Principal, msgs []TaskiemMessage) error {
 	if len(msgs) == 0 {
 		return nil

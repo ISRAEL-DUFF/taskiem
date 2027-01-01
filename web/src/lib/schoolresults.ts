@@ -134,6 +134,12 @@ export function addAssessment(xs: SetupForm["assessments"]): SetupForm["assessme
   return [...xs.slice(0, -1), { name: "", max: "" }, ...xs.slice(-1)];
 }
 
+/** Row i before the one above it: the last row is the exam, so the order counts. */
+export function moveUp<T>(xs: T[], i: number): T[] {
+  const [a, b] = [xs[i - 1], xs[i]];
+  return a === undefined || b === undefined ? xs : [...xs.slice(0, i - 1), b, a, ...xs.slice(i + 1)];
+}
+
 /** Which assessment is the exam, and what a blank score means. */
 export function examWords(f: Pick<SetupForm, "assessments" | "missed_exam">): string {
   const exam = f.assessments[f.assessments.length - 1]?.name.trim();
@@ -1009,7 +1015,8 @@ export function effectWords(e: CorrectionEffect): string {
   const cards = e.cards === 0 ? "No report card changes" : `${count(e.cards, "new report card")} ${e.cards === 1 ? "is" : "are"} made`;
   const told = e.families === 0 ? "no family is messaged" : `${families(e.families)} ${e.families === 1 ? "is" : "are"} messaged at once, as ${e.families === 1 ? "its child's" : "their children's"} own result changes`;
   const lost = e.unreached > 0 ? ` ${families(e.unreached)} can't be reached.` : "";
-  return `${cards}, and ${told}.${lost} This can't be undone.`;
+  const head = e.cards === 0 ? "" : ` The head's comment stays as it is: read it again beside the new average.`;
+  return `${cards}, and ${told}.${lost}${head} This can't be undone.`;
 }
 
 /** What it did, once approved. */

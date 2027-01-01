@@ -159,7 +159,7 @@ func (s *Service) Checkout(ctx context.Context, tenant uuid.UUID, req CheckoutRe
 				}
 			}
 		default:
-			return fmt.Errorf("%w: the subscription is %s; change plans with POST /v1/billing/plan", ErrConflict, sub.Status)
+			return fmt.Errorf("%w: there is nothing to pay now. To change the plan, choose another one on the Billing page", ErrConflict)
 		}
 		out.Invoice = in
 		sub.Schedule(s.Config)
@@ -619,6 +619,30 @@ func (s *Service) Cancel(ctx context.Context, tenant uuid.UUID, resume bool, by 
 		return audit(ctx, tx, tenant, at, actor, action, sub.PlanID, map[string]any{"period_end": sub.PeriodEnd, "status": sub.Status})
 	})
 	return sub, err
+}
+
+// RemoveCard forgets the saved card: from then on each bill is paid by hand.
+// The plan and what is owed stay as they are.
+func (s *Service) RemoveCard(ctx context.Context, tenant uuid.UUID, by string) error {
+	if !s.On() {
+		return fmt.Errorf("%w: billing is off on this deployment", ErrConflict)
+	}
+	return s.tx(ctx, tenant, func(tx pgx.Tx) error {
+		sub, err := loadSub(ctx, tx, tenant, true)
+		if err != nil {
+			return err
+		}
+		if sub == nil || sub.AuthorizationCode == "" {
+			return fmt.Errorf("%w: no card is saved", ErrConflict)
+		}
+		last4 := sub.CardLast4
+		sub.AuthorizationCode, sub.CardBrand, sub.CardLast4, sub.CardExp = "", "", "", ""
+		if err := saveSub(ctx, tx, sub, by); err != nil {
+			return err
+		}
+		at, actor := actorOf(by)
+		return audit(ctx, tx, tenant, at, actor, "billing.card_remove", sub.PlanID, map[string]any{"last4": last4})
+	})
 }
 
 // HandleWebhook processes a provider's delivery: signature checked, the

@@ -332,7 +332,7 @@ class _SavedImportSheetState extends State<SavedImportSheet> {
             TkSection(title: 'Not saved yet', count: left.length, lead: const TkQuiet('Send the file again.'), children: [for (final l in left) TkFileLine(line: l.line, words: '@${l.name}')]),
           if (unchecked.isNotEmpty) ...[
             TkSection(title: 'Not checked yet', count: unchecked.length, children: [for (final u in unchecked) TkFileLine(line: u.line, words: '@${u.name}${u.problem.isEmpty ? '' : ' · ${u.problem}'}', ink: look.orangeInk)]),
-            const TkQuiet('Check names on the Saved page.'),
+            const TkQuiet('Their names are checked with the bank when an owner or admin opens the Saved page.'),
           ],
           if (added.isNotEmpty) TkSection(title: 'Saved', count: added.length, children: [names(added, look.accent)]),
           if (skipped.isNotEmpty) TkSection(title: 'Saved already, skipped', count: skipped.length, children: [names(skipped, t.muted)]),

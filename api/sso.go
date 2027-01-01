@@ -140,6 +140,21 @@ func hostOf(u string) string {
 	return pu.Hostname()
 }
 
+// noAnswerWords says in plain words why an address someone typed did not
+// answer, never the machine's own ("lookup … no such host: not_sent").
+func noAnswerWords(err error) string {
+	m := err.Error()
+	switch {
+	case strings.Contains(m, "no such host"):
+		return "There is no such address."
+	case errors.Is(err, context.DeadlineExceeded), strings.Contains(m, "timeout"), strings.Contains(m, "connection refused"):
+		return "It did not answer."
+	case strings.Contains(m, "x509"), strings.Contains(m, "tls:"):
+		return "Its security certificate is not right."
+	}
+	return "What it answered is not what Taskiem needs."
+}
+
 // configure checks a request and returns the stored config (and the
 // client secret to keep in the vault, for OIDC).
 func (s *Server) configureSSO(ctx context.Context, tenant uuid.UUID, req ssoReq) (json.RawMessage, string, error) {
@@ -160,7 +175,7 @@ func (s *Server) configureSSO(ctx context.Context, tenant uuid.UUID, req ssoReq)
 		p := &oidc.Provider{Issuer: o.Issuer, ClientID: o.ClientID, HTTP: s.ssoHTTP(tenant, []string{hostOf(o.Issuer)})}
 		d, err := p.Discover(ctx)
 		if err != nil {
-			return nil, "", fmt.Errorf("%w: discovery at %s failed: %w", errBadRequest, o.Issuer, err)
+			return nil, "", fmt.Errorf("%w: Taskiem could not read the sign-in settings of %s. %s Copy the Issuer URL again from where your company's accounts are kept", errBadRequest, hostOf(o.Issuer), noAnswerWords(err))
 		}
 		hosts := []string{}
 		for _, u := range []string{o.Issuer, d.AuthorizationEndpoint, d.TokenEndpoint, d.JWKSURI} {
@@ -560,7 +575,7 @@ func (s *Server) verifySSODomain(w http.ResponseWriter, r *http.Request) {
 			// Unverified claims coexist; a verified one is exclusive.
 			var pgErr interface{ SQLState() string }
 			if errors.As(err, &pgErr) && pgErr.SQLState() == "23505" {
-				return fmt.Errorf("%w: another organisation has verified %s", errConflict, domain)
+				return fmt.Errorf("%w: another business has verified %s", errConflict, domain)
 			}
 			return err
 		}

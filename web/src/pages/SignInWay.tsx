@@ -21,6 +21,10 @@ import { useSwitch } from "./Switch";
 /** Why, in plain words: the reminder's and the step's own line. */
 export const SIGN_IN_WAY_WHY = "A code to your number isn't enough on its own if someone gets your SIM.";
 
+/** What each is good for: an email proves a new device only after a code to
+ * the number, so it opens nothing for someone who lost the number. */
+export const LOST_NUMBER = "If you ever lose your number, an email alone does not let you back in. A password or a passkey does, so add one of those too.";
+
 /** The reminder on Today, Account and You, until a way is added. [to] is
  * where its button goes (Account's part; nothing on Account itself), or
  * [action] is the button. */
@@ -64,6 +68,7 @@ export function SignInWays() {
   }, [refresh]);
   return (
     <div id="sign-in-way" data-testid="sign-in-ways">
+      <p className="hint">{LOST_NUMBER}</p>
       <AddEmail />
       {me?.user?.email_placeholder && (
         <p className="hint">

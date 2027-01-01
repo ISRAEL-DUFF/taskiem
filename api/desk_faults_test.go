@@ -12,16 +12,23 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
 	deskconn "github.com/israel-duff/taskiem/connectors/desk"
 	ridersconn "github.com/israel-duff/taskiem/connectors/riders"
 	sfconn "github.com/israel-duff/taskiem/connectors/storefront"
 	"github.com/israel-duff/taskiem/engine/connector"
+	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/desk"
 	"github.com/israel-duff/taskiem/engine/dispatch"
+	"github.com/israel-duff/taskiem/engine/moneydigest"
+	"github.com/israel-duff/taskiem/engine/moneylog"
 	"github.com/israel-duff/taskiem/engine/phoneindex"
+	"github.com/israel-duff/taskiem/engine/stock"
+	"github.com/israel-duff/taskiem/engine/storefront"
 )
 
 // deskWorld is a shop with the desk on, its form's workflow set up, and
@@ -109,6 +116,11 @@ func TestDeskWooAfterwards(t *testing.T) {
 	}
 	if e := bisi.must(200, "GET", "/v1/desk/orders/"+ref, nil)["order"].(map[string]any); e["paid"] != true {
 		t.Fatalf("the desk after it was paid: %v", e)
+	}
+	// Profit names where it came from, and not with our own word.
+	srcs := ada.must(200, "GET", "/v1/desk/profit?days=7", nil)["profit"].(map[string]any)["sources"].([]any)
+	if len(srcs) != 1 || srcs[0].(map[string]any)["name"] != "WooCommerce" {
+		t.Fatalf("by source: %v", srcs)
 	}
 	// Cancelled there: not cancelled here by itself, and told once however
 	// often the shop says it.
@@ -299,6 +311,36 @@ func TestLinkedRiderCashAndCouldNot(t *testing.T) {
 	if len(ds) != 2 {
 		t.Fatalf("offered again: %v", ds)
 	}
+
+	// The shop marks one at the door paid in cash: no transfer was made
+	// there, so the delivery does not say one was. A transfer is said.
+	ctx := context.Background()
+	mlog := &moneylog.Log{Pool: w.env.DB.App, PII: w.env.Vault}
+	for channel, want := range map[string]string{"cash": "", "bank/main": "transfer"} {
+		ref, _ = out("on_delivery")
+		var ord storefront.Order
+		if err := db.InTenantTx(ctx, w.env.DB.App, []uuid.UUID{w.biz}, func(tx pgx.Tx) (err error) {
+			if ord, err = w.srv.Orders.GetOrder(ctx, tx, w.biz, ref); err != nil {
+				return err
+			}
+			entry, _, err := mlog.RecordTx(ctx, tx, w.biz, moneylog.Entry{Direction: "in", Kind: "cash", Status: "settled", Channel: channel, Reference: "PAID-" + ref,
+				AmountKobo: &ord.TotalKobo, Source: "entered", Description: "For order " + ref, EnteredBy: "user:ada"})
+			if err != nil {
+				return err
+			}
+			_, err = w.srv.Orders.CountPayment(ctx, tx, w.biz, ref, storefront.PaymentIn{EntryID: &entry, AmountKobo: ord.TotalKobo, How: "manual", By: "user:ada"})
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if err := w.srv.Dispatch.OrderPaid(ctx, w.biz, ord); err != nil {
+			t.Fatal(err)
+		}
+		x := ada.must(200, "GET", "/v1/storefront/orders/"+ref+"/deliveries", nil)["deliveries"].([]any)[0].(map[string]any)
+		if how, _ := x["paid_how"].(string); how != want {
+			t.Fatalf("paid by %s, the delivery says %q", channel, how)
+		}
+	}
 }
 
 // An area the business no longer delivers to goes from a rider who had
@@ -320,5 +362,251 @@ func TestRiderKeepsKnownAreas(t *testing.T) {
 	}
 	if out := ada.must(400, "PATCH", "/v1/riders/"+id, map[string]any{"zones": []string{"Ajah"}}); !strings.Contains(fmt.Sprint(out["error"]), "no longer deliver to Ajah") {
 		t.Fatalf("none left: %v", out)
+	}
+}
+
+// texts are the keys of the messages the business's customers were sent.
+func (w *dispatchWorld) texts(t *testing.T, like string) (n int) {
+	t.Helper()
+	if err := w.env.DB.Admin.QueryRow(context.Background(), `SELECT count(*) FROM platform_messages WHERE tenant_id = $1 AND channel = 'sms' AND dedup_key LIKE $2`, w.biz, like).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+// beyond is how many alerts were queued to people's chats or emails with a
+// dedup key like this one.
+func (w *dispatchWorld) beyond(t *testing.T, like string) (n int) {
+	t.Helper()
+	if err := w.env.DB.Admin.QueryRow(context.Background(), `SELECT count(*) FROM alerts WHERE tenant_id = $1 AND kind LIKE 'desk_%' AND dedup_key LIKE $2`, w.biz, like).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+// A delivery that failed: nobody answers it for a day, and its person and
+// the managers are told, once; tried again on another day, the buyer is
+// told the day; and the second trip is said to be on its way too.
+func TestDeskFailedDeliveryIsHeardOf(t *testing.T) {
+	w, ada, bisi := deskWorld(t)
+	ctx := context.Background()
+	w.deskRider(t, ada, "Musa Bello", "+2348031110001")
+	ref := w.submit(t, "none")
+	w.env.Drain(t)
+	bisi.must(200, "POST", "/v1/desk/orders/"+ref+"/answer", map[string]any{"answer": "confirmed"})
+	w.env.Drain(t)
+	out := func(actions ...string) {
+		t.Helper()
+		ds := ada.must(200, "GET", "/v1/storefront/orders/"+ref+"/deliveries", nil)["deliveries"].([]any)
+		for _, d := range ds {
+			if x := d.(map[string]any); x["status"] == "offered" {
+				for _, a := range actions {
+					if _, err := w.srv.Dispatch.Press(ctx, w.biz, uuid.MustParse(x["id"].(string)), a); err != nil {
+						t.Fatalf("%s: %v", a, err)
+					}
+				}
+				return
+			}
+		}
+		t.Fatalf("nothing is offered: %v", ds)
+	}
+	tick := func(after time.Duration) {
+		t.Helper()
+		w.srv.BriefingClock = func() time.Time { return time.Now().Add(after) }
+		defer func() { w.srv.BriefingClock = nil }()
+		if err := w.srv.DeskTick(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	out(dispatch.Accept, dispatch.PickedUp, dispatch.Arrived, dispatch.FailedFor+"not_home")
+	if n := w.texts(t, "step:on_the_way:"+ref+"%"); n != 1 {
+		t.Fatalf("on its way: %d", n)
+	}
+	tick(time.Hour)
+	if n := w.notified(t, "desk-failed-idle:"+ref+":1"); n != 0 {
+		t.Fatalf("told within the day: %d", n)
+	}
+	tick(25 * time.Hour)
+	tick(26 * time.Hour)
+	if n := w.notified(t, "desk-failed-idle:"+ref+":1"); n != 2 || w.beyond(t, "desk-failed-idle:"+ref+":1") != 1 {
+		t.Fatalf("Ada and Bisi, once: %d and %d", n, w.beyond(t, "desk-failed-idle:"+ref+":1"))
+	}
+	day := time.Now().In(time.FixedZone("WAT", 3600)).AddDate(0, 0, 1)
+	bisi.must(200, "POST", "/v1/desk/orders/"+ref+"/delivery", map[string]any{"action": "try_again", "day": day.Format("2006-01-02")})
+	w.srv.WaitBackground()
+	if n := w.texts(t, "desk-retry:"+ref+":1:"+day.Format("20060102")+"%"); n != 1 {
+		t.Fatalf("the buyer was not told the day: %d", n)
+	}
+	bisi.must(200, "POST", "/v1/desk/orders/"+ref+"/delivery", map[string]any{"action": "try_again"})
+	out(dispatch.Accept, dispatch.PickedUp)
+	if n := w.texts(t, "step:on_the_way:"+ref+":2%"); n != 1 || w.texts(t, "step:on_the_way:"+ref+"%") != 2 {
+		t.Fatalf("on its way again: %d", n)
+	}
+}
+
+// A buyer who sent one order twice is told the second is closed as the
+// same, not that the shop cannot take it; Profit counts one order.
+func TestDeskDuplicateIsSaidAsOne(t *testing.T) {
+	w, ada, bisi := deskWorld(t)
+	w.phone = "+2348031113333"
+	first := w.submit(t, "none")
+	w.env.Drain(t)
+	second := w.submit(t, "none")
+	w.env.Drain(t)
+	for _, ref := range []string{first, second} {
+		say, more, err := w.orders.SayOf(context.Background(), w.biz, ref, "order_cancelled")
+		if err != nil || say != "order_cancelled" || more != nil {
+			t.Fatalf("before: %s %v %v", say, more, err)
+		}
+	}
+	bisi.must(200, "POST", "/v1/desk/orders/"+first+"/answer", map[string]any{"answer": "confirmed"})
+	w.env.Drain(t)
+	say, more, err := w.orders.SayOf(context.Background(), w.biz, second, "order_cancelled")
+	if err != nil || say != "order_duplicate" || fmt.Sprint(more) != "[other "+first+"]" {
+		t.Fatalf("the second: %s %v %v", say, more, err)
+	}
+	if total := ada.must(200, "GET", "/v1/desk/profit?days=7", nil)["profit"].(map[string]any)["total"].(map[string]any); total["orders"] != float64(1) {
+		t.Fatalf("Profit counts %v orders", total["orders"])
+	}
+}
+
+// Confirmed, to be paid before delivery, with no way to take the money: the
+// person is told that the buyer heard nothing.
+func TestDeskConfirmedWithNoWayToPay(t *testing.T) {
+	w, _, bisi := deskWorld(t)
+	takes := false
+	w.orders.TakesMoney = func(context.Context, pgx.Tx, string) (bool, error) { return takes, nil }
+	ref := w.submit(t, "after_accept")
+	w.env.Drain(t)
+	if got := bisi.must(200, "POST", "/v1/desk/orders/"+ref+"/answer", map[string]any{"answer": "confirmed"}); got["buyer_not_told"] != true {
+		t.Fatalf("nothing said: %v", got)
+	}
+	ref = w.submit(t, "none")
+	w.env.Drain(t)
+	if got := bisi.must(200, "POST", "/v1/desk/orders/"+ref+"/answer", map[string]any{"answer": "confirmed"}); got["buyer_not_told"] != false {
+		t.Fatalf("an order with nothing to pay: %v", got)
+	}
+}
+
+// The small refusals and words of the desk's setup: a code added twice, two
+// long source names, a number blocked twice, an extra on a form with no
+// packages, and a person's own morning summary.
+func TestDeskSetupFaults(t *testing.T) {
+	w, ada, bisi := deskWorld(t)
+	code := map[string]any{"code": "save10", "kind": "percent", "value": 1000, "max_uses": 5, "new": true}
+	ada.must(200, "POST", "/v1/desk/codes", code, "Idempotency-Key", "c1")
+	if e := ada.must(409, "POST", "/v1/desk/codes", code, "Idempotency-Key", "c2"); !strings.Contains(fmt.Sprint(e["error"]), "SAVE10 already") {
+		t.Fatalf("added twice: %v", e)
+	}
+	delete(code, "new")
+	code["value"] = 500
+	ada.must(200, "POST", "/v1/desk/codes", code, "Idempotency-Key", "c3")
+
+	word := func(name string) string {
+		t.Helper()
+		return ada.must(200, "POST", "/v1/desk/sources", map[string]any{"name": name})["source"].(map[string]any)["word"].(string)
+	}
+	long := "Facebook video advert for the ear cleaner in Lagos"
+	a, b := word(long+" one"), word(long+" two")
+	if a == b || b != a[:38]+"-2" || word(long+" one") != a {
+		t.Fatalf("two names, two words: %q %q", a, b)
+	}
+
+	phone := map[string]any{"phone": "0803 111 2222", "note": "Refused three times"}
+	if got := ada.must(200, "POST", "/v1/desk/blocked", phone); got["already"] != false {
+		t.Fatalf("blocked: %v", got)
+	}
+	if got := ada.must(200, "POST", "/v1/desk/blocked", phone); got["already"] != true {
+		t.Fatalf("blocked again: %v", got)
+	}
+	if l := ada.must(200, "GET", "/v1/desk/blocked", nil)["blocked"].([]any); len(l) != 1 || l[0].(map[string]any)["note"] != "Refused three times" {
+		t.Fatalf("the list: %v", l)
+	}
+
+	if f := ada.must(200, "GET", "/v1/desk/forms", nil)["forms"].([]any)[0].(map[string]any); f["packages"] != false {
+		t.Fatalf("the shop's form: %v", f)
+	}
+	if e := ada.must(400, "PUT", "/v1/desk/forms/more", map[string]any{"extra": map[string]any{"item": "1", "price_kobo": 150000}, "codes": false, "commitment_kobo": 0}); !strings.Contains(fmt.Sprint(e["error"]), "has none") {
+		t.Fatalf("an extra nobody would see: %v", e)
+	}
+
+	if on := bisi.must(200, "GET", "/v1/desk/briefing", nil); on["on"] != true {
+		t.Fatalf("the morning summary: %v", on)
+	}
+	bisi.must(200, "PUT", "/v1/desk/briefing", map[string]any{"on": false})
+	ctx := context.Background()
+	if err := db.InTenantTx(ctx, w.env.DB.App, []uuid.UUID{w.biz}, func(tx pgx.Tx) error {
+		to, err := moneydigest.BriefingRecipients(ctx, tx, w.biz)
+		if err == nil && len(to) != 1 {
+			t.Errorf("still sent to %d", len(to))
+		}
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A rider who holds the business's stock is not retired; one retired before
+// that rule is still listed until it is taken back. A loss, and a payout,
+// are told to the rider; a rider with nothing on is told so; stock sent to
+// one on no chat app says nobody was told.
+func TestRiderHearsOfStockAndPay(t *testing.T) {
+	w, ada, _ := deskWorld(t)
+	ctx := context.Background()
+	w.srv.Dispatch.RiderPaid = w.srv.RiderPaid
+	const musa = "+2348031110001"
+	rid := w.deskRider(t, ada, "Musa Bello", musa)
+	item := uuid.New()
+	if err := db.InTenantTx(ctx, w.env.DB.App, []uuid.UUID{w.biz}, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `INSERT INTO stock_items (id, tenant_id, name, unit, created_by) VALUES ($1, $2, 'Ear cleaner', 'pack', 'test')`, item, w.biz); err != nil {
+			return err
+		}
+		n := int64(30)
+		_, err := stock.RecordTx(ctx, tx, w.biz, stock.Move{ItemID: item.String(), Item: "Ear cleaner", Reason: stock.Received, Delta: &n, Actor: "test", Key: "first"})
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	send := map[string]any{"rider_id": rid, "stock_item_id": item, "quantity": 10}
+	sent := ada.must(201, "POST", "/v1/desk/agents/sendings", send)
+	if sent["told"] != true {
+		t.Fatalf("Musa is on WhatsApp: %v", sent)
+	}
+	if e := ada.must(409, "POST", "/v1/riders/"+rid+"/retire", nil); !strings.Contains(fmt.Sprint(e["error"]), "10 in all") {
+		t.Fatalf("retired with stock on the way: %v", e)
+	}
+	ada.must(200, "POST", "/v1/desk/agents/sendings/"+sent["sending"].(map[string]any)["id"].(string)+"/arrived", map[string]any{"arrived": 8})
+	w.srv.WaitBackground()
+	if m := w.graph.Last(t, musa); !strings.Contains(m.Text, "2 × Ear cleaner was recorded as lost") || !strings.Contains(m.Text, "you hold 8 now") {
+		t.Fatalf("the loss: %+v", m)
+	}
+	if _, err := w.env.DB.Admin.Exec(ctx, `UPDATE riders SET retired_at = now() WHERE id = $1`, rid); err != nil {
+		t.Fatal(err)
+	}
+	agents := func() []any { return ada.must(200, "GET", "/v1/desk/agents", nil)["agents"].([]any) }
+	if l := agents(); len(l) != 1 || l[0].(map[string]any)["retired"] != true {
+		t.Fatalf("a retired rider with stock: %v", l)
+	}
+	ada.must(200, "POST", "/v1/desk/agents/"+rid+"/return", map[string]any{"stock_item_id": item, "quantity": 8}, "Idempotency-Key", "back")
+	if l := agents(); len(l) != 0 {
+		t.Fatalf("a retired rider with nothing: %v", l)
+	}
+	if _, err := w.env.DB.Admin.Exec(ctx, `UPDATE riders SET retired_at = NULL WHERE id = $1`, rid); err != nil {
+		t.Fatal(err)
+	}
+
+	w.whatsapp(t, musa, "my deliveries")
+	if m := w.graph.Last(t, musa); !strings.Contains(m.Text, "You have no delivery now") {
+		t.Fatalf("asked with nothing on: %+v", m)
+	}
+	w.srv.RiderPaid(ctx, w.biz, uuid.MustParse(rid), 200000, 50000)
+	if m := w.graph.Last(t, musa); !strings.Contains(m.Text, "₦2,000 went to your bank account") || !strings.Contains(m.Text, "₦500 you still held") {
+		t.Fatalf("paid: %+v", m)
+	}
+
+	off := ada.must(201, "POST", "/v1/riders", map[string]any{"name": "Bayo", "phone": "08031234567", "zones": []string{"Lekki"}})["rider"].(map[string]any)["id"]
+	send["rider_id"] = off
+	if got := ada.must(201, "POST", "/v1/desk/agents/sendings", send); got["told"] != false {
+		t.Fatalf("Bayo has not tapped the link: %v", got)
 	}
 }

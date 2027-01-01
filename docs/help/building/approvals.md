@@ -188,7 +188,7 @@ The link comes there, but the proof is given on the page. Never send a code or a
 1. In the menu, choose **Approvals**.
 2. Under the request, press **Open run**. You see every step of the job so far, who or what started it, and the values it used.
 
-A person with only a business role may read "You do not have access to this. An owner can give it to you, under Team." Ask the person who made the request, or an owner.
+A person with only a business role, such as finance, does not see **Open run**. Ask the person who made the request, or an owner.
 
 **On the phone**
 

@@ -387,7 +387,7 @@ func (s *Server) notifyPasswordChanged(ctx context.Context, email, ip string) {
 	s.background(ctx, "password changed email", func(ctx context.Context) {
 		body := fmt.Sprintf(`The password of your Taskiem account (%s) was just changed, from the address %s, and every session was signed out.
 
-If this was not you, ask for a new password at once with "Forgot password?" on the sign-in page (%s/login), and tell your Taskiem administrator.
+If this was not you, ask for a new password at once with "Forgot password?" on the sign-in page (%s/login).
 `, email, ip, strings.TrimRight(s.PublicURL, "/"))
 		if err := s.sendMail(ctx, email, "Your Taskiem password was changed", body); err != nil {
 			s.Logger.Error("password change email not sent", "err", err)

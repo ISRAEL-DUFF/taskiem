@@ -96,6 +96,12 @@ export interface ChatHours {
 }
 
 /** One of the person's conversations (GET /v1/me/chats). */
+/** Where a chat with a business keeps the words not yet sent. */
+export const personDraftKey = (id: string) => `person:${id}`;
+
+/** The words a request to erase starts with (the phone's own). */
+export const eraseDraft = "Hello, please erase the details you keep about me: ";
+
 export interface PersonChat {
   id: string;
   business: string;
@@ -812,6 +818,8 @@ export function withoutTool(state: unknown): Record<string, unknown> | null | un
 export function theirErrorWords(e: unknown): string {
   if (e instanceof ApiError && e.status === 409 && e.body.not_offered) return "This can't be done from here. Ask them here in the chat.";
   if (e instanceof ApiError && e.status === 404) return "This isn't available any more.";
+  // The server's own sentence says how long to wait.
+  if (e instanceof ApiError && e.status === 429 && /^You .*\.$/.test(e.message)) return e.message;
   if (e instanceof ApiError && e.status === 429) return "Too many tries just now. Try again in a while.";
   if (e instanceof ApiError && e.status === 403 && e.body.blocked) return "This business is not taking messages from you.";
   return startErrorWords(e);

@@ -427,7 +427,7 @@ func TestSavedReviewFixes(t *testing.T) {
 	// The same bank sent again (as the forms send it): not a change of the
 	// account, so no passkey, but refused all the same.
 	if e := owner.must(409, "PUT", "/v1/saved/"+zee, map[string]any{"title": "Zee Rice", "bank_name": "Zenith Bank", "bank_code": "000015",
-		"code_from": "iswallet/taskiem"}); !strings.Contains(fmt.Sprint(e["error"]), "changed this account just now") {
+		"code_from": "iswallet/taskiem"}); !strings.Contains(fmt.Sprint(e["error"]), "changed it just now") {
 		t.Fatalf("a stale change: %v", e)
 	}
 	w.srv.BillBanks = list

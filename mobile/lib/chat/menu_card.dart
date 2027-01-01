@@ -45,12 +45,15 @@ const menuRows = 5;
 /// understood, the row it picked with what it took from the message, and
 /// that row's command as a tip.
 class MenuMessage {
-  const MenuMessage({this.topic, this.line, this.pick, this.values = const {}, this.tip, this.done, this.chose});
+  const MenuMessage({this.topic, this.line, this.pick, this.values = const {}, this.tip, this.head, this.done, this.chose});
   final String? topic;
   final String? line;
   final String? pick;
   final Map<String, String> values;
   final String? tip;
+
+  /// The heading in the chat's language, when it is not English.
+  final String? head;
 
   /// How it ended, as the server kept it: chose, closed or passed.
   final String? done;
@@ -68,6 +71,7 @@ class MenuMessage {
         pick: j['pick'] as String?,
         values: {for (final e in ((j['values'] as Map?) ?? const {}).entries) '${e.key}': '${e.value}'},
         tip: j['tip'] as String?,
+        head: j['head'] as String?,
         done: j['done'] as String?,
         chose: j['chose'] as String?,
       );
@@ -512,7 +516,7 @@ class _MenuCardState extends State<MenuCard> with AutomaticKeepAliveClientMixin 
         width: _wide,
         child: TkBookPage(
           rows: [
-            TkBookHead('What would you like to do?', line: widget.menu.line ?? '', closes: closes, closeKey: closeKey, onClose: _close),
+            TkBookHead(widget.menu.head ?? 'What would you like to do?', line: widget.menu.line ?? '', closes: closes, closeKey: closeKey, onClose: _close),
             for (final (i, line) in TkBookPairs.rows(context, [
               for (final x in topics) (label: x.name, icon: x.id == 'pay' ? 'b-send' : menuIcon(x.icon), ink: topicInk(context, x), onTap: () => _turn(() => (_topic = x.id, _every = false))),
             ]).indexed)
@@ -533,7 +537,7 @@ class _MenuCardState extends State<MenuCard> with AutomaticKeepAliveClientMixin 
           width: _wide,
           child: TkBookPage(
             rows: [
-              TkBookHead(topic.name, count: _every && more ? '${acts.length}' : '', line: (own ? widget.menu.line : null) ?? 'What would you like to do?', closes: closes, closeKey: closeKey, onClose: _close),
+              TkBookHead(topic.name, count: _every && more ? '${acts.length}' : '', line: (own ? widget.menu.line : null) ?? widget.menu.head ?? 'What would you like to do?', closes: closes, closeKey: closeKey, onClose: _close),
               for (final (i, a) in (_every ? acts : acts.take(menuRows)).indexed)
                 row(
                   a.id,

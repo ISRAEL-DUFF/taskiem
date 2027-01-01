@@ -32,21 +32,21 @@ The buttons, menus and pages of the web and the phone app are in English only. S
 
 ## Words you will see
 
-- **Naija**: the name Taskiem uses for Pidgin in a chat. On the settings page it is called **Pidgin**.
+- **Pidgin**: Nigerian Pidgin. You can also type `language naija`.
 - **Languages here**: the languages that are on for your business.
 - **Beta**: a language that native speakers have not finished checking.
 - **I answer in**: the language Taskiem uses in your business with somebody who has not chosen one, and with your customers.
 
 ## Where to find it
 
-- **Web:** in the menu, choose **Chat**, then **Taskiem**, and type `language`. For the whole business: open **Settings**, then **Secrets & settings**, press **Voice**, then choose **Languages**.
-- **Phone:** tap the **Chats** tab, then **Taskiem**, and type `language`. For the whole business: open the microphone's menu, **Settings**, then **Languages**. If your app has no microphone at the bottom, use the web.
+- **Web:** in the menu, choose **Chat**, then **Taskiem**, and type `language`. For the whole business: open **Settings**, then **Languages**. On a narrow screen it is in **Secrets & settings**.
+- **Phone:** tap the **Chats** tab, then **Taskiem**, and type `language`. For the whole business: open **Settings**, and under **Voice** tap **Languages**.
 - **Chat:** write `language` to Taskiem on WhatsApp, Telegram or Slack. Or type `account` and choose **Language**, which shows only when more than one language is on.
 
 ## Who can use it
 
 - **Everybody** can choose their own language in their own chat. No permission is needed.
-- **An owner and an admin** can turn languages on for the business and choose **I answer in**. Other people do not see **Languages** under **Voice**. If they open its address, they read "You do not have access to this."
+- **An owner and an admin** can turn languages on for the business and choose **I answer in**. Other people do not see **Languages**. If they open its address on the web, they read "You do not have access to this."
 - **A customer** who writes to your business gets the language they chose, or the one they write in if it is on. If neither, they get your business's.
 
 ## How to
@@ -95,7 +95,7 @@ The choice is for that one chat. The chat on the web and the phone app is one, y
 
 Type `language`.
 
-**What happens next:** Taskiem says which language it uses with you now, and lists the ones that are on, such as "Languages here: English, Naija, Hausa, Yorùbá, Igbo."
+**What happens next:** Taskiem says which language it uses with you now, and lists the ones that are on, such as "Languages here: English, Pidgin, Hausa, Yorùbá, Igbo."
 
 **To undo it:** nothing changes.
 
@@ -125,14 +125,13 @@ Only an owner or an admin can. The same choice is used for the messages your cus
 
 **On the web**
 
-1. In the menu, open **Settings**, then **Secrets & settings**. Press **Voice**.
-2. Under **Hearing**, choose **Languages**.
-3. Tick a language to turn it on. One that says **Always on** is on already and cannot be turned off.
-4. Under **I answer in**, choose the language.
+1. In the menu, open **Settings**, then **Languages**. On a narrow screen, open **Secrets & settings** first.
+2. Tick a language to turn it on. One that says **Always on** is on already and cannot be turned off.
+3. Under **I answer in**, choose the language.
 
 **On the phone**
 
-1. Tap the microphone at the bottom of the screen to open its menu. Tap **Settings**, then **Languages**. If there is no microphone there, voice is not on for your business: use the web.
+1. Tap the **Chats** tab, the three dots, then **Settings**. Under **Voice**, tap **Languages**.
 2. Under **I hear**, turn on the language, unless it says **Always on**.
 3. Tap **I answer in** and choose the language.
 
@@ -149,7 +148,7 @@ You cannot do it in chat. The word `language` changes only your own.
 ### Your own language
 
 - **What it does:** sets the language Taskiem writes to you in, in this chat.
-- **Choices:** English, and any of Pidgin (Naija), Hausa, Yoruba and Igbo that are on.
+- **Choices:** English, and any of Pidgin, Hausa, Yoruba and Igbo that are on.
 - **Starts as:** the business's language, which is English unless it was changed.
 - **When you change it:** from the next message. Old messages stay as they are.
 - **Who can change it:** each person, for themselves.
@@ -162,7 +161,7 @@ You cannot do it in chat. The word `language` changes only your own.
 - **Starts as:** English only, unless a language says **Always on**.
 - **When you change it:** it works at once. If you turn a language off, the people who chose it get the business's language, and get theirs back if you turn it on again.
 - **Who can change it:** an owner or an admin.
-- **Where:** on the web, **Settings**, **Secrets & settings**, **Voice**, **Languages**. On the phone, the microphone's menu, **Settings**, **Languages**.
+- **Where:** on the web, **Settings**, **Languages**. On the phone, **Settings**, **Languages**.
 
 ### I answer in
 
@@ -171,13 +170,13 @@ You cannot do it in chat. The word `language` changes only your own.
 - **Starts as:** English.
 - **When you change it:** from the next message. Nobody is told.
 - **Who can change it:** an owner or an admin.
-- **Where:** on the web, **Settings**, **Secrets & settings**, **Voice**, **Languages**. On the phone, the microphone's menu, **Settings**, **Languages**.
+- **Where:** on the web, **Settings**, **Languages**. On the phone, **Settings**, **Languages**.
 
 ## Messages it sends
 
 Only the answers in your own chat:
 
-- "From now on I will write to you in" and the language, in that language.
+- "From now on I will write to you in" and the language, in that language. It is for that chat only: your other chats with Taskiem keep their own.
 - "(I will reply in" and the language, when Taskiem noticed what you write in.
 - "This translation is a draft that native speakers have not checked yet. Send language english to go back to English."
 

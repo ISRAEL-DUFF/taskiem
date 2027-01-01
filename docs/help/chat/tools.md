@@ -284,7 +284,7 @@ A change you make in a tool shows as a line in your chat with Taskiem. Only your
 | A tool opens but has no button to add or save | Your role may look but not change. | Ask an owner or an admin. |
 | "An owner or an admin changes what things sell for." | You opened a product and your role may not change its price. | Ask an owner or an admin. |
 | On WhatsApp the tool did not open, only a link came | Tools open on the web, not inside WhatsApp. | Tap the link and sign in. |
-| `/handover` answers "Sorry, I did not understand that." | Only a shift manager has that tool. | Ask the shift manager. |
+| `/handover` answers with a link, or says it is not something you can do here | You sent the word in place of pressing **Handover**, or your role may not hand over. | Open the link, or ask the shift manager. |
 
 ## What it does not do
 

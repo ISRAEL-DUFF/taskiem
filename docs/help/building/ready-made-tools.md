@@ -51,10 +51,10 @@ Each tool is a **workflow**, a job Taskiem does for you by itself. This page say
 
 | Tool | Its word | What a person types or presses | What it says back | Before it runs |
 | --- | --- | --- | --- | --- |
-| **Add a record from the chat** | `/add-sale` | What it was, the amount, and a note if they like | "Added to records: 45000." | Asks yes |
+| **Add a record from the chat** | `/add-sale` | What it was, the amount, and a note if they like. An amount typed last, as in `/add-sale 2 bags of rice 45000`, goes into **Amount** | "Added to records: 45000." | Asks yes |
 | **Ask for approval from the chat** | `/ask-approval` | What they need, and why | "Approved: New printer" or "Not approved: New printer" | Asks yes |
 | **Ask another system from the chat** | `/check-order` | What to ask about, such as an order number | A card with two parts of the other system's answer | Answers at once |
-| **A daily report with a button to the list** | `/sales-today` | Nothing more | A list called "Today" of the rows added today, or "Nothing yet today" | Answers at once |
+| **A daily report with a button to the list** | `/sales-today` | Nothing more | A list called "Today" of the rows added since midnight, or "Nothing yet today" | Answers at once |
 | **A list to act on from the chat** | `/open-tickets` | Nothing more, or **Mark it done** beside a row | A list called "Still open", or "Nothing is open" | The list comes at once. Marking a row asks yes |
 | **Look something up from the chat** | `/find-customer` | At least two letters of what they want | A card with the first row that matches, or "Not found" | Answers at once |
 | **Tell the team from the chat** | `/tell-team` | The message, up to 1,000 letters | "Sent to 4 people." | Asks yes |
@@ -120,7 +120,7 @@ You can add it, but the table and the time are chosen on the web.
 
 Type `publish daily report` and `publish today's list` when the drafts are ready.
 
-**What happens next:** each day at that time, the people with the role get a message such as "2 today, 6500 in all." with the button **See the list**. It comes on a day with no rows too. If you publish only one of the two, only that half works.
+**What happens next:** each day at that time, the people with the role get a message such as "2 today, ₦6,500 in all." with the button **See the list**. It comes on a day with no rows too. If you publish only one of the two, only that half works.
 
 **To undo it:** type `stop daily report` in your chat with Taskiem. The tool stays.
 

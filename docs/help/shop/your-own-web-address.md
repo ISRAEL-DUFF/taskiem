@@ -145,7 +145,7 @@ You cannot do this by typing. Use the web.
 
 ## Messages it sends
 
-If the proof is missing for over a day, owners are told "Your page stopped showing on" the domain, with what to check. It comes to the bell, and to WhatsApp or Telegram if they linked it. An owner can turn off the WhatsApp or Telegram one in **Settings**, **Notifications**, under **Setup problems**.
+If the proof is missing for over a day, owners are told "Your page stopped showing on" the domain, with what to check. It comes to the bell, and to WhatsApp or Telegram if they linked it. An owner can turn off the WhatsApp or Telegram one in **Settings**, **Notifications**, under **Things to put right**.
 
 Customers are not told anything.
 

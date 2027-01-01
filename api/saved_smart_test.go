@@ -111,6 +111,11 @@ func TestSmartos(t *testing.T) {
 		t.Fatalf("paid the one said: %v", pay)
 	}
 
+	// Staff who may only use them are told whose they are, and change none.
+	clerk := w.member(t, owner, "clerk@smart.test", "shift_manager")
+	if got := taskiemSays(t, clerk, "make @adeyemi-access main"); !strings.Contains(got, "Those are Ada Foods's saved things. Only its owners and admins change them.") {
+		t.Fatalf("staff change a business's: %q", got)
+	}
 	// Made main in words.
 	if got := taskiemSays(t, owner, "make @adeyemi-access main"); !strings.Contains(got, "Done") {
 		t.Fatalf("main: %q", got)

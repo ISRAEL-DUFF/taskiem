@@ -48,7 +48,7 @@ You must turn on the technical parts first: in the menu, under **Settings**, cho
 - **Phone:** it is not in the app. Open Taskiem in your phone's browser.
 - **Chat:** it is not in chat.
 
-On a small screen, press **Menu** at the bottom first. While the technical parts are off, you see only `prod`, and **Environments** is hidden. `dev` is still there.
+On a small screen, press **Menu** at the bottom first. While the technical parts are off, you see only `prod`, and **Environments** is hidden, unless one of them takes versions by promotion. `dev` is still there.
 
 ## Who can use it
 
@@ -129,7 +129,7 @@ You cannot do this in chat.
 ### Takes versions
 
 - **What it does:** says how a new version gets into this environment.
-- **Choices:** `when published`: each publish goes live here. `by promotion from` another environment: only a version that runs there can come here. An environment that takes them from Git says `from Git`.
+- **Choices:** `when published`: each publish goes live here. `by promotion from` another environment: only a version that runs there can come here. An environment that takes them from Git (git-led) says `from Git`. A platform-led one keeps its choices here.
 - **Starts as:** `when published`, for `dev`, `prod` and a new one.
 - **When you change it:** it says what changes, and asks first. It holds from the next publish or promotion. What runs now stays.
 - **Who can change it:** an owner or an admin sets it. Only an owner lifts it or chooses another environment.

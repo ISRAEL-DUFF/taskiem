@@ -66,6 +66,9 @@ const walletToWallet = 'Taskiem wallet to Taskiem wallet · Free · Arrives at o
 const transferOpenTitle = 'You asked for a transfer number';
 const transferOpenWords = 'Haven’t sent it? Paying from your wallet closes that number. Already sent it? Wait a minute: a transfer can take that long to show here.';
 
+/// How much more the wallet needs before a bill can be paid from it.
+String walletShort(int more) => 'Not enough in your wallet. Add ${naira(more)} to it, then pay this.';
+
 /// Said first when how it goes changed since the sheet showed it.
 const routeChangedTitle = 'How this payment goes has changed';
 const routeChangedWords = 'Check it, then confirm again.';
@@ -235,6 +238,12 @@ Future<PayBillNowResponse?> payBillFromWallet(
     } on Object {
       // The sheet shows no balance.
     }
+  }
+  // Read, and less than it takes: it would only be refused after the PIN.
+  final needs = b.dueKobo + (route.route == 'wallet' ? 0 : (route.feeKobo ?? 0));
+  if (balance != null && balance < needs) {
+    showTkToastOn(over, walletShort(needs - balance), error: true);
+    return null;
   }
   final transferOpen = const ['open', 'asking'].contains(b.transfer?.state);
   final title = 'Pay ${naira(b.dueKobo)} to ${b.supplierName}';

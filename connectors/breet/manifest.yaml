@@ -6,7 +6,7 @@ manifest: connector/v1
 id: breet
 version: 1.0.0
 name: Breet
-description: Crypto deposit addresses, auto-settlement, crypto and bank withdrawals, and trade and withdrawal events on Breet.
+description: "Take crypto payments into your own addresses, have them settled, withdraw to a bank or a crypto address, and hear of each, on Breet."
 category: payments
 kind: rail
 regions: [NG, GH]
@@ -248,6 +248,7 @@ triggers:
   # The integration has one webhook URL, which receives every event.
   event:
     type: webhook
+    title: "Trades and withdrawals"
     verify: { scheme: header_secret, header: x-webhook-secret, secret_field: webhook_secret }
     events: [trade.pending, trade.completed, trade.flagged, trade.deleted, trade.address.created,
              withdrawal.pending, withdrawal.processing, withdrawal.completed, withdrawal.reversed, withdrawal.rejected]

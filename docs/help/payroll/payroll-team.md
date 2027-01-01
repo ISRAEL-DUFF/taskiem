@@ -77,7 +77,7 @@ Type `payroll team`. The chat gives names only, never the pay.
 
 ### Change somebody's pay
 
-If the pay is split into basic, housing and transport, the web's form shows the three parts. Change them too when you change the pay. Together they cannot be more than the monthly pay. The web's form also has **Pension is taken from this pay**. On the phone and in chat you change the total only: the parts and the pension stay as they were.
+If the pay is split into basic, housing and transport, the web's form shows the three parts. Change them too when you change the pay. Together they cannot be more than the monthly pay. The web's form also has **Pension is taken from this pay**. On the phone and in chat you change the total only: the parts and the pension stay as they were. The phone's form says that names, parts and pension are changed on the web.
 
 **On the web**
 
@@ -178,7 +178,7 @@ Type `end Musa's employment` or `remove Musa from payroll`, then press **Yes**.
 ## Messages it sends
 
 - **To the person, when you change their pay, name or department, or end their employment:** Taskiem sends nothing. Tell them yourself.
-- **To the owners, when somebody linked to Payrolla is removed from your staff in Taskiem:** "Still in Payrolla", asking if you want to end their employment there too. It comes in the bell on the web, and on their linked WhatsApp or Telegram, or else by email. The chat and the email can be turned off under **Setup problems**, on the web in **Settings**, **Notifications**. It ends nothing by itself. Its link opens **End employment** for that person.
+- **To the owners, when somebody linked to Payrolla is removed from your staff in Taskiem:** "Still in Payrolla", asking if you want to end their employment there too. It comes in the bell on the web, and on their linked WhatsApp or Telegram, or else by email. The chat and the email can be turned off under **Things to put right**, on the web in **Settings**, **Notifications**. It ends nothing by itself. Its link opens **End employment** for that person.
 
 WhatsApp, Telegram and email may not be on yet for every business.
 
@@ -186,7 +186,8 @@ WhatsApp, Telegram and email may not be on yet for every business.
 
 | What it says | What to do |
 | --- | --- |
-| "Give their monthly pay." | Type an amount in naira. Over ₦100,000,000 gives this message too |
+| "Give their monthly pay." | Type an amount in naira |
+| "The monthly pay can be ₦100,000,000 at most." | Type a smaller amount |
 | "That amount doesn't look right. Say it like: 100k, or ₦100,000." | Write the amount again in chat, up to ₦100,000,000 |
 | "Say when the new pay starts, like: from january, or from 1 january." | Use a month or a day with its month |
 | "There's no one called Ngozi in Payrolla." | Type `payroll team` and use the name you see |
@@ -206,7 +207,7 @@ Nothing on the form has changed yet, or an amount is not right.
 
 ### Somebody on the payroll is also under Staff not in Payrolla
 
-They are not linked. Do not add them again. Link them under **Staff in Payrolla**.
+They are not linked. Do not add them again. Link them under **Staff in Payrolla**. When Taskiem finds one person on the payroll with the same email, phone or name, it says "Looks like" and the name. If the email or the phone is the same, there is no **Add to payroll** beside them.
 
 ## What it does not do
 

@@ -754,6 +754,11 @@ void main() {
     expect(find.text('Delivered'), findsWidgets);
     await t.tap(find.bySemanticsLabel('Paid in cash'));
     await settle(t);
+    // Asked first: it is recorded as money out.
+    expect(find.text('Did you pay Bayo in cash?'), findsOneWidget);
+    expect(r.sent, isEmpty);
+    await t.tap(find.text('Yes, paid in cash'));
+    await settle(t);
     expect(r.sent.single, 'POST /v1/storefront/orders/OR-5K2Q/confirm {"how":"cash"}');
     await t.pump(const Duration(seconds: 5));
   });

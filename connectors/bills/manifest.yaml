@@ -7,6 +7,7 @@ manifest: connector/v1
 id: bills
 version: 1.0.0
 name: Bills
+description: "Your bills from linked suppliers. Records that a bill was paid, refused or not approved."
 category: other
 regions: [NG]
 auth:

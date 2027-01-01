@@ -80,7 +80,7 @@ Taskiem sends the message at once. Check the number first: whoever has that What
 1. On WhatsApp or in your Taskiem chat, write `add`, the name, the number, `as` and the role: `add Tunde 0803 123 4567 as cashier`. `invite +2348031234567 as viewer` works too, without a name.
 2. Taskiem asks "Invite Tunde (+2348031234567) to Ada's Kitchen as cashier?" Tap **Yes**.
 
-If you leave the role out, as in `add Tunde 0803 123 4567 to my staff`, Taskiem asks what they will do. Always write the number: `add Tunde as cashier` alone does not work. On Telegram and Slack it goes another way: see the tasks for them on this page.
+If you leave the role out, as in `add Tunde 0803 123 4567 to my staff`, Taskiem asks what they will do. Always write the number: to `add Tunde as cashier` alone, Taskiem answers by asking for it. On Telegram and Slack it goes another way: see the tasks for them on this page.
 
 **What happens next:** you see "Invitation sent to Tunde". Their name shows under **Waiting to join** until they answer. When they join, everybody who can add staff is told: "Tunde joined Ada's Kitchen". The invitation works for 7 days.
 
@@ -127,7 +127,9 @@ You cannot do this on the Taskiem app.
 
 A person in your Slack workspace who is not in your business can also ask. They tap **Ask to join** in Slack. Every owner gets a message on their linked Slack, WhatsApp and Telegram, with **Viewer**, **Operator** and **Decline**. If an owner taps a role, the person gets an invitation and must still tap **Join**. If you tap **Decline**, they are told "The owners of Ada's Kitchen did not let you in this time."
 
-**To undo it:** a Slack invitation cannot be cancelled. If they have joined, remove them.
+While you wait, they show on the web and the phone under **Waiting to join**.
+
+**To undo it:** press **Cancel** beside them under **Waiting to join**. If they have joined, remove them.
 
 ### Send the invitation again
 
@@ -145,7 +147,7 @@ A person in your Slack workspace who is not in your business can also ask. They 
 
 There is no word for this. Use the web or the phone.
 
-**What happens next:** you see "Sent again to Tunde". The 7 days start again. You must wait 5 minutes between one sending and the next. An invitation by Telegram has no **Send again**, because you sent the link yourself: cancel it and invite them again for a new link.
+**What happens next:** you see "Sent again to Tunde". The 7 days start again. You must wait 5 minutes between one sending and the next. An invitation by Telegram or in Slack has no **Send again**: cancel it and invite them again.
 
 **To undo it:** cancel the invitation.
 
@@ -188,7 +190,7 @@ You cannot answer it in the Taskiem app. Answer it in WhatsApp.
 
 If your invitation came as a Telegram link, open it, tap **Join**, then **Yes** if it asks, then **Share my number**.
 
-**What happens next:** you read "You are in Ada's Kitchen. Send help to see what you can do here." You can start in the same chat. Your WhatsApp is now joined to your Taskiem account. If you already used Taskiem from this number, you keep that account, and the new business is added to it. Your chat then works in the new business: send `switch` and a name to go back to the other one.
+**What happens next:** you read "You are in Ada's Kitchen. Send help to see what you can do here." You can start in the same chat. If you already work in another business on Taskiem, the chat now works for the new one, and says how to go back: until you do, `in` clocks you in at the new one. Your WhatsApp is now joined to your Taskiem account. If you already used Taskiem from this number, you keep that account, and the new business is added to it. Your chat then works in the new business: send `switch` and a name to go back to the other one.
 
 To open Taskiem on the web, send `sign in` in the chat. For the phone app, sign in with this number.
 
@@ -267,12 +269,13 @@ Nobody is told when an invitation runs out, or when you cancel one. One that ran
 | "ran out" beside a name under **Waiting to join** | 7 days passed with no answer. | Press **Send again**, or add them again. |
 | The name is gone from **Waiting to join**, and is not under **Your staff** | They said no, somebody cancelled it, or it ran out more than two weeks ago. If they said no, you got a message. | Ask them, then add them again. |
 | "Give their name.", "give their name (up to 80 letters)" | The name is empty, too long, or has a web address or a sign in it. | Type a plain name. |
-| "Give their mobile number, like 0803 123 4567.", or "0803 is not a mobile number Taskiem can reach (like 0803 123 4567)" | The number is not complete. | Type the whole number. |
-| "you cannot grant approver: it carries approval.decide, which you do not hold", or in chat "You cannot give the approver role: it can do things you cannot." | The role can do something your role cannot. | Ask an owner to add this person. |
+| "Give their mobile number, like 0803 123 4567.", or "0803 is not a mobile number Taskiem can reach (like 0803 123 4567)" | The number is not complete, or is not a mobile, such as 01 333 4444. | Type the whole mobile number. |
+| "that number was sent an invitation a few minutes ago; wait a little before sending another" | You sent several to the same number in 5 minutes. Adding the same person again in that time sends nothing new. | Wait 5 minutes. |
+| "you cannot give or take away the role approver: it can do what you may not:" and what it can do, or in chat "You cannot give the approver role: it can do things you cannot." | The role can do something your role cannot. | Ask an owner to add this person. |
 | "only an owner can make someone an owner" | You are an admin. | Ask an owner. |
 | "there is no role called chef" | You wrote a role that does not exist. | Choose a role from the list, or make one first. |
 | "To invite someone, send: invite +2348012345678 as viewer." | Taskiem could not read your message. | Write the number, `as` and the role. |
-| "No data table matches..." | You wrote `add` with no phone number. | Add the number. |
+| "What is Tunde's phone number?" | You wrote `add` with no phone number. | Send it as the message shows, with the number. |
 | "The invitation could not be sent just now. Try again later, or invite them on the web." | The message did not go from chat. | On WhatsApp or in the Taskiem chat it is saved: look under **Waiting to join** and press **Send again** later. |
 | You cannot see **Staff** | Only an owner or an admin has it. | Ask an owner. |
 

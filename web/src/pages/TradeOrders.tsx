@@ -168,6 +168,7 @@ export function TradeOrdersPage({ openId, changed = 0 }: { openId?: string; chan
   const parents = sizeParents(useOwnItems().data ?? []);
   const [drafting, setDrafting] = useState(false);
   const orders = list.data?.orders;
+  const { can } = useAuth();
   const [params] = useSearchParams();
   const rider = !!orders && allDeliveries(orders);
   useVoicePlace(rider ? "deliveries" : null);
@@ -205,13 +206,15 @@ export function TradeOrdersPage({ openId, changed = 0 }: { openId?: string; chan
         title="Orders from linked businesses"
         description="Purchase orders businesses you are linked with on Taskiem sent you. What you do here reaches their order at once."
         actions={
-          <button
-            type="button"
-            className="primary"
-            onClick={() => setDrafting(true)}
-          >
-            Draft an order for them
-          </button>
+          can("storefront.manage") && (
+            <button
+              type="button"
+              className="primary"
+              onClick={() => setDrafting(true)}
+            >
+              Draft an order for them
+            </button>
+          )
         }
       />
       <ErrorBox error={list.error} />
@@ -309,7 +312,7 @@ export function TradeOrderPage({ id: of, moved = 0, onChanged }: { /** Beside th
                 <dd>
                   {o.invoice_id
                     ? "Yes"
-                    : o.invoice_at === "accepted"
+                    : o.pay || o.invoice_at === "accepted"
                       ? "When accepted"
                       : "When received"}
                 </dd>
@@ -490,7 +493,7 @@ type SellerStep =
 function SellerActions({ o, prices, onDone }: { o: TradeOrder; prices: boolean; onDone: () => void }) {
   const can = stepsFor(o, prices);
   const act = useAction();
-  const [open, setOpen] = useState<"change" | "decline" | "delivered">();
+  const [open, setOpen] = useState<"change" | "decline" | "delivered" | "cancel">();
   const [note, setNote] = useState("");
   // Each dialog's form is filled as it opens, from the order as it is then.
   const [lines, setLines] = useState<{ quantity: string; price: string }[]>([]);
@@ -605,14 +608,7 @@ function SellerActions({ o, prices, onDone }: { o: TradeOrder; prices: boolean; 
             type="button"
             className="danger"
             disabled={act.busy}
-            onClick={() =>
-              confirm(
-                o.pay?.paid_at
-                  ? `Cancel and refund ${o.reference}? ${o.buyer_name} paid ${naira(o.total_kobo)} for it. The money goes back to them from your wallet.`
-                  : `Cancel ${o.reference} for ${o.buyer_name}?`,
-              ) &&
-              void step("cancel", undefined, `${o.reference} cancelled`)
-            }
+            onClick={() => (setNote(""), setOpen("cancel"))}
           >
             {o.pay?.paid_at ? "Cancel and refund" : "Cancel the order"}
           </button>
@@ -621,7 +617,7 @@ function SellerActions({ o, prices, onDone }: { o: TradeOrder; prices: boolean; 
           <button
             type="button"
             className="danger"
-            onClick={() => setOpen("decline")}
+            onClick={() => (setNote(""), setOpen("decline"))}
           >
             Decline
           </button>
@@ -721,6 +717,50 @@ function SellerActions({ o, prices, onDone }: { o: TradeOrder; prices: boolean; 
           >
             Decline the order
           </button>
+        </Modal>
+      )}
+      {open === "cancel" && (
+        <Modal
+          title={
+            o.pay?.paid_at
+              ? `Cancel and refund ${o.reference}?`
+              : `Cancel ${o.reference} for ${o.buyer_name}?`
+          }
+          onClose={close}
+        >
+          <p className="hint">
+            {o.pay?.paid_at
+              ? `${o.buyer_name} paid ${naira(o.total_kobo)} for it. The money goes back to them from your wallet.`
+              : "It cannot be undone."}
+          </p>
+          <Field label="Why (optional, they are told)">
+            <VoiceTextarea
+              rows={3}
+              maxLength={500}
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+            />
+          </Field>
+          <ErrorBox error={act.error} />
+          <div className="row-actions">
+            <button
+              type="button"
+              className="danger"
+              disabled={act.busy || note.length > 500}
+              onClick={() =>
+                void step(
+                  "cancel",
+                  { note: note.trim() },
+                  `${o.reference} cancelled`,
+                )
+              }
+            >
+              {o.pay?.paid_at ? "Cancel and refund it" : "Cancel it"}
+            </button>
+            <button type="button" onClick={close}>
+              Keep it
+            </button>
+          </div>
         </Modal>
       )}
       {open === "delivered" && (
@@ -856,11 +896,18 @@ function DraftOrder({
     /^\d+$/.test(v.trim()) ? Number(v.trim()) : NaN;
   const setLine = (i: number, p: Partial<(typeof lines)[number]>) =>
     setLines(lines.map((x, j) => (j === i ? { ...x, ...p } : x)));
+  const unpriced = (id: string) =>
+    !!id && !own.find((it) => it.id === id)?.price_kobo;
   const body = {
     link: link || buyers[0]?.id,
     lines: lines.map((l) =>
       l.item_id
-        ? { item_id: l.item_id, quantity: whole(l.quantity) }
+        ? {
+            item_id: l.item_id,
+            quantity: whole(l.quantity),
+            // One of ours with no price of its own is given one here.
+            ...(unpriced(l.item_id) && { price_kobo: toKobo(l.price) ?? 0 }),
+          }
         : {
             item: l.item.trim(),
             quantity: whole(l.quantity),
@@ -923,22 +970,22 @@ function DraftOrder({
                 </Field>
               )}
               {!l.item_id && (
-                <>
-                  <Field label="What it is">
-                    <input
-                      maxLength={120}
-                      value={l.item}
-                      onChange={(e) => setLine(i, { item: e.target.value })}
-                    />
-                  </Field>
-                  <Field label="Price each (₦)">
-                    <input
-                      inputMode="decimal"
-                      value={l.price}
-                      onChange={(e) => setLine(i, { price: e.target.value })}
-                    />
-                  </Field>
-                </>
+                <Field label="What it is">
+                  <input
+                    maxLength={120}
+                    value={l.item}
+                    onChange={(e) => setLine(i, { item: e.target.value })}
+                  />
+                </Field>
+              )}
+              {(!l.item_id || unpriced(l.item_id)) && (
+                <Field label="Price each (₦)">
+                  <input
+                    inputMode="decimal"
+                    value={l.price}
+                    onChange={(e) => setLine(i, { price: e.target.value })}
+                  />
+                </Field>
               )}
               <Field label="How many">
                 <input

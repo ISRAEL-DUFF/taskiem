@@ -168,7 +168,7 @@ function BellPanel({ approvals, onClose }: { approvals: number; onClose: () => v
             </Link>
           </section>
         )}
-        {list && list.length === 0 && approvals === 0 && <p className="hint">Nothing new. Failed runs, setup problems and your runs that finish show here.</p>}
+        {list && list.length === 0 && approvals === 0 && <p className="hint">Nothing new. Automatic jobs that fail or finish, and things to put right, show here.</p>}
         {today.length > 0 && (
           <section aria-label="Today">
             <h3>Today</h3>

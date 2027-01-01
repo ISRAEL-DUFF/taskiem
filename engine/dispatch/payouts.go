@@ -337,22 +337,30 @@ type Result struct {
 // not approved (cancel), leaves their deliveries to be paid next time.
 // The bank's name for an account is kept.
 func (d *Dispatch) FinishBatch(ctx context.Context, tenant, batch uuid.UUID, results []Result, cancel bool) (paid, failed int, err error) {
+	type told struct {
+		rider     uuid.UUID
+		net, owed int64
+	}
+	var tell []told
 	err = d.tx(ctx, tenant, func(tx pgx.Tx) error {
 		by := map[uuid.UUID]Result{}
 		for _, r := range results {
 			by[r.PayoutID] = r
 		}
-		rows, err := tx.Query(ctx, `SELECT id, rider_id, owed_kobo FROM rider_payouts WHERE tenant_id = $1 AND batch_id = $2 AND status = 'pending' FOR UPDATE`, tenant, batch)
+		rows, err := tx.Query(ctx, `SELECT id, rider_id, owed_kobo, net_kobo, delivery_id IS NOT NULL AND EXISTS (SELECT 1 FROM riders r WHERE r.id = rider_id AND r.tenant_id = $1 AND r.link_id IS NOT NULL)
+			FROM rider_payouts WHERE tenant_id = $1 AND batch_id = $2 AND status = 'pending' FOR UPDATE`, tenant, batch)
 		if err != nil {
 			return err
 		}
 		type open struct {
 			id, rider uuid.UUID
-			owed      int64
+			owed, net int64
+			// carded: a linked rider's one fee, whose paid card says it.
+			carded bool
 		}
 		list, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (open, error) {
 			var o open
-			return o, r.Scan(&o.id, &o.rider, &o.owed)
+			return o, r.Scan(&o.id, &o.rider, &o.owed, &o.net, &o.carded)
 		})
 		if err != nil {
 			return err
@@ -391,6 +399,9 @@ func (d *Dispatch) FinishBatch(ctx context.Context, tenant, batch uuid.UUID, res
 					}
 				}
 				paid++
+				if o.net > 0 && !o.carded {
+					tell = append(tell, told{o.rider, o.net, o.owed})
+				}
 			case "failed", "cancelled":
 				if _, err := tx.Exec(ctx, `UPDATE rider_payouts SET status = $2, settled_at = now() WHERE id = $1`, o.id, status); err != nil {
 					return err
@@ -407,6 +418,11 @@ func (d *Dispatch) FinishBatch(ctx context.Context, tenant, batch uuid.UUID, res
 		}
 		return audit(ctx, tx, tenant, "dispatch.payouts_finished", batch.String(), map[string]any{"paid": paid, "failed": failed, "cancelled": cancel})
 	})
+	if err == nil && d.RiderPaid != nil {
+		for _, t := range tell {
+			d.RiderPaid(context.WithoutCancel(ctx), tenant, t.rider, t.net, t.owed)
+		}
+	}
 	return paid, failed, err
 }
 
@@ -439,7 +455,7 @@ func (d *Dispatch) MarkNotPaidTx(ctx context.Context, tx pgx.Tx, tenant, payout 
 		}
 		switch state {
 		case "queued", "running", "waiting", "needs_reconciliation":
-			return fmt.Errorf("%w: the payout is still running and may yet pay; wait for it to finish, or stop its run first", ErrMove)
+			return fmt.Errorf("%w: this payout may still be paid. If it waits in Approvals, press Reject there and it is stopped; if it was approved, wait for it to finish", ErrMove)
 		}
 	}
 	if payment != nil {

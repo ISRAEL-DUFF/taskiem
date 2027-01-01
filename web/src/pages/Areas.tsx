@@ -96,7 +96,7 @@ export function Areas() {
                 }
               >
                 {r.area === "schools" ? (
-                  <Link className="button small" to="/settings">
+                  <Link className="button small" to="/settings/schools">
                     {owner ? "Set up Schools" : "See Schools"}
                   </Link>
                 ) : owner ? (

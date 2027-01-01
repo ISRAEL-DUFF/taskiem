@@ -21,6 +21,7 @@ import { suggest, type Suggestion } from "../lib/mentions";
 import { refSuggestion, type ChatRef } from "../lib/refs";
 import { foundSuggestion, type Found } from "../lib/found";
 import { savedIcon } from "../lib/saved";
+import { areaOn } from "../lib/areas";
 import { Item, Items, PageHeader } from "../ui";
 import { ActionForm, menuIcon, useActionRun, useCatalogue, type ChatAction, type ChatTopic } from "./ChatMenu";
 
@@ -48,6 +49,12 @@ const SERVER: Partial<Record<Kind, string>> = {
 /** All asks each of these on its own, so one kind's many never crowd out
  * another's few (services and saved things have no date to come first by). */
 const ALL = ["invoice,bill,order,purchase,customer", "service", "saved"];
+
+const PAGES: Suggestion[] = [
+  { kind: "item", id: "/money/wallet", name: "Wallet", sub: "Balance, account number, add money, send", words: "balance account number add money fund send statement" },
+  { kind: "item", id: "/money", name: "Money", sub: "Money in and out, invoices, bills, fees", words: "money in out net kept period leaks match invoices bills bank statement cash expenses fees labels riders channel" },
+  { kind: "item", id: "/money/transactions", name: "Transactions", sub: "Every payment in and out: search, filter, export", words: "payments history statement export money in out" },
+];
 
 interface StockItem {
   id: string;
@@ -124,7 +131,7 @@ export function useSearchActions() {
 
 /** The box and what it finds. `onOpened` hears that a thing found was opened. */
 export function SearchEverything({ onAction, error, onOpened }: { onAction: (a: ChatAction) => void; error?: string; onOpened?: () => void }) {
-  const { can } = useAuth();
+  const { can, me } = useAuth();
   const [q, setQ] = useState("");
   const [kind, setKind] = useState<Kind>("all");
   const [shown, setShown] = useState<Record<string, number>>({});
@@ -191,13 +198,16 @@ export function SearchEverything({ onAction, error, onOpened }: { onAction: (a: 
   const actions: { s: Suggestion; a: ChatAction; t: ChatTopic }[] = [];
   if (words && topics) {
     const all = topics.flatMap((t) =>
-      t.actions.map((a) => ({ s: { kind: "item", id: a.id, name: a.title, sub: a.line, category: t.name, words: a.shortcut } as Suggestion, a, t })),
+      t.actions.map((a) => ({ s: { kind: "item", id: a.id, name: a.title, sub: a.line, category: t.name, words: `${a.shortcut ?? ""} ${a.tool ?? ""}` } as Suggestion, a, t })),
     );
     for (const s of suggest(all.map((x) => x.s), words, null)) {
       const x = all.find((y) => y.s === s);
       if (x) actions.push(x);
     }
   }
+  // The app's own pages people look for by name, for those who see the
+  // money (as on the phone, search_everywhere.dart).
+  const pages = words && can("invoice.read") && areaOn(me?.areas, "money") ? suggest(PAGES, words, null) : [];
   const chatRows = words
     ? suggest(
         chats.filter((c) => c.state === "active").map((c) => ({ kind: "business", id: c.link, name: c.name, sub: "Linked business" }) as Suggestion),
@@ -232,15 +242,15 @@ export function SearchEverything({ onAction, error, onOpened }: { onAction: (a: 
   const saved = others("saved");
 
   const on = (k: Kind) => kind === "all" || kind === k;
-  const n = (k: Kind) => shown[k] ?? (kind === "all" ? 3 : 8);
-  const group = (k: Kind, title: string, count: number, rows: React.ReactNode[]) =>
+  const n = (k: Kind | "page") => shown[k] ?? (kind === "all" ? 3 : 8);
+  const group = (k: Kind | "page", title: string, count: number, rows: React.ReactNode[]) =>
     count > 0 && (
       <section key={k} className="search-group" aria-labelledby={`search-${k}`} data-testid={`search-${k}`}>
         <h2 id={`search-${k}`}>{title}</h2>
         <Items label={title}>{rows.slice(0, n(k))}</Items>
-        {(count > n(k) || (kind !== "all" && !!SERVER[k] && !!fresh?.cursor)) && (
+        {(count > n(k) || (k !== "page" && kind !== "all" && !!SERVER[k] && !!fresh?.cursor)) && (
           <div className="search-more">
-            <button type="button" className="secondary" onClick={() => more(k)} aria-label={`Show more ${title}`}>
+            <button type="button" className="secondary" onClick={() => k !== "page" && more(k)} aria-label={`Show more ${title}`}>
               Show more
             </button>
           </div>
@@ -248,7 +258,7 @@ export function SearchEverything({ onAction, error, onOpened }: { onAction: (a: 
       </section>
     );
   const item = (s: Suggestion, icon: string) => (
-    <Item key={`${s.kind}:${s.id}`} to={pathOf(s)} icon={icon} title={s.name} sub={s.sub} />
+    <Item key={`${s.kind}:${s.id}`} to={pathOf(s)} icon={icon} title={s.name} sub={[s.badge, s.sub].filter(Boolean).join(" · ")} />
   );
   const groups = words
     ? [
@@ -286,6 +296,7 @@ export function SearchEverything({ onAction, error, onOpened }: { onAction: (a: 
         on("invoice") && group("invoice", "Invoices and bills", refs(["invoice", "bill"]).length, refs(["invoice", "bill"]).map((s) => item(s, "invoices"))),
         on("order") && group("order", "Orders", refs(["order", "purchase"]).length, refs(["order", "purchase"]).map((s) => item(s, "orders"))),
         on("customer") && group("customer", "Customers", refs(["customer"]).length, refs(["customer"]).map((s) => item(s, "members"))),
+        kind === "all" && group("page", "Pages", pages.length, pages.map((s) => <Item key={s.id} to={s.id} icon={s.id === "/money/wallet" ? "bank" : "money"} title={s.name} sub={s.sub} />)),
         on("saved") && group("saved", "Saved", saved.length, saved.map((s) => item(s, savedIcon(s.savedKind)))),
       ].filter(Boolean)
     : [];

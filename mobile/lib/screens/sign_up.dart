@@ -18,7 +18,7 @@ import 'terms.dart' show termsChanged;
 /// and its row's shorter words and icon (as drawn).
 const signupKinds = <({String id, String label, String short, String icon})>[
   (id: 'shop', label: 'I sell things', short: 'I sell things', icon: 'b-bag'),
-  (id: 'service', label: 'I bill customers for a service', short: 'I bill for a service', icon: 'b-receipt'),
+  (id: 'service', label: 'I bill customers for a service', short: 'I bill customers for a service', icon: 'b-receipt'),
   (id: 'delivery', label: 'I deliver for businesses', short: 'I deliver for businesses', icon: 'b-bike'),
   (id: 'school', label: 'I run a school', short: 'I run a school', icon: 'schools'),
   (id: 'workflows', label: 'Just workflows for now', short: 'Just workflows', icon: 'b-route'),

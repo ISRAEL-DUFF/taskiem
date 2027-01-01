@@ -16,6 +16,7 @@ import 'package:taskiem/api/api.g.dart';
 import 'package:taskiem/api/transport.dart';
 import 'package:taskiem/app/auth.dart';
 import 'package:taskiem/app/session.dart';
+import 'package:taskiem/chat/invoices_page.dart' show shortDayToday;
 import 'package:taskiem/chat/live.dart';
 import 'package:taskiem/chat/payroll_page.dart';
 import 'package:taskiem/chat/payroll_run.dart';
@@ -217,7 +218,10 @@ void _stand(_Api api, _State s) {
 }
 
 void main() {
-  setUpAll(loadFonts);
+  setUpAll(() {
+    shortDayToday = () => DateTime.utc(2026, 12, 1);
+    return loadFonts();
+  });
 
   Future<void> settle(WidgetTester t) async {
     for (var i = 0; i < 8; i++) {
@@ -402,6 +406,32 @@ void main() {
     await settle(t);
     expect(find.text(naira(lines.first.netKobo)), findsOneWidget);
     expect(find.textContaining('to 1 person, of '), findsOneWidget);
+  });
+
+  testWidgets('pay the bank sent back: what to do next; Reject asks for the link before the note', (t) async {
+    phone(t);
+    final api = _Api();
+    final s = _State();
+    _stand(api, s);
+    api.routes['GET /v1/payroll/runs/$_run'] = (_) => {
+      ..._view(s),
+      'may': {'prepare': false, 'approve': true, 'linked': false, 'reconnect': false},
+      'payment': {
+        'status': 'PARTIALLY_COMPLETED', 'words': 'Partly paid', 'tone': 'warn', 'total_kobo': 1, 'paid': 2, 'failed': 0, 'returned': 1, 'pending': 0, //
+        'short_by_kobo': 0, 'may_pay_now': false, 'may_retry': false, 'may_payslips': false, 'cannot_pay': false,
+      },
+    };
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: PayrollRunPage(auth: api.auth(), run: _run)));
+    await settle(t);
+    expect(find.text('The bank sent 1 payment back'), findsOneWidget);
+    expect(find.text('Taskiem can’t send it again. Check their account under Team, and ask Payrolla how to pay them.'), findsOneWidget);
+    await snap(t, 'payroll-run-returned');
+    await t.ensureVisible(find.text('Reject'));
+    await t.tap(find.text('Reject'));
+    await settle(t);
+    expect(find.byKey(const ValueKey('payroll-reject-note')), findsNothing);
+    expect(find.text('Link my Payrolla account'), findsWidgets);
+    await snap(t, 'payroll-reject-link-first');
   });
 
   testWidgets('reject with a note; the preparer refused in words; the card in the chat', (t) async {

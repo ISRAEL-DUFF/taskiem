@@ -12,6 +12,7 @@ func TestReadPayWords(t *testing.T) {
 		{"send 45k to @chidi for a delivery", payCommand{AmountKobo: 4500000, Payee: "chidi", Purpose: "delivery", For: "a delivery"}},
 		{"pay @chidi 45,000 for wages", payCommand{AmountKobo: 4500000, Payee: "chidi", Purpose: "wages", For: "wages"}},
 		{"send 45k to @chidi for a delivery: rice to Ikeja", payCommand{AmountKobo: 4500000, Payee: "chidi", Purpose: "delivery", Note: "rice to Ikeja", For: "a delivery: rice to Ikeja"}},
+		{"send @chidi 5k", payCommand{AmountKobo: 500000, Payee: "chidi", Purpose: "other"}},
 		{"send 2000 to chidi", payCommand{AmountKobo: 200000, Payee: "chidi", Purpose: "other", Said: "chidi"}},
 		{"transfer 45k to 0123456789 gtbank for stock bought", payCommand{AmountKobo: 4500000, AccountNumber: "0123456789", BankName: "Guaranty Trust Bank", BankWords: "gtbank", Purpose: "stock", For: "stock bought"}},
 		{"send 5k to 0123 456 789 first bank for the generator", payCommand{AmountKobo: 500000, AccountNumber: "0123456789", BankName: "First Bank of Nigeria", BankWords: "first bank", Purpose: "other", PurposeNote: "the generator", For: "the generator"}},
@@ -32,7 +33,7 @@ func TestReadPayWords(t *testing.T) {
 		}
 	}
 	for _, in := range []string{
-		"send invoice to Ada 5000", "send 2 bags to Ada Obi", "pay TK-A1B2C3", "transfer stock to the shop",
+		"send invoice to Ada 5000", "send @chidi the invoice", "send @chidi 500 airtime", "send 2 bags to Ada Obi", "pay TK-A1B2C3", "transfer stock to the shop",
 		"send 5k to 01234 for rice", "pay @chidi", "pay salaries", "pay light bill", "pay electricity 5k for meter 45012345678", "pay rent 50k", "pay dstv 8k", "pay the staff 30k",
 	} {
 		if got, ok := readPayWords(in); ok {

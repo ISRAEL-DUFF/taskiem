@@ -185,7 +185,7 @@ class Recorder {
 }
 
 /// VoiceNote.tsx MAX_VOICE_SECONDS, HOLD_MS, SLIDE_CANCEL_PX.
-const _maxVoice = 600;
+const _maxVoice = 300;
 const _hold = Duration(milliseconds: 400);
 const _slideCancel = 80.0;
 

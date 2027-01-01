@@ -128,7 +128,8 @@ function count(n: number, one: string, many = `${one}s`): string {
 /** The plan in one sentence. */
 export function planSummary(p: Pick<AccountPlan, "to_issue" | "already_issued" | "active" | "later" | "cannot" | "issuer">): string {
   const parts: string[] = [];
-  if (p.to_issue === 0) parts.push(`Every student who can have an account number on ${p.issuer.rail} has one or is waiting.`);
+  if (p.to_issue === 0 && p.already_issued === 0 && p.cannot.length > 0) parts.push(`No student can have an account number on ${p.issuer.rail} yet.`);
+  else if (p.to_issue === 0) parts.push(`Every student who can have an account number on ${p.issuer.rail} has one or is waiting.`);
   else parts.push(`This issues ${count(p.to_issue, "account number")} on ${p.issuer.rail} (${p.issuer.connection}).`);
   if (p.already_issued > 0) parts.push(`${count(p.already_issued, "student")} of ${p.active.toLocaleString("en-NG")} already ${p.already_issued === 1 ? "has one" : "have one"}.`);
   if (p.later > 0) parts.push(`${count(p.later, "more student")} can be issued by the next batch (at most 500 at a time).`);

@@ -437,6 +437,13 @@ func TestPushQueue(t *testing.T) {
 	if err := admin.QueryRow(ctx, `SELECT taskiem_push_kind('reaction', 'react:pair:👍', '/chat?with=abc')`).Scan(&kind); err != nil || kind != "business" {
 		t.Errorf("a reaction: %q %v", kind, err)
 	}
+	// A task or a delivery given to somebody reaches their phone: it is not
+	// an alert, which starts off for staff.
+	for _, group := range []string{"task:1", "desk:1"} {
+		if err := admin.QueryRow(ctx, `SELECT taskiem_push_kind('setup', $1, '/tasks')`, group).Scan(&kind); err != nil || kind != "orders" {
+			t.Errorf("%s: %q %v", group, kind, err)
+		}
+	}
 	user := uuid.New()
 	q := push.Queued{Kind: push.KindBusiness, Title: "Dangote", Body: "first", Link: "/chat?with=abc", Tag: "abc"}
 	in := func(f func(tx pgx.Tx) error) {

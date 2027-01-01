@@ -483,6 +483,26 @@ void main() {
     await drain(t);
   });
 
+  testWidgets('the holder takes out what somebody else put in, asked first; anyone else cannot', (t) async {
+    phone(t, 1300);
+    final api = Api();
+    api.routes['GET /v1/me/baskets/b1'] = (_) => basketJson();
+    api.routes['DELETE /v1/me/baskets/b1/lines/l2'] = (_) => basketJson(youHold: false);
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: BasketScreen(auth: api.auth(), id: 'b1', every: const Duration(hours: 1))));
+    await settle(t);
+    expect(find.text('Take out Jollof rice'), findsNothing, reason: 'your own: in your items');
+    await press(t, find.text('Take out Chapman'));
+    expect(find.text('Take out 2 × Chapman?'), findsOneWidget);
+    await press(t, find.text('Keep it'));
+    expect(api.sent('DELETE', '/v1/me/baskets/b1/lines/l2'), isEmpty);
+    await press(t, find.text('Take out Chapman'));
+    await press(t, find.text('Take it out'));
+    expect(api.sent('DELETE', '/v1/me/baskets/b1/lines/l2'), hasLength(1));
+    await settle(t);
+    expect(find.text('Take out Chapman'), findsNothing, reason: 'not the holder');
+    await drain(t);
+  });
+
   testWidgets('handing it on, and cancelling it, are asked first', (t) async {
     phone(t, 1300);
     final api = Api();

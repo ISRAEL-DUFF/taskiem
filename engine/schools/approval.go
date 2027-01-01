@@ -242,6 +242,22 @@ func tellReady(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, f sheetFor, bef
 		Link:  classLink(f.term.ID, f.class.ClassID), Group: "results_ready:" + f.term.ID.String() + ":" + f.class.ClassID.String()})
 }
 
+// tellNotReady tells those told that a class was ready to check, but
+// whoever took the scores back, that it waits for scores again.
+func tellNotReady(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, f sheetFor, before map[uuid.UUID]subjectIn, user uuid.UUID) error {
+	if len(f.class.Subjects) == 0 || !allIn(f.class.Subjects, before) {
+		return nil
+	}
+	now, err := subjectsIn(ctx, tx, tenant, f.term.ID, f.class.ClassID)
+	if err != nil || allIn(f.class.Subjects, now) {
+		return err
+	}
+	return tellApprovers(ctx, tx, tenant, user, notices.Notice{Kind: "school_results_ready", Level: notices.Info,
+		Title: f.class.Class + "'s results are not ready to check any more",
+		Body:  "Scores read aloud in " + f.subject.Name + " were taken back for " + f.term.Label() + ". You are told again when every subject's scores are in.",
+		Link:  classLink(f.term.ID, f.class.ClassID), Group: "results_not_ready:" + f.term.ID.String() + ":" + f.class.ClassID.String()})
+}
+
 // tellPutRight tells those who approve results, but whoever made it, of a
 // change to a class sent back, once every subject is in: it is ready to
 // check again. While one such notice is unread, more changes are counted

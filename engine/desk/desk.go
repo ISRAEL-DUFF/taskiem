@@ -108,6 +108,9 @@ type Entry struct {
 	Paid         bool   `json:"paid"`
 	DiscountKobo int64  `json:"discount_kobo,omitempty"`
 	DiscountCode string `json:"discount_code,omitempty"`
+	// OutsideRef is the order's number in the tool or the file it came
+	// from ("1045"); "" for an order of the business's own forms.
+	OutsideRef string `json:"outside_ref,omitempty"`
 }
 
 // Person is someone an order can be given to.
@@ -453,10 +456,15 @@ func mayWorkTx(ctx context.Context, tx pgx.Tx, tenant, user uuid.UUID) (bool, er
 
 const entrySQL = `SELECT d.order_id, d.reference, d.state, d.reason, d.holder, COALESCE(NULLIF(u.name, ''), u.email, ''), d.given_at, d.answered_at, d.created_at,
 		d.attempts, d.call_at, d.call_why, d.delivery, d.delivery_reason, d.delivery_tries, d.retry_at, d.hold, d.hold_ref, d.hold_count, d.released_at IS NOT NULL,
-		o.basket, o.total_kobo, COALESCE(o.fulfilment, ''), COALESCE(o.zone, ''), o.payment, COALESCE(o.source, ''), COALESCE(s.name, ''), o.status, o.created_at,
-		o.paid_at IS NOT NULL AND (o.due_kobo IS NULL OR o.paid_kobo = 0 OR o.paid_kobo >= o.due_kobo), o.discount_kobo, COALESCE(o.discount_code, '')
+		o.basket, o.total_kobo, COALESCE(o.fulfilment, ''), COALESCE(o.zone, ''), o.payment, COALESCE(o.source, ''), COALESCE(s.name, hook.name, ''), o.status, o.created_at,
+		o.paid_at IS NOT NULL AND (o.due_kobo IS NULL OR o.paid_kobo = 0 OR o.paid_kobo >= o.due_kobo), o.discount_kobo, COALESCE(o.discount_code, ''), COALESCE(o.outside_ref, '')
 	FROM desk_orders d JOIN storefront_orders o ON o.id = d.order_id LEFT JOIN users u ON u.id = d.holder
-	LEFT JOIN desk_sources s ON s.tenant_id = d.tenant_id AND s.word = o.source`
+	LEFT JOIN desk_sources s ON s.tenant_id = d.tenant_id AND s.word = o.source
+	LEFT JOIN desk_inbound hook ON hook.tenant_id = d.tenant_id AND o.outside_source IN ('plain-' || replace(hook.id::text, '-', ''), 'woo-' || replace(hook.id::text, '-', ''))`
+
+// OutsideSources are the words orders from other tools and files come with
+// when nobody named a source for them, in the words an owner reads.
+var OutsideSources = map[string]string{"woocommerce": "WooCommerce", "plain": "Another website or tool", "file": "A file"}
 
 func getTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, reference string) (Entry, error) {
 	e, err := scan(tx.QueryRow(ctx, entrySQL+` WHERE d.tenant_id = $1 AND d.reference = $2`, tenant, reference))
@@ -470,11 +478,28 @@ func scan(r pgx.Row) (Entry, error) {
 	var e Entry
 	var basket []byte
 	if err := r.Scan(&e.OrderID, &e.Reference, &e.State, &e.Reason, &e.Holder, &e.HolderName, &e.GivenAt, &e.AnsweredAt, &e.CreatedAt,
-		&e.Attempts, &e.CallAt, &e.CallWhy, &e.Delivery, &e.DeliveryReason, &e.DeliveryTries, &e.RetryAt, &e.Hold, &e.HoldRef, &e.HoldCount, &e.Released, &basket, &e.TotalKobo, &e.Fulfilment, &e.Zone, &e.Payment, &e.Source, &e.SourceName, &e.Status, &e.OrderedAt, &e.Paid, &e.DiscountKobo, &e.DiscountCode); err != nil {
+		&e.Attempts, &e.CallAt, &e.CallWhy, &e.Delivery, &e.DeliveryReason, &e.DeliveryTries, &e.RetryAt, &e.Hold, &e.HoldRef, &e.HoldCount, &e.Released, &basket, &e.TotalKobo, &e.Fulfilment, &e.Zone, &e.Payment, &e.Source, &e.SourceName, &e.Status, &e.OrderedAt, &e.Paid, &e.DiscountKobo, &e.DiscountCode, &e.OutsideRef); err != nil {
 		return Entry{}, err
 	}
 	e.Summary = summary(basket)
+	if e.OutsideRef != "" && e.SourceName == "" {
+		e.SourceName = OutsideSources[e.Source]
+	}
+	e.OutsideRef = outsideNumber(e.OutsideRef)
 	return e, nil
+}
+
+// outsideNumber is an outside order's ref as its shop wrote it: without the
+// mark that tells two buyers of one number apart (storefront.PlaceOutsideTx),
+// and "" for a file's row that had none.
+func outsideNumber(ref string) string {
+	if i := strings.LastIndexByte(ref, '~'); i > 0 && len(ref)-i == 9 {
+		ref = ref[:i]
+	}
+	if strings.HasPrefix(ref, "row-") && len(ref) == 20 {
+		return ""
+	}
+	return ref
 }
 
 // summary says a basket in one line, as the storefront does: "2 × Smart
@@ -1119,20 +1144,22 @@ func BlockOrderTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, reference, n
 	if h == nil {
 		return Entry{}, fmt.Errorf("%w: this order has no phone number to block", ErrInvalid)
 	}
-	return e, BlockHashTx(ctx, tx, tenant, h, e.Reference, note, by)
+	_, err = BlockHashTx(ctx, tx, tenant, h, e.Reference, note, by)
+	return e, err
 }
 
-// BlockHashTx adds a phone, by its keyed hash, to the blocked list.
-func BlockHashTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, hash []byte, reference, note, by string) error {
+// BlockHashTx adds a phone, by its keyed hash, to the blocked list; already
+// is true when it was on it, and then nothing changes.
+func BlockHashTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, hash []byte, reference, note, by string) (already bool, err error) {
 	if len(hash) != 32 {
-		return fmt.Errorf("%w: not a phone", ErrInvalid)
+		return false, fmt.Errorf("%w: not a phone", ErrInvalid)
 	}
 	if len([]rune(note)) > 200 {
-		return fmt.Errorf("%w: a note is 200 characters at most", ErrInvalid)
+		return false, fmt.Errorf("%w: a note is 200 characters at most", ErrInvalid)
 	}
-	_, err := tx.Exec(ctx, `INSERT INTO desk_blocked (tenant_id, phone_hash, reference, note, blocked_by) VALUES ($1, $2, $3, $4, $5)
+	tag, err := tx.Exec(ctx, `INSERT INTO desk_blocked (tenant_id, phone_hash, reference, note, blocked_by) VALUES ($1, $2, $3, $4, $5)
 		ON CONFLICT (tenant_id, phone_hash) DO NOTHING`, tenant, hash, reference, strings.TrimSpace(note), by)
-	return err
+	return err == nil && tag.RowsAffected() == 0, err
 }
 
 // UnblockTx takes an entry off the blocked list; false when it was not on it.
@@ -1269,6 +1296,20 @@ func CloseStaleTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, before time.
 		out = append(out, e)
 	}
 	return out, nil
+}
+
+// FailedIdleTx are the orders whose delivery failed fewer than MaxTries
+// times, the last before `before`, and which nobody has sent out again or
+// closed since: the caller tells the managers, once for each failure.
+func FailedIdleTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, before time.Time) ([]Entry, error) {
+	rows, err := tx.Query(ctx, entrySQL+` WHERE d.tenant_id = $1 AND d.delivery = 'failed' AND d.delivery_tries < $2
+		AND NOT EXISTS (SELECT 1 FROM desk_events e WHERE e.tenant_id = d.tenant_id AND e.order_id = d.order_id AND e.kind = 'delivery_failed' AND e.at >= $3)
+		AND NOT EXISTS (SELECT 1 FROM deliveries x WHERE x.tenant_id = d.tenant_id AND x.order_id = d.order_id AND x.status IN ('offered', 'accepted', 'picked_up', 'arrived', 'delivered'))
+		ORDER BY d.created_at LIMIT 50`, tenant, MaxTries, before)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (Entry, error) { return scan(r) })
 }
 
 // ClosedOpenTx are the orders closed on the desk whose order is still

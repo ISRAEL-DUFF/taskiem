@@ -69,6 +69,18 @@ type billWithWays struct {
 	// Since: "Sent to Tunde to approve") or paying. While one is, no way to
 	// pay from the wallet is offered again.
 	Pending *billPending `json:"pending,omitempty"`
+	// Uncounted (GET /v1/bills/{id} only, for those who may pay bills): the
+	// payments that reached the supplier three days ago or more and are not
+	// counted towards their invoice: "It was for this bill" confirms one
+	// (POST /v1/bills/{id}/payments/{payment}/confirm-pair).
+	Uncounted []billUncounted `json:"uncounted,omitempty"`
+}
+
+// billUncounted is a payment the supplier has not counted.
+type billUncounted struct {
+	PaymentID  uuid.UUID  `json:"payment_id"`
+	AmountKobo int64      `json:"amount_kobo"`
+	SentAt     *time.Time `json:"sent_at"`
 }
 
 // billPending is a bill's payment from Taskiem under way.

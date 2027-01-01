@@ -85,7 +85,7 @@ Get the new account from the person themselves, and be sure it is really them. T
 
 Type `change Zainab's salary account`. You get a link to **Team**. An account number is never typed in a chat message.
 
-**What happens next:** you see "Held until another approver approves it. They're paid into ••6789 until then." The approvers who linked their Payrolla account are told. If you are the only approver, it says that you approve it in Account changes.
+**What happens next:** you see "Held until another approver approves it. They're paid into ••6789 until then." The approvers who linked their Payrolla account are told. If none has, everybody who may approve is told to link theirs first. If you are the only approver, it says that you approve it in Account changes.
 
 **To undo it:** if you may approve payroll, open **Account changes** and reject it. If not, ask an approver to reject it. Asking again with another account takes the place of the first one.
 
@@ -124,7 +124,7 @@ You do not need a code to reject.
 **On the web**
 
 1. On **Account changes**, press **Reject** beside it.
-2. Type **Why, in a few words**, up to 300 characters. Press **Reject**.
+2. Type **Why, in a few words (they are told this)**, up to 300 characters. Press **Reject**.
 
 **On the phone**
 
@@ -135,7 +135,7 @@ You do not need a code to reject.
 
 Type the reason in the same message: `reject Zainab's account change, wrong bank`.
 
-**What happens next:** you see "Rejected. They're still paid into their current account." The person is told that it was not approved, and to ask you why. Your reason is not in their message, so tell them.
+**What happens next:** you see "Rejected. They're still paid into their current account." The person is told that it was not approved, with the reason you typed. Whoever asked for it is told too.
 
 **To undo it:** ask for the account again on **Team**.
 
@@ -157,12 +157,13 @@ This page has no settings. Who can approve is set in two places, and a person ne
 | Message | Who gets it | When |
 | --- | --- | --- |
 | "Account change waiting", with the person's name, the new account's name, the bank, the last 4 digits and who asked | Approvers who linked their Payrolla account, but not the one who asked and not the person paid | Somebody asks for a change |
-| "Account change approved" or "Account change rejected" | Whoever asked in Taskiem | An approver decides |
+| "Account change waiting", and that nobody here has linked their Payrolla account | Everybody who may approve payroll, but not the person paid | Somebody asks for a change, and no approver has linked their account |
+| "Account change approved" or "Account change rejected", with why it was rejected | Whoever asked in Taskiem | An approver decides |
 | "Your new salary account was approved. You're paid into it from now on." | The person, if they are linked in Taskiem | It is approved |
-| "Your salary account change was not approved. You're still paid into your current account. Ask your employer why." | The person, if they are linked in Taskiem | It is rejected |
+| "Your salary account change was not approved. You're still paid into your current account." and the reason. "Ask your employer why." if it was rejected in Payrolla | The person, if they are linked in Taskiem | It is rejected |
 | A code of 6 digits | The approver, from Payrolla | They press **Send me a code** |
 
-Taskiem's messages come in the bell on the web, and on a linked WhatsApp or Telegram, or else by email. Each person can turn off the chat and the email under **Setup problems**, on the web in **Settings**, **Notifications**.
+Taskiem's messages come in the bell on the web, and on a linked WhatsApp or Telegram, or else by email. Each person can turn off the chat and the email under **Things to put right**, on the web in **Settings**, **Notifications**.
 
 If you are the only approver and you ask for the change yourself, nobody is told. Open **Account changes** and approve it.
 
@@ -206,7 +207,6 @@ It was decided already, or a newer request for the same person took its place.
 - It does not move pay that was already sent.
 - It does not show the full account number.
 - It does not approve several changes at once.
-- It does not tell the person your reason for rejecting.
 - It does not approve the month's payroll. That has a code of its own.
 - It does not change accounts under **Where we pay them** or in **Saved things**.
 

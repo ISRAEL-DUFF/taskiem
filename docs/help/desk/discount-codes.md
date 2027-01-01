@@ -91,7 +91,7 @@ You cannot do this in chat.
 2. In **Have a code?**, type the code. Capital or small letters are the same.
 3. Press **Send order**.
 
-The total on the form does not change while you type. The lower total shows on your order's page after you send it.
+The form says that a code comes off after you send the order, so its total does not change while you type.
 
 **On the phone**
 
@@ -101,7 +101,7 @@ The steps are the same, in your phone's browser.
 
 You cannot type a code in chat. Use the shop's order form.
 
-**What happens next:** your order's page shows the new **Total**. It has no line that says what the code took off. If the code is refused, nothing was ordered yet, and what you typed is still on the form. If the last use went to somebody else as you sent it, your order's page asks you to accept the full price first.
+**What happens next:** your order's page has a line that says what the code took off, and the new **Total**. If the code is refused, nothing was ordered yet, and what you typed is still on the form. If the last use went to somebody else as you sent it, your order's page asks you to accept the full price first.
 
 **To undo it:** a code cannot be taken off an order you sent. Ask the shop.
 
@@ -126,13 +126,14 @@ You cannot do this in chat.
 
 ### Change a code
 
-There is no button to change what a code takes off, its last day or its limit. Add the same word again instead. The new one takes the place of the old one as soon as you press **Add**, with no question.
+You can change what a code takes off, its last day and its limit. The word stays.
 
 **On the web**
 
-1. Press **Add a code** and type the same word in **The code**.
-2. Fill in everything again. What you leave empty is not kept from the old one: an empty last day means no last day.
-3. Press **Add**.
+1. Open **Desk** and go to **Discount codes**.
+2. Press **Change** beside the code. The window has what it is now.
+3. Change what you want. An empty last day means no last day.
+4. Press **Save**.
 
 **On the phone**
 
@@ -142,9 +143,9 @@ You cannot do this in the phone app.
 
 You cannot do this in chat.
 
-**What happens next:** the code works in the new way from now, and it is **On**, even if it was off before. Orders that used it are still counted, and keep the price they had.
+**What happens next:** you see "Changed. Orders that used it before keep what came off." The code works in the new way from now. A code that was off stays off. Orders that used it are still counted.
 
-**To undo it:** add it once more as it was.
+**To undo it:** press **Change** again and put back what it was.
 
 ### Remove a code
 
@@ -201,7 +202,7 @@ You cannot see this in chat.
 - **What it does:** says how much less the buyer pays for the goods.
 - **Choices:** **A percent of the goods**, from above 0 to 100, or **An amount** in naira. An amount is never more than the goods cost, so a buyer still pays the delivery fee.
 - **Starts as:** **A percent of the goods**, with no number.
-- **When you change it:** add the same word again. It holds for new orders only.
+- **When you change it:** press **Change** beside the code. It holds for new orders only.
 - **Who can change it:** owners, admins and a desk manager.
 - **Where:** web, **Desk**, **Add a code**, then **Percent off** or **Amount off (₦)**.
 
@@ -210,7 +211,7 @@ You cannot see this in chat.
 - **What it does:** stops the code by itself after that day. It works to the end of the day.
 - **Choices:** a day, or empty for no end.
 - **Starts as:** empty.
-- **When you change it:** add the same word again with the new day.
+- **When you change it:** press **Change** beside the code and choose the new day.
 - **Who can change it:** owners, admins and a desk manager.
 - **Where:** web, **Desk**, **Add a code**.
 
@@ -219,7 +220,7 @@ You cannot see this in chat.
 - **What it does:** stops the code after that many orders. An order counts as soon as it is sent. If it is cancelled, declined or refunded, its use comes back.
 - **Choices:** a whole number from 1, or empty for no limit. The limit is for all buyers together, not for each buyer.
 - **Starts as:** empty.
-- **When you change it:** add the same word again with the new number. Orders that used it before are counted.
+- **When you change it:** press **Change** beside the code and type the new number. Orders that used it before are counted.
 - **Who can change it:** owners, admins and a desk manager.
 - **Where:** web, **Desk**, **Add a code**.
 
@@ -239,8 +240,8 @@ None. Nobody is told when you add, stop or remove a code, or when one is used up
 | "A percent is 100 at most." or "Enter a percent, as 10." | The percent is too big, or not a number. | Correct it. |
 | "Enter an amount in naira." | The amount is empty or not a number. | Type a number, such as 500. |
 | "Enter a whole number, or leave it empty for no limit." | The number of orders is 0 or not a number. | Type 1 or more, or clear it. |
+| "you have the code SAVE10 already. To change it, press Change on it in the list" | You added a word you have. Nothing was changed. | Press **Change** beside it, or type another word. |
 | "a business keeps up to 200 codes" | You have 200. | Remove old ones. |
-| The total of an order is less than its lines | A code came off. The order's page has no line for it. | Look at the code's line on **Desk**, or ask the buyer if they used a code. |
 | There is no **Discount codes** on your desk | Your role does not manage the desk. | Ask an owner. |
 
 ## What it does not do

@@ -803,7 +803,7 @@ function ConnectorConfig({ step, connectors, set, advanced, sources }: { step: E
             {!conn && <option value={step.connector}>{step.connector} (not available)</option>}
             {connectors.filter((c) => !TASKIEM_ONLY.has(c.id) || c.ref === step.connector).map((c) => (
               <option key={c.ref} value={c.ref}>
-                {advanced ? `${c.name} (${c.ref})` : c.name}
+                {advanced ? `${c.name} (${c.ref})` : c.id === "xenibase" ? "Your tables (Xenibase)" : c.name}
               </option>
             ))}
           </select>

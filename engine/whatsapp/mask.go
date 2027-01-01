@@ -129,6 +129,23 @@ func fieldLabel(path string) string {
 	return string(unicode.ToUpper(r)) + s[n:]
 }
 
+// ByTitle is SummaryLines' lines with each field called by its title, as
+// the form and the questions call it, where it has one: "What for: diesel",
+// not "What: diesel".
+func ByTitle(lines []string, fields []Field) []string {
+	out := slices.Clone(lines)
+	for i, l := range out {
+		for _, f := range fields {
+			title := strings.TrimRight(strings.Join(strings.Fields(f.Title), " "), "?:. ")
+			if rest, ok := strings.CutPrefix(l, fieldLabel(f.Name)+": "); ok && title != "" {
+				out[i] = SafeText(title) + ": " + rest
+				break
+			}
+		}
+	}
+	return out
+}
+
 // plainValue is a number or a yes or no as a person reads it: kobo as
 // naira, and never 4.5e+07.
 func plainValue(key string, v any) string {

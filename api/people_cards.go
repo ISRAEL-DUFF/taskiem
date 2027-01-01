@@ -120,6 +120,9 @@ type peopleCard struct {
 	Paid     bool       `json:"paid,omitempty"`
 	PaidAt   *time.Time `json:"paid_at,omitempty"`
 	PaidByMe *bool      `json:"paid_by_me,omitempty"`
+	// PaidBy is who else in the group marked it, by the name the reader
+	// sees them by there. Never kept: set as messages are read.
+	PaidBy string `json:"paid_by,omitempty"`
 	// A shared basket of ordering together (5b C): made by the server
 	// when someone starts one; opening it reads the basket live.
 	BasketID *uuid.UUID `json:"basket_id,omitempty"`

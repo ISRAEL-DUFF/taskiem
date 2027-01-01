@@ -51,7 +51,7 @@ Nobody can change these. Your own wallet has its own limit too, and the smaller 
 - **Web:** if you are in a business, press its name at the top of the menu and choose **You**. Press **Settings**, and go down to **Your PIN** and **Fingerprint on your phones**.
 - **Phone:** if you are in a business, tap **Chats**, the three dots, **Switch to You or a business**, then **You**. Tap the three dots, then **Settings**. Then tap **PIN** or **Fingerprint**.
 - **In a business:** on the web, press your name at the foot of the menu. On the phone, open **Settings**, and look under **Signing in**. It is the same PIN and the same fingerprint.
-- **Chat:** no. Typing `pin` to Taskiem on **You** does nothing. To sign out a lost phone, type `sign out everywhere`.
+- **Chat:** no. Type `pin` to Taskiem on **You** and it says where to set it. Never type the PIN itself in a chat. To sign out a lost phone, type `sign out everywhere`.
 
 ## Who can use it
 
@@ -129,7 +129,7 @@ If you have no passkey, set a new PIN before you next pay on the web.
 
 You cannot remove it in chat.
 
-**What happens next:** the PIN stops working everywhere. You get no message about it. Payments then need your fingerprint on the phone, or a passkey.
+**What happens next:** the PIN stops working everywhere. Taskiem tells you it was removed, in case it was not you. Payments then need your fingerprint on the phone, or a passkey.
 
 **To undo it:** set a PIN again.
 
@@ -232,8 +232,9 @@ You cannot remove a phone in chat. `sign out everywhere` signs out every phone a
 | You asked for a code | You, on your phone number | The code |
 | Your PIN was set or changed | You, by email if you confirmed one. In a business, also in your chat with Taskiem. In no business, as a notification on your phones and browsers, and in your **Taskiem** chat on **You** | "The PIN of your Taskiem account was set." |
 | Fingerprint was turned on | The same | "Paying by fingerprint was turned on for your Taskiem account, on" and the phone's name |
+| Your PIN, or a phone that pays by fingerprint, was removed | The same | "The PIN of your Taskiem account was removed.", or that paying by fingerprint was turned off, with the phone's name |
 
-If you have no business and no confirmed email, turn on notifications so you see these two at once. No message is sent when a PIN or a phone is removed.
+If you have no business and no confirmed email, turn on notifications so you see these at once. If you did not do it, type `sign out everywhere` to Taskiem on **You**.
 
 ## If something goes wrong
 
@@ -262,7 +263,7 @@ Set a new PIN at once. Then, on **You**, open **Settings**. Remove phones you do
 | "Choose a PIN that is not one digit repeated or a run like 1234." | Choose other digits. |
 | "The two PINs are not the same." | Type both again. |
 | "That code is not right, or it has expired. Ask for a new one." | Press **Send the code again**, and use the newest code. |
-| "too many codes asked for; try again later" | Wait, then ask again later. |
+| "Too many codes asked for. Wait an hour, then ask again." | Wait an hour, then ask again. |
 | "Add your phone first", or "To set a PIN, add your phone number above" | Add your number: **Add my phone** on the phone, or **Your account** on the same web page. |
 | "PINs are now 4 digits" | Your old 6-digit PIN was taken off. Set a new one. |
 

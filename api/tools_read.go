@@ -283,10 +283,46 @@ func (s *Server) chatToolWords(ctx context.Context, c *chat, t toolRow, fields [
 	return s.readToolWords(ctx, c.tenant.ID, c.p, c.lang.Tag, toolInfoOf(t, fields), words)
 }
 
-// readToolWords asks the model the values words give a tool's inputs,
+// readToolWords are the values words give a tool's inputs: as the model
+// reads them, or as plainToolWords does when it cannot be asked or says
+// nothing.
+func (s *Server) readToolWords(ctx context.Context, tenant uuid.UUID, p *Principal, l lang.Tag, tool understand.ToolInfo, words string) map[string]string {
+	if vals := s.modelToolWords(ctx, tenant, p, l, tool, words); len(vals) > 0 {
+		return vals
+	}
+	return plainToolWords(tool, words)
+}
+
+// plainToolWords reads "2 bags of rice 45000" with no model: words for a
+// tool whose first input takes words and which has one number input, ending
+// in an amount. The amount goes to the number, not into the words. nil for
+// any other tool or words.
+func plainToolWords(tool understand.ToolInfo, words string) map[string]string {
+	ws := strings.Fields(words)
+	if len(ws) < 2 || len(tool.Inputs) < 2 || tool.Inputs[0].Type != "string" || len(tool.Inputs[0].Choices) > 0 {
+		return nil
+	}
+	number := ""
+	for _, in := range tool.Inputs[1:] {
+		if in.Type != "number" && in.Type != "integer" {
+			continue
+		}
+		if number != "" {
+			return nil
+		}
+		number = in.Name
+	}
+	last := ws[len(ws)-1]
+	if number == "" || !toolNumberRe.MatchString(last) {
+		return nil
+	}
+	return map[string]string{tool.Inputs[0].Name: strings.Join(ws[:len(ws)-1], " "), number: last}
+}
+
+// modelToolWords asks the model the values words give a tool's inputs,
 // within the plan's AI feature and the business's budget; nil when it
 // cannot be asked or its answer cannot be used.
-func (s *Server) readToolWords(ctx context.Context, tenant uuid.UUID, p *Principal, l lang.Tag, tool understand.ToolInfo, words string) map[string]string {
+func (s *Server) modelToolWords(ctx context.Context, tenant uuid.UUID, p *Principal, l lang.Tag, tool understand.ToolInfo, words string) map[string]string {
 	model := s.chatModel()
 	if model == nil || strings.TrimSpace(words) == "" || s.Billing.Require(ctx, tenant, billing.FeatureAI) != nil {
 		return nil
@@ -378,7 +414,7 @@ func (s *Server) waToolFill(ctx context.Context, c *chat, data chatData, fields,
 	prompt := fields[missing].PromptIn(c.lang.Tag)
 	msg := c.t("wa.run.needs_inputs", "workflow", data.Name, "count", strconv.Itoa(len(fields)), "prompt", prompt)
 	if len(data.Inputs) > 0 {
-		lines, err := s.maskedLines(ctx, c.tenant.ID, data.Inputs, 12)
+		lines, err := s.inputLines(ctx, c, data)
 		if err != nil {
 			return err
 		}

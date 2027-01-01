@@ -48,7 +48,7 @@ They see at once if the cash is right, short or over.
 
 **A shift manager, an owner, an admin and an operator** can hand a shift over.
 
-**A cashier, a builder, an auditor and a viewer** are not offered it. If one of them opens the form from a link and presses **Hand over**, they see "Only the owner, an admin or a shift manager can hand a shift over", and nothing is sent. An approver does not have it.
+**A cashier, a builder, an auditor and a viewer** are not offered it. If one of them still opens the form and presses **Hand over**, they see "Only the owner, an admin or a shift manager can hand a shift over", and nothing is sent. An approver does not have it.
 
 An operator does not see the orders still open or the deliveries.
 
@@ -82,7 +82,7 @@ This sends a message to the people who run the business, and it clocks you out. 
 
 You cannot send the figures by message. Write `hand over my shift` and open the link Taskiem sends. Sign in if it asks, and fill the form there.
 
-On the web, a shift manager can also type `/handover` in the Taskiem chat and press **Handover** when it shows.
+In the Taskiem chat on the web or the phone, anybody who may hand over can also type `/handover` and press **Handover** when it shows.
 
 **What happens next:**
 
@@ -181,7 +181,7 @@ It cannot be turned off.
 
 ### I can't see Handover
 
-- Only a shift manager has the **Handover** tool. An owner, an admin or an operator types `menu` in the Taskiem chat, then presses **Sales** and **Hand over a shift**.
+- Only a shift manager has the **Handover** tool in the box. An owner, an admin or an operator types `/handover` in the Taskiem chat, or `menu`, then presses **Sales** and **Hand over a shift**.
 - If there are no four small squares, **Chat tools** is off. Ask an owner or an admin.
 - If **Hand over a shift** is not under **Sales**, the business may not use the **Stock** part.
 
@@ -193,11 +193,10 @@ It cannot be turned off.
 | "the shift was handed over a moment ago" | You handed over 3 times in 10 minutes. Wait, then try again. |
 | "chat tools are off" | An owner or an admin turns on **Chat tools** in Settings. |
 | "the cash counted is 0 or more, the note 300 characters at most" | Type an amount with no minus sign, and shorten the note. |
-| "The cash in naira, like 45,000." (phone) | Type only a figure. |
-| The **Hand over** button cannot be pressed | What you typed as cash is not a figure. Clear it and type numbers only. |
+| "Type only an amount, like 45,000. No minus sign and no letters." | What you typed as cash is not an amount, and **Hand over** cannot be pressed. Type numbers only. |
 | "a sales person sees the order desk only" | You work only on the Desk, and cannot use this form. |
-| "To hand over to Sam, open the page and count the cash. Then choose them there." | You wrote a name. There is nobody to choose on the form. Write the name in the note. |
-| "Sorry, I did not understand that." after `/handover` | You are not a shift manager. Type `menu`, then **Sales**, then **Hand over a shift**. |
+| "To hand over, open the page and count the cash. Write in the note that Sam takes over." | You wrote a name. There is nobody to choose on the form, so the note says it. |
+| A link after `/handover`, not the form | You sent the word in place of pressing **Handover**. Press the link. |
 | "You're offline. Try again when you're back online." | Find network and open the form again. |
 
 ### The cash looks short or over
@@ -221,7 +220,7 @@ These can make the cash look short or over when nobody did wrong:
 - **Cash paid for an invoice, or for an order on your page or the Desk**, is not in this figure. Only sales recorded as a sale are.
 - **A sale nobody recorded**, or one recorded with the wrong way of paying.
 
-Say any of these in the note.
+The form says under the box that cash for invoices and orders, and cash taken out, are not in the figure. Say any of these in the note.
 
 ### The sales look wrong
 

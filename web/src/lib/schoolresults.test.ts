@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addAssessment, blankLine, examBlankLine, examWords, fromLastWords, partlyIn, recordsLines, recordsLockedWords, thisTermWords, termChoiceWords, cardLine, classCardsLine, classCardsURL, studentCardURL, changeWords, correctionsLine, summaryWords, dayLabel, moveWords, scoreOf, standOuts, templateFor, templatesProblem, type ClassScores, type ResultChange, absentLine, assessmentsTotal, base64Of, bestSubject, classLine, num, ordinal, pct, positionWords, scaleLine, scoresLine, studentLine, studentSub, classSubjectsLine, namesLine, planChanges, problemsTitle, templateName, uploadChanges, uploadTitle, ratingsOf, rolesAddedLine, setupForm, setupProblem, setupRequest, daysOf, daysProblem, draftDone, draftOf, editOf, filledLine, missedWords, ratingScale, sameDraft, saveWords, firstToOpen, nextStudent, nextWords, headRowLine, type ResultsSetup, type SetupForm } from "./schoolresults";
+import { addAssessment, moveUp, blankLine, examBlankLine, examWords, fromLastWords, partlyIn, recordsLines, recordsLockedWords, thisTermWords, termChoiceWords, cardLine, classCardsLine, classCardsURL, studentCardURL, changeWords, correctionsLine, summaryWords, dayLabel, moveWords, scoreOf, standOuts, templateFor, templatesProblem, type ClassScores, type ResultChange, absentLine, assessmentsTotal, base64Of, bestSubject, classLine, num, ordinal, pct, positionWords, scaleLine, scoresLine, studentLine, studentSub, classSubjectsLine, namesLine, planChanges, problemsTitle, templateName, uploadChanges, uploadTitle, ratingsOf, rolesAddedLine, setupForm, setupProblem, setupRequest, daysOf, daysProblem, draftDone, draftOf, editOf, filledLine, missedWords, ratingScale, sameDraft, saveWords, firstToOpen, nextStudent, nextWords, headRowLine, type ResultsSetup, type SetupForm } from "./schoolresults";
 
 const defaults: ResultsSetup = {
   assessments: [
@@ -170,6 +170,9 @@ describe("worked-out results (R3)", () => {
 describe("set up again", () => {
   it("adds an assessment before the exam, and says which is the exam", () => {
     const f = setupForm(defaults);
+    expect(moveUp(["CA1", "CA2", "Exam"], 2)).toEqual(["CA1", "Exam", "CA2"]);
+    expect(moveUp(["CA1", "CA2", "Exam"], 1)).toEqual(["CA2", "CA1", "Exam"]);
+    expect(moveUp(["CA1", "Exam"], 0)).toEqual(["CA1", "Exam"]);
     const more = addAssessment(f.assessments);
     expect(more.map((a) => a.name)).toEqual(["CA1", "CA2", "CA3", "", "Exam"]);
     expect(examWords(f)).toBe("The last one, Exam, is the exam: a student with it blank is absent, and the subject is left out of their average. Any other score left blank counts as 0.");

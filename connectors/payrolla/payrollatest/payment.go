@@ -72,7 +72,7 @@ func (f *Fake) servePayment() {
 // paymentOf is a run's payment as Payrolla shows it (f.mu held).
 func (f *Fake) paymentOf(r *fakeRun) map[string]any {
 	out := map[string]any{"status": "NOT_SCHEDULED", "total_kobo": r.net, "paid": 0, "failed": 0, "returned": 0, "pending": 0}
-	locked := r.status == "LOCKED" || r.status == "DISBURSING" || r.status == "COMPLETED" || r.status == "PARTIALLY_COMPLETED"
+	locked := r.status == "LOCKED" || r.status == "DISBURSING" || r.status == "COMPLETED" || r.status == "PARTIALLY_COMPLETED" || r.status == "FAILED"
 	if !locked {
 		out["pending"] = r.count
 		return out
@@ -98,6 +98,14 @@ func (f *Fake) paymentOf(r *fakeRun) map[string]any {
 	}
 	out["paid"], out["failed"], out["returned"], out["pending"] = paid, failed, returned, pending
 	return out
+}
+
+// FailAllQuietly makes a run whose every payment fails end FAILED with no
+// event (Payrolla names none for it), instead of partly paid.
+func (f *Fake) FailAllQuietly() {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.failedQuietly = true
 }
 
 // PaymentStatus is a run's payment status now.
@@ -226,6 +234,11 @@ func (f *Fake) settle(r *fakeRun, c *Conn) {
 		p.status, r.status = "PARTIALLY_COMPLETED", "PARTIALLY_COMPLETED"
 	}
 	r.updated = f.Now()
+	if paid == 0 && f.failedQuietly {
+		// Every payment failed: Payrolla has a status for it, and no event.
+		p.status, r.status = "FAILED", "FAILED"
+		return
+	}
 	f.emit(c, typ, map[string]any{"run": r.summary(), "paid_count": paid, "failed_count": failed})
 	if !p.started {
 		p.started = true
@@ -296,7 +309,7 @@ func (f *Fake) payRefuse(w http.ResponseWriter, r *fakeRun, action, acting strin
 		switch {
 		case st == "AWAITING_FUNDS":
 			return refuse(http.StatusConflict, "AWAITING_FUNDS", "the payment waits for funds")
-		case st == "PAYING" || st == "COMPLETED" || st == "PARTIALLY_COMPLETED":
+		case st == "PAYING" || st == "COMPLETED" || st == "PARTIALLY_COMPLETED" || st == "FAILED":
 			return refuse(http.StatusConflict, "ALREADY_PAYING", "the payment has started")
 		case st != "SCHEDULED":
 			return refuse(http.StatusConflict, "INVALID_STATE", "the run isn't locked")
@@ -356,7 +369,7 @@ func (f *Fake) decidePay(w http.ResponseWriter, c *Conn, r *fakeRun, action, act
 }
 
 func finalRun(r *fakeRun) bool {
-	return r.status == "LOCKED" || r.status == "DISBURSING" || r.status == "COMPLETED" || r.status == "PARTIALLY_COMPLETED"
+	return r.status == "LOCKED" || r.status == "DISBURSING" || r.status == "COMPLETED" || r.status == "PARTIALLY_COMPLETED" || r.status == "FAILED"
 }
 
 // payslipOf is a line as a final payslip (f.mu held).

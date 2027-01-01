@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/mail"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -229,7 +230,7 @@ func (s *Server) signup(w http.ResponseWriter, r *http.Request) {
 	}
 	email, domain, ok := signupEmail(req.Email)
 	if !ok {
-		refuse("bad_email", http.StatusBadRequest, "a valid email address is required")
+		refuse("bad_email", http.StatusBadRequest, "Type your whole email address, like you@business.com.")
 		return
 	}
 	who = email
@@ -237,7 +238,7 @@ func (s *Server) signup(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	} else if blocked {
-		refuse("blocked_domain", http.StatusBadRequest, "use a work or personal email address you keep: throwaway mailboxes cannot sign up")
+		refuse("blocked_domain", http.StatusBadRequest, "Use a work or personal email address you keep: throwaway mailboxes cannot sign up.")
 		return
 	}
 	if paused, err := s.signupPaused(r.Context(), "signup", who); err != nil {
@@ -249,22 +250,22 @@ func (s *Server) signup(w http.ResponseWriter, r *http.Request) {
 	}
 	tenantName, ok := plainName(req.Tenant, 2, 80)
 	if !ok {
-		refuse("bad_name", http.StatusBadRequest, "the organisation name needs 2 to 80 characters, and no links or email addresses")
+		refuse("bad_name", http.StatusBadRequest, "The business name needs 2 to 80 characters, and no links or email addresses.")
 		return
 	}
 	userName := ""
 	if strings.TrimSpace(req.Name) != "" {
 		if userName, ok = plainName(req.Name, 1, 80); !ok {
-			refuse("bad_name", http.StatusBadRequest, "your name needs at most 80 characters, and no links or email addresses")
+			refuse("bad_name", http.StatusBadRequest, "Your name needs at most 80 characters, and no links or email addresses.")
 			return
 		}
 	}
 	if len(req.Password) < minPasswordLen || len(req.Password) > 1024 || strings.EqualFold(req.Password, email) {
-		refuse("bad_password", http.StatusBadRequest, "a password needs 12 to 1024 characters and must not be your email")
+		refuse("bad_password", http.StatusBadRequest, "A password needs 12 to 1024 characters, and must not be your email.")
 		return
 	}
 	if s.terms().On() && !req.AcceptTerms {
-		refuse("no_terms", http.StatusBadRequest, "agree to the terms and privacy notice to sign up (accept_terms)")
+		refuse("no_terms", http.StatusBadRequest, "Agree to the terms and privacy notice to sign up.")
 		return
 	}
 	terms := s.terms()
@@ -292,7 +293,7 @@ func (s *Server) signup(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if !admitted {
-			refuse("rate_limited", http.StatusTooManyRequests, "too many signups from this address today: try again tomorrow, or ask to be invited")
+			refuse("rate_limited", http.StatusTooManyRequests, "Too many people signed up from this internet connection today. Use your phone number instead, or try again tomorrow.")
 			return
 		}
 	}
@@ -325,7 +326,7 @@ func (s *Server) signup(w http.ResponseWriter, r *http.Request) {
 		return err
 	})
 	if errors.Is(err, errConflict) {
-		refuse("exists", http.StatusConflict, "that email already has an account: sign in, or reset its password")
+		refuse("exists", http.StatusConflict, "That email already has an account. Sign in with it, or press Forgot password?")
 		return
 	}
 	if err != nil {
@@ -556,6 +557,11 @@ type checklistItem struct {
 	Done bool   `json:"done"`
 }
 
+// checklistNeeds is what a person must be able to do for a step of the
+// business to be theirs to take.
+var checklistNeeds = map[string]string{"page": PermStorefrontManage, "workflow": PermWorkflowEdit, "connection": PermConnectionManage,
+	"publish": PermWorkflowPublish, "first_run": PermRunStart, "invite": PermMemberManage}
+
 // ownStart are the ways an owner starts a business by themselves (the
 // onboarding source): each has its getting started, wherever they came in.
 var ownStart = map[string]bool{"signup": true, "app": true, "whatsapp": true, "telegram": true, "slack": true}
@@ -621,6 +627,14 @@ func (s *Server) getOnboarding(w http.ResponseWriter, r *http.Request) {
 	// A goal first, then what it needs (no-technical-steps N8).
 	items = append(items, checklistItem{"page", page}, checklistItem{"workflow", wf}, checklistItem{"connection", conn}, checklistItem{"publish", published},
 		checklistItem{"first_run", run}, checklistItem{"invite", invited})
+	if hasPerson {
+		// Staff see only the steps they can do: a cashier cannot publish the
+		// page or invite anyone.
+		items = slices.DeleteFunc(items, func(it checklistItem) bool {
+			need, ok := checklistNeeds[it.ID]
+			return ok && !p.Can(need)
+		})
+	}
 	done := 0
 	for _, it := range items {
 		if it.Done {

@@ -12,6 +12,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -578,7 +580,7 @@ func (s *Server) waOrderFrom(ctx context.Context, c *chat, name string) error {
 func (s *Server) waReceived(ctx context.Context, c *chat, rest string) (bool, error) {
 	// "… from Dangote": against their order, whoever the item is usually
 	// bought from.
-	from, other := "", ""
+	from, other, named := "", "", false
 	if m := receivedFrom.FindStringSubmatch(rest); m != nil && c.p.Can(PermTableEdit) {
 		list, err := s.chatSuppliers(ctx, c)
 		if err != nil {
@@ -588,9 +590,11 @@ func (s *Server) waReceived(ctx context.Context, c *chat, rest string) (bool, er
 			rest, from = m[1]+m[3], x.Name
 		} else {
 			other = m[1] + m[3]
+			first, _ := utf8.DecodeRuneInString(m[2])
+			named = unicode.IsUpper(first)
 		}
 	}
-	a, ok := stock.ParseAdd("add " + rest)
+	a, ok := stock.ParseCame(rest)
 	if !ok {
 		return false, nil
 	}
@@ -603,9 +607,10 @@ func (s *Server) waReceived(ctx context.Context, c *chat, rest string) (bool, er
 		return true, err
 	}
 	match := matchStock(items, a.Name)
-	if b, ok := stock.ParseAdd("add " + other); ok && other != "" && len(match) == 0 {
-		// From someone who is no supplier: what came, not "rice from Musa".
-		if of := matchStock(items, b.Name); len(of) > 0 {
+	if b, ok := stock.ParseCame(other); ok && other != "" && len(match) == 0 {
+		// From someone who is no supplier: what came, not "rice from Musa",
+		// something new too when a name was said.
+		if of := matchStock(items, b.Name); len(of) > 0 || named {
 			a, match = b, of
 		}
 	}

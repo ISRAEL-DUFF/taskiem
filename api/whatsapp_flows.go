@@ -336,7 +336,7 @@ func (s *Server) waFlowInputs(ctx context.Context, row flowRow, req whatsapp.Flo
 		}
 		raw, _ := json.Marshal(vals)
 		if probs := s.inputProblems(*row.workflow, *row.version, def, raw); len(probs) > 0 {
-			general = whatsapp.SafeText(strings.Join(probs, "; "))
+			general = whatsapp.SafeText(strings.Join(s.problemsSaid(*row.workflow, *row.version, def, probs), "; "))
 		}
 	}
 	if len(errs) > 0 || general != "" {

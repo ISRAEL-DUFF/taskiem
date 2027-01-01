@@ -467,6 +467,19 @@ func TestHostedFormWidgets(t *testing.T) {
 	}
 }
 
+// A required yes or no is chosen, so one left alone is not taken as No.
+func TestHostedFormRequiredYesNo(t *testing.T) {
+	e := newFormHost(t)
+	e.add("yesorno00001", `{"title":"Delivery"}`, `{"type":"object","required":["came"],"properties":{"came":{"type":"boolean","x-form":{"label":"Did it come?"}}}}`)
+	body := must(t, e.get("/f/yesorno00001"), 200, `type="radio" name="a.came" value="true" required`, `type="radio" name="a.came" value="false" required`, "> Yes<", "> No<")
+	e.tick(10 * time.Second)
+	body = must(t, e.next("/f/yesorno00001", body, url.Values{"do": {"send"}}), 422, "Please choose an answer for Did it come?.")
+	must(t, e.next("/f/yesorno00001", body, url.Values{"do": {"send"}, "a.came": {"false"}}), 200, "Thank you")
+	if a := e.submission(t, e.f.last(t)).Answers; a["came"] != false {
+		t.Fatalf("answers: %v", a)
+	}
+}
+
 func pngBytes() []byte {
 	return append([]byte("\x89PNG\r\n\x1a\n"), bytes.Repeat([]byte{0}, 64)...)
 }

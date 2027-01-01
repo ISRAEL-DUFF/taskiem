@@ -12,19 +12,20 @@ import 'package:flutter/widgets.dart';
 import '../chat/groups.dart' show askSure;
 import '../chat/payroll_team.dart' show openMyPay;
 import '../chat/words.dart' show naira;
-import '../kit/forms.dart' show errorWords;
+import '../kit/forms.dart' show TkSwitch, errorWords;
 import '../kit/icon.dart';
 import '../kit/kit.dart' show TkAppLook;
 import '../kit/list.dart' show TkEmpty, TkLoading;
 import '../kit/mobile.dart';
 import '../kit/modal.dart' show showTkToast;
 import '../kit/open.dart' show TkInWords, TkOpen, tkOpenFigure;
-import '../kit/open_money.dart' show tkOnLine;
+import '../kit/open_money.dart' show TkGoes, tkOnLine;
 import '../kit/open_pages.dart' show TkSoftCta;
 import '../kit/open_settings.dart' show TkNotLoaded, showTkPick;
 import '../kit/page.dart';
 import '../kit/sheet.dart' show TkCta;
 import '../school/school_words.dart' show kobo, mapOf, maps, str;
+import '../screens/settings_more.dart' show TelegramPage, WhatsAppPage;
 import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'auth.dart';
@@ -73,11 +74,21 @@ String deskDelivery(Map<String, dynamic> o) {
 
 /// An order's mark, in a line; '' when it has none.
 String deskHold(Map<String, dynamic> o) => switch (str(o['hold'])) {
+  'again' when o['released'] == true => 'Much like ${str(o['hold_ref'])}. A manager said they are two orders.',
   'again' => 'The same order again: see ${str(o['hold_ref'])}. Confirming one closes the other.',
   'not_taken' => '${kobo(o['hold_count'])} orders from this number were not taken before',
   'blocked' => 'This number is on the blocked list. A manager let this order through.',
   _ => '',
 };
+
+/// How many calls not reached an order takes: the next one ends it
+/// (web/src/lib/desk.ts LAST_CALL).
+const deskLastCall = 3;
+
+/// What Confirmed did (web/src/lib/desk.ts confirmedWords).
+String deskConfirmed(Map<String, dynamic>? r) => r?['buyer_not_told'] == true
+    ? 'Confirmed. The buyer was not told to pay: you have no way to take the payment yet. Tell them yourself how to pay.'
+    : 'Confirmed. The customer is told.';
 
 /// How many failed deliveries a sales person may send out again.
 const deskMaxTries = 2;
@@ -118,10 +129,19 @@ class SalesDeskScreen extends StatefulWidget {
   State<SalesDeskScreen> createState() => _SalesDeskScreenState();
 }
 
-class _SalesDeskScreenState extends State<SalesDeskScreen> {
+class _SalesDeskScreenState extends State<SalesDeskScreen> with WidgetsBindingObserver {
   List<Map<String, dynamic>>? _orders;
   String? _error;
   String _view = 'call';
+
+  /// The chats that can bring their orders, and whether the morning summary
+  /// comes there; empty until read.
+  List<String> _chats = const [];
+  bool? _summary;
+
+  /// Read again by itself while it is open, as the web's desk is.
+  static const _every = Duration(seconds: 30);
+  Timer? _again;
   static const _queries = <String, Map<String, String>>{
     'call': {'waiting': 'false'},
     'back': {'waiting': 'true'},
@@ -131,17 +151,84 @@ class _SalesDeskScreenState extends State<SalesDeskScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _load();
+    unawaited(_readChats());
+    _keepReading();
   }
 
-  Future<void> _load() async {
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _again?.cancel();
+    super.dispose();
+  }
+
+  void _keepReading() => _again = Timer.periodic(_every, (_) => unawaited(_load(quiet: true)));
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _again?.cancel();
+    if (state != AppLifecycleState.resumed) return;
+    unawaited(_load(quiet: true));
+    _keepReading();
+  }
+
+  Future<void> _readChats() async {
+    Future<Map<String, dynamic>?> read(String path) async {
+      try {
+        return mapOf(await widget.auth.transport.send('GET', path));
+      } on Object {
+        return null; // the desk stands without it
+      }
+    }
+
+    final got = await Future.wait([read('/v1/me/whatsapp'), read('/v1/me/telegram'), read('/v1/desk/briefing')]);
+    if (!mounted) return;
+    setState(() {
+      _chats = [if (got[0]?['enabled'] == true) 'WhatsApp', if (got[1]?['enabled'] == true) 'Telegram'];
+      _summary = got[2]?['on'] as bool?;
+    });
+  }
+
+  Future<void> _setSummary(bool on) async {
+    final before = _summary;
+    setState(() => _summary = on);
+    try {
+      await widget.auth.transport.send('PUT', '/v1/desk/briefing', body: {'on': on});
+    } on Object catch (e) {
+      if (!mounted) return;
+      setState(() => _summary = before);
+      showTkToast(context, errorWords(e), error: true);
+    }
+  }
+
+  /// Where their orders can come beside this screen, under the list.
+  Widget _inChat(BuildContext context) => TkSection(
+    title: 'Get your orders in your chat',
+    inset: 56,
+    children: [
+      for (final c in _chats)
+        TkListRow(
+          title: c,
+          icon: c == 'WhatsApp' ? 'b-whatsapp' : 'b-telegram',
+          trailing: const TkGoes(),
+          onTap: () => Navigator.of(context).push<void>(TkRoute<void>(pageBuilder: (_, _, _) => c == 'WhatsApp' ? WhatsAppPage(auth: widget.auth, desk: true) : TelegramPage(auth: widget.auth, desk: true))),
+        ),
+      if (_summary case final on?) TkListRow(title: 'Morning summary', sub: 'One message a day', icon: 'b-clock', chevron: false, trailing: TkSwitch(label: 'Morning summary', on: on, onChanged: _setSummary)),
+    ],
+  );
+
+  /// [quiet]: by itself, so a line that dropped for a moment says nothing
+  /// over the orders already shown.
+  Future<void> _load({bool quiet = false}) async {
     final view = _view;
     try {
       final r = mapOf(await widget.auth.transport.send('GET', '/v1/desk/orders', query: _queries[view]));
       // Answered after another tab was opened: not that tab's orders.
       if (mounted && view == _view) setState(() => (_orders = maps(r?['orders']), _error = null));
     } on Object catch (e) {
-      if (mounted && view == _view) setState(() => _error = errorWords(e));
+      if (mounted && view == _view && !(quiet && _orders != null)) setState(() => _error = errorWords(e));
     }
   }
 
@@ -211,6 +298,7 @@ class _SalesDeskScreenState extends State<SalesDeskScreen> {
                         _ => const TkEmpty(mark: 'b-phone', ring: true, title: 'No order is waiting for you', line: 'An order given to you shows here.'),
                       },
                     if (orders != null && orders.isNotEmpty) TkPanel(inset: 12, children: [for (final o in orders) _row(context, o)]),
+                    if (_chats.isNotEmpty) _inChat(context),
                   ],
                 ),
               ),
@@ -294,7 +382,7 @@ class _DeskOrderPageState extends State<DeskOrderPage> {
         r?['lapsed'] == true
             ? 'Not reached once too often. The order has lapsed, and the customer is told.'
             : switch (answer) {
-                'confirmed' => 'Confirmed. The customer is told.',
+                'confirmed' => deskConfirmed(r),
                 'cancelled' => 'Cancelled. The customer is told.',
                 'not_now' => 'Kept. It comes back to you that morning.',
                 _ => 'Kept. It comes back to you to call again.',
@@ -318,13 +406,20 @@ class _DeskOrderPageState extends State<DeskOrderPage> {
     try {
       await widget.auth.transport.send('POST', '$_path/delivery', body: {'action': action, 'day': ?day});
       if (!mounted) return;
-      showTkToast(context, action == 'close' ? 'Closed. The order is cancelled.' : day != null ? 'Kept. It goes out again that morning.' : 'Offered to a rider again.');
+      showTkToast(context, action == 'close' ? 'Closed. The order is cancelled.' : day != null ? 'Kept. It goes out again that morning, and the customer is told the day.' : 'Offered to a rider again.');
       Navigator.of(context).maybePop();
     } on Object catch (e) {
       if (mounted) showTkToast(context, errorWords(e), error: true);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  /// The last call not reached ends the order: asked first.
+  Future<void> _notReached() async {
+    final n = kobo(_order?['attempts']);
+    if (n >= deskLastCall && !await askSure(context, title: 'Cancel ${widget.reference}?', body: 'This is call ${n + 1}, the last one. The order is cancelled and the customer is told you cannot take it.', icon: 'b-phone', ok: 'Not reached, cancel it', cancel: 'Go back', danger: true)) return;
+    if (mounted) await _answer('not_reached');
   }
 
   Future<void> _retryOn() async {
@@ -360,7 +455,7 @@ class _DeskOrderPageState extends State<DeskOrderPage> {
     final message = str(b?['message']);
     final large = MediaQuery.textScalerOf(context).scale(10) > 13;
     final softly = [
-      TkSoftCta(label: 'Not reached', onTap: _busy ? null : () => _answer('not_reached')),
+      TkSoftCta(label: 'Not reached', onTap: _busy ? null : _notReached),
       TkSoftCta(label: 'Not now', onTap: _busy ? null : _later),
     ];
     return TkPageScreen(
@@ -389,6 +484,7 @@ class _DeskOrderPageState extends State<DeskOrderPage> {
                     ],
                   ),
                 ),
+                if (str(o['outside_ref']).isNotEmpty) Padding(padding: const EdgeInsets.only(top: 4), child: Text('The shop’s number: ${str(o['outside_ref'])}', style: tkText(size: 15, lineHeight: 1.4, color: t.muted))),
                 if (off > 0) Padding(padding: const EdgeInsets.only(top: 4), child: Text('${naira(off)} taken off${str(o['discount_code']).isEmpty ? '' : ' with ${str(o['discount_code'])}'}', style: tkText(size: 15, lineHeight: 1.4, color: t.muted))),
                 if (aside.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 6), child: Text(aside, style: tkText(size: 15, weight: 600, lineHeight: 1.4, color: o['call_why'] == 'not_now' ? t.muted : look.orangeInk))),
               ],

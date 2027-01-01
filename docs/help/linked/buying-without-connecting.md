@@ -78,8 +78,6 @@ The seller sees your business's name and the order.
 3. Answer how to treat the item.
 4. Check the order and press **Send order**. **Cancel** leaves it.
 
-In chat this works only if your business keeps stock in Taskiem.
-
 **What happens next:** the business becomes one of your suppliers, and a chat with it opens. When it accepts, you have one day to pay, by wallet or transfer. If you do not pay, the order cancels itself and nobody owes anything.
 
 **To undo it:** open the order and cancel it. After you pay, you can only ask them to cancel.
@@ -128,7 +126,7 @@ If they asked you, type `links` to see and answer the request.
 
 ### Block a business that buys from you
 
-Blocking ends the orders that are open between you. On the web and the phone, Taskiem says which ones before you agree.
+Blocking ends the orders that are open between you. Taskiem says which ones before you agree.
 
 **On the web**
 
@@ -142,7 +140,7 @@ Open the chat and tap **Block** on the card. Read what it says, then tap **Block
 
 **In chat**
 
-If they asked to connect, type `links` and press **Block** under their request. It blocks at once. It does not ask again or say which orders end, so the web or the phone is safer. If they have not asked, use the web or the phone.
+If they asked to connect, type `links` and press **Block** under their request. If orders are open between you, Taskiem names them and says how much goes back. Press **Block** again to go ahead. If they have not asked to connect, use the web or the phone.
 
 **What happens next:** orders you had not accepted are declined. Orders you accepted but had not sent are cancelled, and what was paid goes back: by itself if it was paid from wallet to wallet, or you send it and press **Mark it sent** on the order. Your own orders to them that were not paid or accepted are called off. Orders already on their way carry on. They are not told that you blocked them, but they are told their orders were declined or cancelled. In the chat they see "They are not taking orders right now. The conversation stays."
 
@@ -166,7 +164,6 @@ There is no switch only for this. These orders come to any business that can be 
 | I can't see **Order** on a business | You are not an owner or an admin, or that business takes no orders without linking. Press **Connect** instead. |
 | I can't see **Connect** or **Block** | Only an owner or an admin has them. |
 | "They are not taking orders right now" | Try again later, or buy from another business. |
-| "keeps no stock in Taskiem yet" when you order in chat | Order on the web or the phone, or start keeping stock. |
 | "You are not connected. An owner or admin can connect." | Ask an owner or an admin. |
 | I can't see **Make an offer** | Offers need a connection. Press **Connect** first. |
 

@@ -89,7 +89,7 @@ An account number in a message can be from anybody. If it is new or it changed, 
 
 **In chat**
 
-Send Taskiem the details with the amount, such as `pay 0123456789 GTBank 45k for stock`. Begin with the word `pay`. It answers with the bank's name. Open **Check and pay** to confirm.
+Send Taskiem the details with the amount, such as `0123456789 GTBank Hauwa Bello 45k` or `pay 0123456789 GTBank 45k for stock`. It answers with the bank's name. Open **Check and pay** to confirm.
 
 **What happens next:** the message shows "Paid ₦45,000 on 30 Dec" with **Pay again**. If staff paid over their limit, it waits for an owner's OK. The person who sent the message is told nothing by Taskiem, unless they are a rider or a staff member of yours. After you pay, you can press **Send them the receipt** or **Put it in the chat**.
 
@@ -148,7 +148,7 @@ You cannot add to this list by typing.
 
 1. Press **Pay these** at the bottom of a chat. **Your list to pay** opens.
 2. Fill **How much** for anybody without an amount. The bar says "1 needs an amount".
-3. Choose **What for** for each person. If you do not choose, it is **Other**.
+3. Check **What for** for each person. It is filled when the message says it. If it is empty and you do not choose, it is **Other**.
 4. Press **Check the list**. Taskiem checks each account with its bank.
 5. Read each name the bank gave.
 6. Press **Pay 3 people ₦68,000 with your passkey**, with your own figures.
@@ -268,7 +268,7 @@ Type `save chidi: GTBank 0123456789`, check it and press **Save**.
 
 - **What it does:** says what kind of cost the payment is, for your money reports.
 - **Choices:** a bill, wages, a delivery, a refund, stock bought, other.
-- **Starts as:** nothing chosen, even when the message says it. Without a choice, it is **Other**.
+- **Starts as:** what the message says, such as "for delivery". If it says nothing, nothing is chosen, and it is **Other** unless you choose.
 - **When you change it:** the payment is counted under that kind.
 - **Who can change it:** you, on your own list.
 - **Where:** **Your list to pay** on the web; **Pay these** on the phone.

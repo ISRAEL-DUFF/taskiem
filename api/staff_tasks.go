@@ -325,20 +325,37 @@ func newTaskTx(ctx context.Context, tx pgx.Tx, tenant, giver uuid.UUID, in staff
 		id, tenant, in.What, giver, in.ToUser, in.ToRole, due, in.Photo, kind, lid, lname, repeat); err != nil {
 		return nil, nil, err
 	}
-	// Given already due soon, or late: told now, so not nudged or told late
-	// as well. A reminder to oneself is told when it is due.
-	for _, k := range []struct {
-		key  string
-		when time.Duration
-	}{{"task-nudge:", taskNudge}, {"task-late:", 0}} {
-		if due != nil && !in.self(giver) && !due.After(now.Add(k.when)) {
-			if _, err := tx.Exec(ctx, `INSERT INTO staff_notices (tenant_id, key) VALUES ($1, $2) ON CONFLICT DO NOTHING`, tenant, k.key+id.String()); err != nil {
-				return nil, nil, err
-			}
+	if due != nil && !in.self(giver) {
+		if err := toldNowTx(ctx, tx, tenant, id, *due, now); err != nil {
+			return nil, nil, err
 		}
 	}
 	t, err := taskTx(ctx, tx, id, now)
 	return &t, repeat, err
+}
+
+// toldNowTx is for a task given already due soon, or late: told now, so not
+// nudged or told late as well. (A reminder to oneself is told when it is due.)
+func toldNowTx(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUID, due, now time.Time) error {
+	for _, k := range []struct {
+		key  string
+		when time.Duration
+	}{{"task-nudge:", taskNudge}, {"task-late:", 0}} {
+		if !due.After(now.Add(k.when)) {
+			if _, err := tx.Exec(ctx, `INSERT INTO staff_notices (tenant_id, key) VALUES ($1, $2) ON CONFLICT DO NOTHING`, tenant, k.key+id.String()); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// notPast refuses a time that has passed, on a form where one is chosen.
+func (in *staffTaskIn) notPast(now time.Time) error {
+	if in.DueAt != nil && in.DueAt.Before(now.Add(-time.Minute)) {
+		return fmt.Errorf("%w: that time has passed; choose a later one", errBadRequest)
+	}
+	return nil
 }
 
 // --- telling people ---
@@ -427,13 +444,34 @@ func doButtons(t staffTask) []whatsapp.Button {
 	return []whatsapp.Button{{ID: taskPrefix + "done:" + id, Title: "Done"}, {ID: taskPrefix + "cant:" + id, Title: "Can't"}}
 }
 
+// doHow is how to say the task is done, in chat.
+func (t staffTask) doHow() string {
+	if t.Photo {
+		return "Reply DONE and send a photo when it is done"
+	}
+	return "Reply DONE when it is done"
+}
+
+// from is the task with the name of whoever reminds of it, or gives it on:
+// the words name them, not the one who gave it first.
+func (t staffTask) from(user uuid.UUID, name string) staffTask {
+	if user != t.GivenBy {
+		t.Giver = name
+	}
+	return t
+}
+
+// staffNameTx is what to call one of the staff in a message.
+func staffNameTx(ctx context.Context, tx pgx.Tx, user uuid.UUID) (string, error) {
+	var name string
+	err := tx.QueryRow(ctx, `SELECT CASE WHEN name = '' THEN 'Someone' ELSE name END FROM users WHERE id = $1`, user).Scan(&name)
+	return name, err
+}
+
 // tellNewTask tells the person (or everyone in the role) of a task.
 func (s *Server) tellNewTask(ctx context.Context, tenant uuid.UUID, t staffTask, again bool) {
 	now := s.staffNow()
-	how := "Reply DONE when it is done"
-	if t.Photo {
-		how = "Reply DONE and send a photo when it is done"
-	}
+	how := t.doHow()
 	ask := t.Giver + " asked you"
 	if again {
 		ask = t.Giver + " reminds you"
@@ -442,8 +480,21 @@ func (s *Server) tellNewTask(ctx context.Context, tenant uuid.UUID, t staffTask,
 		s.tellAbout(ctx, tenant, []uuid.UUID{*h}, "task:"+t.ID.String(), ask+": "+t.line(now), how+", or CAN'T and why.", doButtons(t), &t)
 		return
 	}
+	body := "Reply I'LL DO IT to take it: the first to take it has it."
+	if t.Photo {
+		body += " A photo is wanted when it is done."
+	}
 	s.tellAbout(ctx, tenant, s.roleUsers(ctx, tenant, t.ToRole, t.GivenBy), "task:"+t.ID.String(), t.Giver+" asked "+t.who()+": "+t.line(now),
-		"The first to take it has it.", takeButton(t), nil)
+		body, takeButton(t), nil)
+}
+
+// afterTake tells whoever gave a role's task who has it now.
+func (s *Server) afterTake(ctx context.Context, tenant uuid.UUID, t staffTask, by uuid.UUID) {
+	s.tellGiver(ctx, tenant, t, by, t.Person+" has taken it: "+t.line(s.staffNow()), "You will hear when it is done.", nil)
+}
+
+func remindButton(t staffTask) []whatsapp.Button {
+	return []whatsapp.Button{{ID: taskPrefix + "remind:" + t.ID.String(), Title: "Remind"}}
 }
 
 func takeButton(t staffTask) []whatsapp.Button {
@@ -494,7 +545,9 @@ func takeTaskTx(ctx context.Context, tx pgx.Tx, t *staffTask, user uuid.UUID, ro
 		return err
 	}
 	t.TakenBy = &user
-	return tx.QueryRow(ctx, `SELECT CASE WHEN name = '' THEN 'Someone' ELSE name END FROM users WHERE id = $1`, user).Scan(&t.Person)
+	var err error
+	t.Person, err = staffNameTx(ctx, tx, user)
+	return err
 }
 
 func taskStateWords(state string) string {
@@ -693,6 +746,10 @@ func (s *Server) giveTask(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	if err := in.notPast(s.staffNow()); err != nil {
+		s.fail(w, r, err)
+		return
+	}
 	p := principalFrom(r.Context())
 	var t *staffTask
 	var repeat *uuid.UUID
@@ -706,7 +763,7 @@ func (s *Server) giveTask(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	if t != nil {
+	if t != nil && !t.selfTask() { // one's own is told when it is due
 		task := *t
 		s.background(r.Context(), "tasks", func(ctx context.Context) { s.tellNewTask(ctx, p.TenantID, task, false) })
 	}
@@ -749,7 +806,15 @@ func (s *Server) taskAct(w http.ResponseWriter, r *http.Request, fn func(tx pgx.
 // takeTask is POST /v1/staff/tasks/{id}/take.
 func (s *Server) takeTask(w http.ResponseWriter, r *http.Request) {
 	p := principalFrom(r.Context())
-	s.taskAct(w, r, func(tx pgx.Tx, t *staffTask) error { return takeTaskTx(r.Context(), tx, t, p.UserID, p.Roles) }, nil)
+	free := false
+	s.taskAct(w, r, func(tx pgx.Tx, t *staffTask) error {
+		free = t.holder() == nil
+		return takeTaskTx(r.Context(), tx, t, p.UserID, p.Roles)
+	}, func(t staffTask) {
+		if free {
+			s.background(r.Context(), "tasks", func(ctx context.Context) { s.afterTake(ctx, p.TenantID, t, p.UserID) })
+		}
+	})
 }
 
 // doneTask is POST /v1/staff/tasks/{id}/done: JSON, or a form with the
@@ -760,6 +825,10 @@ func (s *Server) doneTask(w http.ResponseWriter, r *http.Request) {
 	if strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/form-data") {
 		r.Body = http.MaxBytesReader(w, r.Body, media.MaxImageBytes+1<<16)
 		f, _, err := r.FormFile("photo")
+		if tooBig := (*http.MaxBytesError)(nil); errors.As(err, &tooBig) {
+			s.fail(w, r, fmt.Errorf("%w: the photo is over %d MB; send a smaller one", errBadRequest, media.MaxImageBytes>>20))
+			return
+		}
 		if err != nil {
 			s.fail(w, r, fmt.Errorf("%w: add the photo (up to %d MB)", errBadRequest, media.MaxImageBytes>>20))
 			return
@@ -767,7 +836,7 @@ func (s *Server) doneTask(w http.ResponseWriter, r *http.Request) {
 		data, err = io.ReadAll(io.LimitReader(f, media.MaxImageBytes+1))
 		_ = f.Close()
 		if err != nil || len(data) > media.MaxImageBytes {
-			s.fail(w, r, fmt.Errorf("%w: the photo is over %d MB", errBadRequest, media.MaxImageBytes>>20))
+			s.fail(w, r, fmt.Errorf("%w: the photo is over %d MB; send a smaller one", errBadRequest, media.MaxImageBytes>>20))
 			return
 		}
 	}
@@ -834,18 +903,22 @@ func (s *Server) remindTask(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, fmt.Errorf("%w: they were reminded a moment ago", errConflict))
 		return
 	}
+	me := ""
 	s.taskAct(w, r, func(tx pgx.Tx, t *staffTask) error {
 		if t.State != "open" {
 			return fmt.Errorf("%w: that task is %s", errConflict, taskStateWords(t.State))
 		}
-		return nil
+		var err error
+		me, err = staffNameTx(r.Context(), tx, p.UserID)
+		return err
 	}, func(t staffTask) {
-		s.background(r.Context(), "tasks", func(ctx context.Context) { s.tellNewTask(ctx, p.TenantID, t, true) })
+		s.background(r.Context(), "tasks", func(ctx context.Context) { s.tellNewTask(ctx, p.TenantID, t.from(p.UserID, me), true) })
 	})
 }
 
-// passTask is POST /v1/staff/tasks/{id}/give {to_user | to_role}: given
-// to someone else, open again if it was sent back.
+// passTask is POST /v1/staff/tasks/{id}/give {to_user | to_role, due_at}:
+// given to someone else, open again if it was sent back; at a new time when
+// one is given.
 func (s *Server) passTask(w http.ResponseWriter, r *http.Request) {
 	var in staffTaskIn
 	if err := decodeBody(r, &in); err != nil {
@@ -857,8 +930,13 @@ func (s *Server) passTask(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, fmt.Errorf("%w: choose who it is for: a person, or anyone in a role", errBadRequest))
 		return
 	}
+	if err := in.notPast(s.staffNow()); err != nil {
+		s.fail(w, r, err)
+		return
+	}
 	p := principalFrom(r.Context())
 	var had *uuid.UUID
+	me := ""
 	s.taskAct(w, r, func(tx pgx.Tx, t *staffTask) error {
 		had = t.holder()
 		if t.State == "done" || t.State == "cancelled" {
@@ -868,18 +946,39 @@ func (s *Server) passTask(w http.ResponseWriter, r *http.Request) {
 			return err
 		}
 		if _, err := tx.Exec(r.Context(), `UPDATE staff_tasks SET to_user = $2, to_role = NULLIF($3, ''), taken_by = NULL, state = 'open', cant_why = NULL,
-			photo_asked = NULL, updated_at = now() WHERE id = $1`, t.ID, in.ToUser, in.ToRole); err != nil {
+			due_at = COALESCE($4, due_at), photo_asked = NULL, updated_at = now() WHERE id = $1`, t.ID, in.ToUser, in.ToRole, in.DueAt); err != nil {
+			return err
+		}
+		// Told afresh: whoever has it now gets their own reminder, and the
+		// giver hears again if it is late.
+		if _, err := tx.Exec(r.Context(), `DELETE FROM staff_notices WHERE tenant_id = $1 AND key = ANY ($2)`, p.TenantID,
+			[]string{"task-nudge:" + t.ID.String(), "task-late:" + t.ID.String()}); err != nil {
 			return err
 		}
 		n, err := taskTx(r.Context(), tx, t.ID, s.staffNow())
+		if err != nil {
+			return err
+		}
 		*t = n
+		if t.DueAt != nil && !t.selfTask() {
+			if err := toldNowTx(r.Context(), tx, p.TenantID, t.ID, *t.DueAt, s.staffNow()); err != nil {
+				return err
+			}
+		}
+		me, err = staffNameTx(r.Context(), tx, p.UserID)
 		return err
 	}, func(t staffTask) {
 		s.background(r.Context(), "tasks", func(ctx context.Context) {
 			if had != nil && *had != p.UserID && (t.holder() == nil || *t.holder() != *had) {
 				s.tellAbout(ctx, p.TenantID, []uuid.UUID{*had}, "task:"+t.ID.String(), "Given to someone else: "+t.What, "You need not do it now.", nil, nil)
 			}
-			s.tellNewTask(ctx, p.TenantID, t, false)
+			now := t.holder()
+			if (had == nil || *had != t.GivenBy) && (now == nil || *now != t.GivenBy) {
+				s.tellGiver(ctx, p.TenantID, t, p.UserID, me+" gave it to "+t.who()+": "+t.line(s.staffNow()), "You will hear when it is done.", nil)
+			}
+			if now == nil || *now != p.UserID {
+				s.tellNewTask(ctx, p.TenantID, t.from(p.UserID, me), false)
+			}
 		})
 	})
 }
@@ -888,19 +987,27 @@ func (s *Server) passTask(w http.ResponseWriter, r *http.Request) {
 // who had it told.
 func (s *Server) cancelTask(w http.ResponseWriter, r *http.Request) {
 	p := principalFrom(r.Context())
+	me := ""
 	s.taskAct(w, r, func(tx pgx.Tx, t *staffTask) error {
 		if t.State != "open" && t.State != "cant" {
 			return fmt.Errorf("%w: that task is %s", errConflict, taskStateWords(t.State))
 		}
-		_, err := tx.Exec(r.Context(), `UPDATE staff_tasks SET state = 'cancelled', photo_asked = NULL, updated_at = now() WHERE id = $1`, t.ID)
+		if _, err := tx.Exec(r.Context(), `UPDATE staff_tasks SET state = 'cancelled', photo_asked = NULL, updated_at = now() WHERE id = $1`, t.ID); err != nil {
+			return err
+		}
 		t.State = "cancelled"
+		var err error
+		me, err = staffNameTx(r.Context(), tx, p.UserID)
 		return err
 	}, func(t staffTask) {
 		h := t.holder()
-		if h != nil && *h == p.UserID {
-			return
-		}
 		s.background(r.Context(), "tasks", func(ctx context.Context) {
+			if h == nil || *h != t.GivenBy {
+				s.tellGiver(ctx, p.TenantID, t, p.UserID, me+" called it off: "+t.What, "Nothing more to do.", nil)
+			}
+			if h != nil && *h == p.UserID {
+				return
+			}
 			// Everyone in the role was told of it, when no one has taken it.
 			to := s.roleUsers(ctx, p.TenantID, t.ToRole, p.UserID)
 			if h != nil {
@@ -981,6 +1088,7 @@ const repeatsFrom = 6
 // tasks, for one business.
 func (s *Server) staffTaskTick(ctx context.Context, tenant uuid.UUID, now time.Time) error {
 	var made, nudge, late, own []staffTask
+	var closed []closedTask
 	day := now.In(storefront.Lagos)
 	err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
 		// Repeats falling due today: today's task, from the day's start.
@@ -1039,22 +1147,22 @@ func (s *Server) staffTaskTick(ctx context.Context, tenant uuid.UUID, now time.T
 		// A task about an order closes when the order is ready or completed;
 		// one about an invoice when it is paid; either is called off when
 		// the thing is (the order declined or cancelled, the invoice void).
-		if _, err := tx.Exec(ctx, `UPDATE staff_tasks t SET
+		if closed, err = closeTasksTx(ctx, tx, closed, now, "order", `UPDATE staff_tasks t SET
 			state = CASE WHEN o.status = 'completed' OR x.ready_at IS NOT NULL THEN 'done' ELSE 'cancelled' END,
 			done_at = CASE WHEN o.status = 'completed' OR x.ready_at IS NOT NULL THEN $2::timestamptz END,
 			photo_asked = NULL, updated_at = now()
 			FROM storefront_orders o LEFT JOIN link_orders x ON x.order_id = o.id
 			WHERE t.tenant_id = $1 AND t.state = 'open' AND t.link_kind = 'order' AND t.link_id = o.id::text AND o.tenant_id = $1
-			  AND (o.status IN ('completed', 'declined', 'expired', 'cancelled', 'refunded') OR x.ready_at IS NOT NULL)`, tenant, now); err != nil {
+			  AND (o.status IN ('completed', 'declined', 'expired', 'cancelled', 'refunded') OR x.ready_at IS NOT NULL) RETURNING t.id`, tenant); err != nil {
 			return err
 		}
-		if _, err := tx.Exec(ctx, `UPDATE staff_tasks t SET
+		if closed, err = closeTasksTx(ctx, tx, closed, now, "invoice", `UPDATE staff_tasks t SET
 			state = CASE WHEN i.status = 'paid' THEN 'done' ELSE 'cancelled' END,
 			done_at = CASE WHEN i.status = 'paid' THEN $2::timestamptz END,
 			photo_asked = NULL, updated_at = now()
 			FROM customer_invoices i
 			WHERE t.tenant_id = $1 AND t.state = 'open' AND t.link_kind = 'invoice' AND t.link_id = i.id::text AND i.tenant_id = $1
-			  AND i.status IN ('paid', 'void')`, tenant, now); err != nil {
+			  AND i.status IN ('paid', 'void') RETURNING t.id`, tenant); err != nil {
 			return err
 		}
 		// Due within 30 minutes: a nudge; past due: the giver is told. Each once.
@@ -1092,16 +1200,23 @@ func (s *Server) staffTaskTick(ctx context.Context, tenant uuid.UUID, now time.T
 	for _, t := range made {
 		s.tellNewTask(ctx, tenant, t, false)
 	}
+	for _, x := range closed {
+		to := []uuid.UUID{x.task.GivenBy}
+		if h := x.task.holder(); h != nil && *h != x.task.GivenBy {
+			to = append(to, *h)
+		}
+		s.tellAbout(ctx, tenant, to, "task:"+x.task.ID.String(), "Closed: "+x.task.What, x.why(), nil, nil)
+	}
 	for _, t := range own {
 		s.tellReminder(ctx, tenant, t)
 	}
 	for _, t := range nudge {
 		if h := t.holder(); h != nil {
-			s.tellAbout(ctx, tenant, []uuid.UUID{*h}, "task:"+t.ID.String(), "Soon: "+t.line(now), "Reply DONE when it is done.", doButtons(t), nil)
+			s.tellAbout(ctx, tenant, []uuid.UUID{*h}, "task:"+t.ID.String(), "Soon: "+t.line(now), t.doHow()+".", doButtons(t), nil)
 			continue
 		}
 		s.tellAbout(ctx, tenant, s.roleUsers(ctx, tenant, t.ToRole, t.GivenBy), "task:"+t.ID.String(), "Soon, for "+t.who()+": "+t.line(now),
-			"No one has taken it yet.", takeButton(t), nil)
+			"No one has taken it yet. Reply I'LL DO IT to take it.", takeButton(t), nil)
 	}
 	for _, t := range late {
 		who := t.who()
@@ -1110,9 +1225,54 @@ func (s *Server) staffTaskTick(ctx context.Context, tenant uuid.UUID, now time.T
 		}
 		s.tellAbout(ctx, tenant, []uuid.UUID{t.GivenBy}, "task:"+t.ID.String(),
 			fmt.Sprintf("%s is %s late (%s)", taskTitle(t.What), lateWords(now.Sub(*t.DueAt)), who), "Remind them, or give it to someone else in Tasks.",
-			[]whatsapp.Button{{ID: taskPrefix + "remind:" + t.ID.String(), Title: "Remind"}}, nil)
+			remindButton(t), nil)
 	}
 	return nil
+}
+
+// closedTask is a task closed by what it was about: an order or an invoice.
+type closedTask struct {
+	task staffTask
+	kind string
+}
+
+// closeTasksTx runs an update that closes tasks about a kind of thing, and
+// adds them to those to tell of.
+func closeTasksTx(ctx context.Context, tx pgx.Tx, to []closedTask, now time.Time, kind, update string, tenant uuid.UUID) ([]closedTask, error) {
+	rows, err := tx.Query(ctx, update, tenant, now)
+	if err != nil {
+		return to, err
+	}
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+	if err != nil {
+		return to, err
+	}
+	for _, id := range ids {
+		t, err := taskTx(ctx, tx, id, now)
+		if err != nil {
+			return to, err
+		}
+		to = append(to, closedTask{task: t, kind: kind})
+	}
+	return to, nil
+}
+
+// why says what closed the task.
+func (x closedTask) why() string {
+	done := x.task.State == "done"
+	words := "The order was called off, so there is nothing more to do."
+	switch {
+	case x.kind == "order" && done:
+		words = "The order is ready or finished, so there is nothing more to do."
+	case done:
+		words = "The invoice is paid, so there is nothing more to do."
+	case x.kind == "invoice":
+		words = "The invoice was cancelled, so there is nothing more to do."
+	}
+	if x.task.Photo {
+		words += " No photo is needed."
+	}
+	return words
 }
 
 // taskTitle is the task's words with a capital first letter.
@@ -1157,6 +1317,10 @@ var (
 	taskListWords = []string{"tasks", "my tasks", "task", "my task", "what are my tasks", "to do", "todo"}
 	taskCantRe    = regexp.MustCompile(`(?i)^(?:can'?t|cannot|can not|can’t)(?:\s+do(?:\s+it)?)?\b[\s:,.-]*(.*)$`)
 	taskNumRe     = regexp.MustCompile(`^(\d{1,2})\b[\s:,.-]*(.*)$`)
+	// taskTakeRe takes a role's task in words, for a chat with no buttons.
+	taskTakeRe = regexp.MustCompile(`^(?:i(?:'|’)?ll do it|i will do it|take it)(?:\s+(\d{1,2}))?$`)
+	// taskBareTime is "by 2", a number Taskiem does not read as a time.
+	taskBareTime = regexp.MustCompile(`(?i)\s(?:by|before|at)\s+(1[0-2]|[1-9])$`)
 )
 
 // waTaskPress takes a task's buttons.
@@ -1171,37 +1335,23 @@ func (s *Server) waTaskPress(ctx context.Context, c *chat, text string) error {
 	}
 	switch verb {
 	case "done":
-		return s.waTaskDone(ctx, c, &id)
+		return s.waTaskDone(ctx, c, &id, false)
 	case "cant":
 		return s.waTaskCant(ctx, c, &id, "")
 	case "take":
-		var t staffTask
-		err := chatTx(ctx, s, c, func(tx pgx.Tx) error {
-			var err error
-			if t, err = taskTx(ctx, tx, id, s.staffNow()); err != nil {
-				return err
-			}
-			return takeTaskTx(ctx, tx, &t, c.p.UserID, c.p.Roles)
-		})
-		if msg, ok := taskRefusal(err); ok {
-			return c.say(ctx, s, msg)
-		}
-		if err != nil {
-			return err
-		}
-		how := "Reply DONE when it is done."
-		if t.Photo {
-			how = "Reply DONE and send a photo when it is done."
-		}
-		return c.say(ctx, s, "It is yours: "+t.line(s.staffNow())+". "+how, doButtons(t)...)
+		return s.waTaskTake(ctx, c, id)
 	case "remind":
 		if !c.p.Can(taskGive) {
 			return c.say(ctx, s, "Only those who run the business remind people of tasks.")
 		}
 		var t staffTask
+		me := ""
 		if err := chatTx(ctx, s, c, func(tx pgx.Tx) error {
 			var err error
-			t, err = taskTx(ctx, tx, id, s.staffNow())
+			if t, err = taskTx(ctx, tx, id, s.staffNow()); err != nil {
+				return err
+			}
+			me, err = staffNameTx(ctx, tx, c.p.UserID)
 			return err
 		}); errors.Is(err, pgx.ErrNoRows) {
 			return c.say(ctx, s, "That task is no longer here.")
@@ -1214,10 +1364,142 @@ func (s *Server) waTaskPress(ctx context.Context, c *chat, text string) error {
 		if !s.limiter("task-remind:"+t.ID.String(), 10*time.Minute, 1).Allow() {
 			return c.say(ctx, s, "They were reminded a moment ago.")
 		}
-		s.tellNewTask(ctx, c.tenant.ID, t, true)
+		if err := s.taskAudited(ctx, c, t); err != nil {
+			return err
+		}
+		s.tellNewTask(ctx, c.tenant.ID, t.from(c.p.UserID, me), true)
 		return c.say(ctx, s, "Reminded "+t.who()+".")
 	}
 	return c.say(ctx, s, "That task is no longer here.")
+}
+
+// attachTaskButtons keeps the buttons of a message about a task pressable
+// for as long as the task is open, however many messages came after it: a
+// person with two tasks presses Done on either. The task is found by its
+// words in the message; where two open ones have the same words, or the
+// person may not do what the button does, the message keeps its titles.
+func (s *Server) attachTaskButtons(ctx context.Context, tx pgx.Tx, p *Principal, msgs []TaskiemMessage) error {
+	about := func(m TaskiemMessage) string {
+		if m.Inbound || len(m.Buttons) == 0 || m.Buttons[0].ID != "" {
+			return ""
+		}
+		switch m.Buttons[0].Title {
+		case "Done":
+			return "done"
+		case "I'll do it":
+			return "take"
+		case "Remind":
+			return "remind"
+		}
+		return ""
+	}
+	if p.UserID == uuid.Nil || !slices.ContainsFunc(msgs, func(m TaskiemMessage) bool { return about(m) != "" }) {
+		return nil
+	}
+	rows, err := tx.Query(ctx, `SELECT `+taskCols+` WHERE t.tenant_id = $1 AND t.state = 'open'
+		AND (COALESCE(t.taken_by, t.to_user) = $2 OR (t.taken_by IS NULL AND t.to_role = ANY ($3)) OR t.given_by = $2)`, p.TenantID, p.UserID, p.Roles)
+	if err != nil {
+		return err
+	}
+	open, err := pgx.CollectRows(rows, scanTask(s.staffNow()))
+	if err != nil {
+		return err
+	}
+	for i, m := range msgs {
+		verb := about(m)
+		if verb == "" {
+			continue
+		}
+		var of []staffTask
+		for _, t := range open {
+			may, words := t.mayDo(p.UserID, p.Roles), ": "+t.What
+			switch verb {
+			case "take":
+				may = may && t.holder() == nil
+			case "remind":
+				may, words = p.Can(taskGive), taskTitle(t.What)+" is "
+			}
+			if may && strings.Contains(m.Text, words) {
+				of = append(of, t)
+			}
+		}
+		if len(of) != 1 {
+			continue
+		}
+		switch t := of[0]; {
+		case verb == "take":
+			msgs[i].Buttons = pressableOf(takeButton(t))
+		case verb == "remind":
+			msgs[i].Buttons = pressableOf(remindButton(t))
+		case t.holder() != nil:
+			msgs[i].Buttons = pressableOf(doButtons(t))
+		}
+	}
+	return nil
+}
+
+func pressableOf(bs []whatsapp.Button) []TaskiemButton {
+	out := make([]TaskiemButton, len(bs))
+	for i, b := range bs {
+		out[i] = TaskiemButton{ID: b.ID, Title: b.Title}
+	}
+	return out
+}
+
+// waTaskAuditTx puts what was done with a task in chat in the audit log, as
+// the web's buttons do (taskAct).
+func waTaskAuditTx(ctx context.Context, tx pgx.Tx, c *chat, t staffTask) error {
+	return waAudit(ctx, tx, c.ch.Name(), c.p, "staff.task_"+t.State, t.ID.String(), nil)
+}
+
+func (s *Server) taskAudited(ctx context.Context, c *chat, t staffTask) error {
+	return chatTx(ctx, s, c, func(tx pgx.Tx) error { return waTaskAuditTx(ctx, tx, c, t) })
+}
+
+// waTaskTake is I'll do it: a role's task, for the first to take it.
+func (s *Server) waTaskTake(ctx context.Context, c *chat, id uuid.UUID) error {
+	var t staffTask
+	free := false
+	err := chatTx(ctx, s, c, func(tx pgx.Tx) error {
+		var err error
+		if t, err = taskTx(ctx, tx, id, s.staffNow()); err != nil {
+			return err
+		}
+		free = t.holder() == nil
+		if err := takeTaskTx(ctx, tx, &t, c.p.UserID, c.p.Roles); err != nil || !free {
+			return err
+		}
+		return waTaskAuditTx(ctx, tx, c, t)
+	})
+	if msg, ok := taskRefusal(err); ok {
+		return c.say(ctx, s, msg)
+	}
+	if err != nil {
+		return err
+	}
+	if free {
+		s.afterTake(ctx, c.tenant.ID, t, c.p.UserID)
+	}
+	return c.say(ctx, s, "It is yours: "+t.line(s.staffNow())+". "+t.doHow()+".", doButtons(t)...)
+}
+
+// waTaskTakeWords is I'LL DO IT typed (with a number, when several wait):
+// false when no task of a role of theirs waits to be taken.
+func (s *Server) waTaskTakeWords(ctx context.Context, c *chat, n int) (bool, error) {
+	list, err := s.myOpenTasks(ctx, c)
+	if err != nil {
+		return true, err
+	}
+	free := slices.DeleteFunc(slices.Clone(list), func(t staffTask) bool { return t.holder() != nil })
+	switch {
+	case len(free) == 0:
+		return false, nil
+	case n >= 1 && n <= len(list):
+		return true, s.waTaskTake(ctx, c, list[n-1].ID)
+	case n == 0 && len(free) == 1:
+		return true, s.waTaskTake(ctx, c, free[0].ID)
+	}
+	return true, c.say(ctx, s, myTaskWords(list, c.p.UserID, s.staffNow())+"\nTo take one, reply I'LL DO IT and its number, like I'LL DO IT 2.")
 }
 
 // taskHome turns the chat to the business a task is in, for a button on a
@@ -1281,11 +1563,17 @@ func (s *Server) waTaskWords(ctx context.Context, c *chat, text, cmd string) (bo
 	case slices.Contains(taskListWords, cmd):
 		return true, s.waMyTasks(ctx, c)
 	case slices.Contains(taskDoneWords, cmd):
-		return true, s.waTaskDone(ctx, c, nil)
+		return true, s.waTaskDone(ctx, c, nil, false)
 	case strings.HasPrefix(cmd, "done "):
 		if m := taskNumRe.FindStringSubmatch(strings.TrimPrefix(cmd, "done ")); m != nil && m[2] == "" {
 			n, _ := strconv.Atoi(m[1])
 			return true, s.waTaskDoneN(ctx, c, n)
+		}
+	}
+	if m := taskTakeRe.FindStringSubmatch(cmd); m != nil && c.in.Reply == "" {
+		n, _ := strconv.Atoi(m[1])
+		if done, err := s.waTaskTakeWords(ctx, c, n); done || err != nil {
+			return done, err
 		}
 	}
 	if m := taskCantRe.FindStringSubmatch(strings.TrimSpace(text)); m != nil && strings.HasPrefix(cmd, "can") {
@@ -1315,25 +1603,45 @@ func (s *Server) waMyTasks(ctx context.Context, c *chat) error {
 	if len(list) == 0 {
 		return c.say(ctx, s, "You have no tasks open.")
 	}
-	now := s.staffNow()
+	return c.say(ctx, s, myTaskWords(list, c.p.UserID, s.staffNow())+"\nReply DONE 1 when the first is done, or CAN'T 1 and why.")
+}
+
+// myTaskWords is a person's open tasks, numbered: who gave each, and which
+// want a photo.
+func myTaskWords(list []staffTask, me uuid.UUID, now time.Time) string {
 	lines := []string{"Your tasks:"}
 	for i, t := range list {
 		l := fmt.Sprintf("%d. %s", i+1, t.line(now))
+		if t.GivenBy != me {
+			l += ", from " + t.Giver
+		}
 		if t.holder() == nil {
 			l += " (" + t.who() + ")"
+		}
+		if t.Photo {
+			l += " (with a photo)"
 		}
 		if t.Late {
 			l += " (late)"
 		}
 		lines = append(lines, l)
 	}
-	lines = append(lines, "Reply DONE 1 when the first is done, or CAN'T 1 and why.")
-	return c.say(ctx, s, strings.Join(lines, "\n"))
+	return strings.Join(lines, "\n")
 }
 
-// waTaskDone is DONE: for the task named (a button), or the one task the
-// person has; with several, which.
-func (s *Server) waTaskDone(ctx context.Context, c *chat, id *uuid.UUID) error {
+// tasksLeft is what is still open, with the numbers they have now, said
+// after one was finished or sent back by its number.
+func (s *Server) tasksLeft(ctx context.Context, c *chat) string {
+	list, err := s.myOpenTasks(ctx, c)
+	if err != nil || len(list) == 0 {
+		return ""
+	}
+	return "\n\nThe numbers have changed. " + myTaskWords(list, c.p.UserID, s.staffNow())
+}
+
+// waTaskDone is DONE: for the task named (a button, or its number), or the
+// one task the person has; with several, which.
+func (s *Server) waTaskDone(ctx context.Context, c *chat, id *uuid.UUID, numbered bool) error {
 	if id == nil {
 		list, err := s.myOpenTasks(ctx, c)
 		if err != nil {
@@ -1356,6 +1664,9 @@ func (s *Server) waTaskDone(ctx context.Context, c *chat, id *uuid.UUID) error {
 			return err
 		}
 		err = doneTaskTx(ctx, tx, &t, c.p.UserID, c.p.Roles, "")
+		if err == nil {
+			return waTaskAuditTx(ctx, tx, c, t)
+		}
 		if !errors.Is(err, errTaskPhoto) {
 			return err
 		}
@@ -1363,6 +1674,9 @@ func (s *Server) waTaskDone(ctx context.Context, c *chat, id *uuid.UUID) error {
 		asked = true
 		if t.holder() == nil {
 			if err := takeTaskTx(ctx, tx, &t, c.p.UserID, c.p.Roles); err != nil {
+				return err
+			}
+			if err := waTaskAuditTx(ctx, tx, c, t); err != nil {
 				return err
 			}
 		}
@@ -1379,7 +1693,11 @@ func (s *Server) waTaskDone(ctx context.Context, c *chat, id *uuid.UUID) error {
 		return err
 	}
 	s.afterDone(ctx, c.tenant.ID, t, c.p.UserID)
-	return c.say(ctx, s, "Done: "+t.What+". Thank you.")
+	left := ""
+	if numbered {
+		left = s.tasksLeft(ctx, c)
+	}
+	return c.say(ctx, s, "Done: "+t.What+". Thank you."+left)
 }
 
 func (s *Server) waTaskDoneN(ctx context.Context, c *chat, n int) error {
@@ -1390,13 +1708,18 @@ func (s *Server) waTaskDoneN(ctx context.Context, c *chat, n int) error {
 	if n < 1 || n > len(list) {
 		return s.waMyTasks(ctx, c)
 	}
-	return s.waTaskDone(ctx, c, &list[n-1].ID)
+	return s.waTaskDone(ctx, c, &list[n-1].ID, true)
 }
 
 // waTaskCant is CAN'T (and why): for the task named, the numbered one, or
 // the one task the person has.
 func (s *Server) waTaskCant(ctx context.Context, c *chat, id *uuid.UUID, why string) error {
+	numbered := false
 	if id == nil {
+		// Why, after one was sent back a moment ago with no reason.
+		if done, err := s.waTaskWhy(ctx, c, why); done || err != nil {
+			return err
+		}
 		list, err := s.myOpenTasks(ctx, c)
 		if err != nil {
 			return err
@@ -1404,7 +1727,7 @@ func (s *Server) waTaskCant(ctx context.Context, c *chat, id *uuid.UUID, why str
 		if m := taskNumRe.FindStringSubmatch(why); m != nil {
 			n, _ := strconv.Atoi(m[1])
 			if n >= 1 && n <= len(list) {
-				id, why = &list[n-1].ID, m[2]
+				id, why, numbered = &list[n-1].ID, m[2], true
 			}
 		}
 		if id == nil {
@@ -1424,7 +1747,10 @@ func (s *Server) waTaskCant(ctx context.Context, c *chat, id *uuid.UUID, why str
 		if t, err = taskTx(ctx, tx, *id, s.staffNow()); err != nil {
 			return err
 		}
-		return cantTaskTx(ctx, tx, &t, c.p.UserID, c.p.Roles, why)
+		if err := cantTaskTx(ctx, tx, &t, c.p.UserID, c.p.Roles, why); err != nil {
+			return err
+		}
+		return waTaskAuditTx(ctx, tx, c, t)
 	})
 	if msg, ok := taskRefusal(err); ok {
 		return c.say(ctx, s, msg)
@@ -1433,10 +1759,50 @@ func (s *Server) waTaskCant(ctx context.Context, c *chat, id *uuid.UUID, why str
 		return err
 	}
 	s.afterCant(ctx, c.tenant.ID, t, c.p.UserID)
-	if why == "" {
-		return c.say(ctx, s, "Sent back to "+t.Giver+": "+t.What+". Say why next time, so they know.")
+	left := ""
+	if numbered {
+		left = s.tasksLeft(ctx, c)
 	}
-	return c.say(ctx, s, "Sent back to "+t.Giver+": "+t.What+".")
+	if why == "" {
+		return c.say(ctx, s, "Sent back to "+t.Giver+": "+t.What+". Tell them why: reply CAN'T and the reason, like CAN'T the fuel is finished."+left)
+	}
+	return c.say(ctx, s, "Sent back to "+t.Giver+": "+t.What+"."+left)
+}
+
+// taskWhyWait is how long after a task was sent back with no reason one can
+// still be said.
+const taskWhyWait = 15 * time.Minute
+
+// waTaskWhy adds the reason to the task the person sent back last, when it
+// went with none; false when there is no such task, or no reason.
+func (s *Server) waTaskWhy(ctx context.Context, c *chat, why string) (bool, error) {
+	why = clip(strings.Join(strings.Fields(why), " "), 300)
+	if why == "" || taskNumRe.MatchString(why) {
+		return false, nil
+	}
+	var t *staffTask
+	if err := chatTx(ctx, s, c, func(tx pgx.Tx) error {
+		var id uuid.UUID
+		err := tx.QueryRow(ctx, `UPDATE staff_tasks SET cant_why = $3 WHERE id = (SELECT id FROM staff_tasks WHERE tenant_id = $1 AND state = 'cant'
+			AND cant_why IS NULL AND COALESCE(taken_by, to_user) = $2 AND updated_at > now() - $4::interval ORDER BY updated_at DESC LIMIT 1) RETURNING id`,
+			c.tenant.ID, c.p.UserID, why, taskWhyWait.String()).Scan(&id)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		x, err := taskTx(ctx, tx, id, s.staffNow())
+		if err != nil {
+			return err
+		}
+		t = &x
+		return waTaskAuditTx(ctx, tx, c, x)
+	}); err != nil || t == nil {
+		return false, err
+	}
+	s.tellGiver(ctx, c.tenant.ID, *t, c.p.UserID, "Why "+t.Person+" can't: "+t.What, "\""+t.CantWhy+"\"", nil)
+	return true, c.say(ctx, s, "Told "+t.Giver+" why: "+t.What+".")
 }
 
 // taskPhoto takes a photo sent soon after DONE on a task that needs one;
@@ -1454,10 +1820,16 @@ func (s *Server) taskPhoto(ctx context.Context, c *chat) (bool, error) {
 			return nil
 		}
 		return err
-	}); err != nil || id == nil {
+	}); err != nil {
 		return false, err
 	}
+	if id == nil {
+		return s.photoBeforeDone(ctx, c)
+	}
 	data, _, _, err := s.fetchMedia(ctx, c, c.in.Image, media.MaxImageBytes)
+	if errors.Is(err, whatsapp.ErrMediaTooLarge) {
+		return true, c.say(ctx, s, fmt.Sprintf("That photo is over %d MB. Send a smaller one.", media.MaxImageBytes>>20))
+	}
 	if err != nil {
 		s.Logger.Warn("tasks: fetching a photo", "err", err)
 		return true, c.say(ctx, s, "The photo did not come through. Send it again.")
@@ -1474,7 +1846,10 @@ func (s *Server) taskPhoto(ctx context.Context, c *chat) (bool, error) {
 		if t, err = taskTx(ctx, tx, *id, s.staffNow()); err != nil {
 			return err
 		}
-		return doneTaskTx(ctx, tx, &t, c.p.UserID, c.p.Roles, path)
+		if err := doneTaskTx(ctx, tx, &t, c.p.UserID, c.p.Roles, path); err != nil {
+			return err
+		}
+		return waTaskAuditTx(ctx, tx, c, t)
 	})
 	if msg, ok := taskRefusal(err); ok {
 		return true, c.say(ctx, s, msg)
@@ -1484,6 +1859,30 @@ func (s *Server) taskPhoto(ctx context.Context, c *chat) (bool, error) {
 	}
 	s.afterDone(ctx, c.tenant.ID, t, c.p.UserID)
 	return true, c.say(ctx, s, "Done, with the photo: "+t.What+". Thank you.")
+}
+
+// photoBeforeDone answers a photo sent with no DONE before it by someone
+// who adds no products, when a task of theirs wants one: which to say DONE
+// to first. False for anybody else's photo.
+func (s *Server) photoBeforeDone(ctx context.Context, c *chat) (bool, error) {
+	if c.state != stateIdle || c.p.Can(PermStorefrontManage) {
+		return false, nil
+	}
+	list, err := s.myOpenTasks(ctx, c)
+	if err != nil {
+		return false, err
+	}
+	for i, t := range list {
+		if !t.Photo {
+			continue
+		}
+		say := "DONE"
+		if len(list) > 1 {
+			say = fmt.Sprintf("DONE %d", i+1)
+		}
+		return true, c.say(ctx, s, "Is the photo for this task: "+t.What+"? Reply "+say+" first, then send the photo again.")
+	}
+	return false, nil
 }
 
 // --- a task said in chat ---
@@ -1713,11 +2112,20 @@ func (s *Server) waTaskSaid(ctx context.Context, c *chat, text string) (bool, er
 	if said.Photo {
 		line += ", with a photo"
 	}
-	d := chatData{Task: &chatTask{In: said, Line: line, Typed: !c.understood && c.in.Reply == ""}}
+	kept := line
+	if said.self(c.p.UserID) && (said.DueAt != nil || said.Repeat != nil) {
+		// Read back as a reminder is: "tomorrow at 10:00: call Bisi".
+		kept = saidWhen{Due: said.DueAt, Repeat: said.Repeat}.words(s.staffNow()) + ": " + said.What
+	}
+	d := chatData{Task: &chatTask{In: said, Line: kept, Typed: !c.understood && c.in.Reply == ""}}
 	if err := s.saveSession(ctx, c, stateConfirming, d, 15*time.Minute); err != nil {
 		return true, err
 	}
-	return true, c.say(ctx, s, "Make it a task for "+who+": "+line+"?",
+	ask := "Make it a task for " + who + ": " + line + "?"
+	if m := taskBareTime.FindStringSubmatch(said.What); m != nil && said.DueAt == nil && said.Repeat == nil {
+		ask += " It has no time: if you mean a time, say it like \"by " + m[1] + "pm\"."
+	}
+	return true, c.say(ctx, s, ask,
 		whatsapp.Button{ID: "yes", Title: c.t("button.yes")}, whatsapp.Button{ID: "no", Title: c.t("button.no")})
 }
 
@@ -1771,6 +2179,9 @@ func (s *Server) waTaskReply(ctx context.Context, c *chat, cmd string) error {
 	// form count where they are read).
 	if a, ok := chatActionByID("staff.give"); ok && ct.Typed && s.mayAct(c, s.chatAreas(ctx, c), a) {
 		s.actionUsed(ctx, c, a.ID)
+	}
+	if own && ct.In.DueAt == nil && ct.In.Repeat == nil {
+		return c.say(ctx, s, "It is in your tasks: "+ct.Line+". It has no time, so there is no reminder.")
 	}
 	if own {
 		return c.say(ctx, s, c.t("wa.office.remind_set", "line", ct.Line))

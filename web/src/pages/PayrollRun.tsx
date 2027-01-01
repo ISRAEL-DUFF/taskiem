@@ -27,7 +27,7 @@ import {
   type PayrollRun,
   type PayrollTone,
 } from "../lib/payroll";
-import { paymentCounts, paymentTone, type RunPayment } from "../lib/payslip";
+import { paymentCounts, paymentTone, returnedWords, type RunPayment } from "../lib/payslip";
 import { useChatLive } from "./ChatLive";
 import {
   CODE_AGAIN,
@@ -193,11 +193,26 @@ export function RunCodeSheet({
   );
 }
 
-/** Reject: back to whoever prepared it, with a short note. No code. */
-export function RejectSheet({ run, onClose, onDone }: { run: PayrollRun; onClose: () => void; onDone: (words: string) => void }) {
+/** Reject: back to whoever prepared it, with a short note. No code. One
+ * who has not linked their Payrolla account is told before they type. */
+export function RejectSheet({ run, linked, onClose, onDone }: { run: PayrollRun; linked: boolean; onClose: () => void; onDone: (words: string) => void }) {
   const [note, setNote] = useState("");
   const [keyOf] = useState(saveKey);
   const act = useAction();
+  if (!linked)
+    return (
+      <Modal title={`Send ${periodLabel(run)} payroll back`} onClose={onClose}>
+        <p data-testid="payroll-reject-link-first">Link your Payrolla account first. It takes one code.</p>
+        <div className="toolbar">
+          <Link className="button primary" to="/payroll/settings">
+            Link my Payrolla account
+          </Link>
+          <button type="button" onClick={onClose}>
+            Cancel
+          </button>
+        </div>
+      </Modal>
+    );
   return (
     <Modal title={`Send ${periodLabel(run)} payroll back`} onClose={onClose}>
       <p>Whoever prepared it is told, with your note. Nothing is paid.</p>
@@ -261,7 +276,7 @@ function AdjustSheet({ run, lines, onClose, onDone }: { run: string; lines: Payr
           deduction (an advance repaid is one)
         </label>
       </fieldset>
-      <Field label="How much" hint={type === "deduction" ? "Taken from what they are paid this month." : type === "bonus" ? "Before tax: tax and pension apply as usual." : undefined}>
+      <Field label="How much" hint={type === "deduction" ? "Taken off before tax, so their pay falls by a little less than this." : type === "bonus" ? "Before tax: tax and pension apply as usual." : undefined}>
         <input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} data-testid="payroll-adjust-amount" />
       </Field>
       <Field label="Why">
@@ -378,6 +393,11 @@ function PaymentPanel({ payment, onAct }: { payment: RunPayment; onAct: (a: "pay
       {payment.status === "AWAITING_FUNDS" && (
         <p className="hint" data-testid="payroll-add-money">
           Add money to your Payrolla wallet. Payrolla pays as soon as it's in.
+        </p>
+      )}
+      {payment.returned > 0 && (
+        <p className="hint" data-testid="payroll-returned">
+          {returnedWords(payment.returned)} <Link to="/payroll/team">Open Team</Link>
         </p>
       )}
       {payment.cannot_pay && (payment.status === "SCHEDULED" || payment.failed > 0) && (
@@ -737,7 +757,7 @@ export function PayrollRunPage() {
           {(sheet === "approve" || sheet === "lock" || sheet === "pay_now" || sheet === "retry_failed") && (
             <RunCodeSheet run={s} action={sheet} failed={sheet === "retry_failed" ? failedOf(d.lines) : undefined} onClose={() => setSheet(undefined)} onDone={decided} />
           )}
-          {sheet === "reject" && <RejectSheet run={s} onClose={() => setSheet(undefined)} onDone={decided} />}
+          {sheet === "reject" && <RejectSheet run={s} linked={may?.linked !== false} onClose={() => setSheet(undefined)} onDone={decided} />}
           {sheet === "adjust" && <AdjustSheet run={run} lines={d.lines} onClose={() => setSheet(undefined)} onDone={changed} />}
           {typeof sheet === "object" && <LeaveOutSheet run={run} line={sheet.leave} onClose={() => setSheet(undefined)} onDone={changed} />}
           {sheet === "cancel" && (
@@ -921,7 +941,7 @@ export function PayrollRunCard({ id, period }: { id: string; period: string }) {
             </Link>
           </div>
           {sheet && sheet !== "reject" && <RunCodeSheet run={s} action={sheet} onClose={() => setSheet(undefined)} onDone={done} />}
-          {sheet === "reject" && <RejectSheet run={s} onClose={() => setSheet(undefined)} onDone={done} />}
+          {sheet === "reject" && <RejectSheet run={s} linked={d?.may?.linked !== false} onClose={() => setSheet(undefined)} onDone={done} />}
         </>
       )}
     </section>

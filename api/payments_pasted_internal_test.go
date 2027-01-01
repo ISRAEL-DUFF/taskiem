@@ -36,6 +36,30 @@ func TestPastedAccount(t *testing.T) {
 	}
 }
 
+// Account details with how much: read as "send" that much to them would be.
+func TestPastedAsSend(t *testing.T) {
+	for text, want := range map[string]string{
+		"0912345678 GTBank Sade Bello 3k":           "send 3k to 0912345678 GTBank Sade Bello",
+		"9128940507\nMoniepoint\n22,000\nFolami":    "send 22,000 to 9128940507\nMoniepoint\n\nFolami",
+		"9128940507 moniepoint 5k for a delivery":   "send 5k to 9128940507 moniepoint for a delivery",
+		"9128940507 moniepoint ₦5,000 Folami Aliat": "send ₦5,000 to 9128940507 moniepoint Folami Aliat",
+	} {
+		got, ok := pastedAsSend(text)
+		if !ok || got != want {
+			t.Errorf("%q: %q %v", text, got, ok)
+		}
+		if cmd, ok := readPayWords(got); !ok || cmd.AccountNumber == "" || cmd.AmountKobo == 0 || cmd.BankName == "" {
+			t.Errorf("%q: %+v %v", got, cmd, ok)
+		}
+	}
+	if got, ok := pastedAsSend("9128940507 moniepoint Folami"); ok {
+		t.Errorf("no amount: %q", got)
+	}
+	if got, ok := pastedAsSend("9128940507 moniepoint 2 boys 3k"); ok {
+		t.Errorf("two that could be the amount: %q", got)
+	}
+}
+
 // What a payment's command says it is for: the choice and its note; other
 // with words of its own is those words.
 func TestPayForWords(t *testing.T) {

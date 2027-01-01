@@ -66,13 +66,13 @@ Open it with `help stock` or `inventory`. The word `stock` alone tells you what 
 | Button | What it does | Type instead | Who sees it | More about it |
 |---|---|---|---|---|
 | **See what's low** | Lists items about to run out | `stock` | Everybody except approvers | Running out |
-| **Add stock that came in** | In the app and on the web, opens the form for something new to count | `add 50 cartons of Indomie at 8,500` | Owners, admins, shift managers, cashiers, builders | Goods in and corrections |
+| **Add stock that came in** | In the app and on the web, opens your list of stock: choose the item, then say how many came | `add 50 cartons of Indomie at 8,500` | Owners, admins, shift managers, cashiers, builders | Goods in and corrections |
 | **Add something to count** | Starts counting a new item, sold or only used | `add 20 yards of ankara fabric` | Owners, admins, shift managers, cashiers, builders | Items you count |
 | **Correct a count** | Adds or takes away, and keeps the reason: spoilt, missing or counted wrong | `adjust rice -2 spoilt` | Owners, admins, shift managers, cashiers, builders | Goods in and corrections |
 | **How many of an item** | Says how many are left | `stock rice` | Everybody except approvers | The Stock page |
 | **Count the shelf** | Asks for each item one by one | `count` | Owners, admins, shift managers, cashiers, builders | Counting the shelf |
 
-When more of something you already count comes in, type the words, such as `add 50 cartons of Indomie at 8,500`. The form behind **Add stock that came in** is for a new item and refuses a name you already have.
+When more of something you already count comes in, choose it under **Add stock that came in**, or type the words, such as `add 50 cartons of Indomie at 8,500`. For something you do not count yet, use **Add something to count**.
 
 ### Buttons under Products
 
@@ -124,7 +124,7 @@ Open it with `help riders`, `rider` or `dispatch`. The words `riders` and `deliv
 | **Take an order back** | Takes it from a rider who can't go | `release TK-A1B2C3` | Owners, admins, shift managers, cashiers | Giving orders to riders |
 | **Offer every order to riders** | Each confirmed delivery is offered to your riders in turn | `turn on deliveries` | Owners, admins | Giving orders to riders |
 
-The area you type for a rider must be one of your delivery areas.
+The areas offered for a rider are your own delivery areas. One you type must be one of them.
 
 ### Buttons under Bookings
 
@@ -320,7 +320,7 @@ Type `help riders` in the chat with Taskiem and send it.
 
 Send `help riders`.
 
-**What happens next:** that topic's buttons show. Capital letters make no difference. For some topics the word alone is enough, such as `products` or `money`. But some words answer you at once instead: `sales` gives your sales of the last 7 days, and `pay` answers about your Taskiem plan. `help` and the name always gives the menu.
+**What happens next:** that topic's buttons show. Capital letters make no difference. For some topics the word alone is enough, such as `products` or `money`. But some words answer you at once instead: `sales` gives your sales of the last 7 days, and `pay` talks about your Taskiem plan while there is something to pay for it. `help` and the name always gives the menu.
 
 **To undo it:** there is nothing to undo. Close the menu with ✕.
 
@@ -425,7 +425,7 @@ Inside a menu you may see:
 | "I need an answer to go on. Send cancel to stop." | The answer was empty. | Answer, or send `cancel`. |
 | "Let's leave it for now." | On WhatsApp, Telegram or Slack, three answers in a row did not fit. Nothing was done. | Start again from the menu. |
 | "Which one?" and a list of numbers comes back | Taskiem is waiting for one of the list. | Reply with the number, or type `no` or `cancel`. |
-| "an item named Chapman is there already: record goods received on it instead" | You used **Add stock that came in** for something you already count. | Type `add 5 glasses of Chapman`, or use the Stock page. |
+| "an item named Chapman is there already: record goods received on it instead" | You added a new item with a name you already count. | Choose it under **Add stock that came in**, or type `add 5 glasses of Chapman`. |
 | "Only the owner, an admin or a shift manager can hand a shift over" | Your role may not do it. | Ask a shift manager, an admin or the owner. |
 | "slow down: a moment between messages" | You pressed or typed too fast. | Wait a moment and try again. |
 

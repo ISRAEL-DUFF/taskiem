@@ -34,19 +34,19 @@ If none of these is true, leave the page as it is.
 
 ## Words you will see
 
-- **Tenant key**: your business's key. "Tenant" here means your business.
-- **Rotate**: put a new key in place of the old one. Nothing you saved is lost.
+- **Main key**: your business's key. It locks all the smaller ones.
+- **Change the main key**: put a new key in place of the old one. Some rules call this "rotate". Nothing you saved is lost.
 - **Version**: which key it is, counted 1, 2, 3.
-- **Wrapped by**: whose key protects your business's key: Taskiem's alone, or yours and Taskiem's.
-- **Data keys** and **Personal-data keys**: the small keys under your business's key. The page only counts them.
-- **Re-wrapping**: Taskiem moving everything to the new key. It works in the background.
+- **Locked by**: whose key protects your business's key: Taskiem's alone, or yours and Taskiem's.
+- **Passwords and connections** and **Private details**: the small keys under your business's key. The page only counts them.
+- **Being locked with the new key**: Taskiem moving everything to the new key, by itself.
 - **Bring your own key**: use a key that your company holds.
 - **Key service** or **KMS**: the service where your company keeps its keys, such as AWS KMS.
 - **Credentials**: the sign-in details that let Taskiem use your key.
 
 ## Where to find it
 
-- **Web:** in the menu, choose **Settings**, then **Encryption keys**.
+- **Web:** in the menu, choose **Settings**, then **Encryption keys**. It is there only while the technical parts are shown: open **Settings**, **Secrets & settings**, and under **Advanced** tick **Show the technical parts**.
 - **Phone:** it is not in the phone app.
 - **Chat:** it is not in chat.
 
@@ -56,7 +56,7 @@ Only an owner. Everybody else, an admin too, does not see it in the menu.
 
 Every change asks for your passkey or a code from your authenticator app. A password is not enough. If you have neither, add one under **Account** first.
 
-Any business can rotate its key. Bringing your own key is part of the **Enterprise & Regulated** plan.
+Any business can change its main key. Bringing your own key is part of the **Enterprise & Regulated** plan.
 
 ## How to
 
@@ -65,7 +65,7 @@ Any business can rotate its key. Bringing your own key is part of the **Enterpri
 **On the web**
 
 1. Choose **Settings**, then **Encryption keys**.
-2. Press **Rotate tenant key**, and say yes to the question.
+2. Press **Change the main key**, and say yes to the question. If you have no passkey and no authenticator app, it says first that you need one.
 3. Press **Confirm with your passkey**, or type the code from your authenticator app.
 
 **On the phone**
@@ -76,7 +76,7 @@ You cannot do this in the phone app.
 
 You cannot do this in chat.
 
-**What happens next:** the page says the new version is current. Taskiem moves everything to it in the background, and you can go on working. Nobody is told.
+**What happens next:** the page says the new version is in use. Taskiem moves everything to it by itself, and you can go on working. Nobody is told.
 
 **To undo it:** you cannot go back to the old key, and you do not need to. Everything stays readable.
 
@@ -157,7 +157,7 @@ You cannot do this in chat.
 1. Choose **Settings**, then **Encryption keys**.
 2. Press **Return to Taskiem's key**, and say yes to the question.
 3. Confirm with your passkey or authenticator code.
-4. Leave your key working until the page no longer says "Re-wrapping in the background".
+4. Leave your key working until the page no longer says "Being locked with the new key".
 
 **On the phone**
 
@@ -202,16 +202,17 @@ What each service asks for. The person who looks after your keys has these:
 
 ## Messages it sends
 
-This page sends no message to anybody. The **Audit log** keeps every change. To hear when your own key stops working, make an alert for "Your own encryption key (BYOK) is unavailable, or works again" under **Alerts**.
+When Taskiem cannot use your own key, every owner is told in the bell, and on WhatsApp, Telegram or by email as they chose under **Notifications**. To tell other people, or to hear when it works again, make an alert for "Your own encryption key (BYOK) is unavailable, or works again" under **Alerts**. That alert then takes the place of the message to owners. The **Audit log** keeps every change.
 
 ## If something goes wrong
 
 | What you see | Why | What to do |
 | --- | --- | --- |
-| "add a passkey or an authenticator app under Account first: changing encryption keys needs one" | You have only a password. | Press your name at the foot of the menu, and add a passkey. |
-| "customer key verification failed", with a reason | Taskiem could not use your key. Nothing was changed. | Check the address, the key's name and the sign-in details. |
+| "add a passkey or an authenticator app in Account first: changing encryption keys needs one" | You have only a password. | Press your name at the foot of the menu, and add a passkey. |
+| "Taskiem could not reach your key service.", and why | The address is wrong, or the service does not accept connections from Taskiem. Nothing was changed. | Check the address, and ask whoever looks after the service to let Taskiem in. |
+| "Your key service answered, but the key did not work:" and a reason | The key's name or the sign-in details are wrong. Nothing was changed. | Check them and try again. |
 | "Unavailable since ..." | Your key was turned off, or your key service cannot be reached. | Turn it on again in your key service. Then press **Check now**. |
-| "... step(s) are paused waiting for the key." | Automations need the key and are waiting. | Make the key work. They go on by themselves. |
+| "... automatic jobs are paused until the key works." | Automations need the key and are waiting. | Make the key work. They go on by themselves. |
 | "Your plan does not include bringing your own key." | It is part of a bigger plan. | Look at **Billing**. |
 | Taskiem will not move you to a smaller plan | You still use your own key. | Press **Return to Taskiem's key** first. |
 
@@ -225,7 +226,7 @@ While your own key does not work, Taskiem cannot read your secrets or people's p
 
 ## Questions people ask
 
-**Must I rotate the key?**
+**Must I change the main key?**
 No. Taskiem does not ask you to. Do it if your company's rules say so.
 
 **Will my staff notice?**

@@ -668,7 +668,7 @@ var (
 	voiceAnotherRe = regexp.MustCompile(`(?i)^(?:(?:please|abeg|and|also|okay|ok|then)[\s,]+)*(?:(?:sold|i\s+sold|record|add)\s+)?(?:another\s+one|one\s+more|another\s+1|1\s+more)(?:\s+(?:again|like\s+that|the\s+same))?$`)
 	voiceRecallRe  = regexp.MustCompile(`(?i)^(?:(?:please|abeg|okay|ok|sorry|taskiem)[\s,]+)*(?:` +
 		`(?:what|wetin)\s+(?:(?:did|have|do)\s+)?(?:i|we)\s+(?:(?:just|don|last)\s+)*(?:record(?:ed)?|say|said|entered?|put|talk(?:ed)?|sell|sold)(?:\s+(?:in|down))?(?:\s+(?:just\s+now|now\s+now|last|for\s+you))?` +
-		`|(?:what|wetin)\s+(?:did|do)\s+you\s+(?:just\s+)?(?:record|save|write|put)(?:\s+(?:down|just\s+now|now))?` +
+		`|(?:what|wetin)\s+(?:did|do)\s+you\s+(?:(?:just|last)\s+)?(?:record|save|write|put)(?:\s+(?:down|just\s+now|now|last))*` +
 		`|(?:what|wetin)\s+(?:was|is|be)\s+(?:the|my)\s+last\s+(?:one|thing|record|entry|sale)(?:\s+(?:i|you|we)\s+recorded)?` +
 		`|(?:read|say|repeat|tell\s+me)\s+(?:that|it|am|the\s+last\s+(?:one|thing|record))(?:\s+(?:back|again|to\s+me))*)$`)
 	// voiceRecallNow: "what did I sell" is of the day; "just", of the last.

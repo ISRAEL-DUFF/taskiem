@@ -303,7 +303,7 @@ You and Tunde open the same workflow. He saves first. When you save, Taskiem joi
 3. For each part, choose **Yours** or the other version.
 4. Press **Save merged version**.
 
-The two sides are shown as code, even if you never use code. Look for your own words between the quotation marks, such as the message. If you cannot tell, press **Cancel** and speak to the other person first.
+Each side says only what is different, such as the message or the amount. If you cannot tell, press **Cancel** and speak to the other person first.
 
 **On the phone**
 

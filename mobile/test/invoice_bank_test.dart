@@ -313,7 +313,7 @@ void main() {
     });
 
     for (final mode in [TkMode.light, TkMode.dark]) {
-      testWidgets('Pay from wallet into their bank account: the confirm says so (${mode.name})', (t) async {
+      testWidgets('Pay from my wallet into their bank account: the confirm says so (${mode.name})', (t) async {
         t.view.physicalSize = const Size(390, 1600);
         t.view.devicePixelRatio = 1;
         addTearDown(t.view.reset);
@@ -331,7 +331,7 @@ void main() {
         api.routes['POST /v1/me/payments/p9/confirm'] = (_) => _ok({'error': 'Confirm it with your PIN.', 'code': 'step_up', 'step_up': 'required', 'methods': ['pin', 'passkey'], 'pin_limit_kobo': 10000000}, 403);
         await t.pumpWidget(TaskiemApp(mode: mode, home: MyChatScreen(data: MyChatData(api.auth(), 'c1', follow: false, now: () => personAt))));
         await _settle(t);
-        await _press(t, 'Pay from wallet');
+        await _press(t, 'Pay from my wallet');
         expect(api.sent('POST', '/v1/me/payments'), hasLength(1));
         expect(find.text('To Ada Stores Limited'), findsOneWidget);
         expect(find.text('GTBank ••6789 · their bank account'), findsOneWidget);
@@ -356,7 +356,7 @@ void main() {
         await t.pumpWidget(TaskiemApp(mode: mode, home: MyChatScreen(data: MyChatData(api.auth(), 'c1', follow: false, now: () => personAt))));
         await _settle(t);
         expect(_label('Pay by transfer'), findsOneWidget);
-        expect(_label('Pay from wallet'), findsOneWidget, reason: 'it stays');
+        expect(_label('Pay from my wallet'), findsOneWidget, reason: 'it stays');
         expect(find.text('0123 456 789'), findsNothing);
         await snap(t, 'bank-card-${mode.name}');
         await _press(t, 'Pay by transfer');
@@ -369,7 +369,7 @@ void main() {
         await snap(t, 'bank-card-open-${mode.name}');
         await _press(t, 'Copy the account number');
         expect(copied, '0123456789');
-        expect(_label('Pay from wallet'), findsOneWidget);
+        expect(_label('Pay from my wallet'), findsOneWidget);
         await t.pumpWidget(const SizedBox());
         await t.pump(const Duration(seconds: 7));
       });

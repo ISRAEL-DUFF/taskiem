@@ -161,10 +161,16 @@ func (s *Server) savedLines(c *chat, x savedRow) string {
 		add(f.Name + " (" + f.Hint() + ")")
 	case saved.KindCustom:
 		// A made-up kind's fields, the sensitive ones masked.
-		v := x.view(savedOwner{}, false).Values
+		shown := x.view(savedOwner{}, false)
+		v := shown.Values
 		for _, f := range x.Fields {
 			if val := v[f.Key]; val != "" {
-				if !f.Sensitive {
+				if f.Type == "file" {
+					// By its name, never the code it is kept under.
+					if val = shown.Files[f.Key].Name; val == "" {
+						continue
+					}
+				} else if !f.Sensitive {
 					val = saved.ShownValue(f, val)
 				}
 				add(f.Label + ": " + val)

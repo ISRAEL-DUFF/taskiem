@@ -105,7 +105,7 @@ You cannot add a student in chat. Use the web or the phone.
 **On the phone**
 
 1. Open the **School** tab, then **Students**.
-2. Type in **Admission number or name**. The list gets shorter as you type. Searching by name works for an owner only.
+2. Type in the box at the top. The list gets shorter as you type. An owner types an **Admission number or name**. Others type an **Admission number**.
 3. Tap a class or a status above the list to see only those.
 4. Tap the student.
 
@@ -230,28 +230,29 @@ This is not in chat. Use the web or the phone.
 
 **To undo it:** move the child back the same way.
 
-### Correct a name or a date of birth
-
-No page has a button for this. A file with the same admission number does it.
+### Correct a name, an admission number or a date of birth
 
 **On the web**
 
-1. Make a file for this one child, with the right details. Use the same admission number.
-2. Write the guardian's name and phone exactly as they are now. The phone of another family is refused. An email, a relationship or a date of birth you leave out stays as it is. If you cannot see the guardian's name and phone, ask an owner for them. A child with no guardian needs one added first.
-3. Bring the file in with **Import students**. It updates the child, and does not add a second one.
+1. In the menu, open **Schools**, and open the student.
+2. Under **Details**, press **Correct the details**.
+3. Change what is wrong, and press **Save**. Only what you change is saved.
 
 **On the phone**
 
-1. Make a file for this one child, as a CSV, with the same admission number, the right details, and the guardian's name and phone as they are now.
-2. Open **Students**, tap the arrow at the top, and choose the file.
+1. Open the **School** tab, then **Students**, and open the student.
+2. Tap the three dots at the top, then **Correct the details**.
+3. Change what is wrong, and tap **Save**.
+
+If the name is hidden from you, its box is empty. Leave it empty to keep the name as it is, or type the right one.
 
 **In chat**
 
 This cannot be done in chat.
 
-**What happens next:** the name, class and date of birth become what the file says. An admission number cannot be corrected this way: a different number adds a different child.
+**What happens next:** the right details show on every page. Nobody is told. A report card the family already has, and the name a bank shows on an account number, keep the old name.
 
-**To undo it:** bring in the file again with the old details.
+**To undo it:** correct it again. For many children at once, bring in a file with the same admission numbers (`schools/import-students`).
 
 ## Every setting
 
@@ -287,9 +288,9 @@ This cannot be done in chat.
 - **What it does:** tells one child from another, everywhere in Schools.
 - **Choices:** up to 40 letters and digits, with / _ . or - between them. It starts with a letter or a digit, and has no spaces.
 - **Starts as:** empty. You must give one.
-- **When you change it:** you cannot change it after the child is added.
-- **Who can change it:** whoever adds the child.
-- **Where:** web and phone, in **Add a student**, and in a file.
+- **When you change it:** the child has the new number everywhere at once. Staff and files must use the new one.
+- **Who can change it:** an Owner, Admin, Operator or Bursar.
+- **Where:** web and phone, in **Add a student** and **Correct the details**, and in a file for a new child.
 
 ## Messages it sends
 
@@ -311,7 +312,9 @@ None. Adding a child, moving them or changing their status sends nothing to anyb
 | "That email address does not look right." | The email has a mistake. | Correct it, or leave it empty. |
 | "a date of birth is a past date, YYYY-MM-DD" | The day has not come yet. | Choose the right day. |
 | "You can see students, but not add them. Someone who manages the school can." | Your role may only look. | Ask the bursar or an owner. |
-| "No students match." when you know the child is there | You searched by a name that is hidden from you, or the child has left. | Search by admission number, and choose **Everyone**. |
+| "No admission number matches. Names are hidden from you, so a name finds nobody…" | You typed a name. Only an owner can search by name. | Ask an owner for the child's admission number, and type that. |
+| "No admission number matches. Tick Show names to search by name too." | You are an owner, and the names are hidden now. | Tick **Show names** and search again. |
+| "No students match." when you know the child is there | The child has left, or is in another class. | Choose **Everyone** and **Every class**. |
 | "Names and dates of birth are hidden. Someone who may see personal data can show them." | You are not an owner. | Use the admission number, or ask an owner. |
 | "Greenfield Academy has no class called JSS 9." (in chat) | You named a class the school does not have. | Write the class as it is on **Classes and terms**. |
 | I cannot see **Schools**. | It is off, or your role does not show it. | Ask an owner. |
@@ -319,7 +322,6 @@ None. Adding a child, moving them or changing their status sends nothing to anyb
 ## What it does not do
 
 - It does not delete a student.
-- It has no button to correct a name, an admission number or a date of birth.
 - It does not keep a daily register of who came to school.
 - It does not hold a child's photo, address or health notes.
 - It lists up to 1,000 students at a time. Choose a class to see the rest.

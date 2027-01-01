@@ -40,7 +40,7 @@ This is there once **Schools** is turned on.
 ## Where to find it
 
 - **Web:** in the menu, open the chat with **Taskiem**. Type `school` for the buttons.
-- **Phone:** tap **Chats**, then **Taskiem**. Type `school`. When tools are on for your business, the tools also show **Students**, **Record a payment**, **Debtors** and **Clearance**.
+- **Phone:** tap **Chats**, then **Taskiem**. Type `school`. When tools are on for your business, the tools also show **Students**, **Record a payment**, **Debtors** and **Clearance**. Staff who may see the school can also type `tools`: Taskiem answers with links to the school's pages.
 - **Chat, on WhatsApp or Telegram:** write `school` to Taskiem.
 - **By voice:** say the same words. In the app, hold the microphone and speak. On WhatsApp or Telegram, send a voice note.
 

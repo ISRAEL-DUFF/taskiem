@@ -20,6 +20,8 @@ import { saysSmarto } from "../lib/smarto";
 import { toast } from "../toast";
 import { insertAt } from "../lib/emoji";
 import { isHeic, preparePhoto } from "../lib/photo";
+import { shrinkPhoto } from "../lib/photos";
+import { IMAGE_TYPES, MAX_IMAGE_BYTES } from "../lib/storefront";
 import { useComposerFocus } from "../lib/composerFocus";
 import { getDraft, setDraft } from "../lib/drafts";
 import { useAutoGrow } from "../lib/useAutoGrow";
@@ -452,10 +454,22 @@ export function useComposer<R>(o: ComposerOptions<R>) {
     setFileError(undefined);
     let f = picked;
     if (!f) return;
+    // One waiting goes: beside a refusal it would look like the refused one.
+    setFile(undefined);
     if (isHeic(f)) {
       // An iPhone's photo: a JPEG where the browser can read it.
       try {
         f = await preparePhoto(f);
+      } catch (e) {
+        setFileError(e);
+        return;
+      }
+    }
+    if (IMAGE_TYPES.includes(f.type) && f.size > MAX_IMAGE_BYTES) {
+      // Larger than a photo may be: drawn smaller, or refused before it is
+      // sent.
+      try {
+        f = await shrinkPhoto(f);
       } catch (e) {
         setFileError(e);
         return;

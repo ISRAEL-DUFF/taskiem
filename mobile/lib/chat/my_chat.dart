@@ -123,8 +123,15 @@ Future<void> chatWithBusiness(
         // Not read: asked all the same.
       }
     }
+    if (from == 'shared' && (chat ?? '').isEmpty) {
+      try {
+        chat = (await auth.api.listMyChats()).chats.where((c) => c.business == business).firstOrNull?.id;
+      } on Object {
+        // Not read: asked all the same.
+      }
+    }
     if (chat != null && chat.isNotEmpty) return await open(chat, draft: draft, tool: tool);
-    if (from == 'discover' && (!context.mounted || !await askFirstChat(context, name))) return;
+    if ((from == 'discover' || from == 'shared') && (!context.mounted || !await askFirstChat(context, name))) return;
     final c = await auth.api.startMyChat(body: StartMyChatRequest(businessId: business, from: from));
     await open(c.id, notice: c.notice, draft: draft, tool: tool);
   } on Object catch (e) {
@@ -134,7 +141,8 @@ Future<void> chatWithBusiness(
   }
 }
 
-/// Before a first chat with a business found in Discover: what it will see
+/// Before a first chat with a business found in Discover, or on a card a
+/// friend shared: what it will see
 /// of the person, in the words of the chat's own notice. Nothing is sent to
 /// it until they agree.
 Future<bool> askFirstChat(BuildContext context, String name) => askSure(
@@ -1348,7 +1356,7 @@ class _MyChatScreenState extends State<MyChatScreen> with Polling {
       : OrderTransferSource(d.auth, chat: d.id, order: c.reference!);
 
   /// The card's two buttons, as its `ways_to_pay` says (the server's,
-  /// read with the messages): Pay by transfer and Pay from wallet.
+  /// read with the messages): Pay by transfer and Pay from my wallet.
   PayWays? _payButtons(CustomerCard c) {
     // Invoiced: paid through its invoice, never on its own.
     if (c.invoice != null) return null;
@@ -1382,6 +1390,7 @@ class _MyChatScreenState extends State<MyChatScreen> with Polling {
               _askCount[key] = (_askCount[key] ?? 0) + 1;
             }),
       onWallet: wallet,
+      walletWords: 'Pay from my wallet',
     );
   }
 

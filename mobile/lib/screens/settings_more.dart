@@ -16,6 +16,7 @@ import '../api/api.g.dart';
 import '../api/transport.dart';
 import '../app/auth.dart';
 import '../app/links.dart';
+import '../app/passkey.dart' show PasskeyCancelled, passkeyProof;
 import '../app/lock.dart';
 import '../app/prefs.dart';
 import '../kit/kit.dart';
@@ -153,14 +154,17 @@ String? proofAsked(Auth auth) {
   return '';
 }
 
-FactorProof proofOf(Auth auth, String typed) => switch (proofAsked(auth)) {
+/// The proof for [target] (`whatsapp.link`): what was typed, or this phone's
+/// passkey, asked for now, when only a passkey would do.
+Future<FactorProof> proofOf(Auth auth, String typed, String target) async => switch (proofAsked(auth)) {
   'totp' => FactorProof(totp: typed),
   'password' => FactorProof(password: typed),
+  null => FactorProof(passkey: PasskeyCredential.fromJson(await passkeyProof(auth, 'account.reauth', target))),
   _ => const FactorProof(),
 };
 
 /// ProofField: the box for the code or the password that shows it is them;
-/// the words saying it needs a passkey when nothing else would do.
+/// the words saying the phone asks for the passkey when nothing else would do.
 class ProofField extends StatelessWidget {
   const ProofField({super.key, required this.auth, required this.controller});
   final Auth auth;
@@ -171,7 +175,7 @@ class ProofField extends StatelessWidget {
     return switch (proofAsked(auth)) {
       'totp' => TkKitField(label: 'Authenticator code', hint: _why, child: TkTextBox(key: const ValueKey('proof'), controller: controller, digits: 6)),
       'password' => TkKitField(label: 'Your password', hint: _why, child: TkTextBox(key: const ValueKey('proof'), controller: controller, secret: true)),
-      null => Text('This needs your passkey. Do it on the web, where Taskiem asks for it.', style: tkText(size: 15, lineHeight: 1.42, color: TkTheme.tokens(context).muted)),
+      null => Text('Your phone asks for your passkey next, to show it is you.', style: tkText(size: 15, lineHeight: 1.42, color: TkTheme.tokens(context).muted)),
       _ => const SizedBox.shrink(),
     };
   }
@@ -187,16 +191,39 @@ abstract class _Section<W extends StatefulWidget> extends State<W> {
   bool busy = false;
   String? error;
 
+  /// The refusal was for an email not confirmed yet (Account.tsx
+  /// ConfirmEmailFirst): a new link can be asked for here.
+  bool confirmFirst = false;
+
+  /// What went wrong, with Send me a new link when that is what is needed.
+  List<Widget> wrongWith(Auth auth) => [
+    if (error != null) TkErrorBox(error!),
+    if (error != null && confirmFirst)
+      TkWordsLine(
+        TkInWords(
+          label: 'Send me a new link',
+          size: 15.5,
+          onTap: busy ? null : () => run(() async => await auth.transport.send('POST', '/v1/me/email/verify/resend', body: const {}), done: 'A link is on its way to your email: open it, then try again here'),
+        ),
+        top: 6,
+      ),
+  ];
+
   Future<void> run(Future<void> Function() f, {String? done}) async {
     setState(() {
       busy = true;
       error = null;
+      confirmFirst = false;
     });
     try {
       await f();
       if (done != null && mounted) showTkToast(context, done);
+    } on PasskeyCancelled {
+      // Closed the phone's passkey sheet.
     } on Object catch (e) {
       error = _say(e);
+      final reauth = e is ApiError ? e.body['reauth'] : null;
+      confirmFirst = reauth is List && reauth.contains('verify_email');
     }
     if (mounted) setState(() => busy = false);
   }
@@ -246,7 +273,7 @@ class _YouCardState extends _Section<YouCard> {
             title: 'Add your email',
             children: [
               Text(
-                'Your account was made in a chat, so Taskiem cannot email you yet. Add an email to get receipts and invoices, and to sign in with it.',
+                'Your account has no email yet, so Taskiem cannot email you. Add an email to get receipts and invoices, and to sign in with it.',
                 style: tkText(size: 15, lineHeight: 1.45, color: t.muted),
               ),
               TkKitField(label: 'Email', child: TkTextBox(key: const ValueKey('your-email'), controller: _email, email: true)),
@@ -444,7 +471,8 @@ class _EveryoneSectionState extends _Section<EveryoneSection> {
             if (_manages || tools != null)
               TkListRow(
                 title: 'Chat tools',
-                sub: 'Name a business to message it',
+                sub: 'Name a business to message it. Adds Their shop, Book and offers to chats',
+                subLines: 2,
                 icon: 'b-tools',
                 square: look.red,
                 trailing: _manages ? TkSwitch(label: 'Name a business to message it', on: tools ?? false, onChanged: mayTools ? (_) => _flipTools() : null) : stands(tools!),
@@ -484,11 +512,19 @@ String _rests(String what) => 'This $what has been quiet a long time, so it acts
 /// A chat's page while it is read, or when it could not be.
 Widget _waits(String title, String? error) => TkPageScreen(title: title, backLabel: 'Back to Settings', children: [error == null ? const TkLoading() : TkErrorBox(error)]);
 
+/// What a linked chat brings a sales person (web/src/pages/Desk.tsx).
+const _deskWhat = 'Each order given to you comes to this chat, with the buyer’s number and your answers as buttons.';
+const _deskOnly = 'Only orders given to you are sent.';
+
 /// Account.tsx WhatsApp: the number linked by a code sent to it, and the
 /// person's PIN, which approves there.
 class WhatsAppPage extends StatefulWidget {
-  const WhatsAppPage({super.key, required this.auth});
+  const WhatsAppPage({super.key, required this.auth, this.desk = false});
   final Auth auth;
+
+  /// Opened by a sales person from their desk: it brings their orders'
+  /// cards, and they approve and start nothing there.
+  final bool desk;
 
   @override
   State<WhatsAppPage> createState() => _WhatsAppPageState();
@@ -552,9 +588,9 @@ class _WhatsAppPageState extends _Section<WhatsAppPage> {
   }
 
   Future<void> _send() => run(() async {
-    final p = proofOf(widget.auth, _proof.text);
+    final p = await proofOf(widget.auth, _proof.text, 'whatsapp.link');
     await widget.auth.api.startWhatsAppBinding(
-      body: WhatsAppBindRequest(number: _number.text.trim(), totp: p.totp, password: p.password),
+      body: WhatsAppBindRequest(number: _number.text.trim(), totp: p.totp, password: p.password, passkey: p.passkey),
     );
     _proof.clear();
     _code.clear();
@@ -580,12 +616,15 @@ class _WhatsAppPageState extends _Section<WhatsAppPage> {
     if (b == null || !b.enabled) return _waits('WhatsApp', error);
     final number = b.number is String ? b.number as String : null;
     final rests = b.dormant == true;
-    final what = 'Approve requests, check what ran and start workflows by chat${b.platformNumber != null ? ' with Taskiem’s number ${b.platformNumber}' : ''}.';
-    const roles = 'Your roles and approval policies apply exactly as here; some approvals still ask for your passkey or authenticator code.';
+    final desk = widget.desk;
+    final what = desk
+        ? _deskWhat
+        : 'Approve requests, check what ran and start workflows by chat${b.platformNumber != null ? ' with Taskiem’s number ${b.platformNumber}' : ''}.';
+    final roles = desk ? _deskOnly : 'Your roles and approval policies apply exactly as here; some approvals still ask for your passkey or authenticator code.';
     final linking = number == null || _another || b.pending != null || _sent;
     return TkPageScreen(
       title: 'WhatsApp',
-      backLabel: 'Back to Settings',
+      backLabel: desk ? 'Back to the desk' : 'Back to Settings',
       hero: number == null
           ? null
           : TkPineLinked(
@@ -598,10 +637,10 @@ class _WhatsAppPageState extends _Section<WhatsAppPage> {
               line: rests ? _rests('number') : what,
             ),
       children: [
-        if (number == null) TkPageSays('Work from your WhatsApp', line: '$what $roles'),
-        if (number != null && b.flows) _pin(context, b.pin),
+        if (number == null) TkPageSays(desk ? 'Your orders in your WhatsApp' : 'Work from your WhatsApp', line: '$what $roles'),
+        if (number != null && b.flows && !desk) _pin(context, b.pin),
         if (linking) _link(context, b, number),
-        if (error != null) TkErrorBox(error!),
+        ...wrongWith(widget.auth),
         if (number != null) ...[
           TkSection(
             title: 'This link',
@@ -613,7 +652,7 @@ class _WhatsAppPageState extends _Section<WhatsAppPage> {
                   sub: rests ? 'With a new code' : 'In place of this one',
                   icon: 'b-plus',
                   trailing: const TkGoes(),
-                  onTap: () => setState(() => _another = true),
+                  onTap: () => setState(() => (_another = true, _number.text = rests ? number : _number.text)),
                 ),
               TkListRow(title: 'Unlink', icon: 'b-x', danger: true, semanticsLabel: 'Unlink $number', onTap: busy ? null : _unlink),
             ],
@@ -628,7 +667,7 @@ class _WhatsAppPageState extends _Section<WhatsAppPage> {
   Widget _link(BuildContext context, WhatsAppBinding b, String? linked) {
     final code = (b.pending != null || _sent) && !_anew;
     return TkFormGroup(
-      title: code ? 'The code we sent' : (linked != null ? 'Link another number' : null),
+      title: code ? 'The code we sent' : (b.dormant == true ? 'Link it again' : (linked != null ? 'Link another number' : null)),
       children: code
           ? [
               CodeBoxes(key: const ValueKey('whatsapp-code'), controller: _code, lined: true, onSubmitted: (_) => busy || _code.text.length != 6 ? null : _verify()),
@@ -652,11 +691,11 @@ class _WhatsAppPageState extends _Section<WhatsAppPage> {
           : [
               TkKitField(
                 label: 'Your WhatsApp number',
-                hint: 'With the country code, e.g. +2348012345678',
+                hint: linked != null && b.pin.set ? 'With the country code, e.g. +2348012345678. Linking a different number removes your PIN: you set a new one before you next pay with it.' : 'With the country code, e.g. +2348012345678',
                 child: TkTextBox(key: const ValueKey('whatsapp-number'), controller: _number, phone: true),
               ),
               if (ProofField.shows(widget.auth)) ProofField(auth: widget.auth, controller: _proof),
-              TkCta(label: 'Send a code', onTap: busy || proofAsked(widget.auth) == null ? null : _send),
+              TkCta(label: 'Send a code', onTap: busy ? null : _send),
               // A new one asked for, and the first one came after all.
               if (_anew)
                 Center(
@@ -699,8 +738,11 @@ class _WhatsAppPageState extends _Section<WhatsAppPage> {
 /// Account.tsx Telegram: a one-time t.me link opens the bot, and the
 /// Telegram account that opens it is linked.
 class TelegramPage extends StatefulWidget {
-  const TelegramPage({super.key, required this.auth});
+  const TelegramPage({super.key, required this.auth, this.desk = false});
   final Auth auth;
+
+  /// Opened by a sales person from their desk ([WhatsAppPage.desk]).
+  final bool desk;
 
   @override
   State<TelegramPage> createState() => _TelegramPageState();
@@ -735,8 +777,7 @@ class _TelegramPageState extends _Section<TelegramPage> {
   }
 
   Future<void> _start() => run(() async {
-    final p = proofOf(widget.auth, _proof.text);
-    final r = await widget.auth.api.startTelegramLink(body: FactorProof(totp: p.totp, password: p.password));
+    final r = await widget.auth.api.startTelegramLink(body: await proofOf(widget.auth, _proof.text, 'telegram.link'));
     _proof.clear();
     _link = Uri.tryParse(r.url);
   });
@@ -770,13 +811,14 @@ class _TelegramPageState extends _Section<TelegramPage> {
   Widget _page(BuildContext context) {
     final b = _b;
     if (b == null || !b.enabled) return _waits('Telegram', error);
-    final what = 'Approve requests and run workflows from Telegram${b.botUsername != null ? ' with @${b.botUsername}' : ''}.';
-    const roles = 'Your roles and approval rules apply as here; some approvals still ask for your passkey or code.';
+    final desk = widget.desk;
+    final what = desk ? _deskWhat : 'Approve requests and run workflows from Telegram${b.botUsername != null ? ' with @${b.botUsername}' : ''}.';
+    final roles = desk ? _deskOnly : 'Your roles and approval rules apply as here; some approvals still ask for your passkey or code.';
     final rests = b.dormant == true;
     final linking = !b.linked || _another || _link != null;
     return TkPageScreen(
       title: 'Telegram',
-      backLabel: 'Back to Settings',
+      backLabel: desk ? 'Back to the desk' : 'Back to Settings',
       hero: !b.linked
           ? null
           : TkPineLinked(
@@ -790,7 +832,7 @@ class _TelegramPageState extends _Section<TelegramPage> {
       children: [
         if (!b.linked) TkQuiet('$what $roles'),
         if (linking) _steps(context, b),
-        if (error != null) TkErrorBox(error!),
+        ...wrongWith(widget.auth),
         if (b.linked) ...[
           TkSection(
             title: 'This link',
@@ -831,7 +873,7 @@ class _TelegramPageState extends _Section<TelegramPage> {
               : [
                   if (ProofField.shows(widget.auth)) ...[const SizedBox(height: 14), ProofField(auth: widget.auth, controller: _proof)],
                   const SizedBox(height: 16),
-                  TkCta(label: b.dormant == true ? 'Link again' : (b.linked ? 'Link another account' : 'Link Telegram'), onTap: busy || proofAsked(widget.auth) == null ? null : _start),
+                  TkCta(label: b.dormant == true ? 'Link again' : (b.linked ? 'Link another account' : 'Link Telegram'), onTap: busy ? null : _start),
                 ],
         ),
         (
@@ -901,8 +943,7 @@ class _SlackPageState extends _Section<SlackPage> {
   }
 
   Future<void> _start() => run(() async {
-    final p = proofOf(widget.auth, _proof.text);
-    await widget.auth.api.startSlackLink(body: FactorProof(totp: p.totp, password: p.password));
+    await widget.auth.api.startSlackLink(body: await proofOf(widget.auth, _proof.text, 'slack.link'));
     _proof.clear();
     await _load();
   });
@@ -924,7 +965,7 @@ class _SlackPageState extends _Section<SlackPage> {
     if (b == null || !b.enabled) return _waits('Slack', error);
     const what = 'Approve requests in Slack, from your business’s Slack app.';
     const roles = 'Your roles and approval rules apply as here; some approvals still ask for your passkey or code.';
-    final go = busy || proofAsked(widget.auth) == null ? null : _start;
+    final go = busy ? null : _start;
     return TkPageScreen(
       title: 'Slack',
       backLabel: 'Back to Settings',
@@ -933,7 +974,7 @@ class _SlackPageState extends _Section<SlackPage> {
           : TkPineLinked(icon: 'b-hash', state: 'Linked', end: b.verifiedAt != null ? 'since ${_fmt(b.verifiedAt!)}' : '', figure: 'In your workspace', line: what),
       children: [
         if (b.linked) ...[
-          if (error != null) TkErrorBox(error!),
+          ...wrongWith(widget.auth),
           TkSection(
             title: 'This link',
             inset: 56,
@@ -969,7 +1010,7 @@ class _SlackPageState extends _Section<SlackPage> {
               ),
             ]),
           ),
-          if (error != null) TkErrorBox(error!),
+          ...wrongWith(widget.auth),
         ],
       ],
     );

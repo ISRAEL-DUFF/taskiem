@@ -39,6 +39,10 @@ import {
   type MadeKind,
   type KindField,
   type SavedThing,
+  reminderWords,
+  removeWords,
+  savedFacts,
+  savedFound,
 } from "./saved";
 
 const bayo: SavedThing = {
@@ -252,6 +256,7 @@ describe("filling a form from a saved thing (§6.4)", () => {
     expect(bankCodeFor(banks, { bank_name: "Somewhere" })).toBe("");
   });
   it("says why a saved account's number was not filled", () => {
+    expect(revealProblem({ body: { no_passkey: true, no_business: true } })).toMatch(/^Type the account number/);
     expect(revealProblem({ body: { no_passkey: true } })).toBe("Add a passkey to use a saved account here.");
     expect(revealProblem(new Error("No passkey was used"))).toMatch(/No passkey was used/);
     expect(revealProblem({ name: "NotAllowedError" })).toMatch(/No passkey was used/);
@@ -356,5 +361,27 @@ describe("the person's own saved things on the Saved page", () => {
     expect(ownSavedShown({ user, gate_only: true }, null)).toBe(false);
     expect(ownSavedShown({}, null)).toBe(false);
     expect(ownSavedShown(undefined, null)).toBe(false);
+  });
+});
+
+describe("reading a saved thing on the Saved page", () => {
+  const mum = { id: "1", name: "mum", title: "Mum", kind: "person", hint: "••4567", details: { phone: "08031234567", email: "mum@home.ng", birthday: "1960-03-02" }, to_change: true } as unknown as SavedThing;
+  it("says what removing it ends", () => {
+    expect(removeWords({ kind: "person", reminded: 0 })).toBe("Its name is free to use again.");
+    expect(removeWords({ kind: "person", reminded: 1 })).toBe("The reminder on it ends. Its name is free to use again.");
+    expect(removeWords({ kind: "smart", reminded: 3 })).toBe("The things it holds stay saved under their own names. The 3 reminders on it end, for everyone who set one. Its name is free to use again.");
+  });
+  it("says a reminder by its day", () => {
+    expect(reminderWords({ field: "Insurance due", day: "2027-01-16", yearly: true, days_before: 0 })).toContain("Insurance due: 16 Jan 2027, every year");
+    expect(reminderWords({ field: "Papers due", yearly: false, days_before: 7 })).toBe("Papers due: on its day");
+  });
+  it("finds it by its title, its name and what it holds", () => {
+    expect([savedFound(mum, "MU"), savedFound(mum, "4567"), savedFound(mum, "@mum"), savedFound(mum, "@4567"), savedFound(mum, "bola")]).toEqual([true, true, true, false, false]);
+  });
+  it("shows it whole to who may change it, a phone and an email masked to others", () => {
+    expect(savedFacts(mum).map((f) => f.words)).toEqual(expect.arrayContaining(["08031234567", "mum@home.ng"]));
+    const seen = savedFacts({ ...mum, to_change: false } as SavedThing);
+    expect(seen.map((f) => f.words)).toEqual(expect.arrayContaining(["••4567", "m•••@home.ng"]));
+    expect(seen.filter((f) => f.words.includes("•")).some((f) => f.copy)).toBe(false);
   });
 });

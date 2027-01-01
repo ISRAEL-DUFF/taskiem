@@ -220,6 +220,10 @@ func TestBuyAirtimeAndDataInWords(t *testing.T) {
 	if x := w.payment(t, owner, id); !strings.Contains(got, "looks like MTN") || billOf(x)["network_guess"] != "MTN" || billOf(x)["biller_id"] != "airtel" {
 		t.Fatalf("a guess: %q %v", got, x)
 	}
+	// The network tapped in the form (by its id): said the same.
+	if x := owner.must(201, "POST", "/v1/bills/purchases", map[string]any{"category": "airtime", "biller_id": "airtel", "customer": "08031234567", "amount_kobo": 60_000})["payment"].(map[string]any); billOf(x)["network_guess"] != "MTN" {
+		t.Fatalf("a guess in the form: %v", x)
+	}
 }
 
 // Electricity in words, from words to done: a light bill to a saved
@@ -624,7 +628,7 @@ func TestBuyTVAndTheOutcomes(t *testing.T) {
 	// A business with no Taskiem wallet: told it cannot buy yet.
 	other := w.tenant(t, "Dayo Prints", "dayo@bills.test")
 	other.must(409, "POST", "/v1/bills/purchases", map[string]any{"category": "airtime", "customer": "08031234567", "amount_kobo": 50_000})
-	if got := taskiemSays(t, other, "renew DStv compact for 7027123456"); !strings.Contains(got, "aren't available on Taskiem yet") {
+	if got := taskiemSays(t, other, "renew DStv compact for 7027123456"); !strings.Contains(got, "Receive money with Taskiem") {
 		t.Fatalf("no wallet: %q", got)
 	}
 }

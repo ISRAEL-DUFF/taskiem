@@ -191,7 +191,7 @@ func TestPurchaseOrdersByChat(t *testing.T) {
 	if r := w.yes(t, on); !strings.Contains(r, "Recorded ₦500,000 paid to Dangote Depot for "+ref+". Still owed on it: ₦571,000.") {
 		t.Fatalf("paid: %q", r)
 	}
-	if r := w.say(t, on, "suppliers"); !strings.Contains(r, "• Dangote Depot: 0 open orders, owed ₦571,000") {
+	if r := w.say(t, on, "suppliers"); !strings.Contains(r, "• Dangote Depot: open orders: 0, owed ₦571,000") {
 		t.Fatalf("suppliers: %q", r)
 	}
 	// The money words naming the supplier owed ("paid 100,000 Dangote",

@@ -43,6 +43,9 @@ enum PlaceProblem {
 abstract class PlaceFinder {
   const PlaceFinder();
 
+  /// Whether the phone lets Taskiem read where it is now, without asking.
+  Future<bool> allowed() async => true;
+
   /// Asks the phone (its own question, only now) and reads where it is
   /// once; throws [PlaceRefused] when it cannot.
   Future<({double lat, double lng, double? accuracy})> here();
@@ -60,6 +63,16 @@ class PlaceRefused implements Exception {
 /// read once.
 class DevicePlaceFinder extends PlaceFinder {
   const DevicePlaceFinder();
+
+  @override
+  Future<bool> allowed() async {
+    try {
+      final p = await geo.Geolocator.checkPermission();
+      return (p == geo.LocationPermission.always || p == geo.LocationPermission.whileInUse) && await geo.Geolocator.isLocationServiceEnabled();
+    } on Object {
+      return false;
+    }
+  }
 
   @override
   Future<({double lat, double lng, double? accuracy})> here() async {

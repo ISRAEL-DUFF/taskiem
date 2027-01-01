@@ -9,7 +9,7 @@ manifest: connector/v1
 id: mpesa
 version: 1.0.0
 name: M-Pesa (Daraja)
-description: Safaricom M-Pesa through Daraja — STK push and query, C2B notifications, B2C payments, transaction status, account balance and reversals, with results as callbacks.
+description: "Ask customers in Kenya to pay from their phone, hear of payments to your till or paybill, send money to M-Pesa numbers, check a payment, read the balance and reverse a payment, with Safaricom M-Pesa."
 category: payments
 kind: rail
 regions: [KE]
@@ -214,6 +214,7 @@ triggers:
   # with stk_query or transaction_status before releasing value.
   stk_callback:
     type: webhook
+    title: "A customer answered a request to pay"
     verify: { scheme: query_secret, query: token, secret_field: callback_token }
     events: [stk.completed, stk.failed]
     event_type: '=string(body.Body.stkCallback.ResultCode) == "0" ? "stk.completed" : "stk.failed"'
@@ -221,6 +222,7 @@ triggers:
     correlation: =body.Body.stkCallback.CheckoutRequestID
   b2c_result:
     type: webhook
+    title: "Money you sent went through, or failed"
     verify: { scheme: query_secret, query: token, secret_field: callback_token }
     events: [b2c.completed, b2c.failed, b2c.duplicate]
     event_type: '=string(body.Result.ResultCode) == "0" ? "b2c.completed" : (string(body.Result.ResultCode) == "15" ? "b2c.duplicate" : "b2c.failed")'
@@ -228,6 +230,7 @@ triggers:
     correlation: =query.?ref.orValue(body.Result.OriginatorConversationID)
   status_result:
     type: webhook
+    title: "A payment check was answered"
     verify: { scheme: query_secret, query: token, secret_field: callback_token }
     events: [status.completed, status.failed]
     event_type: '=string(body.Result.ResultCode) == "0" ? "status.completed" : "status.failed"'
@@ -235,6 +238,7 @@ triggers:
     correlation: =query.?ref.orValue(body.Result.OriginatorConversationID)
   balance_result:
     type: webhook
+    title: "A balance check was answered"
     verify: { scheme: query_secret, query: token, secret_field: callback_token }
     events: [balance.completed, balance.failed]
     event_type: '=string(body.Result.ResultCode) == "0" ? "balance.completed" : "balance.failed"'
@@ -242,6 +246,7 @@ triggers:
     correlation: =query.?ref.orValue(body.Result.OriginatorConversationID)
   reversal_result:
     type: webhook
+    title: "A payment you took back went through, or failed"
     verify: { scheme: query_secret, query: token, secret_field: callback_token }
     events: [reversal.completed, reversal.failed]
     event_type: '=string(body.Result.ResultCode) == "0" ? "reversal.completed" : "reversal.failed"'
@@ -251,6 +256,7 @@ triggers:
   # the request kind and correlates on ?ref=, and is deduplicated by body.
   queue_timeout:
     type: webhook
+    title: "A request got no answer in time"
     verify: { scheme: query_secret, query: token, secret_field: callback_token }
     event_type: '="timeout." + query.?kind.orValue("unknown")'
     correlation: '=query.?ref.orValue("")'
@@ -259,6 +265,7 @@ triggers:
   # answer is always "Accepted" (see the guide).
   c2b_confirmation:
     type: webhook
+    title: "A customer paid your till or paybill"
     verify: { scheme: query_secret, query: token, secret_field: callback_token }
     ack: { status: 200, body: '{"ResultCode":"0","ResultDesc":"Accepted"}', content_type: application/json }
     events: [c2b.confirmation]
@@ -267,6 +274,7 @@ triggers:
     correlation: '=body.?BillRefNumber.orValue("") != "" ? body.BillRefNumber : body.TransID'
   c2b_validation:
     type: webhook
+    title: "M-Pesa asks before it takes a payment"
     verify: { scheme: query_secret, query: token, secret_field: callback_token }
     ack: { status: 200, body: '{"ResultCode":"0","ResultDesc":"Accepted"}', content_type: application/json }
     events: [c2b.validation]

@@ -60,11 +60,9 @@ Everyone on the team has it, but each person sees only the parts their role may 
 | Payments and other requests to approve | An approver, and an owner or an admin, for the requests they may decide |
 | A form to fill in | The person or the role it was sent to. An owner sees every role's. |
 | Staff in now (phone) | Owner and admin |
-| Finish setting up | Everyone, until it is finished or hidden |
+| Finish setting up | Everyone, until it is finished or hidden. Each person sees only the steps their role can do |
 
 If **Money and invoices** is off, an owner or an admin still sees **Money in today**, counted from shop orders paid today only.
-
-On the web, a shift manager and a cashier also see the heading **Running for you** with nothing under it.
 
 Two roles never see Home. A person with only the **Gate** role sees only the gate page, and a person with only the **Sales person** role sees only their orders on the desk.
 
@@ -292,7 +290,7 @@ Home and Today send nothing to anybody. When you approve or answer something fro
 | "The menu could not be loaded." | Press **Try again**. |
 | "slow down: a moment between messages" | You pressed many things quickly. Wait a few seconds. |
 | "Add a way to sign in on a new phone." | You have no email, password or passkey on your account. Press **Add a way**, or you may be locked out when you change phones. |
-| "You do not have access to this. An owner can give it to you, under Team." | You pressed a link your role does not open, such as **All** beside **Running for you**, or a set-up step. |
+| "You do not have access to this. An owner can give it to you, under Team." | You pressed a link your role does not open. |
 | "You cannot see runs in" and your business's name | You typed `status` and your role does not see workflows' jobs. |
 | "No orders for you here" on the **Orders** tab | Your role does not work on orders or stock. |
 

@@ -20,7 +20,7 @@ There are three places to search, and each finds different things.
 
 | Search | What it finds |
 | --- | --- |
-| **Search everything** (at the top of the page, or a magnifying glass) | Things to do, chats, products, services, invoices and bills, orders, customers, and saved things. Not the words inside messages. |
+| **Search everything** (at the top of the page, or a magnifying glass) | Things to do, chats, products, services, invoices and bills, orders, customers, saved things, and the wallet and money pages. Not the words inside messages. |
 | The box in the list of chats | Chats, words inside messages, and businesses on Taskiem to link with. |
 | The magnifying glass inside a chat with a linked business | Words inside that one chat, or the messages of a day. |
 
@@ -35,7 +35,7 @@ There are three places to search, and each finds different things.
 
 - **Kinds**: the row under **Search everything**: **All**, **Actions**, **Chats**, **Products**, **Services**, **Invoices**, **Orders**, **Customers**, **Saved**.
 - **Actions**: things Taskiem can do for you, such as "Add a rider".
-- **Pages**: on the phone, the **Wallet**, **Money** and **Transactions** pages.
+- **Pages**: the **Wallet**, **Money** and **Transactions** pages.
 - **Invoices and bills**: what you sent to be paid, and what others sent you to pay.
 - **Saved**: account numbers, notes and other things you keep in Taskiem.
 - **Businesses on Taskiem**: businesses that chose to be found. You may not be linked with them yet.
@@ -71,7 +71,7 @@ Everyone on the team can search, except a person with only the **Gate** or **Sal
 | **Invoices** | Owner, admin, shift manager, cashier, operator, auditor and viewer |
 | Orders placed with you, **Customers**, and customers' messages | Owner, admin, shift manager and cashier |
 | **Saved** | Everyone: their own, and the business's. Only the name and the kind show, never the account number. |
-| **Pages** on the phone | The same people as **Invoices** |
+| **Pages** | The same people as **Invoices** |
 
 A customer's name is hidden in the results for invoices and orders, as "L•••". You can still find them by typing the name.
 
@@ -118,14 +118,14 @@ A customer's name is hidden in the results for invoices and orders, as "L••�
 **On the web**
 
 1. Press **Search everything** at the top of the page. In **Chat**, or on a small screen's **Home**, press the magnifying glass.
-2. Type what you want to do, such as `add rider` or `today`.
+2. Type what you want to do, such as `add rider`, `sell` or `today`.
 3. Under **Actions**, press the line, such as **Add a rider** or **Today's sales**.
 4. If a form opens, fill it in and press its button.
 
 **On the phone**
 
 1. Tap the magnifying glass at the top of the **Chats** tab or the **Today** tab.
-2. Type what you want to do, such as `add rider` or `today`.
+2. Type what you want to do, such as `add rider`, `sell` or `today`.
 3. Under **Actions**, tap the line.
 4. If a form or a page opens, fill it in and tap its button.
 
@@ -137,7 +137,9 @@ A customer's name is hidden in the results for invoices and orders, as "L••�
 
 **On the web**
 
-You cannot. Search on the web does not list these pages. Use the menu.
+1. Press **Search everything** at the top of the page. In **Chat**, or on a small screen's **Home**, press the magnifying glass.
+2. Type `wallet`, `money` or `transactions`.
+3. Under **Pages**, press the page.
 
 **On the phone**
 

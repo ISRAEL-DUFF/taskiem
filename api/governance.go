@@ -360,6 +360,9 @@ func policyWarningsTx(ctx context.Context, tx pgx.Tx, p *policy.Policy) ([]strin
 			out = append(out, fmt.Sprintf("Nobody has the role %s, so only an owner can answer for it. Check how it is spelled, or give somebody the role in Team.", role))
 		}
 	}
+	if len(p.Channels) > 0 {
+		out = append(out, "\"channels\" changes nothing: people are asked wherever they get Taskiem's messages. You can take it out.")
+	}
 	if !p.CatchesAll() {
 		out = append(out, "Every rule has a condition. When none of them fits, the approval fails and the run stops. Add a last rule without \"when\" to catch the rest.")
 	}

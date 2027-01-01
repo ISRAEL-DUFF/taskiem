@@ -89,6 +89,12 @@ func TestToolAnswerWaitingFor(t *testing.T) {
 	if got := one(waits(owner, flow("wf_role", form(`{"role":"cashier"}`)), map[string]any{})); got["who"] != "the cashiers" {
 		t.Errorf("a form to cashiers: %v", got)
 	}
+	// One of several who hold it is sent to it: any of them may answer.
+	_ = addMember(t, w.world, owner, "owner2", "owner")
+	got = one(waits(owner, flow("wf_owners", form(`{"role":"owner"}`)), map[string]any{}))
+	if got["who"] != "you" || got["you"] != true || got["request"] == nil {
+		t.Errorf("a form to the owners, seen by one of two: %v", got)
+	}
 	// To a role that names no person, held by nobody: the role, not an owner.
 	if got := one(waits(owner, flow("wf_fin", form(`{"role":"finance"}`)), map[string]any{})); got["who"] != "someone with the role finance" {
 		t.Errorf("a form to finance: %v", got)

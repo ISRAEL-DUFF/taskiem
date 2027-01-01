@@ -262,8 +262,8 @@ What you may see while you change the form:
 | --- | --- | --- |
 | "People who send the form will stay on the thank-you page, because" and your address "is not proved to be yours yet." | You chose **One of your web pages**, and that website is not proved | Prove the website, or choose the thank-you message |
 | "the form would close before it opens. Choose a closing time after the opening time" | The closing time is not after the opening time | Choose **Forms**, press the form's name, press **Change times and limit**, and correct one of the times |
-| "a redirect needs an https URL on one of the organisation's verified websites" | **Web page** is empty, or does not start with https:// | Type the whole address |
-| "verify is phone or email, and members forms need none" | A members form cannot ask for a code | Choose **No code** first, then members |
+| "the page to open after must start with https:// and be on a website of yours that Taskiem has checked" | **Web page** is empty, or does not start with https:// | Type the whole address |
+| "a code goes to a phone or an email: choose one, or none. A form for members needs none, as they are signed in" | A members form cannot ask for a code | Choose **No code** first, then members |
 | People answer more than once | There is no code, or **One answer per** says **No limit** | Choose **A code to their phone**, then **Phone number** |
 
 What people who open the form may see:

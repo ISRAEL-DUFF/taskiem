@@ -48,12 +48,12 @@ The word beside **Status** says where you are:
 | **Past due** | A bill was not paid. Everything still works, for 7 days. |
 | **Unpaid: automations paused** | More than 7 days passed. Some work has stopped. |
 | **Cancelled** | The plan ended because somebody cancelled it. The same work has stopped. |
-| **Granted by your operator** | Taskiem gave you the plan. You pay nothing, and cannot change it here. |
+| **Free, given by Taskiem** | Taskiem gave you the plan. You pay nothing, and cannot change it here. |
 
 ## Where to find it
 
 - **Web:** in the menu, open **Settings**, then **Billing**.
-- **Phone:** the app has no page for this, and does not show the bar about an unpaid bill. Open Taskiem in a browser. You can also use the chat with Taskiem in the app.
+- **Phone:** the app has no page for this. Whoever may pay sees a line at the bottom when the free days are nearly over or a bill is late: tap it to read more. To pay, open Taskiem in a browser, or type `pay` in the chat with Taskiem in the app.
 - **Chat:** type `plan` to see your plan, or `pay` to pay. You can also type `menu`, choose **Your account**, then **Your plan**.
 
 ## Who can use it
@@ -78,7 +78,7 @@ Plans and paying for Taskiem may not be on yet for every business. Where they ar
 
 **In chat**
 
-Type `plan`. You read, for example, "You are on Growing Business, free for 9 more days. After that it is ₦45,000.00 a month." The price is by the month, before VAT, even if you pay by the year. Check the web page if you have cancelled: chat does not say that a plan is ending.
+Type `plan`. You read, for example, "You are on Growing Business, free for 9 more days. After that it is ₦45,000.00 a month." The price is before VAT, by the month, or by the year if you pay so. If you cancelled, it says the day the plan stops. If Taskiem gave you the plan, it says there is nothing to pay.
 
 **What happens next:** nothing changes by looking.
 
@@ -102,11 +102,12 @@ If the free days end before you choose, the first bill is for Growing Business. 
 
 1. Type `pay`.
 2. If you have no email with Taskiem, it asks for one. Type `pay` and the email, such as `pay ngozi@example.com`.
-3. You read "Pay ₦48,375.00 here, by card or bank transfer:" with a link. Open it and pay.
+3. In the free days, it says which plan this pays for, that your free days end when you pay, and that there are other plans on the web.
+4. You read "Pay ₦48,375.00 here, by card or bank transfer:" with a link. Open it and pay.
 
 In the free days this pays for Growing Business by the month. For another plan or a year, use the web.
 
-**What happens next:** the plan is **Active** and the month or year starts that day. If you paid by card, the card may be saved, and later bills are taken from it by themselves. Work that had stopped can start again. Taskiem sends you no message, except after an overdue bill.
+**What happens next:** the plan is **Active** and the month or year starts that day. If you paid by card, the card may be saved, and later bills are taken from it by themselves. Work that had stopped can start again. Owners see "Your Taskiem plan is paid" in the bell, with the amount and the date it runs until.
 
 **To undo it:** a payment cannot be taken back here. You can stop the plan so that it does not renew.
 
@@ -215,9 +216,9 @@ You cannot see bills in chat.
 ### Payment method
 
 - **What it does:** shows the card Taskiem charges when your plan renews, such as "visa ending 4081 (expires 12/2030)". If it says "none saved: you pay each invoice", you pay each bill yourself.
-- **Choices:** there is no button to add, change or remove a card.
+- **Choices:** **Remove card**. There is no button to add one.
 - **Starts as:** none saved.
-- **When you change it:** a card is saved when you pay a bill with it. Paying a bill with another card saves that one instead.
+- **When you change it:** a card is saved when you pay a bill with it. Paying a bill with another card saves that one instead. **Remove card** asks first. After it, Taskiem charges nothing by itself, and you pay each bill yourself before it is due.
 - **Who can change it:** an owner, by paying.
 - **Where:** Settings, Billing, Your plan.
 
@@ -232,7 +233,7 @@ You cannot see bills in chat.
 
 | When | What happens |
 | --- | --- |
-| The free days or the period end | Taskiem makes the bill. It charges the saved card, if there is one. Paid: nothing else happens. Not paid: status **Past due**, an email, and the bar on the web. **Everything still works.** |
+| The free days or the period end | Taskiem makes the bill. It charges the saved card, if there is one. Paid: owners see it in the bell. Not paid: status **Past due**, an email, and the bar on the web. **Everything still works.** |
 | 3 days later, and 5 days later | The card is tried again, and another email goes. |
 | 7 days later | Status **Unpaid: automations paused**, an email, and a red bar. Some work stops. Shop orders go on. |
 | 23 days later | An email: new orders stop in 7 days. |
@@ -282,7 +283,7 @@ Emails go to every owner. If somebody typed another email with `pay` in chat, th
 
 When your shop stops taking orders, owners also get "Your shop has stopped taking orders" in their chat with Taskiem, and the same words show on the web on the shop's page.
 
-Taskiem sends nothing before the free days end, when a card is charged, or when a plan renews or changes. There is no message about bills by SMS or WhatsApp, or on the phone. Your customers, staff and linked businesses are told nothing.
+Owners also get each of these in the bell, on a phone or browser with **Alerts** on, and on the WhatsApp or Telegram they linked. When a plan is paid, renewed or changed they see "Your Taskiem plan is paid" there, with no email. Taskiem sends nothing before the free days end, and nothing by SMS. Your customers, staff and linked businesses are told nothing.
 
 ## If something goes wrong
 
@@ -299,6 +300,8 @@ Taskiem sends nothing before the free days end, when a card is charged, or when 
 | "this plan was granted by the operator; ask them to change it" | Taskiem gave you this plan. | Ask the person at Taskiem who set it up. |
 | "Not started: your Taskiem plan is unpaid.", on an order | It came from another tool or a linked business after the 30 days. | Pay. Then accept the order by hand on **Orders**. |
 
+**I was charged twice, or a bill is wrong. Whom do I ask?** At the foot of **Billing**, press **Ask a person at Taskiem**.
+
 **I paid, but the page still says Trial or Pay now.** Wait a few minutes and open **Billing** again. Do not pay twice, and do not type `pay` or choose another plan while you wait. Keep the receipt from the payment page.
 
 **My card was refused.** Press **Pay another way** or **Pay now**, and use another card or a bank transfer.
@@ -310,10 +313,9 @@ A card's PIN is typed only on the payment page. A PIN, a password or a code is n
 ## What it does not do
 
 - It does not pay money back for days you did not use.
-- It does not let you remove or change a saved card.
 - It does not take payment by cash, or from your Taskiem wallet.
 - It does not delete your records when you stop paying.
-- The phone app does not warn you about a late bill. Read your email, or look on the web.
+- The phone app cannot take the payment. It only tells you about a late bill.
 
 ## Questions people ask
 

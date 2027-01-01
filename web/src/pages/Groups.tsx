@@ -29,7 +29,7 @@ import {
   type GroupPending,
   type JoinState,
 } from "../lib/groups";
-import { canSendTo, lastSeenWords, phoneWords, photoOf, shownName, type PeopleChat, type PeopleChatList, type PersonContact } from "../lib/people";
+import { canSendTo, lastSeenWords, phoneWords, photoOf, shownName, type BlockedPerson, type PeopleChat, type PeopleChatList, type PersonContact } from "../lib/people";
 import { REPORT_REASONS } from "../lib/personchat";
 import { usePagedList } from "../lib/usePagedList";
 import { ErrorBox, Items, Modal, Row, Skeleton, useAction, useLoad } from "../ui";
@@ -411,6 +411,7 @@ export function GroupInfoPage() {
     await act.run(async () => {
       await post(`${base}/members/${encodeURIComponent(m.person_id)}/block`);
       setSheet(undefined);
+      blocks.reload();
       reloadMembers();
     }, `Blocked ${m.name}`);
   };
@@ -423,6 +424,16 @@ export function GroupInfoPage() {
       reloadGroup();
     }, "Photo changed");
   };
+  // Whom the person blocked, by the chat the block is kept with: their row
+  // says so, and offers Unblock.
+  const blocks = useLoad(() => get<{ people: BlockedPerson[] }>("/v1/me/people/blocked"), []);
+  const blockOf = (m: GroupMember) => blocks.data?.people.find((p) => p.person_id === m.person_id)?.chat_id;
+  const unblock = (m: GroupMember, chat: string) =>
+    void act.run(async () => {
+      await del(`/v1/me/people/${encodeURIComponent(chat)}/block`);
+      blocks.reload();
+      reloadMembers();
+    }, `Unblocked ${m.name}`);
   const list = members.data;
   const skip = useMemo(() => new Set([...(list?.members ?? []).map((m) => m.person_id), ...(list?.invited ?? []).map((m) => m.person_id)]), [list]);
 
@@ -532,7 +543,12 @@ export function GroupInfoPage() {
                         )
                       }
                       onReport={() => setSheet({ k: "report-member", m })}
-                      onBlock={() => void block(m)}
+                      blocked={!!blockOf(m)}
+                      onBlock={() => {
+                        const chat = blockOf(m);
+                        if (chat) unblock(m, chat);
+                        else void block(m);
+                      }}
                     />
                   ))}
                 </Items>
@@ -700,6 +716,7 @@ function MemberRow({
   onAdmin,
   onRemove,
   onReport,
+  blocked,
   onBlock,
 }: {
   m: GroupMember;
@@ -708,9 +725,10 @@ function MemberRow({
   onAdmin: (on: boolean) => void;
   onRemove: () => void;
   onReport: () => void;
+  blocked: boolean;
   onBlock: () => void;
 }) {
-  const sub = [m.role === "admin" ? "Admin" : "", m.person ? lastSeenWords(m.person) : "", m.phone ? phoneWords(m.phone) : ""].filter(Boolean).join(" · ");
+  const sub = [m.role === "admin" ? "Admin" : "", blocked ? "Blocked" : "", m.person ? lastSeenWords(m.person) : "", m.phone ? phoneWords(m.phone) : ""].filter(Boolean).join(" · ");
   const name = m.you ? "You" : m.name;
   return (
     <Row letter={name} image={m.person?.photo?.url} title={name} sub={sub ? <span className="sub">{sub}</span> : undefined} testid="group-member" attrs={{ "data-role": m.role }}>
@@ -736,7 +754,8 @@ function MemberRow({
             Report<span className="sr-only"> {m.name}</span>
           </button>
           <button type="button" className="small" disabled={busy} onClick={onBlock} data-testid="group-member-block">
-            Block<span className="sr-only"> {m.name}</span>
+            {blocked ? "Unblock" : "Block"}
+            <span className="sr-only"> {m.name}</span>
           </button>
         </>
       )}

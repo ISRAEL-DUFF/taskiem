@@ -402,6 +402,12 @@ export function FilePick({
           const f = e.target.files?.[0];
           e.target.value = "";
           if (!f) return;
+          if (!/^image\//.test(f.type) && f.type !== "application/pdf") {
+            void act.run(async () => {
+              throw new Error("Choose a photo or a PDF.");
+            }, false);
+            return;
+          }
           onBusy?.(true);
           void act
             .run(async () => {

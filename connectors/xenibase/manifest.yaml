@@ -30,7 +30,7 @@ manifest: connector/v1
 id: xenibase
 version: 1.1.0
 name: Xenibase
-description: Start workflows when rows change in a Xenibase (formerly PGDock) project (Taskiem creates and removes the webhook itself); read, insert, upsert, update and delete a table's rows and call its functions through the project's data API.
+description: "Your tables. Start workflows when rows change, and read, add, change and delete rows. Also works with a Xenibase (formerly PGDock) project of your own."
 category: database
 auth:
   type: api_key
@@ -390,6 +390,7 @@ actions:
 triggers:
   row_changed:
     type: webhook
+    title: "Rows added, changed or deleted in a table"
     # Taskiem creates the Xenibase webhook when a workflow using this trigger
     # is deployed, updates it on a redeploy and deletes it when the
     # workflow leaves the environment (decision 0021).

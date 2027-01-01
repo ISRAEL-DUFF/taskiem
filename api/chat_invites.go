@@ -40,7 +40,7 @@ const (
 )
 
 var (
-	inviteRe = regexp.MustCompile(`(?i)^(?:invite|add)\s+(.+?)\s+as\s+(?:an?\s+)?([a-z][a-z0-9_]*(?:\s+[a-z][a-z0-9_]*)?)$`)
+	inviteRe = regexp.MustCompile(`(?i)^(?:invite|add)\s+(.+?)\s+as\s+(?:(?:an?|my|our|the)\s+)?([a-z][a-z0-9_]*(?:\s+[a-z][a-z0-9_]*)?)$`)
 	// phoneInRe is the number in "add Tunde 0803 123 4567 as cashier".
 	phoneInRe      = regexp.MustCompile(`\+?\d[\d\s().-]{5,}\d`)
 	slackMentionRe = regexp.MustCompile(`^<@([A-Z0-9]{1,24})(?:\|[^>]*)?>$`)
@@ -56,9 +56,15 @@ type chatInvite struct {
 	Name string `json:"name,omitempty"`
 }
 
-// staffRole is a role as typed: "shift manager" is shift_manager.
+// staffRole is a role as typed: "shift manager" is shift_manager, and
+// "sales person", as every screen calls it, is sales.
 func staffRole(typed string) string {
-	return strings.Join(strings.Fields(strings.ToLower(typed)), "_")
+	role := strings.Join(strings.Fields(strings.ToLower(typed)), "_")
+	switch role {
+	case "sales_person", "salesperson", "a_sales_person":
+		return access.Sales
+	}
+	return role
 }
 
 // inviteRow is an invitation as the person invited, or an owner deciding
@@ -112,6 +118,9 @@ func (s *Server) waInvite(ctx context.Context, c *chat, text string) error {
 		if out, err := s.slackCall(ctx, c.tenant.ID, team, "get_user", map[string]any{"user": mm[1]}); err == nil {
 			if n := strings.TrimSpace(asString(out["real_name"])); n != "" {
 				inv.Shown = n
+				if name, ok := plainName(n, 1, 80); ok {
+					inv.Name = name // for the Staff page, which lists it
+				}
 			}
 		}
 	} else {
@@ -123,7 +132,7 @@ func (s *Server) waInvite(ctx context.Context, c *chat, text string) error {
 				inv.Name = n
 			}
 		}
-		number, err := whatsapp.Normalise(phone, s.defaultCountry())
+		number, err := s.invitePhone(phone)
 		if err != nil {
 			return c.say(ctx, s, c.t("invite.how"))
 		}
@@ -190,14 +199,20 @@ func (s *Server) waInviteReply(ctx context.Context, c *chat, cmd string) error {
 		}
 		var id uuid.UUID
 		var inviter string
+		just := false
 		if err := chatTx(ctx, s, c, func(tx pgx.Tx) error {
 			var err error
-			id, inviter, err = s.staffInviteTx(ctx, tx, c.tenant.ID, c.tenant.Name, c.p, inv.Address, inv.Name, inv.Roles, c.ch.Name())
-			return err
+			if id, inviter, just, err = s.staffInviteTx(ctx, tx, c.tenant.ID, c.tenant.Name, c.p, inv.Address, inv.Name, inv.Roles, c.ch.Name()); err != nil || just {
+				return err
+			}
+			return s.mayInvitePhone(c.tenant.ID, inv.Address)
 		}); err != nil {
+			if msg, ok := taskRefusal(err); ok {
+				return c.say(ctx, s, msg)
+			}
 			return err
 		}
-		if !s.deliverStaffInvite(ctx, c.tenant.ID, c.tenant.Name, inviter, inv.Address, inv.Roles, id) {
+		if !just && !s.deliverStaffInvite(ctx, c.tenant.ID, c.tenant.Name, inviter, inv.Address, inv.Roles, id) {
 			return c.say(ctx, s, c.t("invite.send_failed"))
 		}
 		return c.say(ctx, s, c.t("invite.sent", "who", inv.Shown))
@@ -667,7 +682,17 @@ func (s *Server) inviteJoin(ctx context.Context, ic *inviteChat, inv *inviteRow,
 		s.tellHolders(ctx, inv.Tenant, []string{PermMemberManage}, "joined:"+inv.ID.String(), "/staff",
 			func(lang.Tag) (string, string) { return who + " joined " + inv.Business, "As " + roles + "." })
 	})
-	return ic.say(ctx, s, ic.t("invite.joined", "org", inv.Business))
+	joined := ic.t("invite.joined", "org", inv.Business)
+	// Somebody of another business already: the chat has moved to this one,
+	// and so has "in" (staff_clock.go).
+	if channel != "slack" && ic.user != uuid.Nil {
+		if at, err := s.tenantsOf(ctx, user); err != nil {
+			s.Logger.Warn("invite: their other businesses", "err", err)
+		} else if len(at) > 1 {
+			joined += "\n\n" + ic.t("invite.moved", "org", inv.Business)
+		}
+	}
+	return ic.say(ctx, s, joined)
 }
 
 var errInviteGone = errors.New("invite: answered or expired")

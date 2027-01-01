@@ -76,9 +76,12 @@ enum _Way { email, password }
 /// where this phone can make one. As a [step] it has no Back and opens the
 /// business once a way is added (the server says so); otherwise it closes.
 class SignInWayScreen extends StatefulWidget {
-  const SignInWayScreen({super.key, required this.auth, this.step = false, this.backLabel = 'Back'});
+  const SignInWayScreen({super.key, required this.auth, this.step = false, this.email = false, this.backLabel = 'Back'});
   final Auth auth;
   final bool step;
+
+  /// Only confirming the account's email, or putting a wrong one right.
+  final bool email;
   final String backLabel;
 
   @override
@@ -100,6 +103,11 @@ class _SignInWayScreenState extends State<SignInWayScreen> with WidgetsBindingOb
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    if (widget.email) {
+      _way = _Way.email;
+      final user = widget.auth.me?.user;
+      if (user?.emailPlaceholder != true) _email.text = user?.email ?? '';
+    }
     unawaited(_canPasskey());
   }
 
@@ -155,13 +163,13 @@ class _SignInWayScreenState extends State<SignInWayScreen> with WidgetsBindingOb
   Future<void> _check({bool quiet = false}) async {
     await widget.auth.refreshMe();
     if (!mounted) return;
-    if (needsSignInWay(widget.auth) || widget.auth.me?.user?.signInWayStep == true) {
+    if (widget.email ? widget.auth.me?.user?.emailVerified != true : needsSignInWay(widget.auth) || widget.auth.me?.user?.signInWayStep == true) {
       if (!quiet && _sentTo != null) setState(() => _error = 'The link has not been opened yet. Open it from the email, then try again.');
       return;
     }
     if (_done) return;
     _done = true;
-    showTkToast(context, 'Done. You can sign in on a new phone with it.');
+    showTkToast(context, widget.email ? 'Your email is confirmed' : 'Done. You can sign in on a new phone with it.');
     // As a step, the app opens by itself once the server says so.
     if (!widget.step) unawaited(Navigator.of(context).maybePop());
   }
@@ -203,17 +211,17 @@ class _SignInWayScreenState extends State<SignInWayScreen> with WidgetsBindingOb
   Widget _page(BuildContext context) {
     final sent = _sentTo;
     final business = widget.auth.me?.tenantName;
-    void back() => setState(() => (_way = null, _sentTo = null, _error = null));
-    final other = TkMiddleWords('Use another way', onTap: _busy ? null : back);
+    void back() => setState(() => (_way = widget.email ? _Way.email : null, _sentTo = null, _error = null));
+    final other = widget.email ? (sent == null ? null : TkMiddleWords('Use another email', onTap: _busy ? null : back)) : TkMiddleWords('Use another way', onTap: _busy ? null : back);
     final List<Widget> body = switch ((_way, sent)) {
       (_Way.email, final String to) => [
           Semantics(liveRegion: true, child: TkPageSays('We sent a link to $to', icon: 'b-mail', line: 'Open it to confirm your email, then come back here.')),
           if (_error != null) TkErrorBox(_error!),
           tkOnLine(TkCta(label: _busy ? 'Checking…' : 'I’ve opened the link', onTap: _busy ? null : () => _run(_check))),
-          other,
+          ?other,
         ],
       (_Way.email, _) => [
-          const TkPageSays('Add an email'),
+          TkPageSays(widget.email ? 'Confirm your email' : 'Add an email', line: widget.email ? 'Check that it is right. If it is wrong, type the right one.' : 'If you ever lose your number, an email alone does not let you back in. A password or a passkey does, so add one of those too.'),
           TkFormGroup(children: [
             TkKitField(
               label: 'Your email',
@@ -223,7 +231,7 @@ class _SignInWayScreenState extends State<SignInWayScreen> with WidgetsBindingOb
             ),
             TkCta(label: _busy ? 'Sending…' : 'Send the link', onTap: _busy ? null : _sendLink),
           ]),
-          other,
+          ?other,
         ],
       (_Way.password, _) => [
           const TkPageSays('Set a password'),
@@ -232,7 +240,7 @@ class _SignInWayScreenState extends State<SignInWayScreen> with WidgetsBindingOb
             TkKitField(label: 'New password again', error: _error == _short ? null : _error, child: TkTextBox(key: const ValueKey('way-again'), controller: _again, secret: true)),
             TkCta(label: _busy ? 'Saving…' : 'Set password', onTap: _busy ? null : _setPassword),
           ]),
-          other,
+          ?other,
         ],
       (null, _) => [
           TkPageSays(
@@ -253,11 +261,11 @@ class _SignInWayScreenState extends State<SignInWayScreen> with WidgetsBindingOb
         ],
     };
     return TkPageScreen(
-      title: signInWayPageTitle,
+      title: widget.email ? 'Your email' : signInWayPageTitle,
       titleSize: 24,
       back: !widget.step,
       backLabel: widget.backLabel,
-      description: 'Taskiem asks for it when you sign in on a new phone, with the code to your number. $noWayHere',
+      description: widget.email ? null : 'Taskiem asks for it when you sign in on a new phone, with the code to your number. $noWayHere',
       children: [
         ...body,
         if (widget.step) TkMiddleWords('Back to your own chats', onTap: _busy ? null : _toYou),

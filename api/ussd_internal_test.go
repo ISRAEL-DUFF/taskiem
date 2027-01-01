@@ -13,6 +13,7 @@ import (
 
 	"github.com/israel-duff/taskiem/engine/db/dbtest"
 	"github.com/israel-duff/taskiem/engine/runtime"
+	"github.com/israel-duff/taskiem/engine/ussd"
 )
 
 // Channel lookups for tenants the URL makes up are paced by the caller's
@@ -77,5 +78,33 @@ func TestUSSDChannelCacheKeepsRealChannels(t *testing.T) {
 	}
 	if n := len(s.ussd.channels); n > ussdCacheMax {
 		t.Errorf("cache holds %d", n)
+	}
+}
+
+// The language list is offered wherever the first screen shows: also after
+// a wrong choice there, and after 0 or 00 from a later screen.
+func TestUSSDLanguageFromFirstScreen(t *testing.T) {
+	menu, err := ussd.Parse([]byte(`{"start":"home","screens":[
+		{"id":"home","type":"menu","text":"Welcome","options":[{"label":"Order","next":"how"}]},
+		{"id":"how","type":"input","text":"How many?","input":"n","next":"ok"},
+		{"id":"ok","type":"confirm","text":"Order?"}]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		path    string
+		opening bool
+		at      int
+	}{
+		{"", true, -1}, {"9", true, -1}, {"1", false, -1}, {"1*00", true, -1}, {"1*0", true, -1}, {"1*3*00", true, -1},
+		{"0", true, 0}, {"9*0", true, 1}, {"1*00*0", true, 2}, {"1*0*0", true, 2}, {"1*3*0", false, -1},
+	} {
+		path := ussd.SplitPath(c.path)
+		if got := ussdOpening(menu, menu.Walk(path)); got != c.opening {
+			t.Errorf("%q: first screen %v", c.path, got)
+		}
+		if got := ussdLangAt(menu, path); got != c.at {
+			t.Errorf("%q: the list is asked for at %d, want %d", c.path, got, c.at)
+		}
 	}
 }

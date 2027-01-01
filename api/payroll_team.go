@@ -312,6 +312,42 @@ type teamStaff struct {
 	Name   string    `json:"name"`
 	Email  string    `json:"email,omitempty"`
 	Phone  string    `json:"phone,omitempty"`
+	// OnPayroll is the employee they look to be: on payroll already, only
+	// not linked. Adding them again would make a second one.
+	OnPayroll *payrollSuggestion `json:"on_payroll,omitempty"`
+}
+
+// onPayrollAs is the one employee, still employed and linked to nobody,
+// with a staff member's email, chat number or name; nil when none is, or
+// more than one.
+func onPayrollAs(email, phone, name string, emps []payrolla.Employee, taken map[string]payrollStaffRef) *payrollSuggestion {
+	phone, _ = phonenum.Normalise(phone)
+	email, name = strings.ToLower(strings.TrimSpace(email)), strings.ToLower(strings.Join(strings.Fields(name), " "))
+	for _, by := range []string{"email", "phone", "name"} {
+		var found []payrolla.Employee
+		for _, e := range emps {
+			if _, ok := taken[e.ID]; ok || e.Status == "TERMINATED" {
+				continue
+			}
+			var same bool
+			switch by {
+			case "email":
+				same = email != "" && strings.EqualFold(strings.TrimSpace(e.Email), email)
+			case "phone":
+				ph, _ := phonenum.Normalise(e.Phone)
+				same = phone != "" && ph == phone
+			default:
+				same = name != "" && strings.EqualFold(strings.Join(strings.Fields(e.Name()), " "), name)
+			}
+			if same {
+				found = append(found, e)
+			}
+		}
+		if len(found) == 1 {
+			return &payrollSuggestion{EmployeeID: found[0].ID, Name: found[0].Name(), By: by}
+		}
+	}
+	return nil
 }
 
 // getPayrollTeam is GET /v1/payroll/team (payroll.read or
@@ -363,7 +399,8 @@ func (s *Server) getPayrollTeam(w http.ResponseWriter, r *http.Request) {
 			people, err := staffPeopleTx(ctx, tx, p, uuid.Nil, func(n string) string { return n })
 			for _, m := range people {
 				if !linked[m.UserID] {
-					notIn = append(notIn, teamStaff{UserID: m.UserID, Name: m.Name, Email: emailOrNone(m.Email), Phone: m.Phone})
+					notIn = append(notIn, teamStaff{UserID: m.UserID, Name: m.Name, Email: emailOrNone(m.Email), Phone: m.Phone,
+						OnPayroll: onPayrollAs(emailOrNone(m.Email), m.Phone, m.Name, emps, links)})
 				}
 			}
 			return err
@@ -1231,7 +1268,9 @@ func (s *Server) rejectBankChange(w http.ResponseWriter, r *http.Request) {
 			_ = s.tx(r, func(tx pgx.Tx) error {
 				return auditTx(r, tx, "payroll.bank_change_reject", bankChangeTarget(id), nil)
 			})
-			s.payrollBankDecided(ctx, p.TenantID, s.ownBankMove(ctx, p, cl, id, bankRejected, "", c.EmployeeID))
+			mv := s.ownBankMove(ctx, p, cl, id, bankRejected, "", c.EmployeeID)
+			mv.Note = note
+			s.payrollBankDecided(ctx, p.TenantID, mv)
 			writeJSON(w, http.StatusOK, map[string]any{"change": changeOf(&c), "words": "Rejected. They're still paid into their current account."})
 			return
 		}

@@ -52,6 +52,15 @@ void main() {
     final s = sellerSteps(_order('accepted', more: {'cancel_asked_at': 'x'}));
     expect([s.accept, s.ready, s.dispatched, s.delivered, s.cancel, s.keep], [false, true, true, true, true, true]);
     expect(sellerAsk(_order('received')), 'Accept it, change it, or decline it.');
+    final offer = {
+      'deal_until': '2020-01-01T09:00:00Z',
+      'lines': [
+        {'item': 'Rice 50kg', 'quantity': 2, 'price_kobo': 500000, 'priced_by': 'offer'},
+      ],
+    };
+    expect(sellerSteps(_order('received', more: offer)).accept, isFalse, reason: 'an offer that lapsed is answered, never accepted');
+    expect(sellerAsk(_order('received', more: offer)), 'Their offer has lapsed, so it cannot be accepted. Tap Change to send them your price, or decline it.');
+    expect(sellerSteps(_order('received', more: {...offer, 'deal_until': '2999-01-01T09:00:00Z'})).accept, isTrue);
     expect(
       sellerAsk(_order('received', more: {'later': {'not_given': true}, 'waits': {'why': 'later'}})),
       'You have not let them pay later. Accept it and they get the goods first, then pay you.',
@@ -108,7 +117,7 @@ void main() {
             '/v1/stock' => ok({
               'keeps_stock': true,
               'items': [
-                {'id': 'rice', 'name': 'Rice, 50kg bag', 'stock': 40},
+                {'id': 'rice', 'name': 'Rice, 50kg bag', 'stock': 40, 'price_kobo': 7800000},
                 {'id': 'beans', 'name': 'Beans, oloyin', 'stock': 8},
               ],
             }),
@@ -491,7 +500,7 @@ void main() {
     await t.pumpAndSettle();
     await t.tap(find.bySemanticsLabel('Cancel the order').last);
     await settle(t);
-    expect(sent.single, 'POST /v1/trade-orders/T1/cancel {}');
+    expect(sent.single, 'POST /v1/trade-orders/T1/cancel {"note":""}');
     await t.pump(const Duration(seconds: 5));
     sent = await open(t, _order('delivered', more: {'short_at': '2026-11-12T10:00:00Z', 'short': [2, 4]}));
     expect(find.text('They counted 2'), findsOneWidget);
@@ -667,6 +676,25 @@ void main() {
     await t.tap(find.bySemanticsLabel('Send for them to confirm'));
     await settle(t);
     expect(sent.single, 'POST /v1/trade-orders {"link":"L1","lines":[{"item_id":"rice","quantity":4}],"note":""}');
+    await t.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('our own item with no price is given one in the draft', (t) async {
+    final sent = await open(t, _order('received'), list: true);
+    await t.tap(find.bySemanticsLabel('Draft an order for them'));
+    await settle(t);
+    await t.tap(find.bySemanticsLabel('Item 1, your item'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Beans, oloyin'));
+    await t.pumpAndSettle();
+    expect(find.text('Price each'), findsOneWidget);
+    final boxes = find.descendant(of: find.byType(TkSheet), matching: find.byType(EditableText));
+    await t.enterText(boxes.at(0), '1200');
+    await t.enterText(boxes.at(1), '4');
+    await t.pump();
+    await t.tap(find.bySemanticsLabel('Send for them to confirm'));
+    await settle(t);
+    expect(sent.single, 'POST /v1/trade-orders {"link":"L1","lines":[{"item_id":"beans","quantity":4,"price_kobo":120000}],"note":""}');
     await t.pump(const Duration(seconds: 5));
   });
 

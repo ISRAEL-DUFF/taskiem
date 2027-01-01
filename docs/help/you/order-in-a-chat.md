@@ -187,7 +187,9 @@ Use this when you paid an invoice in cash, or by a transfer that Taskiem cannot 
 
 **On the web**
 
-You cannot do this on the web. Write to the business in the chat and send your proof of payment.
+1. In the chat, find the invoice's card and press **I paid another way**.
+2. Check **How much you paid** and choose **Transfer**, **Cash** or **Other**. Add a note if you want.
+3. Press **Tell** and the business's name.
 
 **On the phone**
 

@@ -21,7 +21,6 @@ import (
 	"net/http"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -195,7 +194,7 @@ func (s *Server) phoneStart(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !s.limiter("phone-start:"+limitIP(r), time.Hour, 20).Allow() {
-		writeErr(w, http.StatusTooManyRequests, "too many codes asked for; try again later")
+		writeErr(w, http.StatusTooManyRequests, "Too many codes asked for. Wait an hour, then ask again.")
 		return
 	}
 	var req struct {
@@ -396,7 +395,7 @@ func (s *Server) phoneCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !s.limiter("phone-create:"+limitIP(r), time.Hour, 10).Allow() {
-		writeErr(w, http.StatusTooManyRequests, "too many accounts made from here; try again later")
+		writeErr(w, http.StatusTooManyRequests, "Too many accounts were made from this internet connection. Wait an hour and try again.")
 		return
 	}
 	var req struct {
@@ -417,10 +416,10 @@ func (s *Server) phoneCreate(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	name := strings.TrimSpace(req.Name)
+	name, nameOK := plainName(req.Name, 1, 80)
 	switch {
-	case name == "" || utf8.RuneCountInString(name) > 80:
-		s.fail(w, r, fmt.Errorf("%w: your name is 1 to 80 characters", errBadRequest))
+	case !nameOK:
+		writeErr(w, http.StatusBadRequest, "Your name needs 1 to 80 characters, and no links or email addresses.")
 		return
 	case !req.Adult:
 		s.fail(w, r, fmt.Errorf("%w: Taskiem accounts are for people 18 or over", errBadRequest))
@@ -548,7 +547,7 @@ func (s *Server) phoneChangeStart(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !s.limiter("phone-change:"+p.UserID.String(), time.Hour, 10).Allow() {
-		writeErr(w, http.StatusTooManyRequests, "too many codes asked for; try again later")
+		writeErr(w, http.StatusTooManyRequests, "Too many codes asked for. Wait an hour, then ask again.")
 		return
 	}
 	var req struct {

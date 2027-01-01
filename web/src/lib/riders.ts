@@ -15,6 +15,8 @@ export interface Rider {
   active: boolean;
   /** The chat app they tapped in on, or sms until they do. */
   reached: "whatsapp" | "telegram" | "sms";
+  /** The link with their own business on Taskiem: their offers come there. */
+  link_id?: string;
   /** What they said to Taskiem, whichever business they ride for. */
   presence: { state: "free" | "busy" | "off"; until?: string; since?: string; open?: number };
   /** Three offers unanswered today: passed over until they tap anything. */
@@ -47,13 +49,18 @@ export function stateLine(r: Rider): string {
   if (!r.active) return "On leave";
   if (r.presence.state === "off") return "Off";
   if (r.presence.state === "busy") return r.presence.until ? `Busy till ${lagosTime(r.presence.until)}` : "Busy";
-  return "Free";
+  // Reached by SMS alone, they can be told of an order and cannot take it.
+  return notTapped(r) ? "Link not tapped" : "Free";
 }
+
+/** Beside a rider reached by SMS alone: they cannot accept an offer yet. */
+export const notTapped = (r: Pick<Rider, "reached" | "link_id">) => r.reached === "sms" && !r.link_id;
+export const NOT_TAPPED = "Has not tapped the link yet, so they cannot accept an order. Send them the link again under Riders.";
 
 /** The badge's tone for a rider's state. */
 export function stateTone(r: Rider): "ok" | "warn" | "muted" {
   if (!r.active || r.presence.state === "off") return "muted";
-  return r.presence.state === "busy" ? "warn" : "ok";
+  return r.presence.state === "busy" || notTapped(r) ? "warn" : "ok";
 }
 
 /** Where Taskiem reaches a rider. */

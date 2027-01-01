@@ -89,7 +89,7 @@ func (s *Server) personStepUp(w http.ResponseWriter, r *http.Request, proof step
 	}
 	msg := "confirm with your passkey or authenticator code"
 	if len(methods) == 0 {
-		msg = "add a passkey or an authenticator app in your account settings first: " + doing + " needs one"
+		msg = "add a passkey or an authenticator app in Account first: " + doing + " needs one"
 	}
 	writeJSON(w, http.StatusForbidden, map[string]any{"error": msg, "step_up": "required", "methods": nonNil(methods), "operation": op, "target": target})
 	return "", false
@@ -230,10 +230,24 @@ func (s *Server) keyFail(w http.ResponseWriter, r *http.Request, err error) {
 	case errors.Is(err, byok.ErrInvalid):
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": strings.TrimPrefix(err.Error(), byok.ErrInvalid.Error()+": "), "code": "invalid_key_config"})
 	case errors.Is(err, secrets.ErrVerify):
-		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"error": err.Error(), "code": "key_verification_failed"})
+		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"error": keyWords(err), "code": "key_verification_failed"})
 	case errors.Is(err, secrets.ErrNoBYOK):
 		writeJSON(w, http.StatusNotFound, map[string]any{"error": "no customer key is in use", "code": "no_customer_key"})
+	case errors.Is(err, byok.ErrUnavailable):
+		writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": keyWords(err)})
 	default:
 		s.fail(w, r, err)
 	}
+}
+
+// keyWords says what is wrong with a customer's key: one that cannot be
+// reached in plain words, else what the key service answered, for whoever
+// runs it.
+func keyWords(err error) string {
+	m := err.Error()
+	if strings.Contains(m, "cannot reach") {
+		return "Taskiem could not reach your key service. " + noAnswerWords(err) + " Check its address, and that it accepts connections from Taskiem, then try again."
+	}
+	m = strings.TrimSuffix(strings.TrimPrefix(m, secrets.ErrVerify.Error()+": "), ": "+byok.ErrUnavailable.Error())
+	return "Your key service answered, but the key did not work: " + m
 }

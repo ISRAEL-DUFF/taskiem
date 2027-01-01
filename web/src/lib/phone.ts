@@ -67,8 +67,15 @@ export function sentToWords(via: string | undefined, to: string): string {
 /** Words for a code that has run out (the server's ticket_expired). */
 export const CODE_EXPIRED = "That code has expired: ask for a new one.";
 
-/** Too many tries: a number locked, or too many asked for. */
+/** Too many wrong tries: a number, or a PIN, locked for an hour. */
 export const TOO_MANY = "Too many tries. Wait an hour and try again.";
+
+/** Too fast: a limit that ends in a moment. */
+export const TOO_FAST = "Too many tries. Wait a minute and try again.";
+
+/** What a 429 says: the server's own sentence where it wrote one (it says
+ * how long), else that a minute is enough. */
+export const tooManyWords = (said: string) => (/^[A-Z]/.test(said.trim()) ? sentence(said) : TOO_FAST);
 
 /** An account that is turned off, after a right code. */
 export const ACCOUNT_OFF = "This account can't sign in. Contact Taskiem.";
@@ -90,7 +97,8 @@ function sentence(s: string): string {
 export function codeProblem(e: unknown): string {
   if (e instanceof ApiError) {
     const b = e.body;
-    if (b.locked || e.status === 429) return TOO_MANY;
+    if (b.locked) return TOO_MANY;
+    if (e.status === 429) return tooManyWords(e.message);
     if (b.sms_unavailable) return "We can't send codes by SMS here. Ask for the code on WhatsApp instead.";
     if (b.phone_signin_off)
       return "Signing in with a code to your phone is turned off for this account. Sign in with your email instead.";
@@ -125,7 +133,7 @@ export async function plainly<T>(fn: () => Promise<T>): Promise<T> {
 export function lockWords(lock: Lock | null | undefined): string {
   switch (lock) {
     case "sso_required":
-      return "Opens with your organisation's sign-in";
+      return "Opens with your company's sign-in";
     case "passkey_required":
       return "Opens with your passkey";
     case "second_proof_required":

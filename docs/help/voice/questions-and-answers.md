@@ -89,7 +89,7 @@ Undo also needs a role that may record that kind of thing. For example, a viewer
 **In chat**
 
 1. Tap the right answer under the question.
-2. If it is not there, type the answer or send a voice note. This works within 10 minutes, if the question is the last thing Taskiem said to you.
+2. Two answers show as buttons at most. The others are written after "Or answer:". Type one of those, or any other answer, or send a voice note. This works within 10 minutes, if the question is the last thing Taskiem said to you.
 3. If it is older, or you have talked about something else, reply to that same message: press and hold the question, choose Reply, then answer.
 
 **What happens next:** Taskiem puts your answer together with what you said, and records it. Sometimes it asks one more thing. If the answer is for something big, you press **Yes** at the end.
@@ -200,7 +200,7 @@ This question is on the web and in the phone app only. In chat, tap **Undo** und
 
 1. Open **Voice**, then **Everything**, and press one.
 2. If you said several things, they are listed under a title such as **2 things in this voice note**. Press one to open it.
-3. Press **See what it recorded** to go to the page it is kept on.
+3. Press **See what it recorded** to go to the page it is kept on. For a sale, press **See this sale**.
 4. For older ones, press **Show older** at the end of the list.
 
 An invoice or a transaction that was said by voice shows **By voice** on its own page, with who said it, when, and the words.

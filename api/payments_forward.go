@@ -170,7 +170,7 @@ func (s *Server) payAskWith(ctx context.Context, c *chat, reading saved.Reading,
 		return err
 	}
 	if rl == nil {
-		return c.say(ctx, s, c.t("wa.pay.not", "reason", "Connect a payments account first: people are paid from it."))
+		return s.sayNoRail(ctx, c, c.t("wa.pay.not", "reason", "Connect a payments account first: people are paid from it."))
 	}
 	acct := saved.BankAccount{BankName: bank, AccountNumber: number}
 	code, err := s.bankCodeFor(ctx, tenant, *rl, acct, false)

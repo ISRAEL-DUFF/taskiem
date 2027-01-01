@@ -282,17 +282,21 @@ func (s *Server) ussdStep(ctx context.Context, tenant uuid.UUID, provider string
 	}
 	// The language list, when more than one language is on (ussd_lang.go).
 	lm := s.ussdLangMenuFor(ctx, tenant, q.Phone, m.menu)
-	if lm != nil {
-		var done bool
-		var text string
-		if done, text, path = s.ussdLangWalk(tenant, q.Phone, lm, path); done {
-			return false, text
+	if lm != nil && len(path) <= ussd.MaxDepth {
+		for done, text := false, ""; ; {
+			at := ussdLangAt(m.menu, path)
+			if at < 0 {
+				break
+			}
+			if done, text, path = s.ussdLangWalk(tenant, q.Phone, lm, path[at:]); done {
+				return false, text
+			}
 		}
 	}
 	res := m.menu.Walk(path)
 	switch res.Kind {
 	case ussd.Continue:
-		if lm != nil && len(path) == 0 {
+		if lm != nil && ussdOpening(m.menu, res) {
 			return false, lm.opening(m.menu, res.Text)
 		}
 		return false, res.Text

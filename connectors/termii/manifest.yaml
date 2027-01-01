@@ -2,7 +2,7 @@ manifest: connector/v1
 id: termii
 version: 1.0.0
 name: Termii
-description: SMS and messaging across Africa.
+description: "Send SMS to phones across Africa, and see what is left in your Termii balance."
 category: messaging
 regions: [NG, GH, KE, ZA, UG, TZ, RW]
 auth:

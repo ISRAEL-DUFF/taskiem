@@ -199,7 +199,7 @@ func TestAlertRuleKinds(t *testing.T) {
 		owner.must(201, "POST", "/v1/alerts/rules", map[string]any{"name": kind, "kind": kind, "config": cfg, "channel_ids": []string{ch}})
 	}
 	wf := publishFlow(t, owner, loanFlow)
-	slow, stuck, recon := uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())
+	slow, stuck, recon, asked := uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())
 	for _, q := range []struct {
 		sql  string
 		args []any
@@ -208,6 +208,9 @@ func TestAlertRuleKinds(t *testing.T) {
 		{`INSERT INTO runs (id, tenant_id, workflow_id, version, environment, status, started_at) VALUES ($1, $2, $3, 1, 'prod', 'waiting', now())`, []any{stuck, tenant, wf}},
 		{`INSERT INTO approvals (tenant_id, run_id, step_id, role, requested_at) VALUES ($1, $2, 'ok', 'credit_officer', now() - interval '2 days')`, []any{tenant, stuck}},
 		{`INSERT INTO runs (id, tenant_id, workflow_id, version, environment, status, started_at) VALUES ($1, $2, $3, 1, 'prod', 'needs_reconciliation', now())`, []any{recon, tenant, wf}},
+		// One that only waits for a yes or no is not said to be slow.
+		{`INSERT INTO runs (id, tenant_id, workflow_id, version, environment, status, started_at) VALUES ($1, $2, $3, 1, 'prod', 'waiting', now() - interval '3 hours')`, []any{asked, tenant, wf}},
+		{`INSERT INTO approvals (tenant_id, run_id, step_id, role, requested_at) VALUES ($1, $2, 'ok', 'credit_officer', now() - interval '3 hours')`, []any{tenant, asked}},
 		{`INSERT INTO connector_drift (tenant_id, connector, version, action, path, kind, expected, observed, first_seen) VALUES ($1, 'paystack@1', '1.0.0', 'transfer', '/data/status', 'enum', 'success|failed', 'reversed', now() + interval '1 second')`, []any{tenant}},
 	} {
 		if _, err := w.env.DB.Admin.Exec(ctx, q.sql, q.args...); err != nil {
@@ -220,7 +223,7 @@ func TestAlertRuleKinds(t *testing.T) {
 		t.Fatal(err)
 	}
 	joined := strings.Join(mail.all(), "\n")
-	for _, want := range []string{"loan has been running over 1 hour in prod", "Approval waiting over 24 hours: loan", "loan needs a person in prod",
+	for _, want := range []string{"loan has been running over 1 hour in prod", "loan has waited for an approval over 1 hour in prod", "Approval waiting over 24 hours: loan", "loan needs a person in prod",
 		"paystack@1 changed its response to transfer", "The api key ci expires"} {
 		if !strings.Contains(joined, want) {
 			t.Errorf("no alert %q in:\n%s", want, joined)

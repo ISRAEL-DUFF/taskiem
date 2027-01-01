@@ -3,6 +3,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import { ApiError, get, post } from "../api";
 import { useAuth } from "../auth";
 import { EmptyState, ErrorBox, Item, Items, PageHeader, Skeleton, fmtTime, useAction, useLoad } from "../ui";
+import { lagosDay } from "../lib/bookings";
 import { naira } from "../lib/invoices";
 import { currentTerm, studentPath, type SchoolSession, type SchoolTerm } from "../lib/schools";
 import { BUCKETS } from "../lib/schoolChasing";
@@ -91,7 +92,7 @@ export function CloseReport({ c, by }: { c: SchoolClose; by?: string }) {
   );
 }
 
-/** The daily closes: the latest in full, the rest to open; a button to take yesterday's now. */
+/** The daily closes: the latest in full, the rest to open; a button to take yesterday's now, until it is taken (a day is closed once). */
 function Closes({ manage, onTaken }: { manage: boolean; onTaken: () => void }) {
   const list = useLoad(() => get<{ closes: CloseBrief[] }>(closesPath()), []);
   const [open, setOpen] = useState<string>("");
@@ -113,7 +114,7 @@ function Closes({ manage, onTaken }: { manage: boolean; onTaken: () => void }) {
         <h2 id="closes-heading" style={{ margin: 0 }} className="grow">
           The daily close
         </h2>
-        {manage && (
+        {manage && list.data && !closes.some((c) => c.day === lagosDay(Date.now() - 86400_000)) && (
           <button type="button" className="secondary" onClick={() => void run()} disabled={act.busy} data-testid="close-run">
             {act.busy ? "Closing…" : "Close yesterday now"}
           </button>

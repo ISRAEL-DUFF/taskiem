@@ -139,7 +139,7 @@ func deployedVersion(ctx context.Context, tx pgx.Tx, wf uuid.UUID, env string) (
 type environmentInfo struct {
 	Name          string    `json:"name"`
 	PromotionFrom *string   `json:"promotion_from"`
-	Git           bool      `json:"git"`
+	Git           bool      `json:"git"` // it deploys from Git (git-led); a platform-led one still takes versions here
 	Workflows     int       `json:"workflows"`
 	CreatedAt     time.Time `json:"created_at"`
 }
@@ -148,7 +148,7 @@ func (s *Server) listEnvironments(w http.ResponseWriter, r *http.Request) {
 	var out []environmentInfo
 	err := s.tx(r, func(tx pgx.Tx) error {
 		rows, err := tx.Query(r.Context(), `SELECT e.name, e.promotion_from,
-			EXISTS (SELECT 1 FROM git_connections g WHERE g.environment = e.name),
+			EXISTS (SELECT 1 FROM git_connections g WHERE g.environment = e.name AND g.mode = 'git_led'),
 			(SELECT count(*) FROM deployments d WHERE d.environment = e.name), e.created_at
 			FROM environments e ORDER BY e.created_at, e.name`)
 		if err != nil {

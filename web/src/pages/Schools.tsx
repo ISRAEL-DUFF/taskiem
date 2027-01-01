@@ -33,6 +33,7 @@ import {
   nextOrder,
   nextSessionLabel,
   nextTermName,
+  noStudentsWords,
   movedWords,
   planLine,
   plainMessage,
@@ -47,6 +48,9 @@ import {
   studentProblem,
   studentRequest,
   studentStatus,
+  correctForm,
+  correctProblem,
+  correctRequest,
   studentsPath,
   termProblem,
   termStateWords,
@@ -239,7 +243,9 @@ function StudentList({ openId, closed }: { openId?: string; closed?: string }) {
       {students === undefined && !list.error && <Skeleton rows={5} label="Loading students…" />}
       {students && students.length === 0 && (
         <EmptyState icon="schools" action={!filter.q && !filter.class && may.manage ? <Link to="/schools/import">Import students</Link> : undefined}>
-          {filter.q || filter.class ? "No students match." : "No students yet. Import them from a spreadsheet, or add them one by one."}
+          {filter.q || filter.class
+            ? noStudentsWords(filter.q, may.reveal, filter.reveal)
+            : "No students yet. Import them from a spreadsheet, or add them one by one."}
         </EmptyState>
       )}
       {students && students.length > 0 && (
@@ -553,6 +559,57 @@ export function SchoolImport() {
   );
 }
 
+/** Corrects a student's name, admission number or date of birth (PATCH /v1/schools/students/{id}); what is hidden starts empty, and left empty stays. */
+function CorrectStudent({ student, revealed, onClose, onSaved }: { student: SchoolStudentDetail; revealed: boolean; onClose: () => void; onSaved: () => void }) {
+  const [start] = useState(() => correctForm(student, revealed));
+  const [f, setF] = useState(start);
+  const [tried, setTried] = useState(false);
+  const act = useAction();
+  const problem = correctProblem(f, start);
+  return (
+    <Modal title={`Correct ${student.admission_number}`} onClose={onClose} hold={act.busy}>
+      <form
+        noValidate
+        onSubmit={(e) => {
+          e.preventDefault();
+          setTried(true);
+          if (problem) return;
+          void act.run(async () => {
+            await plainly(patch(`/v1/schools/students/${encodeURIComponent(student.id)}`, correctRequest(f, start)));
+            onSaved();
+          }, false);
+        }}
+      >
+        {!revealed && <p className="hint">The name and the date of birth are hidden now. Leave one empty to keep it as it is.</p>}
+        <Field label="Name">
+          <input value={f.name} maxLength={120} autoComplete="off" onChange={(e) => setF({ ...f, name: e.target.value })} />
+        </Field>
+        <Field label="Admission number">
+          <input value={f.admission_number} maxLength={40} autoComplete="off" onChange={(e) => setF({ ...f, admission_number: e.target.value })} />
+        </Field>
+        <Field label="Date of birth">
+          <input type="date" value={f.date_of_birth} onChange={(e) => setF({ ...f, date_of_birth: e.target.value })} />
+        </Field>
+        <p className="hint">A report card a family was already sent, and the name a bank shows on an account number, keep the old name.</p>
+        {tried && problem && (
+          <div className="error" role="alert">
+            {problem}
+          </div>
+        )}
+        <ErrorBox error={act.error} />
+        <div className="toolbar">
+          <button type="submit" className="primary" disabled={act.busy}>
+            Save
+          </button>
+          <button type="button" onClick={onClose} disabled={act.busy}>
+            Cancel
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
 /** What a student's new status changes, said before it is saved. */
 function statusWords(to: string): string {
   return to === "active"
@@ -571,6 +628,7 @@ function SchoolStudentPage({ beside, onChanged }: { beside?: boolean; /** Reads 
   const act = useAction();
   const { confirm, node: sure } = useConfirm();
   const [said, setSaid] = useState("");
+  const [correcting, setCorrecting] = useState(false);
   if (!me?.schools) return <AreaOff title="Student" />;
   const s = one.data?.student;
   const change = (body: Record<string, unknown>, line: string) =>
@@ -618,6 +676,9 @@ function SchoolStudentPage({ beside, onChanged }: { beside?: boolean; /** Reads 
                 {!one.data?.revealed && !may.reveal && <p className="hint">Names and dates of birth are hidden. Someone who may see personal data can show them.</p>}
                 {may.manage && (
                   <div className="toolbar" style={{ marginTop: 16 }}>
+                    <button type="button" onClick={() => setCorrecting(true)}>
+                      Correct the details
+                    </button>
                     <label>
                       Move to{" "}
                       <select
@@ -656,6 +717,19 @@ function SchoolStudentPage({ beside, onChanged }: { beside?: boolean; /** Reads 
                 )}
                 <ErrorBox error={act.error} />
                 {sure}
+                {correcting && (
+                  <CorrectStudent
+                    student={s}
+                    revealed={!!one.data?.revealed}
+                    onClose={() => setCorrecting(false)}
+                    onSaved={() => {
+                      setCorrecting(false);
+                      setSaid("Details corrected.");
+                      one.reload();
+                      onChanged?.();
+                    }}
+                  />
+                )}
               </section>
               <section className="card" aria-labelledby="student-family">
                 <h2 id="student-family">Family</h2>
@@ -1063,6 +1137,22 @@ function SessionBlock({ session, sessions, manage, onChange, onStarted }: { sess
   const [said, setSaid] = useState("");
   const [confirm, setConfirm] = useState<string | null>(null);
   const [changing, setChanging] = useState<SchoolTerm | null>(null);
+  const { confirm: sure, node: asking } = useConfirm();
+  const remove = async (t: SchoolTerm) => {
+    const yes = await sure({
+      title: `Remove ${t.name} ${session.label}?`,
+      body: "It has not started, so no student is in it. The fees set for it are lost with it.",
+      ok: "Remove it",
+      danger: true,
+    });
+    if (!yes) return;
+    await act.run(async () => {
+      await plainly(del(`/v1/schools/terms/${t.id}`));
+      setConfirm(null);
+      setSaid(`${t.name} ${session.label} removed.`);
+      onChange();
+    }, false);
+  };
   const starting = session.terms.find((t) => t.id === confirm);
   const ask = starting && startAsk(sessions, starting, today());
   return (
@@ -1098,6 +1188,11 @@ function SessionBlock({ session, sessions, manage, onChange, onStarted }: { sess
               {manage && t.state !== "past" && (
                 <button type="button" disabled={act.busy} aria-label={`Change dates: ${t.name} ${session.label}`} onClick={() => setChanging(t)}>
                   Change dates
+                </button>
+              )}
+              {manage && t.state === "planned" && (
+                <button type="button" disabled={act.busy} aria-label={`Remove ${t.name} ${session.label}`} onClick={() => void remove(t)}>
+                  Remove
                 </button>
               )}
               {manage && (
@@ -1157,6 +1252,7 @@ function SessionBlock({ session, sessions, manage, onChange, onStarted }: { sess
         </p>
       )}
       {ask && <p className="hint">{ask.line}</p>}
+      {asking}
       {changing && (
         <TermSheet
           term={changing}
@@ -1421,7 +1517,10 @@ export function SchoolsSwitch() {
                   return;
                 }
                 void act.run(async () => {
-                  await put("/v1/settings/schools", { enabled: true, bursar_role: bursar && !settings.data?.bursar_role });
+                  const wants = bursar && !settings.data?.bursar_role;
+                  const out = await put<{ bursar_role?: boolean }>("/v1/settings/schools", { enabled: true, bursar_role: wants });
+                  // A plan without roles of one's own turns Schools on alone.
+                  if (wants && !out.bursar_role) toast("Schools is on. The Bursar role was not added, because your plan has no custom roles. An owner or an admin can do the fees, or see the plans under Settings, Billing.");
                   settings.reload();
                   await refresh();
                 }, "Schools turned on");

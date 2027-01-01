@@ -9,7 +9,7 @@ import 'dart:convert' show jsonDecode;
 
 import 'package:flutter/widgets.dart';
 
-import '../api/api.g.dart' show TaskiemMessage;
+import '../api/api.g.dart' show ChatAlert, TaskiemMessage;
 import '../app/auth.dart';
 import '../kit/forms.dart' show errorWords;
 import '../kit/kit.dart';
@@ -28,6 +28,17 @@ String matchedUndoPath(String id) => '/v1/taskiem-chat/matched/${Uri.encodeCompo
 
 String? _str(Object? v) => v is String && v.isNotEmpty ? v : null;
 int _int(Object? v) => v is num ? v.toInt() : 0;
+
+/// moneyincard.ts alertsBesides: the alerts to draw under the messages, not
+/// "is not matched yet" of a payment whose own card, still asking, is there.
+List<ChatAlert> alertsBesides(List<ChatAlert> alerts, Iterable<TaskiemMessage> messages) {
+  final asking = <String>{};
+  for (final m in messages) {
+    final c = m.kind == 'money_in' ? MoneyInData.parse(m.text) : null;
+    if (c != null && (c.state == 'ask' || c.state == 'none')) asking.add('unmatched:${c.entryId}');
+  }
+  return asking.isEmpty ? alerts : [for (final a in alerts) if (!asking.contains(a.key)) a];
+}
 
 /// The invoice or order a money_in card asks about.
 class MoneyInSuggestion {

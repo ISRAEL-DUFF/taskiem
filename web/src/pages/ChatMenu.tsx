@@ -64,6 +64,8 @@ export interface MenuMessage {
   pick?: string;
   values?: Record<string, string>;
   tip?: string;
+  /** The heading in the chat's language, when it is not English. */
+  head?: string;
   /** How it ended, as the server kept it. */
   done?: "chose" | "closed" | "passed";
   /** The action chosen, when it ended so. */
@@ -295,7 +297,7 @@ export function MenuCard({
             <Icon name="grid" />
           </span>
           <span>
-            <span className="tk-menu-title">What would you like to do?</span>
+            <span className="tk-menu-title">{menu.head ?? "What would you like to do?"}</span>
             {menu.line && <span className="tk-menu-line">{menu.line}</span>}
           </span>
           {closeButton}
@@ -353,7 +355,7 @@ export function MenuCard({
           </span>
           <span>
             <span className="tk-menu-title">{t.name}</span>
-            <span className="tk-menu-line">{(topic === menu.topic && menu.line) || "What would you like to do?"}</span>
+            <span className="tk-menu-line">{(topic === menu.topic && menu.line) || menu.head || "What would you like to do?"}</span>
           </span>
           {closeButton}
         </div>

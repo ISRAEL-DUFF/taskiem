@@ -7,6 +7,7 @@
 
 import 'approve.dart' show TkTextBox;
 import 'dart:async';
+import 'dart:math' show max;
 
 import 'package:flutter/widgets.dart';
 
@@ -30,17 +31,26 @@ import 'attachments.dart' show PickedFile;
 import 'composer.dart' show Pickers;
 import 'door.dart' show BusinessFace;
 import 'explore.dart' show CategoryPicker;
+import 'groups.dart' show askSure;
 
 const maxName = 80, maxTagline = 140, maxArea = 80, maxAbout = 1000, maxCaption = 120, maxVehicle = 40, maxDeliveryAreas = 20;
 
+/// How many of its photos others see (businessProfile.ts SHOWN_PHOTOS).
+const shownPhotos = 8;
+
 /// businessProfile.ts splitAreas: "Lekki, Ajah, VI" as a list, each once.
-List<String> splitAreas(String line) {
+List<String> splitAreas(String line) => _allAreas(line).take(maxDeliveryAreas).toList();
+
+/// How many of the areas typed are too many to keep.
+int areasOver(String line) => max(0, _allAreas(line).length - maxDeliveryAreas);
+
+List<String> _allAreas(String line) {
   final out = <String>[];
   for (final raw in line.split(RegExp(r'[,\n;]'))) {
     final a = raw.trim();
     if (a.isNotEmpty && !out.any((x) => x.toLowerCase() == a.toLowerCase())) out.add(a);
   }
-  return out.take(maxDeliveryAreas).toList();
+  return out;
 }
 
 /// The letter that stands where a logo would be.
@@ -249,7 +259,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
     await _act(() => _upload('/v1/business-profile/logo', f), 'Logo saved');
   }
 
-  void _dropLogo() => _act(() async => _apply(await _t.send('DELETE', '/v1/business-profile/logo')), 'Logo removed');
+  Future<void> _dropLogo() async {
+    final yes = await askSure(context, title: 'Remove the logo?', body: 'Your card shows a letter until you add another.', ok: 'Remove', danger: true, icon: 'b-trash');
+    if (yes && mounted) await _act(() async => _apply(await _t.send('DELETE', '/v1/business-profile/logo')), 'Logo removed');
+  }
 
   /// BusinessProfile.tsx addPhotos: as many as there is room for, one
   /// after another.
@@ -313,7 +326,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
   int get _most => (_data?['max_gallery'] as num?)?.toInt() ?? 12;
 
   @override
-  Widget build(BuildContext context) => TkOpen(child: Builder(builder: _page));
+  Widget build(BuildContext context) => PopScope(
+    // Words typed and not saved are asked about first.
+    canPop: !_manage || !_dirty,
+    onPopInvokedWithResult: (did, _) async {
+      if (did || _busy) return;
+      final leave = await askSure(context, title: 'Leave without saving?', body: 'What you changed on your card will be lost.', ok: 'Leave without saving', cancel: 'Stay', danger: true, icon: 'b-note');
+      if (leave && context.mounted) Navigator.of(context).pop();
+    },
+    child: TkOpen(child: Builder(builder: _page)),
+  );
 
   // As drawn (docs/spec/mobile-app-look.md, "The open look"): you as others
   // see you, being found, your card's words, then the photos.
@@ -421,8 +443,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
       if (_delivers) ...[
         field('What you deliver with', _vehicle, max: maxVehicle, like: 'Bike, van, on foot'),
         field('Areas you deliver to', _areas, like: 'Lekki, Ajah, Victoria Island'),
+        if (areasOver(_areas.text) > 0) TkErrorBox('$maxDeliveryAreas areas at most: take ${areasOver(_areas.text)} out to save.'),
       ],
-      if (_manage) tkOnLine(TkCta(label: 'Save', waits: false, onTap: _busy || !_dirty ? null : _save)),
+      if (_manage) tkOnLine(TkCta(label: 'Save', waits: false, onTap: _busy || !_dirty || (_delivers && areasOver(_areas.text) > 0) ? null : _save)),
     ];
   }
 
@@ -468,6 +491,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     padding: const EdgeInsets.only(top: 14),
                     child: Semantics(liveRegion: true, child: Text('Adding $_uploading ${_uploading == 1 ? 'photo' : 'photos'}…', style: quiet)),
                   ),
+                if (gallery.length > shownPhotos) Padding(padding: const EdgeInsets.only(top: 14), child: Text('Others see the first $shownPhotos. Move the ones you want seen to the front.', style: quiet)),
                 if (_manage && full) Padding(padding: const EdgeInsets.only(top: 14), child: Text('That is the most photos.', style: quiet)),
                 if (_manage && !full) TkInWords(label: 'Add a photo', icon: 'b-camera', worded: true, size: 16, room: const EdgeInsets.symmetric(vertical: 12), onTap: add),
               ],
@@ -694,6 +718,8 @@ class _PhotoSheetState extends State<_PhotoSheet> {
   }
 
   Future<void> _remove() async {
+    final yes = await askSure(context, title: 'Remove this photo?', body: 'To have it back, you add it again.', ok: 'Remove', danger: true, icon: 'b-trash');
+    if (!yes || !mounted) return;
     _wait?.cancel();
     _wait = null;
     if (await _p._remove(widget.id) && mounted) Navigator.of(context).pop();

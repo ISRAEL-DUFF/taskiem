@@ -169,6 +169,26 @@ function usePaidFor(student: string, names: boolean): { name: string; class?: st
   return found?.student === student ? found.who : undefined;
 }
 
+/** The students whose admission number (or, for who may see names, name) has what is typed, to choose from. */
+function useStudentsLike(typed: string, names: boolean): { admission_number: string; name: string; class: string }[] {
+  const [found, setFound] = useState<{ typed: string; list: { admission_number: string; name: string; class: string }[] }>();
+  useEffect(() => {
+    if (typed.length < 2) return;
+    let live = true;
+    const t = setTimeout(() => {
+      get<{ students: { admission_number: string; name: string; class: string }[] }>(`/v1/schools/students?q=${encodeURIComponent(typed)}&limit=8${names ? "&reveal=true" : ""}`).then(
+        (r) => live && setFound({ typed, list: r.students }),
+        () => {}, // only a help: the number can be typed whole
+      );
+    }, 400);
+    return () => {
+      live = false;
+      clearTimeout(t);
+    };
+  }, [typed, names]);
+  return typed.length >= 2 ? (found?.list ?? []) : [];
+}
+
 /** The form: a student, an amount, how it was paid, the date and a note. */
 function PostPayment({ student, onPosted }: { student: string; onPosted: () => void }) {
   const [f, setF] = useState<PaymentForm>(() => emptyPayment(student));
@@ -183,6 +203,7 @@ function PostPayment({ student, onPosted }: { student: string; onPosted: () => v
   const problem = paymentProblem(f);
   const { can } = useAuth();
   const who = usePaidFor(f.student.trim(), can("pii.reveal"));
+  const like = useStudentsLike(who && who !== "none" ? "" : f.student.trim(), can("pii.reveal"));
   return (
     <section className="card" aria-labelledby="post-heading">
       <h2 id="post-heading" style={{ marginTop: 0 }}>
@@ -227,7 +248,14 @@ function PostPayment({ student, onPosted }: { student: string; onPosted: () => v
       >
         <div className="row" style={{ flexWrap: "wrap", gap: 8 }}>
           <Field label="Student (admission number)">
-            <input value={f.student} onChange={(e) => setF({ ...f, student: e.target.value })} placeholder="GCA/001" />
+            <input value={f.student} onChange={(e) => setF({ ...f, student: e.target.value })} placeholder="GCA/001" list="post-students" autoComplete="off" />
+            <datalist id="post-students">
+              {like.map((s) => (
+                <option key={s.admission_number} value={s.admission_number}>
+                  {`${s.name}, ${s.class}`}
+                </option>
+              ))}
+            </datalist>
           </Field>
           <Field label="Amount (₦)">
             <input inputMode="decimal" value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} placeholder="25,000" />

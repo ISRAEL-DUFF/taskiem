@@ -9,6 +9,8 @@ export const MAX_ABOUT = 1000;
 export const MAX_CAPTION = 120;
 export const MAX_VEHICLE = 40;
 export const MAX_DELIVERY_AREAS = 20;
+/** How many of its photos others see (engine/discover, business_directory). */
+export const SHOWN_PHOTOS = 8;
 
 export interface Photo {
   id: string;
@@ -54,13 +56,22 @@ export interface ProfileWords {
 
 /** The delivery areas typed as one line, "Lekki, Ajah, VI", as a list. */
 export function splitAreas(line: string): string[] {
+  return allAreas(line).slice(0, MAX_DELIVERY_AREAS);
+}
+
+/** How many of the areas typed are too many to keep; 0 when all are kept. */
+export function areasOver(line: string): number {
+  return Math.max(0, allAreas(line).length - MAX_DELIVERY_AREAS);
+}
+
+function allAreas(line: string): string[] {
   const out: string[] = [];
   for (const raw of line.split(/[,\n;]/)) {
     const a = raw.trim();
     if (a && !out.some((x) => x.toLowerCase() === a.toLowerCase()))
       out.push(a);
   }
-  return out.slice(0, MAX_DELIVERY_AREAS);
+  return out;
 }
 
 /** Whether two lists of areas say the same thing. */

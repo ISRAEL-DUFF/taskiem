@@ -44,7 +44,7 @@ import 'groups.dart' show pickOneOf;
 import 'pay_collect.dart' show PayList, collectedRow, toPayWords;
 import 'pay_confirm.dart' show confirmPaymentInApp, severalNeedPasskey;
 import 'pay_sheet.dart';
-import 'photo_text.dart' show PhotoAI, PhotoReadingLine, readPhotoFromPhone, readPhotoWithAI, readingPhoto;
+import 'photo_text.dart' show PhotoAI, PhotoReadingLine, onePersonALine, readPhotoFromPhone, readPhotoWithAI, readingPhoto;
 import 'saved_fill.dart' show readSaved;
 import 'wallet_page.dart' show readWallet, showAddMoney;
 import 'words.dart' show CardTone, naira;
@@ -64,7 +64,7 @@ String _capital(String w) => w.isEmpty ? w : w[0].toUpperCase() + w.substring(1)
 /// paid: a saved account, a rider, or an account number and bank), how
 /// much and what for.
 class PayRow {
-  PayRow({required this.who, this.sub = '', required this.ask, int? kobo, this.purpose = '', this.bank = '', this.number = '', this.collected})
+  PayRow({required this.who, this.sub = '', required this.ask, int? kobo, this.purpose = '', this.purposeNote = '', this.bank = '', this.number = '', this.collected})
     : amount = TextEditingController(text: kobo == null || kobo <= 0 ? '' : nairaText(kobo)),
       keptKobo = kobo,
       keptPurpose = purpose;
@@ -89,6 +89,9 @@ class PayRow {
   /// The server's key (delivery); empty while not chosen.
   String purpose;
 
+  /// What it is for in the words of its line, while [purpose] is other.
+  final String purposeNote;
+
   /// For an account number not saved: the number, and the bank chosen.
   final String number;
   String bank;
@@ -105,6 +108,7 @@ class PayRow {
     if (number.isNotEmpty) ...{'account_number': number, 'bank_name': bank},
     'amount_kobo': kobo,
     'purpose': purpose,
+    if (purpose == 'other' && purposeNote.isNotEmpty) 'purpose_note': purposeNote,
   };
 }
 
@@ -530,6 +534,8 @@ class _PayManySheetState extends State<PayManySheet> {
               sub: [if ((l.name ?? '').isNotEmpty) l.name!, l.bankName ?? ''].where((w) => w.isNotEmpty).join(' · '),
               ask: {'payee': l.payee},
               kobo: l.amountKobo,
+              purpose: l.purpose ?? '',
+              purposeNote: l.purposeNote ?? '',
             )
           else
             PayRow(
@@ -539,6 +545,8 @@ class _PayManySheetState extends State<PayManySheet> {
               number: l.accountNumber!,
               bank: l.bankName ?? '',
               kobo: l.amountKobo,
+              purpose: l.purpose ?? '',
+              purposeNote: l.purposeNote ?? '',
             ),
       ]);
       setState(() {
@@ -563,7 +571,7 @@ class _PayManySheetState extends State<PayManySheet> {
   /// as a pasted list is. No line read: read by Taskiem's AI (I3), and its
   /// words read the same way.
   Future<void> _photo() async {
-    final photo = await readPhotoFromPhone(context, title: 'A photo of a list');
+    final photo = await readPhotoFromPhone(context, title: 'A photo of a list', ai: _ai);
     if (photo == null || !mounted) return;
     if (photo.words.isNotEmpty) {
       final n = await _readPhotoWords(photo.words);
@@ -585,7 +593,7 @@ class _PayManySheetState extends State<PayManySheet> {
   /// A photo's words put in the box and read as a pasted list is.
   Future<int?> _readPhotoWords(String words) async {
     setState(() => (_pasting = true, _unread = const []));
-    _paste.text = words;
+    _paste.text = onePersonALine(words);
     _fromPhoto = true;
     return _read();
   }
@@ -750,12 +758,14 @@ class _PayManySheetState extends State<PayManySheet> {
 
   /// Where people come from: rows on an empty list, a sheet from Add more
   /// once there are some.
-  List<({String key, String words, String sub, String icon, String said})> get _from => const [
-    (key: 'saved', words: 'Saved accounts', sub: 'The accounts you keep in Saved', icon: 'b-star', said: 'Add saved accounts'),
-    (key: 'riders', words: 'Riders', sub: 'With what each is due', icon: 'b-bike', said: 'Add riders, with what each is due'),
-    (key: 'staff', words: 'Staff', sub: 'To the account linked to each', icon: 'b-people', said: 'Add staff, to the account linked to each'),
-    (key: 'paste', words: 'Paste a list', sub: 'One person a line', icon: 'b-list', said: 'Paste a list'),
-    (key: 'photo', words: 'From a photo of a list', sub: 'Printed or handwritten', icon: 'b-camera', said: 'Add people from a photo of a list'),
+  List<({String key, String words, String sub, String icon, String said})> get _from => [
+    const (key: 'saved', words: 'Saved accounts', sub: 'The accounts you keep in Saved', icon: 'b-star', said: 'Add saved accounts'),
+    // What riders are due is read by who manages the shop only.
+    if (_auth.can('storefront.manage'))
+      const (key: 'riders', words: 'Riders', sub: 'With what each is due', icon: 'b-bike', said: 'Add riders, with what each is due'),
+    const (key: 'staff', words: 'Staff', sub: 'To the account linked to each', icon: 'b-people', said: 'Add staff, to the account linked to each'),
+    const (key: 'paste', words: 'Paste a list', sub: 'One person a line', icon: 'b-list', said: 'Paste a list'),
+    const (key: 'photo', words: 'From a photo of a list', sub: 'Printed or handwritten', icon: 'b-camera', said: 'Add people from a photo of a list'),
   ];
 
   bool _canGo(String key) => switch (key) {

@@ -104,6 +104,9 @@ var invoiceAmount = regexp.MustCompile(`^(?i)(?:₦|n|ngn)?\s*(\d{1,3}(?:,\d{3})
 // "5,000", "₦500".
 var moneyInName = regexp.MustCompile(`^(?i)(?:(?:₦|n|ngn)?\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?|₦\d+(?:\.\d{1,2})?k?)[.,]?$`)
 
+// nameThenPhone is a customer's name with their phone number after it.
+var nameThenPhone = regexp.MustCompile(`^(.*\pL.*?)[\s,:]+(\+?\d(?:[\s-]?\d){9,14})$`)
+
 // parseInvoiceCommand reads "invoice <name> <amount> [for <what>]" (or
 // "bill …"): the customer's name as typed, the amount in kobo, and what
 // it is for.
@@ -287,6 +290,14 @@ func (s *Server) waInvoiceBegin(ctx context.Context, c *chat, name string, kobo 
 		}
 		name = strings.TrimPrefix(name, "@")
 	}
+	// "invoice Chidi 0803 123 4567 25,000": where it goes, said with the
+	// name, is not asked again.
+	phone := ""
+	if m := nameThenPhone.FindStringSubmatch(name); m != nil {
+		if p, err := sender.NormalisePhone(m[2], s.smsCountries()); err == nil {
+			name, phone = m[1], p
+		}
+	}
 	inv := &chatInvoice{AmountKobo: kobo, For: what, Lines: lines}
 	if lines == nil {
 		inv.For, inv.DueOn, inv.DueTime = s.debtDue(ctx, c, what)
@@ -295,10 +306,16 @@ func (s *Server) waInvoiceBegin(ctx context.Context, c *chat, name string, kobo 
 	}
 	if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{c.tenant.ID}, func(tx pgx.Tx) error {
 		var err error
-		inv.Name, err = s.Store.PII.SealTx(ctx, tx, c.tenant.ID, "name", sender.CleanName(name))
+		if inv.Name, err = s.Store.PII.SealTx(ctx, tx, c.tenant.ID, "name", sender.CleanName(name)); err != nil || phone == "" {
+			return err
+		}
+		inv.Contact, err = s.Store.PII.SealTx(ctx, tx, c.tenant.ID, "phone", phone)
 		return err
 	}); err != nil {
 		return err
+	}
+	if phone != "" {
+		return s.waInvoiceConfirm(ctx, c, inv, sender.CleanName(name), phone)
 	}
 	// A business the owner is linked with, who buys from them, is invoiced
 	// as a bill in its own account: no phone or email to ask.

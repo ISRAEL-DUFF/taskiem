@@ -9,7 +9,7 @@ manifest: connector/v1
 id: mtnmomo
 version: 1.0.0
 name: MTN MoMo
-description: MTN Mobile Money Open API — request to pay, transfers (disbursement and remittance) with status, balance, account holder checks and callbacks, per country.
+description: "Ask customers to pay from MTN Mobile Money, send money to MoMo wallets and follow how each stands, read the balance, and check that a number has a wallet, in each country."
 category: payments
 kind: rail
 regions: [UG, GH, CI, ZM, CM, BJ, CG, SZ, GN, ZA, LR, SS, NG, RW]
@@ -206,6 +206,7 @@ triggers:
   # reports and are never retried: confirm with get_payment / get_transfer.
   payment_callback:
     type: webhook
+    title: "A payment you asked for"
     verify: { scheme: path_secret, secret_field: callback_token }
     ack: { status: 200 }
     events: [requesttopay.SUCCESSFUL, requesttopay.FAILED]
@@ -214,6 +215,7 @@ triggers:
     correlation: =string(body.externalId)
   transfer_callback:
     type: webhook
+    title: "Transfers you send"
     verify: { scheme: path_secret, secret_field: callback_token }
     ack: { status: 200 }
     events: [transfer.SUCCESSFUL, transfer.FAILED]

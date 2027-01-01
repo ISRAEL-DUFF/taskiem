@@ -192,7 +192,7 @@ The only setting is a person's **Usual hours**. It is on their page and is expla
 
 - Somebody is late 15 minutes after their usual start.
 - A clock-in up to 2 hours before the start counts for that shift.
-- Nobody is told about a start that was more than 3 hours ago.
+- Nobody gets a message about a start that was more than 3 hours ago. The person still shows as not in, until their shift ends.
 - All times are Nigerian time.
 
 If somebody forgets to clock out:
@@ -218,7 +218,7 @@ If somebody forgets to clock out:
 | --- | --- | --- |
 | "You clocked in at 08:02. Send out when you finish." | You are in already. | Nothing. Your first time stays. |
 | "You are not clocked in. Send in when you start." | You did not clock in, or Taskiem closed the shift. | Type `in` if you are starting now. |
-| "Sorry, I did not understand that." after "I'm at work" | Only short words work when typed. | Type `in`. |
+| "Sorry, I did not understand that." after "I'm at work" | Typed, that may be only talk, so Taskiem does not clock you in. | Type `in`, or `clock me in`. |
 | "Sorry, I did not understand that." after you share a location | You are not clocked in, more than 30 minutes passed, or a place was taken already. | Clock in first, then share it. |
 | "Only those who run the business see who is in." | Your role may not see it. | Ask your manager. |
 | "Your Taskiem account has no business at the moment." | You were removed, or you have not joined. | Ask the business to add you. |

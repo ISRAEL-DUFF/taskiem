@@ -99,6 +99,10 @@ func TestEditLinkMessage(t *testing.T) {
 	if count(t, w.world, `SELECT count(*) FROM push_outbox`) != pushes || count(t, w.world, `SELECT count(*) FROM notifications`) != notices {
 		t.Errorf("an edit notified someone")
 	}
+	// What the bell says of the message is the new words.
+	if count(t, w.world, `SELECT count(*) FROM notifications WHERE body LIKE '%₦44,000 a bag%'`) == 0 || count(t, w.world, `SELECT count(*) FROM notifications WHERE body LIKE '%₦45,000 a bag%'`) != 0 {
+		t.Errorf("the bell kept the old words")
+	}
 	if last := buyer.must(200, "GET", "/v1/link-chats", nil)["conversations"].([]any)[0].(map[string]any)["last"].(map[string]any); last["body"] != "Rice is ₦44,000 a bag" {
 		t.Errorf("the list's last line: %v", last)
 	}

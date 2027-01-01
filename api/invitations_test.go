@@ -41,9 +41,18 @@ func TestInvitationsListCancelDecline(t *testing.T) {
 	}
 	acme.must(404, "POST", "/v1/me/invitations/"+betaID+"/accept", nil)
 
-	// The invitee declines Gamma's.
+	// The invitee declines Gamma's. Gamma's owner is told, by the address
+	// they invited: the name on the account was never shown to them.
+	if _, err := w.env.DB.Admin.Exec(context.Background(), `UPDATE users SET name = 'Hidden Name' WHERE email = 'owner@acme.test'`); err != nil {
+		t.Fatal(err)
+	}
 	acme.must(404, "POST", "/v1/me/invitations/"+betaID+"/decline", nil)
 	acme.must(204, "POST", "/v1/me/invitations/"+gammaID+"/decline", nil)
+	w.srv.WaitBackground()
+	bell := toJSON(gamma.must(200, "GET", "/v1/notifications", nil))
+	if !strings.Contains(bell, "owner@acme.test said no to joining Gamma") || strings.Contains(bell, "Hidden Name") {
+		t.Errorf("gamma's owner told of the no: %s", bell)
+	}
 	if n := len(acme.must(200, "GET", "/v1/me/invitations", nil)["invitations"].([]any)); n != 0 {
 		t.Errorf("%d invitations left", n)
 	}
@@ -56,6 +65,14 @@ func TestInvitationsListCancelDecline(t *testing.T) {
 	}
 	if n := auditCount(t, w, gammaID, "member.invitation.decline"); n != 1 {
 		t.Errorf("decline audited %d times", n)
+	}
+
+	// Asked again, they say yes: a member now, so told by name.
+	gamma.must(201, "POST", "/v1/members", map[string]any{"email": "owner@acme.test", "roles": []string{"viewer"}})
+	acme.must(200, "POST", "/v1/me/invitations/"+gammaID+"/accept", nil)
+	w.srv.WaitBackground()
+	if bell := toJSON(gamma.must(200, "GET", "/v1/notifications", nil)); !strings.Contains(bell, "Hidden Name joined Gamma") {
+		t.Errorf("gamma's owner told of the yes: %s", bell)
 	}
 }
 

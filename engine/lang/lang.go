@@ -51,7 +51,7 @@ type Info struct {
 
 var all = []Info{
 	{EN, "English", "English", "en", []string{"en", "english", "oyinbo", "turanci", "bekee"}},
-	{PCM, "Nigerian Pidgin", "Naija", "", []string{"pcm", "pidgin", "naija", "nigerian pidgin", "broken", "broken english"}},
+	{PCM, "Nigerian Pidgin", "Pidgin", "", []string{"pcm", "pidgin", "naija", "nigerian pidgin", "broken", "broken english"}},
 	{YO, "Yoruba", "Yorùbá", "yo", []string{"yo", "yoruba", "yorùbá", "ede yoruba"}},
 	{HA, "Hausa", "Hausa", "ha", []string{"ha", "hausa", "harshen hausa"}},
 	{IG, "Igbo", "Igbo", "ig", []string{"ig", "igbo", "asusu igbo"}},

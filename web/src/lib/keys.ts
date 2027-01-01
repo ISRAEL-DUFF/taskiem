@@ -76,7 +76,7 @@ export function providerFields(p: Provider, auth: "token" | "approle" = "token")
     case "vault_transit":
       return {
         config: [
-          { key: "address", label: "Address", placeholder: "https://bao.example.com:8200", hint: "HTTPS, reachable from Taskiem's egress IPs" },
+          { key: "address", label: "Address", placeholder: "https://bao.example.com:8200", hint: "Starts with https. It must accept connections from Taskiem's addresses on the internet" },
           { key: "mount", label: "Transit mount", optional: true, placeholder: "transit" },
           { key: "key", label: "Key name" },
           { key: "namespace", label: "Namespace", optional: true },

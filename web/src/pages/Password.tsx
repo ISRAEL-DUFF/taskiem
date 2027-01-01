@@ -99,7 +99,7 @@ export function ResetPassword() {
           <button className="primary" type="submit" disabled={act.busy || !!problem || password !== again} style={{ width: "100%" }}>
             {act.busy ? "Saving…" : "Set password"}
           </button>
-          <p className="hint">At least {minLength} characters. Every session of yours is signed out; administrators still sign in with their passkey.</p>
+          <p className="hint">At least {minLength} characters. You are signed out everywhere, and sign in again. If you use a passkey, it still works.</p>
         </form>
       )}
     </div>

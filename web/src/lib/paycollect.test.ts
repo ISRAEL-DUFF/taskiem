@@ -58,6 +58,7 @@ describe("adding a message's reading", () => {
   });
   it("else the number and its bank, chosen when none was read", () => {
     expect(addBody({ found: true, account_number: "0123456789", bank_name: "GTBank" }, src)).toEqual({ account_number: "0123456789", bank_name: "GTBank", source: src });
+    expect(addBody({ found: true, payee: "bayo", purpose: "delivery", pay_for: "a delivery" }, src)).toMatchObject({ purpose: "delivery" });
     expect(addBody({ found: true, account_number: "0123456789" }, src, " Access Bank ")).toMatchObject({ bank_name: "Access Bank" });
     expect(needsBank({ found: true, account_number: "0123456789" })).toBe(true);
     expect(needsBank({ found: true, account_number: "0123456789", payee: "bayo" })).toBe(false);

@@ -30,13 +30,13 @@ Both are sealed with the customer's details. The rider sees them only while they
 | Bank account | Where their pay goes, set under **Pay riders**: shown as "GTBank, ending 6789", with the name once their bank gave it |
 | Rating | The average customers gave their deliveries, and how many rated |
 
-A rider is **retired** rather than deleted, so their deliveries keep them; adding the same phone again brings them back.
+A rider is **retired** rather than deleted, so their deliveries keep them, and is refused while they hold the business's stock; adding the same phone again brings them back.
 
 ### Tapping in
 
 A rider is a person outside the business, reached as its customers are ([updates](updates.md), decision 0039). Adding one sends them an SMS: "You were added as a rider for Ada Stores. Tap to get their deliveries on WhatsApp: …". The link opens the business's page, where one tap opens WhatsApp (or Telegram) with a message ready to send.
 
-Once they send it, Taskiem reaches them there and tells them: "You're set up as a rider for Ada Stores. Their deliveries will come here. Send OFF when you're not working and ON when you are." Until they tap, they are reached by SMS. **Send the link again** sends it once more (at most every ten minutes). The same link is on the Riders page to share another way.
+Once they send it, Taskiem reaches them there and tells them: "You're set up as a rider for Ada Stores. Their deliveries will come here. Send OFF when you're not working and ON when you are." Until they tap, they are reached by SMS, show as **Link not tapped**, and cannot accept an order. **Send the link again** sends it once more (at most every ten minutes). The same link is on the Riders page to share another way.
 
 ### Off, on and busy
 
@@ -136,7 +136,7 @@ A delivery's fee is the rider's fee per delivery unless it was set on the offer.
 4. Each rider is paid once, however often anything is retried. The cash they owed is taken off and counted as handed in.
 5. A payment that fails, or a list not approved, leaves those deliveries to be paid next time. The owner is told how it went.
 
-**A payout stuck "being paid".** If a payout's run is stopped, or fails before it records how the payout went, that payout stays Being paid and holds the rider's deliveries. Once your bank shows the rider was not paid, **Mark not paid** on the payout makes those deliveries due again, paid in the next payout. It is refused while the payout's run is still going: that run may yet pay, or is still checking a payment. Marking a payment that did go through pays the rider twice, so check the bank first.
+**A payout stuck "being paid".** If a payout's run is stopped, or fails before it records how the payout went, that payout stays Being paid and holds the rider's deliveries. Once your bank shows the rider was not paid, **Mark not paid** on the payout makes those deliveries due again, paid in the next payout. It is refused while the payout's run is still going (one that waits in Approvals is stopped with **Reject** there): that run may yet pay, or is still checking a payment. Marking a payment that did go through pays the rider twice, so check the bank first.
 
 ## Ratings
 

@@ -12,7 +12,7 @@ manifest: connector/v1
 id: opay
 version: 1.0.0
 name: OPay
-description: Cashier and bank-transfer collections, payment status, cancellation, refunds and payment callbacks on OPay merchant accounts (Nigeria).
+description: "Take card and bank transfer payments, see how a payment stands, cancel or refund it, and hear when it is paid, on OPay merchant accounts in Nigeria."
 category: payments
 kind: rail
 regions: [NG]
@@ -223,6 +223,7 @@ triggers:
   # verifies it (CallbackSignature), so a forged delivery is refused.
   payment:
     type: webhook
+    title: "Payments you receive"
     verify: { scheme: connector, secret_field: secret_key }
     events: [transaction-status]
     event_type: =body.type

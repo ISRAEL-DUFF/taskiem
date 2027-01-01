@@ -128,6 +128,17 @@ class _PayrollSettingsPageState extends State<_SettingsOpen> {
   Future<void> _openWeb() =>
       openOrSay(context, () => openOutside(Uri.parse('${_auth.transport.base}/payroll/settings')), 'Taskiem on the web could not be opened.');
 
+  /// Disconnecting is done where connecting is: this opens it there.
+  Widget _disconnect() => TkListRow(
+    title: 'Disconnect Payrolla',
+    sub: 'Done on Taskiem’s web',
+    titleLines: 2,
+    icon: 'b-x',
+    trailing: const TkGoes(),
+    semanticsLabel: 'Disconnect Payrolla, on Taskiem’s web',
+    onTap: () => unawaited(_openWeb()),
+  );
+
   Future<void> _link(PayrollApprover a) async {
     final linked = await showTkOpenSheet<bool>(context, (_) => PayrollLinkSheet(auth: _auth, approver: a));
     if (linked == true && mounted) {
@@ -176,6 +187,7 @@ class _PayrollSettingsPageState extends State<_SettingsOpen> {
     final look = TkLook.of(context);
     final owner = c.isOwner;
     final company = c.connection?.company?.name ?? '';
+    final test = c.connection?.test == true ? '. Test, no real money' : '';
     // Under the note it answers, in line with its words.
     Widget webButton(String label) => Align(
       alignment: AlignmentDirectional.centerStart,
@@ -197,7 +209,8 @@ class _PayrollSettingsPageState extends State<_SettingsOpen> {
         ];
       case PayrollConnectionState.ended:
         return [
-          if (company.isNotEmpty) TkSection(title: 'Payrolla', inset: 56, children: [_company(company, '', 'Ended', CardTone.danger)]),
+          if (company.isNotEmpty || owner)
+            TkSection(title: 'Payrolla', inset: 56, children: [if (company.isNotEmpty) _company(company, '', 'Ended', CardTone.danger), if (owner) _disconnect()]),
           TkCallout(
             leading: TkSquare('b-alert', color: look.red),
             title: owner ? 'Payrolla is no longer connected' : 'Payroll isn’t connected right now',
@@ -209,7 +222,7 @@ class _PayrollSettingsPageState extends State<_SettingsOpen> {
         ];
       case PayrollConnectionState.key:
         return [
-          TkSection(title: 'Payrolla', inset: 56, children: [_company(company, 'Connected with a key', 'Connected', CardTone.lime), _setup()]),
+          TkSection(title: 'Payrolla', inset: 56, children: [_company(company, 'Connected with a key$test', 'Connected', CardTone.lime), _setup(), if (owner) _disconnect()]),
           if (owner)
             TkCallout(
               leading: TkSquare('b-alert', color: look.orange),
@@ -227,14 +240,16 @@ class _PayrollSettingsPageState extends State<_SettingsOpen> {
           TkSection(
             title: 'Payrolla',
             inset: 56,
-            children: [_company(company, c.connection?.test == true ? 'Test, no real money' : 'In one step', 'Connected', CardTone.lime), _setup()],
+            children: [_company(company, c.connection?.test == true ? 'Test, no real money' : 'In one step', 'Connected', CardTone.lime), _setup(), if (owner) _disconnect()],
           ),
         ];
     }
   }
 
   Widget _approver(PayrollApprover a, GetPayrollApproversResponse list) {
-    final mayLink = list.mayLink && list.me == null && a.linked == null && a.canConfirm;
+    // Someone who can neither approve nor pay in Payrolla could do nothing
+    // here once linked.
+    final mayLink = list.mayLink && list.me == null && a.linked == null && a.canConfirm && (a.canApprove || a.canPay);
     final mayUnlink = a.linked != null && (a.me || list.isOwner);
     final more = [if (!a.canConfirm) 'No phone for codes yet', if (!a.me) payrollLinkedWords(a)].join(' · ');
     return TkListRow(
@@ -257,6 +272,10 @@ class _PayrollSettingsPageState extends State<_SettingsOpen> {
     final look = TkLook.of(context);
     final c = _conn;
     final list = _approvers;
+    // One who only prepares payroll may see how it is set up, not how it is
+    // connected.
+    final e = _error;
+    final setupOnly = e is ApiError && e.status == 403;
     final rows = [...?list?.approvers]..sort((a, b) => (b.me ? 2 : b.suggested ? 1 : 0) - (a.me ? 2 : a.suggested ? 1 : 0));
     return TkPageScreen(
       title: 'Payroll settings',
@@ -264,7 +283,9 @@ class _PayrollSettingsPageState extends State<_SettingsOpen> {
       description: 'How Taskiem reaches your Payrolla, and who approves your payroll. Approving from Taskiem is done as your own Payrolla account, linked once with a code.',
       onRefresh: _load,
       children: [
-        if (_error != null)
+        if (setupOnly)
+          TkSection(title: 'Payrolla', inset: 56, children: [_setup()])
+        else if (_error != null)
           TkCallout(leading: TkSquare('b-alert', color: look.red), title: 'Payroll settings did not load', sub: errorWords(_error!), subLines: 4, color: look.red),
         if (c == null && _error == null) const TkSkeleton(rows: 3, label: 'Loading…'),
         if (c != null) ..._connection(context, c),

@@ -17,11 +17,14 @@ import { naira } from "../lib/invoices";
 import { stepUpAssert } from "../passkeys";
 import {
   byMonth,
+  dueWords,
+  noPasskey,
   peopleWords,
   saveCSV,
   scheduleIcon,
   scheduleSub,
   scheduleTone,
+  schedulesToPay,
   type PayrollScheduleDetail,
   type PayrollSchedule,
   type PayrollSetupView,
@@ -29,6 +32,17 @@ import {
 
 function codeOf(e: unknown): string | undefined {
   return e instanceof ApiError ? (e.body.code as string | undefined) : undefined;
+}
+
+/** A passkey is asked for and they have none: said, with the way to add one. */
+function PasskeyError({ error }: { error: unknown }) {
+  if (error instanceof ApiError && noPasskey(error.message))
+    return (
+      <div className="error" role="alert" data-testid="payroll-no-passkey">
+        You need a passkey for this, and you have none yet. <Link to="/account">Add one under Account</Link>, then come back.
+      </div>
+    );
+  return <ErrorBox error={error} />;
 }
 
 /** Payrolla hasn't allowed Taskiem to read the schedules: an owner
@@ -129,6 +143,7 @@ export function PayrollSchedulesPage() {
   const wide = useMediaQuery(COLUMNS_FROM);
   const view = useLoad(() => get<{ schedules: PayrollSchedule[] }>("/v1/payroll/schedules"), []);
   const months = view.data ? byMonth(view.data.schedules) : [];
+  const due = schedulesToPay(view.data?.schedules ?? []);
   return (
     <>
       <Crumbs />
@@ -137,6 +152,23 @@ export function PayrollSchedulesPage() {
       {!view.data && !view.error && <Skeleton rows={4} label="Loading…" />}
       {view.data && months.length === 0 && (
         <EmptyState icon="reports">No tax or pension to pay yet. It's worked out when a payroll is locked.</EmptyState>
+      )}
+      {due.total_kobo > 0 && (
+        <section className="hero" aria-label="To pay" data-testid="payroll-schedules-due">
+          <div className="hero-top">
+            <span className="hero-label">To pay</span>
+            {due.due && <span className="hero-tag">{dueWords(due.due)}</span>}
+          </div>
+          <div className="hero-amount">{naira(due.total_kobo)}</div>
+          <dl className="hero-foot">
+            {due.kinds.map((k) => (
+              <div key={k.title}>
+                <dt>{k.title}</dt>
+                <dd className="hero-foot-words">{naira(k.kobo)}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
       )}
       {months.map((m) => (
         <section key={m.period} className="card" aria-labelledby={`sch-${m.period}`} data-testid="payroll-schedule-month">
@@ -237,9 +269,9 @@ export function PayrollSchedulePage() {
                   )}
                 </dl>
               </section>
-              <ErrorBox error={act.error} />
+              <PasskeyError error={act.error} />
               <div className="toolbar">
-                {pension && d.masked && (
+                {pension && d.masked && d.lines.some((l) => l.pin || l.pfa) && (
                   <button type="button" className="small" disabled={act.busy} onClick={reveal} data-testid="payroll-schedule-reveal">
                     Show PINs
                   </button>

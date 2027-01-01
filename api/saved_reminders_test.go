@@ -33,10 +33,10 @@ func TestSavedReminders(t *testing.T) {
 	if r := w.say(t, on, "remind me when @car is due"); !strings.Contains(r, "Which of @car's dates? Insurance due, Service due") {
 		t.Errorf("which: %q", r)
 	}
-	if r := w.say(t, on, "remind me when @car insurance is due"); !strings.Contains(r, "I'll remind you on 3 Mar 2027 that @car's Insurance due is due, and each year after") {
+	if r := w.say(t, on, "remind me when @car insurance is due"); !strings.Contains(r, "On 3 Mar 2027 I'll remind you about @car's Insurance due, and each year after") {
 		t.Fatalf("set: %q", r)
 	}
-	if r := w.say(t, on, "remind me of @mum's birthday"); !strings.Contains(r, "on 2 Mar 2027 that @mum's Birthday") {
+	if r := w.say(t, on, "remind me of @mum's birthday"); !strings.Contains(r, "On 2 Mar 2027 I'll remind you about @mum's Birthday") {
 		t.Errorf("birthday: %q", r)
 	}
 	if r := w.say(t, on, "remind me when @terms is due"); !strings.Contains(r, "@terms holds no date") {
@@ -110,6 +110,24 @@ func TestSavedReminders(t *testing.T) {
 	if got := tick(time.Date(2027, 6, 1, 9, 0, 0, 0, lagos)); len(got) != 1 || !strings.Contains(got[0], "Driving licence: Expires is due.") || strings.Contains(got[0], "2027") {
 		t.Fatalf("a sensitive date told: %v", got)
 	}
+	// The page of a thing shows the reminders of the person looking, and how
+	// many it has in all, so removing it says what it ends.
+	page := owner.must(200, "GET", "/v1/saved/"+van["id"].(string), nil)
+	rs, _ := page["reminders"].([]any)
+	if len(rs) != 2 || page["reminded"].(float64) != 2 || rs[0].(map[string]any)["field"] != "Insurance due" && rs[1].(map[string]any)["field"] != "Insurance due" {
+		t.Errorf("the reminders on @car: %v %v", page["reminders"], page["reminded"])
+	}
+	// A birthday once is the next one, not the day of birth; told, it ends.
+	if r := w.say(t, on, "remind me when @mum birthday is due just once"); !strings.Contains(r, "On 2 Mar 2028 I'll remind you about @mum's Birthday.") {
+		t.Fatalf("a birthday once: %q", r)
+	}
+	if got := tick(time.Date(2028, 3, 2, 9, 0, 0, 0, lagos)); len(got) != 1 || !strings.Contains(got[0], "Birthday is today (2 Mar 2028)") {
+		t.Fatalf("a birthday once, told: %v", got)
+	}
+	var once int
+	if err := w.env.DB.Admin.QueryRow(ctx, `SELECT count(*) FROM saved_reminders WHERE field = 'birthday'`).Scan(&once); err != nil || once != 0 {
+		t.Errorf("a birthday once is left: %d %v", once, err)
+	}
 	// Removed: its reminders go with it.
 	owner.must(204, "DELETE", "/v1/saved/"+lic["id"].(string), nil)
 	var left int
@@ -143,7 +161,7 @@ func TestSavedReminderEndsWhenMemberLeaves(t *testing.T) {
 	w.srv.BriefingClock = func() time.Time { return clock }
 	gen := owner.must(201, "POST", "/v1/saved-kinds", map[string]any{"name": "Generator", "fields": []map[string]any{{"label": "Service due", "type": "date"}}})["kind"].(map[string]any)
 	owner.must(201, "POST", "/v1/saved", map[string]any{"name": "gen", "title": "Big gen", "kind": "custom", "kind_id": gen["id"], "values": map[string]any{"service_due": "2027-03-05"}})
-	if r := w.say(t, on, "remind me when @gen service is due"); !strings.Contains(r, "I'll remind you on 5 Mar 2027") {
+	if r := w.say(t, on, "remind me when @gen service is due"); !strings.Contains(r, "On 5 Mar 2027 I'll remind you") {
 		t.Fatalf("set: %q", r)
 	}
 	if _, err := w.env.DB.Admin.Exec(ctx, `DELETE FROM memberships WHERE user_id = (SELECT id FROM users WHERE email = 'ada.staff@left.test')`); err != nil {
@@ -175,7 +193,7 @@ func TestSavedReminderPick(t *testing.T) {
 
 	owner.must(201, "POST", "/v1/me/saved", map[string]any{"name": "mum", "title": "Mum", "kind": "person", "details": map[string]any{"birthday": "1960-03-02"}})
 	owner.must(201, "POST", "/v1/saved", map[string]any{"name": "mum", "title": "Mum's shop", "kind": "person", "details": map[string]any{"phone": "0803 123 4567"}})
-	if r := w.say(t, on, "remind me of @mum's birthday"); !strings.Contains(r, "on 2 Mar 2027 that @mum's Birthday") {
+	if r := w.say(t, on, "remind me of @mum's birthday"); !strings.Contains(r, "On 2 Mar 2027 I'll remind you about @mum's Birthday") {
 		t.Fatalf("only one holds it: %q", r)
 	}
 	owner.must(201, "POST", "/v1/me/saved", map[string]any{"name": "tolu", "title": "Tolu", "kind": "person", "details": map[string]any{"birthday": "1990-04-02"}})
@@ -183,7 +201,7 @@ func TestSavedReminderPick(t *testing.T) {
 	if r := w.say(t, on, "remind me of @tolu's birthday"); !strings.Contains(r, "Which @tolu?") || !strings.Contains(r, "2. Ada Foods's: Tolu Bello") {
 		t.Fatalf("which: %q", r)
 	}
-	if r := w.say(t, on, "2"); !strings.Contains(r, "on 9 May 2027 that @tolu's Birthday") {
+	if r := w.say(t, on, "2"); !strings.Contains(r, "On 9 May 2027 I'll remind you about @tolu's Birthday") {
 		t.Fatalf("the business's: %q", r)
 	}
 }
@@ -214,7 +232,7 @@ func TestSavedRemindersBefore(t *testing.T) {
 	said("remind me a week before @car insurance is due", "on 24 Feb 2027")
 	said("remind me 2 weeks to @car insurance due", "on 17 Feb 2027")
 	said("remind me the day before @car insurance is due", "on 2 Mar 2027")
-	said("remind me when @car insurance is due", "I'll remind you on 3 Mar 2027")
+	said("remind me when @car insurance is due", "On 3 Mar 2027 I'll remind you")
 	said("remind me a few days before @car insurance is due", "How many days before?")
 	said("remind me 400 days before @car insurance is due", "How many days before?")
 	if r := w.say(t, on, "remind me 3 days before @car permit ends"); strings.Contains(r, "Jun") || !strings.Contains(r, "Its date is private") {

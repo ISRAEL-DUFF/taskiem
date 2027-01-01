@@ -16,6 +16,7 @@ import 'package:taskiem/api/api.g.dart';
 import 'package:taskiem/api/transport.dart';
 import 'package:taskiem/app/auth.dart';
 import 'package:taskiem/app/session.dart';
+import 'package:taskiem/chat/invoices_page.dart' show shortDayToday;
 import 'package:taskiem/chat/live.dart';
 import 'package:taskiem/chat/payroll_team.dart';
 import 'package:taskiem/kit/page.dart' show TkPageScreen;
@@ -105,7 +106,10 @@ Map<String, dynamic> _member({Object? waiting}) => {
 };
 
 void main() {
-  setUpAll(loadFonts);
+  setUpAll(() {
+    shortDayToday = () => DateTime.utc(2026, 12, 1);
+    return loadFonts();
+  });
 
   Future<void> settle(WidgetTester t) async {
     for (var i = 0; i < 8; i++) {
@@ -162,6 +166,25 @@ void main() {
     api.routes['POST /v1/payroll/team/$_zainab/end'] = (_) => {'employee': {..._member(), 'status': 'left'}, 'words': 'Zainab Bello’s employment ended today.'};
     return api;
   }
+
+  testWidgets('Staff not in Payrolla: one with the same phone as somebody on payroll is linked, not added; the same name may be somebody else', (t) async {
+    phone(t);
+    final api = teamApi();
+    final team = api.routes['GET /v1/payroll/team']!;
+    api.routes['GET /v1/payroll/team'] = (r) => {
+      ...team(r)! as Map<String, dynamic>,
+      'staff': [
+        {'user_id': 'u9', 'name': 'Musa Ali', 'on_payroll': {'employee_id': 'e8', 'name': 'Musa I. Ali', 'by': 'phone'}},
+        {'user_id': 'u8', 'name': 'Sade Ojo', 'on_payroll': {'employee_id': 'e7', 'name': 'Sade Ojo', 'by': 'name'}},
+      ],
+    };
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: PayrollTeamPage(auth: api.auth())));
+    await settle(t);
+    expect(find.text('Looks like Musa I. Ali, already on payroll (same phone)'), findsOneWidget);
+    expect(find.text('Link'), findsOneWidget);
+    expect(find.text('Add'), findsOneWidget);
+    await snap(t, 'payroll-team-looks-like');
+  });
 
   // First: the list of banks is read once and kept.
   testWidgets('A new salary account: the banks that did not load are said; a refusal corrected goes with a new key', (t) async {
@@ -425,7 +448,7 @@ void main() {
     await t.tap(find.text('Change details or pay'));
     await settle(t);
     expect(find.text('Phone: +234 801 111 2201'), findsOneWidget);
-    expect(find.text('A phone number is changed in Payrolla. Payrolla keeps no job title.'), findsOneWidget);
+    expect(find.text('A phone number is changed in Payrolla. Payrolla keeps no job title. Their name, the parts of their pay and pension are changed on Taskiem’s web.'), findsOneWidget);
     await t.enterText(find.byKey(const ValueKey('payroll-change-gross')), '500000');
     await t.pump();
     expect(find.text('₦450,000 now'), findsOneWidget);

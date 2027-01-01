@@ -154,7 +154,7 @@ You cannot start an empty one. Type `build` and what it should do, and Taskiem w
 **On the web**
 
 1. On **Workflows**, type the job in the box, such as `every Friday, text customers who still owe me`. Say what starts it, what it should do, and who approves anything that pays.
-2. Press **Draft it**. A window called **Build with AI** opens with your words. Press **Draft it** there.
+2. Press **Draft it**. A window called **Build with AI** opens with your words, and the draft is made.
 3. Read the steps it wrote and answer what it asks. Then press **Save as draft**.
 
 **On the phone**
@@ -248,7 +248,7 @@ If you start a run by hand, it is real: its messages go out at once.
 | "this plan allows at most 10 workflows" | Your plan has no room for one more. | An owner moves to a bigger plan. |
 | "No workflow matches these filters." | No name has those words, or the list shows only one kind. | Press **Clear filters**. |
 | "Add a step first: this workflow does nothing yet." when you publish | The workflow has no step yet. | Press **Add a step**, then publish. |
-| "You cannot build workflows in … (it takes workflow.edit)." in chat | Your role cannot make workflows. | Ask an owner, an admin or a builder. |
+| "You cannot build workflows in …. An owner can give it to you, under Team." in chat | Your role cannot make workflows. | Ask an owner, an admin or a builder. |
 | "You cannot publish workflows in …; ask the owner." in chat | Only an owner or an admin publishes. | Ask one of them to type `publish` and its name. |
 | "You can't stop automations in …. Ask someone who publishes them." in chat | Only an owner or an admin stops one. | Ask one of them. |
 | "This workflow is stopped: it starts nothing until it is published again." | Somebody stopped it in chat. | An owner or an admin presses **Publish**. |

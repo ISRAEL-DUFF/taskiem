@@ -201,7 +201,7 @@ func formWho(ctx context.Context, tx pgx.Tx, to map[string]any, viewer uuid.UUID
 		return w, false, nil
 	}
 	if role, _ := to["role"].(string); role != "" {
-		rows, err := tx.Query(ctx, `SELECT DISTINCT m.user_id, COALESCE(u.name, '') FROM memberships m JOIN users u ON u.id = m.user_id WHERE m.role = $1 ORDER BY 1 LIMIT 3`, role)
+		rows, err := tx.Query(ctx, `SELECT m.user_id, max(COALESCE(u.name, '')) FROM memberships m JOIN users u ON u.id = m.user_id WHERE m.role = $1 GROUP BY 1 ORDER BY m.user_id = $2 DESC, 1 LIMIT 3`, role, viewer)
 		if err != nil {
 			return w, false, err
 		}
@@ -211,6 +211,12 @@ func formWho(ctx context.Context, tx pgx.Tx, to map[string]any, viewer uuid.UUID
 		})
 		if err != nil {
 			return w, false, err
+		}
+		// Any one of them may answer: the viewer, when they are one, is sent
+		// to it, not told to wait for the others.
+		if len(people) > 0 && viewer != uuid.Nil && people[0].id == viewer {
+			w.Who, w.You = "you", true
+			return w, true, nil
 		}
 		w.Who, w.You = roleWho(role, people, viewer, true)
 		return w, true, nil

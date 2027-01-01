@@ -245,8 +245,12 @@ class _PayrollCodeSheetState extends State<PayrollCodeSheet> with TkSending {
 
 /// Reject: back to whoever prepared it, with a short note. No code.
 class PayrollRejectSheet extends StatefulWidget {
-  const PayrollRejectSheet({super.key, required this.auth, required this.run});
+  const PayrollRejectSheet({super.key, required this.auth, required this.run, this.linked = true});
   final Auth auth;
+
+  /// Whether they linked their own Payrolla account: asked for before the
+  /// note is typed.
+  final bool linked;
   final PayrollRun run;
 
   @override
@@ -272,6 +276,21 @@ class _PayrollRejectSheetState extends State<PayrollRejectSheet> with TkSending 
   @override
   Widget build(BuildContext context) {
     final note = _note.text.trim();
+    if (!widget.linked) {
+      return TkFormSheet(
+        fit: true,
+        title: 'Send it back',
+        crumb: '${payrollPeriod(widget.run.periodStart, widget.run.periodEnd)} payroll',
+        action: 'Link my Payrolla account',
+        onAction: () => unawaited(_push(context, PayrollSettingsPage(auth: widget.auth))),
+        second: 'Cancel',
+        secondUnder: true,
+        onSecond: () => Navigator.of(context).pop(),
+        children: [
+          TkCallout(leading: TkSquare('b-alert', color: TkLook.of(context).orange), title: 'Link your Payrolla account first', sub: 'It takes one code.', color: TkLook.of(context).orange),
+        ],
+      );
+    }
     return TkFormSheet(
       fit: true,
       title: 'Send it back',
@@ -382,7 +401,7 @@ class _PayrollAdjustSheetState extends State<PayrollAdjustSheet> with TkSending 
               const SizedBox(height: 18),
               TkKitField(
                 label: 'How much?',
-                hint: bonus ? 'Before tax: tax and pension apply as usual.' : (_type == null ? null : 'Taken from what they are paid this month.'),
+                hint: bonus ? 'Before tax: tax and pension apply as usual.' : (_type == null ? null : 'Taken off before tax, so their pay falls by a little less than this.'),
                 child: TkTextBox(key: const ValueKey('payroll-adjust-amount'), controller: _amount, money: true, prefix: '₦', figure: 31),
               ),
               const SizedBox(height: 17),
@@ -563,7 +582,7 @@ class _PayrollRunPageState extends State<_RunOpen> {
   }
 
   Future<void> _decide(PayrollRun r, String action) async {
-    final words = await _sheet<String>(context, action == 'reject' ? PayrollRejectSheet(auth: _auth, run: r) : PayrollCodeSheet(auth: _auth, run: r, action: action, lines: _got?.lines ?? const []));
+    final words = await _sheet<String>(context, action == 'reject' ? PayrollRejectSheet(auth: _auth, run: r, linked: _got?.may?.linked ?? true) : PayrollCodeSheet(auth: _auth, run: r, action: action, lines: _got?.lines ?? const []));
     if (words == null || !mounted) return;
     setState(() => _said = words);
     await _load();
@@ -782,6 +801,15 @@ class _PayrollRunPageState extends State<_RunOpen> {
             title: 'Add money to your Payrolla wallet',
             sub: 'Payrolla pays as soon as it’s in.',
             subLines: 3,
+            color: look.orange,
+          ),
+        if (pay != null && pay.returned > 0)
+          TkCallout(
+            key: const ValueKey('payroll-returned'),
+            leading: TkSquare('b-alert', color: look.orange),
+            title: pay.returned == 1 ? 'The bank sent 1 payment back' : 'The bank sent ${pay.returned} payments back',
+            sub: 'Taskiem can’t send ${pay.returned == 1 ? 'it' : 'them'} again. Check their account under Team, and ask Payrolla how to pay them.',
+            subLines: 5,
             color: look.orange,
           ),
         if (pay != null && pay.cannotPay && (pay.status == 'SCHEDULED' || pay.failed > 0))
@@ -1074,7 +1102,7 @@ class _PayrollChatCardState extends State<PayrollChatCard> {
 
   Future<void> _decide(PayrollRun r, String action) async {
     final words = await _sheet<String>(
-        context, action == 'reject' ? PayrollRejectSheet(auth: widget.auth, run: r) : PayrollCodeSheet(auth: widget.auth, run: r, action: action, lines: _got?.lines ?? const []));
+        context, action == 'reject' ? PayrollRejectSheet(auth: widget.auth, run: r, linked: _got?.may?.linked ?? true) : PayrollCodeSheet(auth: widget.auth, run: r, action: action, lines: _got?.lines ?? const []));
     if (words == null || !mounted) return;
     setState(() => _said = words);
     await _load();

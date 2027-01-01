@@ -256,7 +256,7 @@ class _BillsPageState extends State<_BillsPage> with Polling {
       children: [
         TkListRow(
           title: 'Pay bills from Taskiem',
-          sub: on ? 'Pay suppliers’ bills from their chat, at once' : 'Off: bills offer Pay by transfer only',
+          sub: on ? 'Pay suppliers’ bills from their chat, at once' : 'Off: not paid from your wallet; the other ways to pay stay',
           subLines: 2,
           icon: 'b-wallet',
           square: look.lime,
@@ -565,6 +565,20 @@ class _BillPageState extends State<_BillPage> with Polling {
     );
   }
 
+  bool _pairing = false;
+
+  Future<void> _pair(Map<String, dynamic> b, String payment) async {
+    setState(() => _pairing = true);
+    try {
+      await _auth.transport.send('POST', '${billPath(_str(b['id']))}/payments/${Uri.encodeComponent(payment)}/confirm-pair', body: const {});
+      if (mounted) showTkToast(context, 'Noted, and ${_str(b['supplier_name'])} is told');
+      await _load();
+    } on Object catch (e) {
+      if (mounted) showTkToast(context, errorWords(e), error: true);
+    }
+    if (mounted) setState(() => _pairing = false);
+  }
+
   List<Widget> _parts(TkTokens t, Map<String, dynamic> b) {
     final supplier = _str(b['supplier_name']);
     final manage = _auth.can('invoice.manage');
@@ -593,6 +607,15 @@ class _BillPageState extends State<_BillPage> with Polling {
       if (b['disputed'] == true) note('b-query', look.orange, 'You queried this bill', 'It is not paid from Taskiem until $supplier settles the query.'),
       if (paying > 0) note('b-clock', look.teal, '${naira(paying)} is under way', 'A payment from Taskiem: it waits for approval, then for the bank.'),
       if (sent.isNotEmpty) note('b-send', look.teal, '', sent),
+      // Reached the supplier three days ago and not counted: said to be
+      // for this bill, they are told.
+      for (final p in _maps(b['uncounted'])) ...[
+        note('b-alert', look.orange, 'Your ${naira(_int(p['amount_kobo']))} is not counted yet', 'It reached $supplier, but not towards ${_str(b['reference'])}. They may have counted it on an older invoice.'),
+        Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Align(alignment: Alignment.centerLeft, child: TkSmallButton(label: 'It was for this bill', onPressed: _pairing ? null : () => _pair(b, _str(p['payment_id'])))),
+        ),
+      ],
       if (_int(b['due_kobo']) > 0 && (_str(b['pay_account_number']).isNotEmpty || _str(b['pay_link']).isNotEmpty)) TkSection(title: 'Or pay them yourself', children: [_yourself(t, b, supplier)]),
       // What did not come of it: off what was still owed, and back of what
       // was paid already.
@@ -800,6 +823,7 @@ class _BillPageState extends State<_BillPage> with Polling {
     context,
     (_) => _Declare(
       supplier: _str(b['supplier_name']),
+      already: _int(b['declared_paid_kobo']),
       onSave: (kobo, how) => _sent(
         _auth.transport.send('POST', billPath(_str(b['id']), '/declare'), body: {'amount_kobo': kobo, 'how': how}),
         'Recorded, and the supplier is told',
@@ -826,8 +850,11 @@ class _BillPageState extends State<_BillPage> with Polling {
 
 /// Paid outside Taskiem: the amount and how; its own record, the supplier told.
 class _Declare extends StatefulWidget {
-  const _Declare({required this.supplier, required this.onSave});
+  const _Declare({required this.supplier, required this.onSave, this.already = 0});
   final String supplier;
+
+  /// What was said paid before, in kobo: this is added to it.
+  final int already;
   final Future<void> Function(int kobo, String how) onSave;
 
   @override
@@ -852,6 +879,7 @@ class _DeclareState extends State<_Declare> with TkSending {
     onAction: busy ? null : () => sending(() => widget.onSave(nairaKobo(_amount.text) ?? 0, _how)),
     children: [
       TkSheetWords('Your own record, and ${widget.supplier} is told. It counts as paid when their Taskiem matches the money.'),
+      if (widget.already > 0) TkSheetWords('You already said you paid ${naira(widget.already)}. This is added to it, and cannot be taken back.'),
       tkOnLine(TkKitField(
         label: 'Amount',
         child: TkTextBox(controller: _amount, money: true, figure: 31, prefix: '₦', hint: '25,000', max: 20),

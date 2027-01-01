@@ -492,7 +492,7 @@ class _SavedAccountsPageState extends State<SavedAccountsPage> {
   }
 
   Future<void> _remove(SavedObject x) async {
-    final yes = await askSure(context, title: 'Remove @${x.name}?', body: 'Its name is free to use again.', ok: 'Remove', danger: true, icon: 'b-trash', cancel: 'Keep it');
+    final yes = await askSure(context, title: 'Remove @${x.name}?', body: savedRemoveWords(x), ok: 'Remove', danger: true, icon: 'b-trash', cancel: 'Keep it');
     if (!yes || !mounted) return;
     try {
       final back = await _api.remove(x.id);
@@ -574,7 +574,7 @@ class _SavedAccountsPageState extends State<SavedAccountsPage> {
       stateTone: c.checked ? CardTone.plain : CardTone.warn,
       end: opens ? TkEndWords('Open', ink: TkLook.of(context).accent) : null,
       semanticsLabel: bank ? '${x.title}, @${x.name}, ${x.hint}. ${c.words}' : '${opens ? 'Open ' : ''}${x.title}, @${x.name}, ${x.hint}',
-      onTap: x.toChange ? () => _row(x) : (opens ? () => _openFile(x) : null),
+      onTap: opens ? () => _openFile(x) : () => _row(x),
     );
   }
 

@@ -737,7 +737,7 @@ class VoiceTypeLines extends StatelessWidget {
             ),
           )
         else if (how && v != null && !v.typed)
-          quiet('Tap the microphone and say it. “Full stop”, “comma” and “new line” are made the marks.'),
+          quiet('Tap the microphone and say it. “Full stop”, “comma” and “new line” are made the marks: pause after “new line”.'),
         // Its sending failed: the same recording sent again, or thrown away.
         if (v != null && v.kept && v.phase == VoiceTypePhase.idle)
           ExcludeSemantics(

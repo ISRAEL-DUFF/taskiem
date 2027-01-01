@@ -192,7 +192,7 @@ If Taskiem checks your page first, the message that it is live does not come whe
 | --- | --- | --- |
 | "That code is not right. Check the code on the agent's screen and send AGREE and the code again." | A number is wrong. | Look at the screen again, and send it again. |
 | "Too many wrong codes. Ask the agent for a new code." | Five wrong codes were sent. | The agent presses **New code**. Send the new one. |
-| "No business is waiting for your agreement. Ask the agent to start again." | The 30 minutes passed, or this is not the number you gave the agent. | Send it from the number you gave, or ask for a new code. |
+| "No business is waiting for your agreement with this code. …" | The 30 minutes passed, or this is not the number you gave the agent. | Send it from the number you gave, or ask for a new code. |
 | "This number is linked to another Taskiem account, so it cannot agree for this business." | The number already belongs to somebody else on Taskiem. | Give the agent another number of yours. |
 | "Share your own number with the button, not someone else's. Send AGREE and the code again to start over." | On Telegram you sent another person's contact. | Send `AGREE` and the code again, then tap **Share my number**. |
 | "no active agent has that code; check the agent's card" | The code is wrong, or that person is not an agent now. | Check the card. If it is still refused, do not let them work. |

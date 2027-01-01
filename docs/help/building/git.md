@@ -233,7 +233,7 @@ When a **Git-led** connection waits for a second person, the other owners and ad
 | "Waiting for a second person. Nothing changes until they approve it." | You sent it. Another owner or admin answers it under **Git** |
 | "a Git-led connection here is asked for by a person and approved by another, not by an API key" | A person must do it |
 | "the Starter Trader plan does not include Git integration; upgrade on the Billing page" | Change your plan |
-| "The pull request for prod could not be opened", with a reason | The version is live. Correct the token. The next publish opens a new pull request |
+| "The pull request for prod could not be opened", with a reason | The version is live. Correct the token. Then press **Open the pull request** on the workflow, or publish again |
 | "this workflow version came from Git and Taskiem cannot tell who made it, so two different people must approve; you are the only person who can" | An owner gives another person the role that approves |
 
 ### I pushed, and nothing happened

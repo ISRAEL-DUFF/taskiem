@@ -83,6 +83,14 @@ func HappyPathWith(def *wd.Definition, reg connector.Lookup, find expansion.Temp
 		trig["email"] = map[string]any{"address": "sample@in.taskiem.app", "received_at": "2026-01-01T09:00:00Z",
 			"auth": map[string]any{"spf": "pass", "dkim": []any{"example.com"}, "dmarc": "", "aligned": true}}
 	}
+	if def.Trigger.Type == "storefront" && def.RawInputs == nil {
+		// An order as the storefront gives it (engine/storefront/orders.go),
+		// for a workflow that does not say what it takes.
+		trig["body"] = map[string]any{"reference": "SHOP-SAMPLE", "kind": "order",
+			"customer": map[string]any{"name": "A customer", "phone": "+2348030000000", "email": "customer@example.com", "address": "12 Allen Avenue, Ikeja", "message": ""},
+			"basket":   []any{}, "lines": []any{}, "total_kobo": 1250000, "total": "₦12,500", "summary": "2 × A product", "fulfilment": "delivery",
+			"payment": map[string]any{"mode": "online", "status": "paid"}}
+	}
 	if def.Trigger.Type == "invoice" {
 		// An invoice paid in full, as engine/invoicing.PaidTrigger gives it.
 		trig["event"] = "paid"

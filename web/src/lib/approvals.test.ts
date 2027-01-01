@@ -24,6 +24,33 @@ describe("an approval's subject in words", () => {
     ]);
   });
 
+  it("says a payment's codes in words", () => {
+    const w = subjectWords({ payee: "Bayo Rice Mills", account_name: "BAYO RICE MILLS", account: "••6789", amount_naira: 45000, for: "delivery", needs_ok: true, why: "limit,first" });
+    expect(w).toEqual({
+      amount: "₦45,000",
+      to: "Bayo Rice Mills",
+      account: "••6789",
+      rest: [
+        ["The bank says", "BAYO RICE MILLS"],
+        ["What for", "A delivery"],
+        ["Why it needs an OK", "It is over the limit of the person who asked. Your business never paid this account before"],
+      ],
+    });
+  });
+
+  it("says a riders' payout: who gets what, the cash taken off, who is not paid", () => {
+    const w = subjectWords({ riders: 2, total_naira: 2300, pay: "Musa (MUSA BELLO): NGN 1500, after NGN 500 of cash they hold is taken off; Tunde (TUNDE ADE): NGN 800.5", not_paid: "Bola", accounts: [{ account_number: "0123456789" }] });
+    expect(w).toEqual({
+      amount: "₦2,300",
+      to: "2 riders",
+      rest: [
+        ["Musa (MUSA BELLO)", "₦1,500, after ₦500 of cash they hold is taken off"],
+        ["Tunde (TUNDE ADE)", "₦800.50"],
+        ["Not paid: no bank account yet", "Bola"],
+      ],
+    });
+  });
+
   it("says nothing for a subject that is not fields", () => {
     for (const s of [null, undefined, "pay", 12, [1]]) expect(subjectWords(s)).toEqual({ rest: [] });
   });

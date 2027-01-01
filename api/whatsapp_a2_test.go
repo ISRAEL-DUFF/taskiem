@@ -104,7 +104,7 @@ func TestWhatsAppFlowInputs(t *testing.T) {
 
 	// The inputs come as a form, generated from the schema.
 	got := w.send(t, on, whatsapptest.Text("run pay"))
-	if len(got) != 1 || got[0].Flow != whatsapp.FlowInputs || got[0].FlowScreen != "INPUTS" || got[0].FlowAction != "navigate" || !strings.HasPrefix(got[0].Text, "[Acme] Pay supplier needs 3 input(s)") {
+	if len(got) != 1 || got[0].Flow != whatsapp.FlowInputs || got[0].FlowScreen != "INPUTS" || got[0].FlowAction != "navigate" || !strings.HasPrefix(got[0].Text, "[Acme] Questions for Pay supplier: 3.") {
 		t.Fatalf("form: %+v", got)
 	}
 	f := got[0]

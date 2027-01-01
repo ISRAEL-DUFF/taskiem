@@ -247,6 +247,20 @@ func TestCashPostingsAndReceipts(t *testing.T) {
 	if r := w.receipts(schools.ReceiptFilter{Number: rc.ReceiptNumber}); len(r) != 1 || !r[0].Voided || r[0].VoidReason != "the money went back to the payer" {
 		t.Fatalf("reversed %+v", r)
 	}
+	// Found by the number's last figures, and by the student's whole
+	// admission number; never by part of one.
+	last := rc.ReceiptNumber[strings.LastIndex(rc.ReceiptNumber, "-")+1:]
+	for _, q := range []string{last, strings.TrimLeft(last, "0"), strings.ToLower(rc.ReceiptNumber)} {
+		if r := w.receipts(schools.ReceiptFilter{Number: q}); len(r) != 1 || r[0].Number != rc.ReceiptNumber {
+			t.Fatalf("receipts by %q: %+v", q, r)
+		}
+	}
+	if r := w.receipts(schools.ReceiptFilter{Number: strings.ToLower(w.a.AdmissionNumber)}); len(r) == 0 || r[0].AdmissionNumber != w.a.AdmissionNumber {
+		t.Fatalf("receipts of %s: %+v", w.a.AdmissionNumber, r)
+	}
+	if r := w.receipts(schools.ReceiptFilter{Number: w.a.AdmissionNumber[:3]}); len(r) != 0 {
+		t.Fatalf("receipts by part of an admission number: %+v", r)
+	}
 	// The list, filtered.
 	if all := w.receipts(schools.ReceiptFilter{Term: &w.first.ID}); len(all) != 4 {
 		t.Fatalf("%d receipts for the term", len(all))

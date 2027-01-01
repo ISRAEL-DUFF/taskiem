@@ -222,6 +222,10 @@ describe("what was done, in words", () => {
     expect(voiceDoneWords({ state: "undone", line: "Undone: 1 asun" })).toBe("Undone: 1 asun");
     expect(voiceDoneWords({ state: "undone", line: "" })).toBe("Undone");
   });
+  it("a payment let go never reads as ready", () => {
+    expect(voiceDoneWords({ state: "nothing", line: "Ready to pay ₦1,100 to Bayo.\nThe fee shows after paying." })).toBe("Let go, nothing was paid: pay ₦1,100 to Bayo.");
+    expect(voiceDoneWords({ state: "ready_to_pay", line: "Ready to pay ₦1,100 to Bayo." })).toBe("Ready to pay ₦1,100 to Bayo.");
+  });
   it("a note is by who said it", () => {
     const n = { said_at: new Date(2026, 11, 31, 9).toISOString(), links: [], by: { id: "u2", name: "Sam" } };
     expect(voiceNoteOnWords(n, new Date(2026, 11, 31, 10), "u1")).toBe("Sam’s note today");

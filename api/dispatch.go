@@ -25,6 +25,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/reach"
 	"github.com/israel-duff/taskiem/engine/storefront"
 	"github.com/israel-duff/taskiem/engine/telegram"
+	"github.com/israel-duff/taskiem/engine/understanding"
 	"github.com/israel-duff/taskiem/engine/whatsapp"
 )
 
@@ -440,7 +441,7 @@ func (s *Server) riderJobsWord(ctx context.Context, ch chatChannel, channel, add
 		phone = addr
 	}
 	list, err := s.Dispatch.RiderDeliveries(ctx, phone, channel, addr)
-	if err != nil || len(list) == 0 {
+	if err != nil {
 		return false, err
 	}
 	l := s.chooseLang(ctx, ch.OwnTenant(), addr, "").Tag
@@ -470,9 +471,43 @@ func (s *Server) riderJobsWord(ctx context.Context, ch chatChannel, channel, add
 		lines = append(lines, line)
 	}
 	if len(lines) == 1 {
-		return false, nil
+		// A rider with nothing on is told so; anyone else's words go on to
+		// what else they may mean.
+		if is, err := s.ridesFor(ctx, ch, channel, addr); err != nil || !is {
+			return false, err
+		}
+		return true, s.waSay(ctx, ch, addr, "", tr(l, "rider.no_jobs"))
 	}
 	return true, s.waSay(ctx, ch, addr, "", strings.Join(lines, "\n\n"))
+}
+
+// ridesFor reports whether an address is a current rider of a business that
+// reaches it (of the channel's own business, on its own number).
+func (s *Server) ridesFor(ctx context.Context, ch chatChannel, channel, addr string) (bool, error) {
+	if !s.Riders.Ready() || !s.Reach.Ready() {
+		return false, nil
+	}
+	list, err := s.Reach.BusinessList(ctx, channel, addr)
+	if err != nil {
+		return false, err
+	}
+	for _, b := range list {
+		if ch.OwnTenant() != uuid.Nil && ch.OwnTenant() != b.Tenant {
+			continue
+		}
+		var is bool
+		if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{b.Tenant}, func(tx pgx.Tx) error {
+			contact, ok, err := s.Reach.ContactOfTx(ctx, tx, b.Tenant, channel, addr)
+			if err != nil || !ok {
+				return err
+			}
+			return tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM riders r JOIN reach_contacts c ON c.tenant_id = r.tenant_id AND c.phone_hash = r.phone_hash
+				WHERE r.tenant_id = $1 AND c.id = $2 AND r.retired_at IS NULL)`, b.Tenant, contact).Scan(&is)
+		}); err != nil || is {
+			return is, err
+		}
+	}
+	return false, nil
 }
 
 // riderDeliveryWord takes a rider's word for a tap ("picked up") on the
@@ -490,7 +525,14 @@ func (s *Server) riderDeliveryWord(ctx context.Context, ch chatChannel, channel,
 		// "can't TK-A1B2C3": the one named, as answered to Which one.
 		word, action, ref, ok = m[1], riderActionWords[m[1]], strings.ToUpper(m[2]), true
 	}
-	if !ok {
+	// The answer to a question, typed whole: "delivered TK-A1B2C3 collected
+	// 5,000", "customer not home TK-A1B2C3".
+	whole := false
+	if !ok && !voiceIsQuestion(text) {
+		rs, said := readRiderWords(understanding.SpokenNumbers(text))
+		whole = said && (rs.cashKobo > 0 || namedRef.MatchString(text))
+	}
+	if !ok && !whole {
 		return false, nil
 	}
 	phone := ""
@@ -500,6 +542,21 @@ func (s *Server) riderDeliveryWord(ctx context.Context, ch chatChannel, channel,
 	list, err := s.Dispatch.RiderDeliveries(ctx, phone, channel, addr)
 	if err != nil || len(list) == 0 {
 		return false, err
+	}
+	if whole {
+		own := ch.OwnTenant()
+		list = slices.DeleteFunc(list, func(o dispatch.Open) bool { return own != uuid.Nil && o.Tenant != own })
+		jobs := s.riderJobsOf(ctx, list)
+		rs, _ := readRiderWords(understanding.SpokenNumbers(text))
+		job, many := riderPick(jobs, rs, "")
+		if job.delivery == uuid.Nil && len(many) == 0 {
+			return false, nil
+		}
+		tenant := job.tenant
+		if tenant == uuid.Nil {
+			tenant = many[0].tenant
+		}
+		return s.riderWords(ctx, ch, channel, addr, own, tenant, jobs, text, 0)
 	}
 	l := s.chooseLang(ctx, ch.OwnTenant(), addr, "").Tag
 	return true, s.riderWhich(ctx, ch, channel, addr, l, list, action, word, ref)
@@ -552,7 +609,7 @@ func (s *Server) riderWhich(ctx context.Context, ch chatChannel, channel, addr s
 				lines = append(lines, line)
 				choices = append(choices, riderChoice{label: j.ref, words: word + " " + j.ref, tenant: j.tenant})
 			}
-			return s.riderAsk(ctx, ch, channel, addr, fit[0].tenant, strings.Join(lines, "\n"), choices)
+			return s.riderAsk(ctx, ch, channel, addr, fit[0].tenant, strings.Join(lines, "\n"), "", choices)
 		}
 	}
 	return s.waSay(ctx, ch, addr, "", tr(l, "rider.no_delivery"))

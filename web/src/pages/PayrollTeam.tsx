@@ -7,6 +7,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, Route, Routes, useSearchParams } from "react-router-dom";
 import { ApiError, get, patch, post } from "../api";
+import { useAuth } from "../auth";
 import { EmptyState, ErrorBox, Field, Modal, PageHeader, Row, Skeleton, useAction, useLoad } from "../ui";
 import { dateLabel, naira } from "../lib/invoices";
 import { Face, RowTable, Split, useSplit } from "../frame";
@@ -32,6 +33,7 @@ import {
   memberSub,
   splitName,
   viaWords,
+  onPayrollWords,
   type AddCalls,
   type AddForm,
   type BankChange,
@@ -235,6 +237,11 @@ export function AddSheet({
     );
   return (
     <Frame bare={bare} title={who ? `Add ${who} to payroll` : "Add someone to payroll"} onClose={onClose}>
+      {from?.on_payroll && (
+        <div className="warning" role="note" data-testid="payroll-add-looks-like">
+          {onPayrollWords(from.on_payroll)} Don't add them again.
+        </div>
+      )}
       <Field label="First name">
         <input value={f.first} maxLength={80} onChange={set("first")} data-testid="payroll-first" />
       </Field>
@@ -319,7 +326,7 @@ export function PayrollAddCard({ id, staff, name, employee }: { id: string; staf
   return (
     <section className="card payroll-card" aria-label={`Add ${name} to payroll`} data-testid="payroll-add-card">
       <h3>Add {name} to payroll</h3>
-      <p className="sub">Their pay and bank account go in a form, checked with the bank before you save.</p>
+      <p className="sub">Their pay and bank account go in a form. The bank checks the account, and you see the name on it.</p>
       <ErrorBox error={open.error} />
       <div className="toolbar">
         <button
@@ -541,6 +548,7 @@ function MemberOpen({ m, may, onSheet }: { m: TeamMember; may: boolean; onSheet:
 
 /** /payroll/team: everyone in Payrolla. */
 export function PayrollTeamPage() {
+  const { can } = useAuth();
   const view = useLoad(() => get<TeamView>("/v1/payroll/team"), []);
   const [params, setParams] = useSearchParams();
   const [sheet, setSheet] = useState<Sheet>();
@@ -575,11 +583,19 @@ export function PayrollTeamPage() {
       <h2 id="payroll-not-in-h">Staff not in Payrolla</h2>
       <ul className="items" aria-label="Staff not in Payrolla">
         {d.staff.map((s) => (
-          <Row key={s.user_id} letter={s.name.charAt(0) || "?"} title={s.name || s.email || "Someone"} testid="payroll-staff-not-in">
+          <Row key={s.user_id} letter={s.name.charAt(0) || "?"} title={s.name || s.email || "Someone"} testid="payroll-staff-not-in" sub={s.on_payroll && <div className="sub" data-testid="payroll-staff-on-payroll">{onPayrollWords(s.on_payroll)}</div>}>
             <div className="toolbar">
-              <button type="button" className="small" onClick={() => setSheet({ kind: "add", from: s })} data-testid="payroll-add-staff">
-                Add to payroll<span className="sr-only"> {s.name}</span>
-              </button>
+              {s.on_payroll && can("payroll.read") && (
+                <Link className="button small" to="/payroll/staff">
+                  Staff in Payrolla<span className="sr-only">: link {s.name}</span>
+                </Link>
+              )}
+              {/* The same name may be somebody else; the same phone or email is not. */}
+              {(!s.on_payroll || s.on_payroll.by === "name") && (
+                <button type="button" className="small" onClick={() => setSheet({ kind: "add", from: s })} data-testid="payroll-add-staff">
+                  Add to payroll<span className="sr-only"> {s.name}</span>
+                </button>
+              )}
             </div>
           </Row>
         ))}
@@ -762,7 +778,7 @@ function RejectSheet({ c, onClose, onDone, onDeciding }: { c: BankChange; onClos
       <p>
         {c.employee} stays on their current account. {c.account_name}, {c.bank} {masked(c.last4)} is not used.
       </p>
-      <Field label="Why, in a few words">
+      <Field label="Why, in a few words (they are told this)">
         <input value={note} maxLength={300} onChange={(e) => setNote(e.target.value)} data-testid="payroll-reject-note" />
       </Field>
       <ErrorBox error={go.error} />

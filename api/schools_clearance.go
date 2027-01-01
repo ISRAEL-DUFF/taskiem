@@ -76,7 +76,8 @@ func maskClearanceRow(x *schools.ClearanceRow) { x.Name = schoolName(x.Name) }
 // listSchoolClearance serves GET /v1/schools/clearance: every student
 // enrolled in the term (?term=, the current one by default), of one
 // class with ?class=, with their clearance and balance; ?format=csv for
-// the file, masked the same way.
+// the file, masked the same way, and with ?amounts=false without what
+// anyone owes, for a teacher.
 func (s *Server) listSchoolClearance(w http.ResponseWriter, r *http.Request) {
 	rev, ok := revealing(w, r)
 	if !ok {
@@ -117,13 +118,20 @@ func (s *Server) listSchoolClearance(w http.ResponseWriter, r *http.Request) {
 	if csvOut {
 		var buf bytes.Buffer
 		cw := csv.NewWriter(&buf)
-		_ = cw.Write([]string{"Class", "Admission number", "Name", "Clearance", "Why", "Balance", "Override ends"})
+		amounts := r.URL.Query().Get("amounts") != "false"
+		write := func(row []string) {
+			if !amounts {
+				row = append(row[:5:5], row[6:]...)
+			}
+			_ = cw.Write(row)
+		}
+		write([]string{"Class", "Admission number", "Name", "Clearance", "Why", "Balance", "Override ends"})
 		for _, x := range l.Rows {
 			row := []string{csvsafe.Text(x.Class), csvsafe.Text(x.AdmissionNumber), csvsafe.Text(x.Name), clearanceWords[x.Status], schools.ReasonWords[x.Reason], invoicing.Naira(x.BalanceKobo), ""}
 			if x.Override != nil {
 				row[6] = x.Override.EndsOn
 			}
-			_ = cw.Write(row)
+			write(row)
 		}
 		cw.Flush()
 		w.Header().Set("Content-Type", "text/csv; charset=utf-8")

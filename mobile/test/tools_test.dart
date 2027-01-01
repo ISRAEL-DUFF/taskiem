@@ -42,6 +42,9 @@ void main() {
     bool all(String _) => true;
     expect(keys(toolsFor((p) => p == 'table.read')), ['products', 'stock', 'tables', 'purchases']);
     expect(keys(toolsFor(all, query: 'pri')), ['prices']);
+    // Typed, an owner finds the handover; not someone who may not hand over.
+    expect(keys(toolsFor(all, query: 'hand', roles: ['owner'])), ['handover']);
+    expect(keys(toolsFor((p) => p == 'table.read', query: 'hand', roles: ['viewer'])), isEmpty);
     // Staff see their role's tools; the handover is a shift manager's.
     expect(keys(toolsFor(all, roles: ['cashier'])), ['sell', 'stock', 'orders']);
     expect(keys(toolsFor(all, roles: ['shift_manager'])), ['sell', 'handover', 'stock', 'orders', 'bills']);

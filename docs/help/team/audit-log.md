@@ -62,7 +62,7 @@ Anybody else has no **Audit log** in the menu. If they open its address, they re
 
 **To undo it:** there is nothing to undo.
 
-The page shows the newest 200 entries. For older ones, find them by action, or use **Export**.
+The page shows the newest 200 entries. For older ones, go to the end and press **Show older entries**. You can also find them by action, or use **Export**.
 
 ### Find one kind of action
 
@@ -72,7 +72,7 @@ The page shows the newest 200 entries. For older ones, find them by action, or u
 2. In **Filter by action**, type a code word, such as `member.grant`, or a part of one. `role` finds every change to roles.
 3. To see everything again, clear the box.
 
-**What happens next:** the page shows the newest 200 entries that fit.
+**What happens next:** the page shows the newest 200 entries that fit. **Show older entries** at the end brings more.
 
 **To undo it:** clear the box.
 
@@ -160,7 +160,7 @@ None. The log only keeps the record. For news of your staff, see the page about 
 | "No entry has “food” in its action." | The log does not use that word, or it never happened | Use a word from the table above. The box does not find names of people or things |
 | "You do not have access to this. An owner can give it to you, under Team." | Your role does not include the log | Ask an owner or an admin. **Auditor** includes it |
 | "user 01a2c8b3…" and no name | The person has left the business, or never gave a name | Look at other entries with the same code |
-| I cannot find something old | The page shows only the newest 200 | Type its action in the filter, or use **Export** |
+| I cannot find something old | The page starts with the newest 200 | Press **Show older entries** at the end, type its action in the filter, or use **Export** |
 | I cannot find an expense that somebody wrote down | Type `money` in the filter. Expenses from before this was added to the log have no entry | Look on **Transactions** |
 | "The log was changed at entry" and a number | That entry does not match the ones around it | Tell Taskiem, and keep a copy with **Export** |
 

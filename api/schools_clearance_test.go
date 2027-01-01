@@ -92,6 +92,10 @@ func TestSchoolClearance(t *testing.T) {
 	if raw := viewer.must(200, "GET", "/v1/schools/clearance?format=csv", nil)["raw"].(string); !strings.HasPrefix(raw, "Class,Admission number,Name,Clearance,Why,Balance,Override ends") || !strings.Contains(raw, "GCA/002,C•••,Partly paid,a balance is left,\"₦60,000\"") || strings.Contains(raw, "Chidi") {
 		t.Fatalf("csv %q", raw)
 	}
+	// For a teacher: the same list without what anyone owes.
+	if raw := viewer.must(200, "GET", "/v1/schools/clearance?format=csv&amounts=false", nil)["raw"].(string); !strings.HasPrefix(raw, "Class,Admission number,Name,Clearance,Why,Override ends\n") || !strings.Contains(raw, "GCA/002,C•••,Partly paid,a balance is left,\n") || strings.Contains(raw, "₦") || strings.Contains(raw, "Chidi") {
+		t.Fatalf("csv without amounts %q", raw)
+	}
 
 	// A student's clearance, by admission number.
 	c := viewer.must(200, "GET", "/v1/schools/students/GCA%2F003/clearance", nil)

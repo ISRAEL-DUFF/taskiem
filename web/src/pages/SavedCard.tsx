@@ -77,7 +77,7 @@ export function SavedCardView({ card, mine, saveTo = "mine" }: { card: SavedCard
       )}
       {saving &&
         (card.kind === "bank_account" ? (
-          <AccountSheet mine={to === "mine"} checks={false} start={card} onClose={() => setSaving(false)} onSaved={() => setSaving(false)} />
+          <AccountSheet mine={to === "mine"} checks={to !== "mine"} start={card} onClose={() => setSaving(false)} onSaved={() => setSaving(false)} />
         ) : (
           // A made-up kind's card is kept as a text of its lines: the
           // receiver has no such kind.

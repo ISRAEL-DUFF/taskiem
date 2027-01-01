@@ -69,10 +69,10 @@ Which link you use matters:
 | Link | Are its orders counted? |
 | --- | --- |
 | A **One product** page, which has the order form on it | Yes |
+| **Your home page** | Yes, also when the buyer fills a bag and presses **Checkout** |
 | The address of your order form, with `?src=` and the word at the end | Yes |
-| **Your home page** | Not when the buyer fills a bag and presses **Checkout**. The word is lost, and the order shows under **No source** |
 
-To make the second kind, open your order form as a buyer does and copy its address. If anything follows a `?` in it, delete that part, with the `?`. Then add `?src=` and the word, as in `https://adas-kitchen.example/a/order?src=facebook-december`.
+To make the last kind, open your order form as a buyer does and copy its address. If anything follows a `?` in it, delete that part, with the `?`. Then add `?src=` and the word, as in `https://adas-kitchen.example/a/order?src=facebook-december`.
 
 **On the phone**
 
@@ -99,7 +99,7 @@ Test it once before you pay for the advert. Open the link and look at **From vis
 5. Type the **Amount spent (₦)**.
 6. Press **Enter**.
 
-Entering the same day again puts the new amount in place of the old one. It does not add to it. If you paid ₦3,000 and then ₦5,000 on one day, enter ₦8,000.
+If you entered an amount for that day already, the window says so: "₦3,000 is entered already for this day." Press **Add to it** when you paid more, so ₦3,000 and ₦5,000 make ₦8,000. Press **Replace it** when the first amount was wrong.
 
 **On the phone**
 
@@ -156,6 +156,26 @@ The morning summary says what was spent, and names a source that lost money.
 
 **To undo it:** there is nothing to undo.
 
+### Change a source's name
+
+**On the web**
+
+1. Open **Profit** and go to **Where buyers come from**.
+2. Under the source, press **Rename**.
+3. Type the new **Name**, tick or clear **This is a marketer**, and press **Save**.
+
+**On the phone**
+
+You cannot do this in the phone app.
+
+**In chat**
+
+You cannot do this in chat.
+
+**What happens next:** you see "Renamed. Its link and its orders are the same." Adverts that are out go on working, and old orders show the new name.
+
+**To undo it:** press **Rename** again and put the old name back.
+
 ### Remove a source
 
 What you entered as spent on the source goes too, for every period, so **Profit** will show more made than before. It cannot be brought back. If you may want to look at it again, leave it in the list.
@@ -185,7 +205,7 @@ You cannot do this in chat.
 - **What it does:** names the advert or person, and makes the word in the link.
 - **Choices:** up to 80 letters, with at least one plain letter or number in it. A letter with a mark under or over it is left out of the word.
 - **Starts as:** empty.
-- **When you change it:** there is no way to change a name. Add a source with the new name, and use its new link. If you add a name that gives a word you already have, it takes the place of the old one.
+- **When you change it:** press **Rename**. The word and the links stay as they were. Two names that would give the same word get two words: the second ends in `-2`.
 - **Who can change it:** owners, admins and a desk manager.
 - **Where:** web, **Profit**, **Add a source**.
 
@@ -194,7 +214,7 @@ You cannot do this in chat.
 - **What it does:** shows "A marketer" beside the source. Nothing else changes: a marketer earns nothing in Taskiem.
 - **Choices:** ticked or not.
 - **Starts as:** not ticked.
-- **When you change it:** add the source again with the same name and the tick as you want it.
+- **When you change it:** press **Rename** on the source, and tick or clear it.
 - **Who can change it:** owners, admins and a desk manager.
 - **Where:** web, **Profit**, **Add a source**.
 
@@ -215,10 +235,10 @@ None. Nobody is told when you add a source, enter spending or remove one. The mo
 
 | What you see | Why | What to do |
 | --- | --- | --- |
-| The advert brings buyers, but they show under **No source** | The advert has the link to **Your home page**, and the word is lost when the buyer goes to **Checkout**. | Use the address of your order form with `?src=` and the word, or a **One product** page. |
+| The advert brings buyers, but they show under **No source** | The advert has a link without the source's word, or the buyers came back another way. | Copy the link again from **Where buyers come from**, and look for `?src=` and the word in it. |
 | "Publish your page, then its link shows here. Until then, add ?src=facebook-december to the end of a form's address." | Your page is not published. | Publish it. |
 | The link opens "Page not found" | The page or the form was turned off. | Turn it on under **Storefront**, or put another link in the advert. |
-| A word you do not know is under **By source** | Somebody used a link with a word you never added, or the orders came from a file (`file`) or another tool (`woocommerce`, `plain`). | Add a source with that same word as its name, if it is yours. |
+| A word you do not know is under **By source** | Somebody used a link with a word you never added, or typed one by hand. Orders that came from other tools and files are not adverts: they show as "WooCommerce", "Another website or tool" and "A file". | Add a source with that same word as its name, if it is yours. |
 | "a source's word is small letters, numbers and dashes, up to 40" | The name has no plain letter or number. | Use a name such as Radio 1. |
 | "a source needs a name of up to 80 letters" | The name is empty or too long. | Shorten it. |
 | "a business keeps up to 200 sources" | You have 200. | Remove those you no longer look at. Their spending goes too. |

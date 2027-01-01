@@ -480,6 +480,7 @@ func (s *Server) resetPasskeys(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p := principalFrom(r.Context())
+	var removed int64
 	err = s.tx(r, func(tx pgx.Tx) error {
 		rows, err := tx.Query(r.Context(), `SELECT role FROM memberships WHERE user_id = $1`, user)
 		if err != nil {
@@ -500,7 +501,7 @@ func (s *Server) resetPasskeys(w http.ResponseWriter, r *http.Request) {
 			return err
 		}
 		if elsewhere {
-			return fmt.Errorf("%w: this person also belongs to another organisation, so their passkeys are not this one's to remove; they can remove their own, or a Taskiem operator can reset them (taskiem passkeys reset)", errForbidden)
+			return fmt.Errorf("%w: this person also belongs to another business, so their passkeys are not this one's to remove; they can remove their own, or a Taskiem operator can reset them (taskiem passkeys reset)", errForbidden)
 		}
 		tag, err := tx.Exec(r.Context(), `DELETE FROM webauthn_credentials WHERE user_id = $1`, user)
 		if err != nil {
@@ -514,11 +515,16 @@ func (s *Server) resetPasskeys(w http.ResponseWriter, r *http.Request) {
 		if _, err := tx.Exec(r.Context(), `SELECT taskiem_auth_revoke_sessions($1, NULL)`, user); err != nil {
 			return err
 		}
-		return auditTx(r, tx, "passkey.reset", user.String(), map[string]any{"removed": tag.RowsAffected()})
+		removed = tag.RowsAffected()
+		return auditTx(r, tx, "passkey.reset", user.String(), map[string]any{"removed": removed})
 	})
 	if err != nil {
 		s.fail(w, r, err)
 		return
+	}
+	// They may not have asked for it.
+	if removed > 0 {
+		s.tellAccount(r.Context(), user, subjectAccount, "account.told.passkey_removed")
 	}
 	w.WriteHeader(http.StatusNoContent)
 }
@@ -805,7 +811,7 @@ func decodeOptional(r *http.Request, v any) error {
 var (
 	errNoMembership = errors.New("no active membership")
 	errNotMember    = errors.New("not a member of that tenant")
-	errSSORequired  = errors.New("this organisation signs in with single sign-on")
+	errSSORequired  = errors.New("This business signs in with single sign-on, on the web. Open Taskiem in a browser, press Sign in with email, type your work email and press Continue with single sign-on.")
 )
 
 type session struct {

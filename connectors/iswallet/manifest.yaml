@@ -614,6 +614,7 @@ triggers:
     route: { key: =body.wallet_id, field: wallet_ids }
   credit_event:
     type: webhook
+    title: "Money into a wallet"
     registration: connection
     verify: { scheme: hmac_sha256_timestamped, header: X-iSpend-Signature, timestamp_header: X-iSpend-Timestamp, tolerance: 5m, secret_field: webhook_secret }
     events: [wallet.credit.posted, wallet.credit.reversed, wallet.credit.rejected]
@@ -641,6 +642,7 @@ triggers:
   # must use that key, or the same money is in twice (TestNoTransferEventIsMoney).
   transfer_event:
     type: webhook
+    title: "Transfers between wallets"
     registration: connection
     verify: { scheme: hmac_sha256_timestamped, header: X-iSpend-Signature, timestamp_header: X-iSpend-Timestamp, tolerance: 5m, secret_field: webhook_secret }
     events: [wallet.transfer.completed, wallet.transfer.failed]

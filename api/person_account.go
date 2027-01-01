@@ -858,6 +858,28 @@ const eraseWords = "Each business keeps its own record of your orders and your m
 	"Once it has erased you, your chat with it is closed: you can read it, but not write in it. " +
 	"Deleting your Taskiem account removes your side at once, but not the businesses' records."
 
+// erasedBy says whether business erased the person's details: the chat they
+// have with it is then their own copy only. Not known (the business blocked
+// them), it is not.
+func (s *Server) erasedBy(ctx context.Context, person, business uuid.UUID) (erased bool) {
+	if err := db.InPersonTx(ctx, s.Store.Pool, person, func(tx pgx.Tx) error {
+		if err := enterTx(ctx, tx, person, business, "customer.chat", map[string]any{"read": "header"}); err != nil {
+			return err
+		}
+		return erasedByTx(ctx, tx, person, business, &erased)
+	}); err != nil {
+		return false
+	}
+	return erased
+}
+
+// erasedByTx is erasedBy inside the door.
+func erasedByTx(ctx context.Context, tx pgx.Tx, person, business uuid.UUID, erased *bool) error {
+	return tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM customer_conversations a JOIN subject_keys k ON k.tenant_id = a.tenant_id
+		AND k.shredded_at IS NOT NULL AND k.subject_id = a.subject_id
+		WHERE a.tenant_id = $1 AND a.person_id = $2 AND a.line = 'app')`, business, person).Scan(erased)
+}
+
 // myPrivacy is GET /v1/me/privacy: what businesses see of the person
 // (their name and phone, not their photo), which businesses have their
 // number (through a chat with them or an order), and how to ask a
@@ -960,7 +982,11 @@ func (s *Server) myPrivacy(w http.ResponseWriter, r *http.Request) {
 	}
 	list := make([]privacyBusiness, 0, len(order))
 	for _, id := range order {
-		list = append(list, *byID[id])
+		b := byID[id]
+		if b.Orders == 0 && s.erasedBy(ctx, person, id) {
+			continue // only the person's own copy of the chat is left
+		}
+		list = append(list, *b)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		// What a business the person chats with or orders from sees.

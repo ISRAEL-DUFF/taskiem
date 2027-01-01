@@ -161,14 +161,38 @@ func (s *Server) discoverLook(ctx context.Context, person, business uuid.UUID, d
 	if errors.Is(err, errLookDone) {
 		return nil
 	}
+	if errors.Is(err, errDoorNone) && s.reportedBy(ctx, person, business) {
+		return errYouReported
+	}
 	return err
 }
 
+// errYouReported refuses a look into a business the person themselves
+// reported in Discover.
+var errYouReported = errors.New("reported by the one who looks")
+
+// youReported is what they are told, as nothing else says why its things
+// are gone for them.
+const youReported = "You reported this business, so its products and services are not shown to you."
+
+// reportedBy says whether the person reported the business in Discover:
+// their own report, told to nobody else.
+func (s *Server) reportedBy(ctx context.Context, person, business uuid.UUID) (yes bool) {
+	if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{business}, func(tx pgx.Tx) error {
+		return tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM page_reports WHERE tenant_id = $1 AND kind = 'discover' AND site_id = $1 AND ip_hash = $2)`, business, s.reporterDigest(person)).Scan(&yes)
+	}); err != nil {
+		return false
+	}
+	return yes
+}
+
 // discoverLookFail answers a look's refusals: a listing that may not be
-// shown, one the person reported, an item it does not have, or a part the
-// business turned off are all not found.
+// shown, one the person reported (they are told so), an item it does not
+// have, or a part the business turned off are all not found.
 func (s *Server) discoverLookFail(w http.ResponseWriter, r *http.Request, err error, missing string) {
 	switch {
+	case errors.Is(err, errYouReported):
+		writeErr(w, http.StatusNotFound, youReported)
 	case errors.Is(err, discover.ErrNotFound), errors.Is(err, errDoorNone), errors.Is(err, errDoorOff):
 		writeErr(w, http.StatusNotFound, notInDiscover)
 	case errors.Is(err, pgx.ErrNoRows):

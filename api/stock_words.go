@@ -34,16 +34,22 @@ var (
 	usedRe = regexp.MustCompile(`(?i)^(?:we\s+|i\s+)?(?:used|use|consumed|finished)\s+(\d[\d,]*\s+.+)$`)
 	// lostLeadRe: "lost 1 carton of milo", "we lost 1 carton".
 	lostLeadRe = regexp.MustCompile(`(?i)^(?:we\s+|i\s+)?(lost|damaged|wasted|threw\s+away)\s+(\d[\d,]*\s+.+)$`)
+	// removeRe: "remove 2 crates of coke", "take 2 crates of coke out of
+	// stock": no reason said, so it is always asked first.
+	removeRe = regexp.MustCompile(`(?i)^(?:please\s+)?(?:(?:remove|deduct|minus|subtract)\s+(\d[\d,]*\s+.+?)(?:\s+(?:from|out\s+of)\s+(?:the\s+|my\s+|our\s+)?(?:stock|store|shop))?|take\s+(\d[\d,]*\s+.+?)\s+(?:from|out\s+of|off)\s+(?:the\s+|my\s+|our\s+)?(?:stock|store|shop))$`)
+	// remainRe: "coke remain 30 bottles", "rice left 5".
+	remainRe = regexp.MustCompile(`(?i)^(.+?)\s+(?:(?:don|e|now|is|are)\s+)?(?:remain|remains|remaining|left)\s+(?:only\s+|just\s+)?(\d[\d,]*)(?:\s+(\S+))?$`)
 	// pricedRe: "how much is rice", "what is the price of rice", "how much
 	// does rice cost".
 	pricedRe = regexp.MustCompile(`(?i)^(?:how\s+much\s+(?:is|are)\s+(?:a\s+|the\s+|one\s+)?(.+?)|what(?:'s|\s+is)\s+the\s+price\s+of\s+(?:a\s+|the\s+)?(.+?)|how\s+much\s+(?:does|do)\s+(?:a\s+|the\s+|one\s+)?(.+?)\s+cost)$`)
 	// lowRe: "what's running low", "what is low", "running low", "what do
 	// we need to buy".
-	lowRe = regexp.MustCompile(`(?i)^(?:what(?:'s|\s+is|\s+are)\s+(?:running\s+)?low|(?:what\s+is\s+|what's\s+)?running\s+(?:low|out)|what\s+do\s+(?:we|i)\s+need\s+to\s+(?:buy|restock|order)|what\s+should\s+(?:we|i)\s+(?:buy|restock|order))$`)
+	lowRe = regexp.MustCompile(`(?i)^(?:what(?:'s|\s+is|\s+are)\s+(?:running\s+)?low|(?:what\s+is\s+|what's\s+)?running\s+(?:low|out)|what\s+do\s+(?:we|i)\s+need\s+to\s+(?:buy|restock|order)|what\s+should\s+(?:we|i)\s+(?:buy|restock|order)|(?:what|which)\s+(?:stock|items?|goods|things?)\s+(?:is|are)\s+(?:running\s+)?low)(?:\s+(?:in|on)\s+(?:my\s+|our\s+|the\s+)?(?:stock|shop|store))?$`)
 )
 
-// stockSaid is what stock words are: "low", "price", "reprice", "count"
-// or "adjust", with the words the chat's own command takes ("rice 18",
+// stockSaid is what stock words are: "low", "price", "reprice", "count",
+// "adjust", or "remain" and "remove" (a count and an adjustment always
+// shown first, also when said), with the words the chat's own command takes ("rice 18",
 // "3 bags of rice used"); "" for words that are not about stock. A count
 // or a loss is only about something the business stocks: "we used 5,000
 // for fuel" and "we have 2 days left" are not.
@@ -76,6 +82,26 @@ func (s *Server) stockSaid(ctx context.Context, c *chat, text string) (kind, arg
 	}
 	if m := countLeftRe.FindStringSubmatch(t); m != nil {
 		return s.stockCountFits(ctx, c, m[2], m[1])
+	}
+	if m := removeRe.FindStringSubmatch(t); m != nil {
+		kind, args, err := adjustFits("-" + m[1] + m[2])
+		if kind != "" {
+			kind = "remove"
+		}
+		return kind, args, err
+	}
+	if m := remainRe.FindStringSubmatch(t); m != nil {
+		what := m[1]
+		if understanding.UnitOne(m[3]) != "" {
+			what = m[3] + " of " + what
+		} else if m[3] != "" {
+			return "", "", nil // "rice remain 2 days"
+		}
+		kind, args, err := s.stockCountFits(ctx, c, what, m[2])
+		if kind != "" {
+			kind = "remain"
+		}
+		return kind, args, err
 	}
 	if m := usedRe.FindStringSubmatch(t); m != nil {
 		return adjustFits(m[1] + " used")
@@ -148,9 +174,9 @@ func (s *Server) waStockWords(ctx context.Context, c *chat, text string) (bool, 
 	switch kind {
 	case "low":
 		return true, s.waStockLow(ctx, c)
-	case "count":
+	case "count", "remain":
 		return true, s.waStockCount(ctx, c, args)
-	case "adjust":
+	case "adjust", "remove":
 		return true, s.waStockAdjust(ctx, c, args)
 	case "reprice":
 		// The storefront's own word, with its right and its Yes.

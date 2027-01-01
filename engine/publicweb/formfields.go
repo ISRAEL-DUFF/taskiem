@@ -164,6 +164,10 @@ func fields(schema map[string]any) map[string]*field {
 				f.Widget = "radio"
 			}
 			f.Options = options(f.enum, h)
+		case f.typ == "boolean" && f.Required && !f.Hidden && len(f.enum) == 0:
+			// One that must be answered: a box left alone would read as No.
+			f.Widget, f.enum = "radio", []any{true, false}
+			f.Options = []option{{Value: "true", Label: "Yes"}, {Value: "false", Label: "No"}}
 		case f.typ == "boolean":
 			f.Widget = "checkbox"
 		case f.typ == "integer" || f.typ == "number":

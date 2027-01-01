@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/israel-duff/taskiem/engine/db"
+	"github.com/israel-duff/taskiem/engine/invoicing"
 	"github.com/israel-duff/taskiem/engine/links"
 	"github.com/israel-duff/taskiem/engine/storefront"
 	"github.com/israel-duff/taskiem/engine/whatsapp"
@@ -65,6 +66,9 @@ func (s *Server) waLinkCommand(ctx context.Context, c *chat, text, cmd string) (
 		return true, s.waLinkFind(ctx, c, whoSellsRe.FindStringSubmatch(text)[1])
 	case findBizRe.MatchString(text):
 		return true, s.waLinkFind(ctx, c, findBizRe.FindStringSubmatch(text)[1])
+	case cmd == "link again" || cmd == "link it again":
+		// The account page's words for a chat that rested (Dormant).
+		return true, c.say(ctx, s, c.t("link.again"))
 	case linkWordRe.MatchString(text):
 		return true, s.waLinkTo(ctx, c, linkWordRe.FindStringSubmatch(text)[1])
 	case cmd == "link":
@@ -145,7 +149,7 @@ func (s *Server) waLinks(ctx context.Context, c *chat) error {
 // find this one by search.
 func (s *Server) waFindable(ctx context.Context, c *chat, on bool) error {
 	if !c.p.Can(PermLinkManage) {
-		return c.say(ctx, s, c.t("link.denied", "org", c.tenant.Name))
+		return c.say(ctx, s, c.t("link.find_denied", "org", c.tenant.Name))
 	}
 	if err := chatTx(ctx, s, c, func(tx pgx.Tx) error {
 		if _, err := links.SetFindableTx(ctx, tx, c.tenant.ID, &on, "user:"+c.p.UserID.String()); err != nil {
@@ -388,6 +392,10 @@ func (s *Server) waLinkOffer(ctx context.Context, c *chat, code string) error {
 func (s *Server) waLinkDecide(ctx context.Context, c *chat, tenant tenantRef, p *Principal, cl whatsapp.Claims) error {
 	say := func(text string) error { return s.waSay(ctx, c.ch, c.addr, tenant.Name, text) }
 	answer := strings.TrimPrefix(cl.Step, linkStepPrefix)
+	sure := answer == linkBlockSure
+	if sure {
+		answer = links.Block
+	}
 	if !slices.Contains([]string{links.Accept, links.Decline, links.Block}, answer) {
 		return say(c.t("link.gone"))
 	}
@@ -397,6 +405,11 @@ func (s *Server) waLinkDecide(ctx context.Context, c *chat, tenant tenantRef, p 
 	var found links.Link
 	var other uuid.UUID
 	var stopped bool
+	if answer == links.Block && !sure {
+		if asked, err := s.waLinkBlockAsk(ctx, c, tenant, p, cl.Run); asked || err != nil {
+			return err
+		}
+	}
 	err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant.ID}, func(tx pgx.Tx) error {
 		var err error
 		if found, err = links.GetTx(ctx, tx, cl.Run); err != nil {
@@ -434,4 +447,37 @@ func (s *Server) waLinkDecide(ctx context.Context, c *chat, tenant tenantRef, p 
 		s.shopsDue(ctx, cl.Run, tenant.ID, other)
 	}
 	return say(c.t("link.done_"+answer, "name", whatsapp.SafeText(found.Name)))
+}
+
+// waLinkBlockAsk says what Block ends, when the business that asks to link
+// already buys from us and orders are open between the two, and asks once
+// more, as the web and the phone do; false when nothing is open. Nothing is
+// changed by it.
+func (s *Server) waLinkBlockAsk(ctx context.Context, c *chat, tenant tenantRef, p *Principal, id uuid.UUID) (bool, error) {
+	var link links.Link
+	var f links.Facts
+	var bs []whatsapp.Button
+	err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant.ID}, func(tx pgx.Tx) error {
+		var err error
+		if link, err = links.GetTx(ctx, tx, id); err != nil || link.State != links.Active || link.AsAsk().State != links.AskedUs {
+			return err
+		}
+		if f, err = links.AboutTx(ctx, tx, tenant.ID, id); err != nil || !f.Block.Any() {
+			return err
+		}
+		bs, err = s.linkButtonsTx(ctx, tx, c.lang.Tag, tenant.ID, link, p.UserID, c.ch.Name(), linkBlockSure)
+		return err
+	})
+	if errors.Is(err, links.ErrNotFound) || err == nil && len(bs) == 0 {
+		return false, nil
+	}
+	if err != nil {
+		return true, err
+	}
+	refs := slices.Concat(f.Block.Declined, f.Block.Cancelled, f.Block.Ours)
+	text := c.t("link.block_open", "name", whatsapp.SafeText(link.Name), "orders", whatsapp.SafeText(strings.Join(refs, ", ")))
+	if f.Block.RefundKobo > 0 {
+		text += " " + c.t("link.block_refund", "amount", invoicing.Naira(f.Block.RefundKobo))
+	}
+	return true, s.waSay(ctx, c.ch, c.addr, tenant.Name, text+"\n\n"+c.t("link.block_sure"), bs...)
 }

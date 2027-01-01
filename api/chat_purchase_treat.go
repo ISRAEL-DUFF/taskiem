@@ -248,7 +248,7 @@ func treatChoosable(items []stock.Item) []stock.Item {
 func (s *Server) treatAskItem(ctx context.Context, c *chat, ta *treatAsk, before string, match []stock.Item) error {
 	ta.Step = treatStepItem
 	if match == nil {
-		_, items, ok, err := s.stockChatItems(ctx, c)
+		items, ok, err := s.stockChatItemsIfKept(ctx, c)
 		if !ok || err != nil {
 			return err
 		}
@@ -527,7 +527,7 @@ func joinNote(a, b string) string {
 // treatItemNamed takes a stock item by its name: one is taken; several
 // are offered; none asks again.
 func (s *Server) treatItemNamed(ctx context.Context, c *chat, ta *treatAsk, name string) error {
-	_, items, ok, err := s.stockChatItems(ctx, c)
+	items, ok, err := s.stockChatItemsIfKept(ctx, c)
 	if !ok || err != nil {
 		return err
 	}
@@ -543,7 +543,7 @@ func (s *Server) treatItemNamed(ctx context.Context, c *chat, ta *treatAsk, name
 
 // treatItemOffered takes a stock item offered.
 func (s *Server) treatItemOffered(ctx context.Context, c *chat, ta *treatAsk, o treatOffer) error {
-	_, items, ok, err := s.stockChatItems(ctx, c)
+	items, ok, err := s.stockChatItemsIfKept(ctx, c)
 	if !ok || err != nil {
 		return err
 	}
@@ -607,7 +607,22 @@ func (s *Server) treatNewItem(ctx context.Context, c *chat, ta *treatAsk, materi
 		return waAudit(ctx, tx, c.ch.Name(), c.p, action, target, detail)
 	}
 	key := "wa-treat-" + treatKey(ta.Order, ta.Position)
-	it, _, err := s.stockAdd(s.waTablesCtx(ctx, c), c.tenant.ID, c.p.Actor(), key, stockNew{Name: ta.Item, Unit: ta.Unit, Material: material}, audit)
+	in, tctx := stockNew{Name: ta.Item, Unit: ta.Unit, Material: material}, s.waTablesCtx(ctx, c)
+	it, _, err := s.stockAdd(tctx, c.tenant.ID, c.p.Actor(), key, in, audit)
+	if errors.Is(err, errStockOff) {
+		// The first thing it keeps: a material needs nothing more; what it
+		// sells starts its stock, as counting something in does.
+		switch {
+		case material:
+			it, _, err = s.stockAddMaterial(tctx, c.tenant.ID, c.p.Actor(), key, in, audit, false)
+		case !c.p.Can(PermStorefrontManage):
+			return s.treatAskTreat(ctx, c, ta, c.t("wa.stock.off_denied", "org", c.tenant.Name))
+		default:
+			if _, err = s.stockSetup(tctx, c.tenant.ID, c.p.Actor(), audit); err == nil {
+				it, _, err = s.stockAdd(tctx, c.tenant.ID, c.p.Actor(), key, in, audit)
+			}
+		}
+	}
 	if errors.Is(err, errItemExists) {
 		// One of that name is there already: the line goes into it.
 		return s.treatItemNamed(ctx, c, ta, ta.Item)

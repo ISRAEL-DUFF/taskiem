@@ -88,6 +88,9 @@ export const TRANSFER_OPEN_TITLE = "You asked for a transfer number";
 export const TRANSFER_OPEN_WORDS =
   "Haven’t sent it? Paying from your wallet closes that number. Already sent it? Wait a minute: a transfer can take that long to show here.";
 
+export const WALLET_SHORT_TITLE = "Not enough in your wallet";
+/** How much more the wallet needs before this can be paid. */
+export const walletShortWords = (more: number) => `Add ${naira(more)} to it, then pay this.`;
 export const ROUTE_CHANGED_TITLE = "How this payment goes has changed";
 export const ROUTE_CHANGED_WORDS = "Check it, then confirm again.";
 

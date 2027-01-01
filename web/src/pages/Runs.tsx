@@ -116,7 +116,7 @@ function Runs({ openId }: { openId?: string }) {
               <input
                 key={ref}
                 type="search"
-                placeholder="Order or payment reference"
+                placeholder="Order, payment or tool reference"
                 defaultValue={ref}
                 onBlur={(e) => e.target.value.trim() !== ref && set("ref", e.target.value.trim())}
                 onKeyDown={(e) => e.key === "Enter" && set("ref", e.currentTarget.value.trim())}

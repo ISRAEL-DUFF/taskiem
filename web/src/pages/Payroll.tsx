@@ -29,6 +29,7 @@ import {
   choosable,
   employeeSub,
   frequencyWords,
+  linkedCounts,
   payrollaLinkBody,
   peopleCount,
   periodLabel,
@@ -83,9 +84,15 @@ function NotConnected({ ended, owner }: { ended?: boolean; owner?: boolean }) {
         business's Payrolla here to see each payroll, who was paid and who was
         not, without leaving Taskiem.
       </p>
-      <Link className="button" to="/payroll/settings" data-testid="payroll-connect">
-        Connect Payrolla
-      </Link>
+      {owner === false ? (
+        <p style={{ marginBottom: 0 }} data-testid="payroll-ask-owner">
+          Ask the owner to connect Payrolla.
+        </p>
+      ) : (
+        <Link className="button" to="/payroll/settings" data-testid="payroll-connect">
+          Connect Payrolla
+        </Link>
+      )}
     </div>
   );
 }
@@ -232,7 +239,9 @@ export function PayrollPage() {
   );
   const links = (
     <Items label="Staff in Payrolla">
-      <Item to="/payroll/team" icon="members" title="Team" sub="Everyone in Payrolla, their pay and their account" testid="payroll-team-link" />
+      {(can("payroll.read") || can("payroll.prepare")) && (
+        <Item to="/payroll/team" icon="members" title="Team" sub="Everyone in Payrolla, their pay and their account" testid="payroll-team-link" />
+      )}
       <Item to="/payroll/account-changes" icon="billing" title="Account changes" sub="New salary accounts waiting for an approver" testid="payroll-changes-link" />
       <Item to="/payroll/me" icon="billing" title="My pay" sub="Your own salary account" testid="payroll-me-link" />
       {can("payroll.read") && (
@@ -376,10 +385,15 @@ export function PayrollStaffPage() {
         title="Staff in Payrolla"
         description="Say who each of your staff is in Payrolla. Their payroll then shows their name here, and Payrolla's messages about their pay reach them on chat."
       />
-      {notConnected ? <NotConnected /> : <ErrorBox error={view.error} />}
+      {notConnected ? <NotConnected owner={owner} /> : <ErrorBox error={view.error} />}
       {!d && !view.error && <Skeleton rows={4} label="Loading your staff…" />}
       {d && !owner && (
         <p className="hint">Only an owner says who someone is in Payrolla.</p>
+      )}
+      {d && (
+        <p className="hint" data-testid="payroll-staff-counts">
+          {linkedCounts(d)}
+        </p>
       )}
       <ErrorBox error={act.error} />
       {d && d.staff.length === 0 && (

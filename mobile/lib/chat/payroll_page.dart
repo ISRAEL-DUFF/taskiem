@@ -264,8 +264,10 @@ class _PayrollPageState extends State<_PayrollOpen> {
       if (got.ended == true) return null;
       return TkPineSays(
         title: 'Pay everyone from here',
-        sub: 'Payroll runs in Payrolla. Connect it to see its runs here: in one step, or with the key from Payrolla’s Connected apps.',
-        children: [TkPineCta(label: 'Connect Payrolla', onTap: _settings)],
+        sub: got.isOwner == true
+            ? 'Payroll runs in Payrolla. Connect it to see its runs here: in one step, or with the key from Payrolla’s Connected apps.'
+            : 'Payroll runs in Payrolla. Ask the owner to connect Payrolla.',
+        children: [if (got.isOwner == true) TkPineCta(label: 'Connect Payrolla', onTap: _settings)],
       );
     }
     final company = got.company?.name ?? '';
@@ -300,13 +302,15 @@ class _PayrollPageState extends State<_PayrollOpen> {
             sub: owner ? 'Reconnect Payrolla to see and run your payroll here.' : 'The owner has been told.',
             subLines: 4,
             color: look.red,
-            foot: Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: Padding(
-                padding: const EdgeInsets.only(top: 14),
-                child: TkSmallButton(label: 'Reconnect Payrolla', primary: true, onPressed: _settings),
-              ),
-            ),
+            foot: !owner
+                ? null
+                : Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: Padding(
+                      padding: const EdgeInsets.only(top: 14),
+                      child: TkSmallButton(label: 'Reconnect Payrolla', primary: true, onPressed: _settings),
+                    ),
+                  ),
           )
         else if (got != null && !got.connected)
           const TkSection(
@@ -350,7 +354,7 @@ class _PayrollPageState extends State<_PayrollOpen> {
             title: 'People',
             inset: 56,
             children: [
-              TkListRow(title: 'Team', sub: 'Everyone, their pay and account', icon: 'b-person', trailing: const TkGoes(), onTap: () => unawaited(openPayrollTeam(context, _auth))),
+              if (_auth.can('payroll.read|payroll.prepare')) TkListRow(title: 'Team', sub: 'Everyone, their pay and account', icon: 'b-person', trailing: const TkGoes(), onTap: () => unawaited(openPayrollTeam(context, _auth))),
               TkListRow(title: 'Account changes', sub: 'New accounts waiting for approval', icon: 'b-bank', trailing: const TkGoes(), onTap: () => unawaited(openPayrollChanges(context, _auth, live: _page.live))),
               if (_auth.can('payroll.read')) TkListRow(
                 title: 'Staff in Payrolla',

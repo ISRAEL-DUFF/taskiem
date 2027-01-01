@@ -52,7 +52,7 @@ It is about workflows only. For your sales and money, see "Money" (`money/money`
 | **Needs checking** | How many wait for a person to check. It is for now, not for the period | See them in Activity |
 | **Approvals waiting** | How many requests wait for a yes, and the oldest. It is for now, not for the period | Open Approvals |
 | **Runs per day** | A bar for each day: completed, failed, and the rest | Nothing opens |
-| **Failing steps** | The ten steps that failed most. Every failed try counts, even if the next try worked | Nothing opens |
+| **Failing steps** | The ten steps that failed most. It counts failed tries, not runs: one run can have five, even if the last try worked | Nothing opens |
 | **Failing services** | The ten services that failed most, with what went wrong, such as "it was not answering" | Nothing opens |
 | **Workflows** | Up to 50 workflows with the most runs: **Succeeded**, **Failed**, **Usually done in** and **Runs** | Open the workflow |
 

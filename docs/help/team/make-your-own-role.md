@@ -29,7 +29,7 @@ When none of the roles that come with Taskiem fits a person's work, you can make
 ## Words you will see
 
 - **Role**: what a person may do in your business.
-- **Permission**: one thing a role may do. On the screen each has a short code word, such as **order.handle**. This page says what each one means.
+- **Permission**: one thing a role may do. The list of roles says each one in words. Each also has a short code word, such as **order.handle**: this page says what each one means.
 - **built-in**: a role that comes with Taskiem, such as **cashier**. It cannot be changed or deleted.
 - **Custom roles**: the name for your own roles on the plans page.
 - **Business role**: only a name that approvals can wait for. It has no permissions.
@@ -45,7 +45,7 @@ When none of the roles that come with Taskiem fits a person's work, you can make
 An **owner** and an **admin** can make, change and delete roles. So can somebody with a role of your own that may manage roles and members.
 
 - You can put in a role only what you may do yourself. For an admin, the other boxes are grey. So only an owner makes a role that pays people, sees payroll or decides approvals.
-- Your plan must have it. On Starter Trader and Growing Business, **New role** opens, but **Save** says "the Growing Business plan does not include custom roles; upgrade on the Billing page". The free trial is Growing Business. Plans may not be on yet for every business.
+- Your plan must have it. On Starter Trader and Growing Business there is no **New role**: the page says "Your plan does not include roles of your own. An owner can move to one that does, under Billing." The free trial is Growing Business. Plans may not be on yet for every business.
 - Anybody else who opens **Members & keys** reads "You do not have access to this. An owner can give it to you, under Team."
 
 ## How to
@@ -58,7 +58,7 @@ An **owner** and an **admin** can make, change and delete roles. So can somebody
 2. Go down to **Roles** and press **New role**.
 3. Type a **Name** in small letters, with a line in place of a space, such as `order_packer`.
 4. Type a **Description**, such as "Packs and sends orders". It shows in the list.
-5. Under **Permissions**, tick what the role may do. Hold your mouse on a code word to see what it means, or use the table on this page.
+5. Under **Permissions**, tick what the role may do. Each line says what it allows, with its code word after it. The table on this page lists them too.
 6. Press **Save**. It is grey until there is a name and at least one tick.
 
 **What happens next:** the page says "Role saved". The role shows in the list with "0 members". Nobody has it until you give it.
@@ -69,7 +69,7 @@ An **owner** and an **admin** can make, change and delete roles. So can somebody
 
 **On the web**
 
-1. For a person who is already in the business: on **Members & keys**, press **Invite someone**. Type the email that shows under their name, untick **viewer**, tick your role, and press **Send the invitation**. They keep the roles they had.
+1. For a person who is already in the business: on **Members & keys**, press **Invite someone**. Type the email that shows under their name, untick **Viewer**, tick your role, and press **Send the invitation**. They keep the roles they had.
 2. For a new person with a mobile number: in the menu, choose **Staff**, then **Add staff**, and choose your role under **What they do**.
 
 **What happens next:** they may do what the role allows, at once. If they also have another role, they may do what either allows. To hold them to the new role, take the old one away with the × beside it.
@@ -226,13 +226,14 @@ None. Nobody is told when you make, change, give or delete a role. The audit log
 
 | What you see | Why | What to do |
 | --- | --- | --- |
-| "the Growing Business plan does not include custom roles; upgrade on the Billing page" | Your plan has no roles of your own | An owner can move to Enterprise & Regulated on **Billing**, or give a built-in role |
+| There is no **New role**, and "Your plan does not include roles of your own." Or, when you save a change, "the Growing Business plan does not include custom roles; upgrade on the Billing page" | Your plan has no roles of your own | An owner can move to Enterprise & Regulated on **Billing**, or give a built-in role |
 | "Please match the requested format." or the like, on **Name** | The name has a space, a capital letter, or is one letter long | Use small letters and lines, such as `order_packer` |
 | "there is a role called payer already: change that one, or choose another name" | You have a role with that name | Press **Edit** beside that role, or choose another name |
 | "cashier is a built-in role" | You used the name of a role that comes with Taskiem | Choose another name |
 | **Save** is grey | There is no name, or nothing is ticked | Fill in both |
 | Some boxes are grey | You do not have that permission | Ask an owner to make the role |
-| "you cannot grant payer: it carries money.pay, which you do not hold" | You are an admin, and tried to change or give a role that does more than you may | Ask an owner |
+| "you cannot make a role that can do what you may not:" and what it can do | You tried to make or change a role that does more than you may | Ask an owner |
+| "you cannot give or take away the role payer: it can do what you may not:" and what it can do | You tried to give or take a role that does more than you may | Ask an owner |
 | **Delete** is grey, or "1 member(s) hold payer; take it from them first" | Somebody still has the role | Take it from them first |
 | "the Growing Business plan is smaller than what this tenant uses: delete the custom roles (the plan has no custom roles)" | You chose a plan that has no roles of your own, and some are in your list. The three school results roles do not count | Give the people who hold them a built-in role first, take these roles from them, delete the roles under **Roles**, and choose the plan again |
 | The person still sees too much | They have another role too | Take the other role away |

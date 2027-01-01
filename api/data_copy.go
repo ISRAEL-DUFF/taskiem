@@ -19,6 +19,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/israel-duff/taskiem/engine/db"
+	"github.com/israel-duff/taskiem/engine/invoicing"
 	"github.com/israel-duff/taskiem/engine/lang"
 	"github.com/israel-duff/taskiem/engine/ops"
 )
@@ -66,8 +67,8 @@ func (s *Server) dataCopyPasskeyOptions(w http.ResponseWriter, r *http.Request) 
 
 // askDataCopy is POST /v1/me/data-copy ({code? | credential? | password?}):
 // 201 {url, expires_in}, the link that downloads it, for this person signed
-// in. They are told on their other devices and by email, in case it was not
-// them.
+// in. They are told on their devices, by email and in the chats linked to
+// them, in case it was not them; by SMS when none of these reaches them.
 func (s *Server) askDataCopy(w http.ResponseWriter, r *http.Request) {
 	if !jsonOnly(w, r) {
 		return
@@ -96,6 +97,7 @@ func (s *Server) askDataCopy(w http.ResponseWriter, r *http.Request) {
 	ctx, token := r.Context(), newToken()
 	var email *string
 	var many bool
+	own := ownContacts{Person: person}
 	err = db.InPersonTx(ctx, s.Store.Pool, person, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('data-copy:' || $1::text, 0))`, person); err != nil {
 			return err
@@ -133,9 +135,15 @@ func (s *Server) askDataCopy(w http.ResponseWriter, r *http.Request) {
 	}
 	s.background(ctx, "a copy of someone's data", func(ctx context.Context) {
 		title, body := "A copy of your Taskiem data was asked for", "If it was not you, someone else can open your account: open the Taskiem chat on You and type \"sign out everywhere\""
-		s.tellYou(ctx, person, title, body+".", "/you", "data-copy")
+		live := s.tellYou(ctx, person, title, body+".", "/you", "data-copy")
 		if email != nil && realEmail(*email) != "" {
-			s.tellOwn(ctx, ownContacts{Person: person, Email: *email}, lang.EN, title, body+", and tell us"+s.writeTo()+".")
+			own.Email = *email
+		}
+		if err := s.Store.Pool.QueryRow(ctx, `SELECT (SELECT number FROM taskiem_wa_binding($1)), (SELECT telegram_id FROM taskiem_tg_binding($1))`, person).Scan(&own.WhatsApp, &own.Telegram); err != nil {
+			s.Logger.Warn("a copy of someone's data: their chats", "err", err)
+		}
+		if s.tellOwn(ctx, own, lang.EN, title, body+", and tell us"+s.writeTo()+".") == 0 && !live {
+			s.textOwn(ctx, person, "A copy of your Taskiem data was asked for. If it was not you, sign in, open the Taskiem chat on You and type: sign out everywhere")
 		}
 	})
 	writeJSON(w, http.StatusCreated, map[string]any{"url": "/v1/me/data-copy/" + token, "expires_in": int(dataCopyTTL.Seconds())})
@@ -502,7 +510,7 @@ func (c *dataCopier) all() {
 	}
 	c.page("support", help, map[string]any{"cases": cases})
 
-	c.chats("businesses", "Your chats with businesses", "/v1/me/chats", "chats", "business", c.upTo(200, "Your chats with businesses"))
+	c.chats("businesses", "Your chats with businesses", "/v1/me/chats", "chats", "name", c.upTo(200, "Your chats with businesses"))
 	c.chats("people", "Your chats with people", "/v1/me/people", "chats", "name", byNext("before"))
 	c.chats("groups", "Your groups", "/v1/me/groups", "groups", "name", byNext("before"))
 	c.page("requests", "People who asked to chat", map[string]any{"requests": c.list("/v1/me/people/requests", "requests", "People who asked to chat", byNext("before")),
@@ -615,12 +623,22 @@ func copyHTML(b *strings.Builder, v any, deep int) {
 		}
 		b.WriteString("<dl>")
 		for _, k := range sortedKeys(x) {
-			if y := x[k]; y == nil || y == "" || y == false {
-				continue
+			y := x[k]
+			if y == nil || y == "" || y == false || k == "movement" {
+				continue // a movement's own number is in the data folder
+			}
+			if k == "settled" {
+				k = "done"
 			}
 			name := strings.ReplaceAll(k, "_", " ")
+			if n, ok := y.(json.Number); ok && strings.HasSuffix(name, " kobo") {
+				if kobo, err := n.Int64(); err == nil {
+					// Money as people write it, not as it is kept.
+					name, y = strings.TrimSuffix(name, " kobo"), invoicing.Naira(kobo)
+				}
+			}
 			b.WriteString("<dt>" + html.EscapeString(strings.ToUpper(name[:min(1, len(name))])+name[min(1, len(name)):]) + "</dt><dd>")
-			copyHTML(b, x[k], deep+1)
+			copyHTML(b, y, deep+1)
 			b.WriteString("</dd>")
 		}
 		b.WriteString("</dl>")
@@ -641,6 +659,9 @@ func copyHTML(b *strings.Builder, v any, deep int) {
 	case string:
 		if at, err := time.Parse(time.RFC3339, x); err == nil {
 			x = at.In(lagos()).Format("2 Jan 2006, 15:04")
+		}
+		if x == "iswallet/taskiem" {
+			x = "Taskiem wallet"
 		}
 		b.WriteString(html.EscapeString(x))
 	case nil:

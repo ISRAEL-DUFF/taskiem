@@ -272,7 +272,7 @@ void main() {
     api.routes['POST /v1/customer-chats/$_ngozi/messages/m1/make_order'] = (_) => {'order': {'id': 'd9', 'reference': 'OR-5K2Q', 'status': 'confirmed'}, 'told': true};
     // Put away: nothing made.
     await press(t, find.text('Make the order'));
-    expect(find.text('Where will they pick it up?'), findsOneWidget);
+    expect(find.text('Pick up from'), findsOneWidget);
     await t.tapAt(const Offset(195, 40));
     await settle(t);
     expect(api.sent('POST', '/v1/customer-chats/$_ngozi/messages/m1/make_order'), isEmpty);
@@ -401,6 +401,25 @@ void main() {
     });
   });
 
+  test('what was answered, in short: never its private link', () {
+    expect(answeredShort('Your order AD-78HN2Q is on its way. See where it is: https://shops.test/o/abc?k=secret'), 'Your order AD-78HN2Q is on its way');
+    expect(answeredShort('Your order is ready: https://shops.test/o/abc'), 'Your order is ready');
+    expect(answeredShort('₦45,000, due 15 Dec'), '₦45,000, due 15 Dec');
+  });
+
+  testWidgets('voice off: their own questions show as they are, and may be turned off', (t) async {
+    phone(t, 844);
+    final api = Api();
+    var settings = <String, dynamic>{'on': false, 'available': true, 'customers': {'answer_at_once': true, 'keep_days': 30}};
+    api.routes['GET /v1/voice/settings'] = (_) => settings;
+    api.routes['PUT /v1/voice/settings'] = (r) => settings = {...settings, 'customers': {...settings['customers'] as Map, ...(jsonDecode(r.body) as Map)['customers'] as Map}};
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: CustomerVoicePage(auth: api.auth(personal: false, permissions: const ['member.manage']))));
+    await settle(t);
+    expect(find.textContaining('the questions they type are still answered while this is on'), findsOneWidget);
+    await press(t, find.bySemanticsLabel('Answer their own questions at once'));
+    expect(api.body(api.sent('PUT', '/v1/voice/settings').single), {'customers': {'answer_at_once': false}});
+  });
+
   testWidgets('Settings › Voice › Customers’ voice notes: kept 30 days, the notice, their own questions answered at once', (t) async {
     phone(t, 844);
     final api = Api();
@@ -427,7 +446,7 @@ void main() {
     expect(find.text('Voice notes you send are kept 30 days so we can play them back.'), findsOneWidget);
     expect(find.text('Their own questions'), findsOneWidget);
     expect(find.text('Everything else'), findsOneWidget);
-    expect(find.text('Comes to you, in words, with Play'), findsOneWidget);
+    expect(find.textContaining('Comes to you, in words, with Play. On your WhatsApp number,'), findsOneWidget);
     expect(find.text('In this month’s voice minutes'), findsOneWidget);
     await looks(t, 'voice-customers-settings');
     await expectPressable(t);

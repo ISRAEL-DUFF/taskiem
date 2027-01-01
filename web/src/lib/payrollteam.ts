@@ -69,6 +69,13 @@ export interface TeamStaff {
   name: string;
   email?: string;
   phone?: string;
+  /** The employee they look to be: on payroll already, linked to nobody. */
+  on_payroll?: { employee_id: string; name: string; by: "email" | "phone" | "name" };
+}
+
+/** Why a staff member is not simply added: they look to be on payroll. */
+export function onPayrollWords(o: NonNullable<TeamStaff["on_payroll"]>): string {
+  return `Looks like ${o.name}, already on payroll (same ${o.by}). An owner links them under Staff in Payrolla.`;
 }
 
 /** GET /v1/payroll/team. */

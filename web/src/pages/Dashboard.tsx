@@ -185,7 +185,7 @@ function FailureTable({ rows, words }: { rows: Failure[]; words: (r: Failure) =>
           icon="alerts"
           tone="danger"
           title={words(r).filter(Boolean).join(" · ")}
-          side={<span className="item-figure">{`${r.count} failed`}</span>}
+          side={<span className="item-figure">{`${r.count} failed ${r.count === 1 ? "try" : "tries"}`}</span>}
         />
       ))}
     </Items>

@@ -77,25 +77,51 @@ export async function proof(factors: Me["factors"], typed: string, action: strin
   return {};
 }
 
+/** What went wrong with a passkey, in plain words: the browser's own are
+ * for programmers ("Resident credentials or empty 'allowCredentials'…"). */
+export function passkeyProblem(e: unknown): Error {
+  const name = e instanceof Error || e instanceof DOMException ? e.name : "";
+  const plain = new Error(
+    name === "NotAllowedError" || name === "AbortError"
+      ? "The passkey was not used. Try again, or choose another way."
+      : name === "InvalidStateError"
+        ? "This device already has a passkey for you."
+        : "A passkey does not work in this browser. Try another browser or device, or choose another way.",
+    { cause: e },
+  );
+  // Callers tell a cancelled passkey by its name (lib/saved.ts).
+  if (name) plain.name = name;
+  return plain;
+}
+
+/** Asks the browser to make or use a passkey, its refusal in plain words. */
+const asked = async (p: Promise<Credential | null>): Promise<PublicKeyCredential | null> => {
+  try {
+    return (await p) as PublicKeyCredential | null;
+  } catch (e) {
+    throw passkeyProblem(e);
+  }
+};
+
 /** Creates a passkey from the server's creation options (base64url). */
 export async function createFrom(o: CreationJSON) {
-  const cred = (await navigator.credentials.create({
+  const cred = await asked(navigator.credentials.create({
     publicKey: {
       ...o,
       challenge: fromB64(o.challenge),
       user: { ...o.user, id: fromB64(o.user.id) },
       excludeCredentials: descriptors(o.excludeCredentials),
     },
-  })) as PublicKeyCredential | null;
+  }));
   if (!cred) throw new Error("No passkey was created");
   return credentialJSON(cred);
 }
 
 /** Asks for a passkey for the server's request options (base64url). */
 export async function assertFrom(o: RequestJSON) {
-  const cred = (await navigator.credentials.get({
+  const cred = await asked(navigator.credentials.get({
     publicKey: { ...o, challenge: fromB64(o.challenge), allowCredentials: descriptors(o.allowCredentials) },
-  })) as PublicKeyCredential | null;
+  }));
   if (!cred) throw new Error("No passkey was used");
   return credentialJSON(cred);
 }
@@ -103,14 +129,14 @@ export async function assertFrom(o: RequestJSON) {
 /** Creates a passkey for the signed-in member. */
 export async function addPasskey(name: string, p: Proof) {
   const { publicKey: o } = await post<{ publicKey: CreationJSON }>("/v1/me/passkeys/options", p);
-  const cred = (await navigator.credentials.create({
+  const cred = await asked(navigator.credentials.create({
     publicKey: {
       ...o,
       challenge: fromB64(o.challenge),
       user: { ...o.user, id: fromB64(o.user.id) },
       excludeCredentials: descriptors(o.excludeCredentials),
     },
-  })) as PublicKeyCredential | null;
+  }));
   if (!cred) throw new Error("No passkey was created");
   await post("/v1/me/passkeys", { name, credential: credentialJSON(cred) });
 }
@@ -118,9 +144,9 @@ export async function addPasskey(name: string, p: Proof) {
 /** Asks for a passkey for options from the server; returns its JSON. */
 export async function assert(path: string, body?: object) {
   const { publicKey: o } = await post<{ publicKey: RequestJSON }>(path, body);
-  const cred = (await navigator.credentials.get({
+  const cred = await asked(navigator.credentials.get({
     publicKey: { ...o, challenge: fromB64(o.challenge), allowCredentials: descriptors(o.allowCredentials) },
-  })) as PublicKeyCredential | null;
+  }));
   if (!cred) throw new Error("No passkey was used");
   return credentialJSON(cred);
 }

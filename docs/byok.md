@@ -99,7 +99,7 @@ If you revoke Taskiem's access, disable or delete the key, or your KMS cannot be
 
 **Health checks and alerts.** The key job checks your key every minute (`TASKIEM_KEY_CHECK_INTERVAL`) by unwrapping the canary. After two failures in a row, the key is marked **unavailable**. **Settings > Encryption keys** then shows when it started failing and your KMS's error, and the change is audited (`key.byok_unavailable`).
 
-Create an alert rule of kind **"Your own encryption key (BYOK) is unavailable, or works again"** (`key_health`; [alerts](alerts.md)) with an email or WhatsApp channel. It alerts once per outage and once per recovery. A Slack or webhook channel cannot deliver while the key is unavailable. **Check now** (`POST /v1/keys/byok/check`) checks immediately.
+Owners are told once per outage without any set-up, unless a rule of the kind below is on (`taskiem_keys_stopping`). To tell others, and to hear of the recovery, create an alert rule of kind **"Your own encryption key (BYOK) is unavailable, or works again"** (`key_health`; [alerts](alerts.md)) with an email or WhatsApp channel. It alerts once per outage and once per recovery. A Slack or webhook channel cannot deliver while the key is unavailable. **Check now** (`POST /v1/keys/byok/check`) checks immediately.
 
 **Recovery.** Re-enable the key or restore Taskiem's access. At the next check, at most a minute later, or at once with **Check now**:
 

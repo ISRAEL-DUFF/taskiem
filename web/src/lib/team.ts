@@ -76,7 +76,7 @@ export function staffProblem(f: StaffForm): string | null {
   if (!f.name.trim()) return "Give their name.";
   if (f.name.trim().length > 80) return "A name is at most 80 letters.";
   const digits = f.phone.replace(/\D/g, "");
-  if (digits.length < 7 || digits.length > 15) return "Give their mobile number, like 0803 123 4567.";
+  if (digits.length < 7 || digits.length > 15 || /^(?:0|234)[1-6]/.test(digits)) return "Give their mobile number, like 0803 123 4567.";
   if (!f.role) return "Choose what they do.";
   return null;
 }
@@ -89,6 +89,7 @@ export function personSub(p: StaffPerson): string {
 
 /** An invitation's line: the role, the number, and when it was sent. */
 export function inviteSub(x: StaffInvite): string {
+  const at = x.channel === "slack" ? "on Slack" : x.phone;
   const sent = x.expired
     ? `ran out ${dateLabel(x.expires_at)}, no answer`
     : x.channel === "telegram"
@@ -96,7 +97,20 @@ export function inviteSub(x: StaffInvite): string {
       : x.sent_at
         ? `sent ${dateLabel(x.sent_at)}`
         : "not sent yet";
-  return [x.roles.map(roleWords).join(", "), x.phone, sent].join(" · ");
+  return [x.roles.map(roleWords).join(", "), at, sent].join(" · ");
+}
+
+/** What Remove asks first, on the list and on the person's page. */
+export const removeWords = (name: string, roles: string[]) =>
+  `Remove ${name} from the business? They lose ${roles.map(roleWords).join(", ")}; what they did stays. Their open tasks go back to whoever gave them, and tasks that repeat for them stop. Their page closes, so note the hours and pay you still need from it first.`;
+
+/** Whether a person may give a role, or take it away: they may do all it
+ * can do. A business role, which only decides approvals, takes deciding
+ * them. The server checks again. */
+export function mayGiveRole(role: string, list: { name: string; permissions: string[] }[], can: (p: string) => boolean): boolean {
+  if (list.length === 0) return true; // not read yet, or not theirs to read
+  const r = list.find((x) => x.name === role);
+  return r ? r.permissions.every(can) : can("approval.decide");
 }
 
 // --- a person's profile (step 2) ---

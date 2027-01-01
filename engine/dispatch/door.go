@@ -114,8 +114,16 @@ func (d *Dispatch) OrderPaid(ctx context.Context, tenant uuid.UUID, ord storefro
 		if x.Status != "arrived" && x.Status != "picked_up" || x.PaidHow == "cash" {
 			return ErrNoDelivery
 		}
-		if _, err := tx.Exec(ctx, `UPDATE deliveries SET paid_how = 'transfer' WHERE id = $1 AND paid_how IS NULL`, x.ID); err != nil {
+		// Marked paid in cash by the business: no transfer was made at the
+		// door, and the rider took nothing.
+		now, err := d.Orders.GetOrder(ctx, tx, tenant, ord.Reference)
+		if err != nil {
 			return err
+		}
+		if now.PaidBy != "cash" {
+			if _, err := tx.Exec(ctx, `UPDATE deliveries SET paid_how = 'transfer' WHERE id = $1 AND paid_how IS NULL`, x.ID); err != nil {
+				return err
+			}
 		}
 		return d.queue(ctx, tx, tenant, x.ID, x.RiderID, StagePaid, "")
 	})

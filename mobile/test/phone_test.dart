@@ -59,7 +59,9 @@ void main() {
 
   test('what went wrong, in the web’s plain words', () {
     expect(codeProblem(ApiError(429, {'error': 'x', 'locked': true})), 'Too many tries. Wait an hour and try again.');
-    expect(codeProblem(ApiError(429, {'error': 'too many login attempts'})), 'Too many tries. Wait an hour and try again.');
+    expect(codeProblem(ApiError(429, {'error': 'too many login attempts'})), 'Too many tries. Wait a minute and try again.');
+    // The server's own sentence says how long.
+    expect(codeProblem(ApiError(429, {'error': 'We have sent this number several codes. Wait an hour, then ask again.'})), 'We have sent this number several codes. Wait an hour, then ask again.');
     expect(codeProblem(ApiError(401, {'error': 'x', 'code_wrong': true})), 'That code is not right. Check it, or ask for a new one.');
     expect(codeProblem(ApiError(401, {'error': 'x', 'ticket_expired': true})), 'That code has expired: ask for a new one.');
     expect(codeProblem(ApiError(401, {'error': 'x', 'tries_left': 2})), 'That PIN is not right. 2 tries left.');

@@ -351,7 +351,8 @@ type ReceiptFilter struct {
 	Student *uuid.UUID
 	Term    *uuid.UUID
 	Invoice *uuid.UUID
-	// Number finds one receipt by its number (case does not matter).
+	// Number finds receipts by number, whole or its last figures (0079), or
+	// by the student's whole admission number (case does not matter).
 	Number string
 	Limit  int
 }
@@ -365,7 +366,9 @@ func (s *Schools) Receipts(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, f R
 		f.Limit = 100
 	}
 	rows, err := tx.Query(ctx, `SELECT `+receiptCols+` WHERE r.tenant_id = $1 AND ($2::uuid IS NULL OR r.student_id = $2) AND ($3::uuid IS NULL OR r.term_id = $3)
-		AND ($4::uuid IS NULL OR r.invoice_id = $4) AND ($5 = '' OR upper(r.number) = upper($5))
+		AND ($4::uuid IS NULL OR r.invoice_id = $4)
+		AND ($5 = '' OR upper(r.number) = upper($5) OR upper(s.admission_number) = upper($5)
+			OR ($5 ~ '^[0-9]{1,8}$' AND ltrim($5, '0') = ltrim(split_part(r.number, '-', 3), '0')))
 		ORDER BY r.issued_at DESC, r.number DESC LIMIT $6`, tenant, f.Student, f.Term, f.Invoice, strings.TrimSpace(f.Number), f.Limit)
 	if err != nil {
 		return nil, err

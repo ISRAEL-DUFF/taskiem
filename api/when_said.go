@@ -222,6 +222,8 @@ func (x *whenFound) date(day, month, year, part string) bool {
 // is said.
 var whenParts = map[string]int{"morning": 8, "afternoon": 13, "evening": 18, "night": 20}
 
+var whenDayDate = regexp.MustCompile(`(?i)\b(?:(?:this|next|coming)\s+)?(?:mon|tues|wednes|thurs|fri|satur|sun)day,?\s+((?:the\s+)?\d{1,2}(?:st|nd|rd|th)?\s+(?:of\s+)?(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b|(?:january|february|march|april|may|june|july|august|september|october|november|december)\s+(?:the\s+)?\d{1,2}(?:st|nd|rd|th)?\b)`)
+
 var whenDayBy = regexp.MustCompile(`(?i)\s+((?:on\s+)?(?:(?:this|next)\s+)?(?:today|tomorrow|tonight|` + wsDays[1:len(wsDays)-1] + `)(?:\s+(?:morning|afternoon|evening|night))?)\s+(by\s+\d{1,2})[\s.,!]*$`)
 
 // takeWhen takes the day and the time out of the words; what is left is
@@ -231,6 +233,8 @@ func takeWhen(words string, now time.Time, dayAt int) (rest string, w saidWhen, 
 	now = now.In(storefront.Lagos)
 	// "tomorrow by 8": the time is read once its day is.
 	rest = whenDayBy.ReplaceAllString(strings.TrimSpace(words), " $2 $1")
+	// "Friday 1 January" is that date: its weekday says no more.
+	rest = whenDayDate.ReplaceAllString(rest, "$1")
 	x := whenFound{now: now, today: time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, storefront.Lagos)}
 	have := map[string]bool{}
 	take := func(atStart bool) {

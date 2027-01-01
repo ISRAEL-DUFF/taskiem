@@ -17,7 +17,7 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 
 import '../api/api.g.dart';
-import '../kit/forms.dart' show FormProblem, TkSwitch;
+import '../kit/forms.dart' show FormProblem, TkSwitch, errorWords;
 import '../kit/kit.dart';
 import '../kit/list.dart' show TkEmpty, TkLoading;
 import '../kit/look.dart';
@@ -73,6 +73,29 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
   void initState() {
     super.initState();
     unawaited(d.readMembers());
+    unawaited(_readBlocked());
+  }
+
+  /// Whom you blocked, by the chat each block is kept with: a member's row
+  /// says so and offers Unblock. Not read, it offers Block as before.
+  Map<String, String> _blocked = const {};
+  Future<void> _readBlocked() async {
+    try {
+      final r = await d.api.listPeopleBlocked();
+      if (mounted) setState(() => _blocked = {for (final p in r.people) p.personId: p.chatId});
+    } on Object {
+      // Blocked people has them.
+    }
+  }
+
+  Future<void> _unblock(GroupMember m, String chat) async {
+    try {
+      await d.api.unblockPerson(id: chat);
+      if (mounted) showTkToast(context, 'Unblocked ${m.name}');
+    } on Object catch (e) {
+      if (mounted) showTkToast(context, errorWords(e), error: true);
+    }
+    await _readBlocked();
   }
 
   void _jump(String message) {
@@ -162,7 +185,10 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
               ? (key: 'unadmin', words: 'Remove as admin', sub: '', icon: 'b-person', danger: false)
               : (key: 'admin', words: 'Make admin', sub: '', icon: 'b-shield', danger: false),
         if (admin) (key: 'remove', words: 'Remove from the group', sub: '', icon: 'b-out', danger: true),
-        if (m.person?.deleted != true) (key: 'block', words: 'Block', sub: '', icon: 'b-x-ring', danger: true),
+        if (m.person?.deleted != true)
+          _blocked.containsKey(m.personId)
+              ? (key: 'unblock', words: 'Unblock', sub: '', icon: 'b-x-ring', danger: false)
+              : (key: 'block', words: 'Block', sub: '', icon: 'b-x-ring', danger: true),
         (key: 'report', words: 'Report', sub: 'Last 20 messages go to moderators', icon: 'b-alert', danger: true),
       ],
     );
@@ -179,14 +205,18 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
         if (yes) _say(await d.remove(m.personId), '${m.name} removed');
       case 'block':
         await blockMemberFlow(context, d, m.personId, m.name);
+        await _readBlocked();
+      case 'unblock':
+        await _unblock(m, _blocked[m.personId]!);
       case 'report':
         await reportGroupFlow(context, d, person: m.personId, name: m.name);
+        await _readBlocked();
     }
   }
 
   /// "Admin · +234 803 123 4567"; null with neither.
   String? _under(GroupMember m) {
-    final line = [if (m.role == 'admin') 'Admin', if ((m.phone ?? '').isNotEmpty) m.phone!].join(' · ');
+    final line = [if (m.role == 'admin') 'Admin', if (_blocked.containsKey(m.personId)) 'Blocked', if ((m.phone ?? '').isNotEmpty) m.phone!].join(' · ');
     return line.isEmpty ? null : line;
   }
 
@@ -345,7 +375,7 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
                       title: m.you ? 'You' : m.name,
                       sub: m.phone ?? '',
                       face: PersonFace(name: m.name, transport: d.auth.transport, photo: m.person?.photo, size: 46),
-                      trailing: m.role == 'admin' ? const TkEndWords('Admin') : null,
+                      trailing: m.role == 'admin' ? const TkEndWords('Admin') : _blocked.containsKey(m.personId) ? const TkEndWords('Blocked') : null,
                       semanticsLabel: ['${m.you ? 'You' : m.name}${m.role == 'admin' ? ', admin' : ''}', if ((m.phone ?? '').isNotEmpty) m.phone!].join(', '),
                       onTap: m.you ? (admin && open && m.role == 'admin' ? () => _me(m) : null) : () => _member(m),
                     ),

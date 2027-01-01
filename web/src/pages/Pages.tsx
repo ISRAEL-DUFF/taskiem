@@ -18,6 +18,7 @@ import {
   DATE_CHOICES,
   canSort,
   importWords,
+  tablePicked,
   readPageFile,
   filtersParam,
   keptFilters,
@@ -222,7 +223,7 @@ function NewPage({ onClose }: { onClose: () => void }) {
             <select value={picked} onChange={(e) => setTable(e.target.value)}>
               {list.map((t) => (
                 <option key={t.id} value={t.id}>
-                  {t.title || t.name}
+                  {tablePicked(t, list)}
                 </option>
               ))}
               {views.map((t) => (

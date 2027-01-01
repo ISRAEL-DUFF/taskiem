@@ -37,6 +37,8 @@ export function StorefrontRiders() {
   // Pay one rider, to the bank account kept for their pay.
   const { can } = useAuth();
   const mayPay = can("money.pay");
+  // Riders are kept by who manages the shop; who handles orders only reads them.
+  const manages = can("storefront.manage");
   const [paying, setPaying] = useState<{ rider: Rider; from: DOMRect }>();
   const v = view.data;
   // Riders are reached by text message; a Taskiem without them has none.
@@ -47,7 +49,7 @@ export function StorefrontRiders() {
   const open = v?.riders.find((r) => r.id === params.get("rider"));
   /** What can be done to a rider: small on their row, plain beside the list. */
   const actions = (r: Rider, at: string | undefined = "small") =>
-    !retired && (
+    !retired && (manages || (mayPay && !!r.bank)) && (
       <>
       {mayPay && r.bank && (
         <button
@@ -59,10 +61,12 @@ export function StorefrontRiders() {
           Pay<span className="sr-only"> {r.name}</span>
         </button>
       )}
-      <button type="button" className={at || undefined} onClick={() => setEditing(r)}>
-        Change<span className="sr-only"> {r.name}</span>
-      </button>
-      {r.reached === "sms" && (
+      {manages && (
+        <button type="button" className={at || undefined} onClick={() => setEditing(r)}>
+          Change<span className="sr-only"> {r.name}</span>
+        </button>
+      )}
+      {manages && r.reached === "sms" && (
         <button
           type="button"
           className={at || undefined}
@@ -72,6 +76,7 @@ export function StorefrontRiders() {
           Send the link again<span className="sr-only"> to {r.name}</span>
         </button>
       )}
+      {manages && (
       <button
         type="button"
         className={`${at} danger`}
@@ -83,6 +88,7 @@ export function StorefrontRiders() {
       >
         Retire<span className="sr-only"> {r.name}</span>
       </button>
+      )}
       </>
     );
   const linkCard = v?.tap_in_url && (
@@ -120,7 +126,7 @@ export function StorefrontRiders() {
         </p>
       )}
       {v.riders.length === 0 ? (
-        <EmptyState icon="members">{retired ? "No retired riders." : "No riders yet. Add the people who deliver your orders."}</EmptyState>
+        <EmptyState icon="members">{retired ? "No retired riders." : manages ? "No riders yet. Add the people who deliver your orders." : "No riders yet. An owner or a manager adds them."}</EmptyState>
       ) : (
         split ? (
           <RowTable
@@ -175,7 +181,7 @@ export function StorefrontRiders() {
         title="Riders"
         description="The people who deliver your orders. They get your deliveries on WhatsApp, and tell Taskiem when they are working."
         actions={
-          v && (
+          v && manages && (
             <>
               <Link className="button" to="/storefront/riders/pay">
                 Pay riders

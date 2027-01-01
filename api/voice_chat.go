@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"mime/multipart"
 	"net/http"
+	"net/url"
 	"regexp"
 	"slices"
 	"strconv"
@@ -737,7 +738,7 @@ func (s *Server) voiceChatWordsOf(v VoiceCommand) (string, []whatsapp.Button, bo
 		}
 		return voiceOr(v.Line, "Recorded"), nil, false
 	case "note", "answered", "undone", "sent":
-		return voiceOr(v.Line, voiceStateWord(v.State)), nil, false
+		return voiceOr(v.Line, voiceStateWord(v.State)) + s.voicePageLink(v), nil, false
 	case "nothing":
 		return strings.TrimSpace("Kept, nothing to do: " + said), nil, false
 	case "dont_send":
@@ -761,16 +762,37 @@ func (s *Server) voiceChatWordsOf(v VoiceCommand) (string, []whatsapp.Button, bo
 			text = said + "\n" + text
 		}
 		var buttons []whatsapp.Button
+		var more []string
 		for i, ch := range v.Choices {
-			if i == 2 {
-				break
+			if i >= 2 {
+				// Three buttons at most: the rest are named, to answer with.
+				if ch.Value != voiceContinue && ch.Value != "neither" {
+					more = append(more, ch.Label)
+				}
+				continue
 			}
 			buttons = append(buttons, whatsapp.Button{ID: fmt.Sprintf("%sa:%s:%d:%s", voiceButtonPrefix, id, i, voicePin(ch.Value)), Title: voiceButtonTitle(ch.Label)})
 		}
 		buttons = append(buttons, b("k", "Just keep it"))
+		if len(more) > 0 {
+			text += "\nOr answer: " + strings.Join(more, " · ")
+		}
 		return text + "\n\n" + voiceAnswerHint, buttons, true
 	}
 	return voiceOr(v.Line, voiceStateWord(v.State)), nil, false
+}
+
+// voicePageLink is the page an answer opens ("open Voice"), as a link: a
+// chat has no page to show beside it. "" when it opens none, or gives one.
+func (s *Server) voicePageLink(v VoiceCommand) string {
+	if v.State != "answered" || v.Answer == nil || v.Answer.See != "page" || strings.Contains(v.Line, s.PublicURL) {
+		return ""
+	}
+	q, err := url.ParseQuery(v.Answer.SeeQuery)
+	if path := q.Get("path"); err == nil && strings.HasPrefix(path, "/") {
+		return "\n" + s.PublicURL + path
+	}
+	return ""
 }
 
 // voiceReplyYes is how the typed chat asks for its Yes; voice has buttons.

@@ -8,6 +8,7 @@ import {
   moneyIn,
   moneyPatch,
   moneyUnit,
+  tablePicked,
   moveExpr,
   moveFrom,
   moveInputs,
@@ -72,7 +73,7 @@ function OwnTablePick({
     <Pick
       label="From which table?"
       value={part.source?.table ?? ""}
-      choices={own.map((t) => ({ name: t.name, words: t.title || t.name }))}
+      choices={own.map((t) => ({ name: t.name, words: tablePicked(t, own) }))}
       onChange={(table) => onChange({ ...part, source: { table } })}
     />
   );

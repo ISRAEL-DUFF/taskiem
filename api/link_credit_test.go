@@ -3,6 +3,7 @@ package api_test
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"strings"
 	"sync"
 	"testing"
@@ -344,6 +345,45 @@ func (c *creditWorld) send(t *testing.T, key string, n int) string {
 func (c *creditWorld) trade(t *testing.T, ref string) map[string]any {
 	t.Helper()
 	return c.seller.must(200, "GET", "/v1/trade-orders/"+ref, nil)["order"].(map[string]any)
+}
+
+// Within its limit again at a seller who accepts orders himself, the buyer
+// is told it still waits for him; and a buyer who may no longer pay later
+// has no days to pay on a new invoice.
+func TestLinkCreditWithinTheLimitStillWaits(t *testing.T) {
+	c := newCreditWorld(t, false)
+	link := c.seller.must(200, "GET", "/v1/links", nil)["links"].([]any)[0].(map[string]any)["id"].(string)
+	set := func(body map[string]any) { c.seller.must(200, "PUT", "/v1/links/"+link+"/trade", body) }
+	set(map[string]any{"credit_limit_kobo": 3000000, "terms_days": 14})
+	ref := c.send(t, "w1", 2)
+	drainLinked(t, c.w.world)
+	if o := c.trade(t, ref); o["over_limit_at"] == nil {
+		t.Fatalf("over the limit: %v", o)
+	}
+	set(map[string]any{"credit_limit_kobo": 100000000})
+	if _, err := c.w.env.DB.Admin.Exec(context.Background(), `UPDATE link_orders_due SET due_at = now() WHERE kind = 'credit'`); err != nil {
+		t.Fatal(err)
+	}
+	drainLinked(t, c.w.world)
+	c.w.srv.WaitBackground()
+	if o := c.trade(t, ref); o["status"] != "received" || o["over_limit_at"] != nil {
+		t.Fatalf("within it again: %v", o)
+	}
+	bell := fmt.Sprint(c.buyer.must(200, "GET", "/v1/notifications", nil)["notifications"])
+	if !strings.Contains(bell, "is within your credit limit again. They still have to accept it.") {
+		t.Errorf("the buyer is told: %s", bell)
+	}
+	due := func(key string) any {
+		return c.seller.must(201, "POST", "/v1/invoices", map[string]any{"customer": map[string]any{"name": "Ada's Kitchen", "key": "link:" + c.buyerID},
+			"lines": []map[string]any{{"description": "Sacks", "quantity": 1, "unit_kobo": 1000000}}}, "Idempotency-Key", key)["due_on"]
+	}
+	if d := due("i1"); d == nil || d == "" {
+		t.Errorf("days to pay: %v", d)
+	}
+	set(map[string]any{"pay_later": false})
+	if d := due("i2"); d != nil && d != "" {
+		t.Errorf("days to pay after paying later is off: %v", d)
+	}
 }
 
 // The credit limit fails closed (docs/spec/business-links.md §10): when

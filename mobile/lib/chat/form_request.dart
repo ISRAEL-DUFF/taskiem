@@ -11,8 +11,11 @@
 // The phone's location is behind [formPlaceFinder], its camera behind
 // [takeFormPhoto] and [codeScanner], so a test gives its own.
 
+import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
 
+import 'package:flutter/material.dart' show showDatePicker;
 import 'package:flutter/widgets.dart';
 import 'package:image_picker/image_picker.dart' show ImagePicker, ImageSource;
 
@@ -37,10 +40,13 @@ import '../theme/theme.dart';
 import 'approve.dart' show TkTextBox;
 import 'code_scanner.dart';
 import 'groups.dart' show pickOneOf;
+import 'due_when.dart' show pickClock;
 import 'made_tools.dart' show SchemaField, schemaFields;
 import 'people_place.dart' show DevicePlaceFinder, PlaceFinder, PlaceProblem, PlaceRefused, placeProblemWords;
+import 'saved_one.dart' show SavedDateBox;
 import 'signature_pad.dart';
 import 'today_tab.dart' show shortWhen;
+import 'words.dart' show dayKey;
 
 /// Takes a photo with the camera for a form step (a test stands in).
 typedef FormPhotoTake = Future<({List<int> bytes, String name})?> Function();
@@ -607,6 +613,23 @@ class _FormRequestScreenState extends State<FormRequestScreen> {
           _pick(f, got.isEmpty ? null : f.choices.firstWhere((c) => '$c' == got, orElse: () => null));
         },
       ),
+      _ when _isDate(f) => SavedDateBox(
+        label: f.label,
+        value: _typed[f.name]!.text,
+        onPick: () => unawaited(_pickDate(f)),
+        onClear: f.required ? null : () => setState(_typed[f.name]!.clear),
+      ),
+      _ when f.prop['format'] == 'time' => TkPickBox(
+        label: f.label,
+        shown: _typed[f.name]!.text.isEmpty ? 'Pick a time' : _typed[f.name]!.text.split(':').take(2).join(':'),
+        empty: _typed[f.name]!.text.isEmpty,
+        icon: 'b-clock',
+        onTap: () async {
+          final t = await pickClock(context, _typed[f.name]!.text.split(':').take(2).join(':'));
+          // As the form's own page keeps one.
+          if (t != null && mounted) _keep(f, '$t:00');
+        },
+      ),
       _ => TkTextBox(
         controller: _typed[f.name]!,
         hint: f.required ? null : 'None',
@@ -621,10 +644,27 @@ class _FormRequestScreenState extends State<FormRequestScreen> {
       label: '${f.label}${f.required ? '' : ' (optional)'}',
       hint: f.hint,
       error: error,
-      field: !_picked.containsKey(f.name),
+      field: !_picked.containsKey(f.name) && !_isDate(f) && f.prop['format'] != 'time',
       child: box,
     );
   }
+
+  static bool _isDate(SchemaField f) => f.kind == 'text' && f.prop['format'] == 'date';
+
+  /// A day off the calendar, within what the question takes.
+  Future<void> _pickDate(SchemaField f) async {
+    final c = _typed[f.name]!;
+    final now = _clock();
+    final had = DateTime.tryParse(c.text) ?? DateTime(now.year, now.month, now.day);
+    final d = await showDatePicker(context: context, initialDate: had, firstDate: DateTime(math.min(now.year - 120, had.year)), lastDate: DateTime(math.max(now.year + 50, had.year), 12, 31));
+    if (d != null && mounted) _keep(f, dayKey(d));
+  }
+
+  void _keep(SchemaField f, String v) => setState(() {
+    _typed[f.name]!.text = v;
+    _missing.remove(f.name);
+    if (_missing.isEmpty) _error = null;
+  });
 
   /// "15:00 today", or the day it closes.
   static String _until(DateTime at, DateTime now) {

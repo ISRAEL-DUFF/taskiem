@@ -160,7 +160,7 @@ There is nothing to set on these roles: what each one may do is fixed. This part
 
 - **What it does:** decides what a person sees and does.
 - **Choices:** the roles in the table.
-- **Starts as:** whoever makes the business is its **Owner**. **Invite someone** starts with **viewer** ticked.
+- **Starts as:** whoever makes the business is its **Owner**. **Invite someone** starts with **Viewer** ticked.
 - **When you change it:** it works at once, on the web, the phone and in chat.
 - **Who can change it:** an owner. An admin can give and take the roles that do no more than an admin does.
 - **Where:** web: Members & keys. You can also choose a role in **Add staff** on the web and the phone, and in chat.
@@ -207,7 +207,7 @@ Somebody given a role on **Members & keys** gets an email that names it, if emai
 | "You cannot see who owes Ada's Kitchen. Ask an owner or an admin." | You are a builder or an approver | Ask somebody who sees invoices |
 | "Only those who run the business see who is in." | Only an owner, an admin, a shift manager and an operator can ask who is at work | Ask one of them |
 | "You can't open Approvals in Ada's Kitchen. Ask the owner." | Only an owner, an approver and somebody with a business role can open approvals in chat | An admin opens **Approvals** on the web. Anybody else asks an owner |
-| "You cannot start runs in Ada's Kitchen (it takes run.start)." | You tried to start automatic work. An owner, an admin, a builder and an operator can | Ask one of them |
+| "You cannot start runs in Ada's Kitchen. An owner can give it to you, under Team." | You tried to start automatic work. An owner, an admin, a builder and an operator can | Ask one of them |
 | "a business keeps at least one owner" | You tried to take **owner** from the only owner | Make somebody else an owner first |
 | A page is missing from the menu for everybody | That part of Taskiem is off | An owner turns it on under **What your business uses** |
 | You see everything of one business and little of another | You have a different role in each | Look at the business's name at the top of the menu |

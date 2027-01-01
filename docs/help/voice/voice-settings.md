@@ -173,7 +173,7 @@ You cannot do this in chat.
 
 ### Use your voice
 
-- **What it does:** shows the microphone to everybody who can use it, and lets Taskiem read voice notes.
+- **What it does:** shows the microphone to everybody who can use it, and lets Taskiem read voice notes. People who work only the order desk have no microphone.
 - **Choices:** on or off.
 - **Starts as:** on.
 - **When you change it:** off, nothing said is read, and typing by voice stops. Recordings and notes already kept stay.

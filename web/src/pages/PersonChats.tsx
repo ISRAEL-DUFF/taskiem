@@ -10,6 +10,7 @@ import { ApiError, get, post, put, upload, del } from "../api";
 import { useAuth } from "../auth";
 import { Icon } from "../icons";
 import { Pill } from "../kit";
+import { firstChatAsk } from "../lib/discover";
 import { getDraft, setDraft } from "../lib/drafts";
 import { clock, listTime } from "../lib/linkchat";
 import {
@@ -19,6 +20,7 @@ import {
   closedNote,
   confirmButtons,
   confirmedWords,
+  personDraftKey,
   erasedWords,
   headLine,
   liveCard,
@@ -115,7 +117,7 @@ function appURL(): string | null {
   }
 }
 
-const draftKey = (id: string) => `person:${id}`;
+const draftKey = personDraftKey;
 
 /** The businesses' photos, as their conversations gave them (the list of
  * chats carries none): shown on their rows once a chat was opened here. */
@@ -340,7 +342,8 @@ export function PersonChatList({ openPath = "" }: { openPath?: string }) {
 /** /you/chats/new?code= (a chat link), ?business=&ref= (an order) or
  * ?business=&from=discover (Discover, with &tool= for Their shop or Book):
  * opens the conversation, made or found, and goes to it, with the tool
- * open when one was asked for. */
+ * open when one was asked for. A first chat from a card a friend shared or
+ * a plain link is asked about before it starts, as Discover asks. */
 export function StartChat() {
   const loc = useLocation();
   const nav = useNavigate();
@@ -351,7 +354,10 @@ export function StartChat() {
   const [needsPhone, setNeedsPhone] = useState(false);
   const [adding, setAdding] = useState(false);
   const tried = useRef(false);
-  const start = () => {
+  const sure = useConfirm();
+  const came = loc.state as { asked?: boolean; name?: string; draft?: string } | null;
+  const agreed = useRef(!!came?.asked);
+  const start = async () => {
     setProblem(undefined);
     setNeedsPhone(false);
     const q = new URLSearchParams(loc.search);
@@ -369,9 +375,21 @@ export function StartChat() {
       setProblem("This page needs a business's chat link.");
       return;
     }
+    if (!code && !ref && !agreed.current) {
+      const own = await get<{ chats: PersonChat[] }>("/v1/me/chats").then(
+        (r) => r.chats.find((c) => c.business === business),
+        () => undefined,
+      );
+      if (!own && !(await sure.confirm(firstChatAsk(came?.name)))) {
+        nav("/you", { replace: true });
+        return;
+      }
+      agreed.current = true;
+    }
     post<PersonChat>("/v1/me/chats", body).then(
       (c) => {
-        if (ref && !getDraft(draftKey(c.id))) setDraft(draftKey(c.id), aboutOrderDraft(ref));
+        const draft = ref ? aboutOrderDraft(ref) : came?.draft;
+        if (draft && !getDraft(draftKey(c.id))) setDraft(draftKey(c.id), draft);
         nav(`/you/chats/${c.id}`, { replace: true, state: { notice: c.notice, tool: tool === "shop" || tool === "book" ? tool : undefined } });
       },
       (e: unknown) => {
@@ -385,7 +403,7 @@ export function StartChat() {
   useEffect(() => {
     if (tried.current) return;
     tried.current = true;
-    start();
+    void start();
   }, []);
   // Its number is on the account now: the chat opens (tried once for each
   // time it was asked for).
@@ -394,11 +412,12 @@ export function StartChat() {
   useEffect(() => {
     if (!phoneAsked.current || adding || !phone) return;
     phoneAsked.current = false;
-    start();
+    void start();
   }, [phone, adding]);
   return (
     <section className="card" data-testid="start-chat">
       <h1 className="sr-only">Opening the chat</h1>
+      {sure.node}
       {problem ? (
         <>
           <p className="error" role="alert">
@@ -1332,9 +1351,9 @@ export function TellMe({ people = false }: { people?: boolean }) {
       ) : state === "on" ? (
         "We'll tell you on this device when they answer."
       ) : state === "denied" ? (
-        "Notifications are blocked in this browser, so we'll text you when they answer."
+        "Notifications are blocked in this browser. We may text you when someone there answers, at most once an hour."
       ) : (
-        "We'll text you when they answer."
+        "We may text you when someone there answers, at most once an hour."
       )}
     </p>
   );

@@ -67,7 +67,9 @@ describe("words", () => {
   it("says what went wrong with a code plainly", () => {
     expect(codeProblem(new ApiError(429, "x", [], { locked: true }))).toMatch(/Wait an hour/);
     expect(codeProblem(new ApiError(503, "x", [], { sms_unavailable: true }))).toMatch(/by SMS/);
-    expect(codeProblem(new ApiError(429, "too many login attempts"))).toBe("Too many tries. Wait an hour and try again.");
+    expect(codeProblem(new ApiError(429, "too many login attempts"))).toBe("Too many tries. Wait a minute and try again.");
+    // The server's own sentence says how long.
+    expect(codeProblem(new ApiError(429, "We have sent this number several codes. Wait an hour, then ask again."))).toBe("We have sent this number several codes. Wait an hour, then ask again.");
     expect(codeProblem(new ApiError(401, "x", [], { code_wrong: true }))).toBe("That code is not right. Check it, or ask for a new one.");
     expect(codeProblem(new ApiError(401, "x", [], { ticket_expired: true }))).toBe("That code has expired: ask for a new one.");
     expect(codeProblem(new ApiError(401, "x", [], { tries_left: 2 }))).toBe("That PIN is not right. 2 tries left.");
@@ -78,7 +80,7 @@ describe("words", () => {
     expect(codeProblem(new ApiError(502, "the code could not be sent"))).toBe("The code could not be sent.");
   });
   it("names what a locked business asks for", () => {
-    expect(lockWords("sso_required")).toMatch(/organisation/);
+    expect(lockWords("sso_required")).toMatch(/company/);
     expect(lockWords("passkey_required")).toMatch(/passkey/);
     expect(lockWords("second_proof_required")).toMatch(/prove/);
     expect(lockWords(null)).toBe("");

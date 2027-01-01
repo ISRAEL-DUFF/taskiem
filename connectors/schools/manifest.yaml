@@ -11,6 +11,7 @@ manifest: connector/v1
 id: schools
 version: 1.0.0
 name: Schools
+description: "Your school's record. Reads students, classes, terms and fees, and makes the term's invoices."
 category: other
 regions: [NG]
 auth:

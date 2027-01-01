@@ -6,9 +6,13 @@ import 'dart:convert';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
+import 'package:taskiem/api/api.g.dart' show Me;
+import 'package:taskiem/app/auth.dart';
 import 'package:taskiem/chat/chats.dart';
 import 'package:taskiem/main.dart';
+import 'package:taskiem/kit/open.dart' show TkOpen;
 import 'package:taskiem/school/close_page.dart';
+import 'package:taskiem/school/school_clearance.dart' show ClearancePage;
 import 'package:taskiem/school/school_setup.dart';
 import 'package:taskiem/school/school_tab.dart';
 import 'package:taskiem/school/school_words.dart';
@@ -118,6 +122,102 @@ void main() {
     expect(sent, isEmpty);
     await tap(t, find.text('Mark as withdrawn'));
     expect(sent.single.body, {'status': 'withdrawn'});
+    await gone(t);
+  });
+
+  testWidgets('a student’s name corrected: only what changed is sent', (t) async {
+    final sent = await open(t, (c) => StudentPage(auth: c.auth, id: 'S1'));
+    await tap(t, find.bySemanticsLabel('More for Amaka Obi'));
+    await tap(t, find.text('Correct the details'));
+    await expectPressable(t);
+    // Nothing changed yet: Save waits.
+    await tap(t, find.text('Save'));
+    expect(sent, isEmpty);
+    await t.enterText(find.byType(EditableText).first, 'Amaka Obi-Eze');
+    await t.pump();
+    await tap(t, find.text('Save'));
+    expect((sent.single.method, sent.single.path), ('PATCH', '/v1/schools/students/S1'));
+    expect(sent.single.body, {'name': 'Amaka Obi-Eze'});
+    await gone(t);
+  });
+
+  testWidgets('who may not see names: the search says why a name finds nobody, and a correction never shows the name', (t) async {
+    Auth hide(Auth a) {
+      a.me = Me.fromJson({...a.me!.toJson(), 'permissions': a.me!.permissions.where((x) => x != 'pii.reveal').toList()});
+      return a;
+    }
+
+    await open(t, (c) => StudentsPage(auth: hide(c.auth)), more: (r) async => r.url.path == '/v1/schools/students' ? _j({'students': const <Object>[], 'total': 0}) : null);
+    expect(find.text('Admission number'), findsOneWidget, reason: 'the search box asks only for what it can find');
+    await t.enterText(find.byType(EditableText).first, 'amaka');
+    await gone(t);
+    expect(find.textContaining('Names are hidden from you, so a name finds nobody'), findsOneWidget);
+
+    final sent = await open(t, (c) => TkOpen(child: CorrectStudentSheet(auth: hide(c.auth), student: const {'id': 'S1', 'admission_number': 'JSS1A/014', 'name': 'A•••'})));
+    expect(find.text('Hidden from you. Leave it empty to keep it.'), findsOneWidget);
+    expect(t.widget<EditableText>(find.byType(EditableText).first).controller.text, '');
+    await t.enterText(find.byType(EditableText).at(1), 'JSS1A/041');
+    await t.pump();
+    await tap(t, find.text('Save'));
+    expect(sent.single.body, {'admission_number': 'JSS1A/041'});
+  });
+
+  testWidgets('a term not started is removed, asked first with what goes', (t) async {
+    final sent = await open(t, (c) => TermsPage(auth: c.auth));
+    await tap(t, find.text('Second term'));
+    await tap(t, find.text('Change'));
+    await tap(t, find.text('Remove the term'));
+    expect(find.textContaining('The fees set for it are lost with it'), findsOneWidget);
+    expect(sent, isEmpty);
+    await tap(t, find.text('Remove'));
+    expect((sent.single.method, sent.single.path), ('DELETE', '/v1/schools/terms/T2'));
+    await gone(t);
+  });
+
+  testWidgets('a class’s fees: no item of ₦0, and none at all is asked first', (t) async {
+    final sent = await open(t, (c) => ClassFeesPage(auth: c.auth, term: const {'id': 'T1', 'name': 'First term', 'state': 'current'}));
+    await t.enterText(find.byType(EditableText).first, '0');
+    await t.pump();
+    await tap(t, find.text('Save JSS 1A’s fees'));
+    expect(find.text('Tuition needs an amount.'), findsOneWidget);
+    expect(sent, isEmpty);
+    // What every student pays, all gone.
+    final everyones = find.bySemanticsLabel(RegExp('every student pays it.*: change'));
+    while (everyones.evaluate().isNotEmpty) {
+      await tap(t, everyones.first);
+      await tap(t, find.text('Remove this item'));
+    }
+    await tap(t, find.text('Save JSS 1A’s fees'));
+    expect(find.text('Save JSS 1A with only optional items?'), findsOneWidget);
+    await tap(t, find.text('Keep editing'));
+    expect(sent, isEmpty);
+    await tap(t, find.text('Save JSS 1A’s fees'));
+    await tap(t, find.text('Save it so'));
+    expect([for (final i in (sent.single.body! as Map)['items'] as List) (i as Map)['kind']], everyElement('optional'));
+    await gone(t);
+  });
+
+  testWidgets('yesterday’s close shown: a day is closed once, so nothing to press', (t) async {
+    final yesterday = dayKey(DateTime.now().toUtc().add(const Duration(hours: 1)).subtract(const Duration(days: 1)));
+    await open(t, (c) => CloseDayPage(auth: c.auth, day: yesterday), more: (r) async {
+      if (!r.url.path.startsWith('/v1/schools/closes/')) return null;
+      final c = jsonDecode((await schoolServer(r))!.body) as Map<String, dynamic>;
+      (c['close'] as Map)['day'] = yesterday;
+      return _j(c);
+    });
+    expect(find.textContaining('Close yesterday'), findsNothing);
+  });
+
+  testWidgets('the clearance list shared for a teacher asks for it without amounts', (t) async {
+    Uri? asked;
+    await open(t, (c) => ClearancePage(auth: c.auth), more: (r) async {
+      if (r.url.queryParameters['format'] != 'csv') return null;
+      asked = r.url;
+      return _j({'error': 'not now'}, 500);
+    });
+    await tap(t, find.bySemanticsLabel('Share as a spreadsheet'));
+    await tap(t, find.text('Without amounts'));
+    expect(asked?.queryParameters['amounts'], 'false');
     await gone(t);
   });
 

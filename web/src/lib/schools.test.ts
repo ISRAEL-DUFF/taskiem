@@ -11,6 +11,10 @@ import {
   importRefusal,
   isMasked,
   movedWords,
+  noStudentsWords,
+  correctForm,
+  correctProblem,
+  correctRequest,
   nextOrder,
   nextSessionLabel,
   nextTermName,
@@ -127,6 +131,33 @@ describe("forms", () => {
     expect(guardianProblem({ name: "A", phone: "08031234567", email: "nope" })).toContain("email");
     expect(phoneOK("+447700900123")).toBe(true);
     expect(phoneOK("0803")).toBe(false);
+  });
+});
+
+describe("correcting a student", () => {
+  const s = { name: "Amina Yusuf", admission_number: "GCA/001", date_of_birth: "2014-02-03" };
+  it("sends only what changed", () => {
+    const start = correctForm(s, true);
+    expect(correctProblem(start, start)).toBe("Change something first.");
+    expect(correctRequest({ ...start, name: "Aminat Yusuf " }, start)).toEqual({ name: "Aminat Yusuf" });
+    expect(correctRequest({ ...start, date_of_birth: "" }, start)).toEqual({ date_of_birth: "" });
+    expect(correctProblem({ ...start, name: " " }, start)).toMatch(/name/);
+    expect(correctProblem({ ...start, admission_number: "GCA 001" }, start)).toMatch(/admission number/);
+  });
+  it("never sends or shows what is hidden", () => {
+    const start = correctForm({ ...s, name: "A•••", date_of_birth: undefined }, false);
+    expect(start).toEqual({ name: "", admission_number: "GCA/001", date_of_birth: "" });
+    expect(correctRequest({ ...start, admission_number: "GCA/010" }, start)).toEqual({ admission_number: "GCA/010" });
+    expect(correctRequest({ ...start, name: "Aminat Yusuf" }, start)).toEqual({ name: "Aminat Yusuf" });
+  });
+});
+
+describe("a search that finds nobody", () => {
+  it("says a name finds nothing while names are hidden", () => {
+    expect(noStudentsWords("", true, false)).toBe("No students match.");
+    expect(noStudentsWords("ada", true, true)).toBe("No students match.");
+    expect(noStudentsWords("ada", true, false)).toContain("Tick Show names");
+    expect(noStudentsWords("ada", false, false)).toContain("Names are hidden from you");
   });
 });
 

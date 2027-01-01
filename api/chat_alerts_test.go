@@ -81,6 +81,10 @@ func TestChatAlerts(t *testing.T) {
 	if find(alerts(buyer), "low_stock", "Rice 50kg") != nil {
 		t.Fatal("on order, still a low stock card")
 	}
+	// The briefing counts as the cards do.
+	if b := buyer.must(200, "GET", "/v1/chat-briefing?show=1", nil); b["low"] != float64(0) {
+		t.Fatalf("on order, still counted low in the briefing: %v", b["low"])
+	}
 	buyer.must(200, "POST", "/v1/stock/purchases/"+first["id"].(string)+"/cancel", nil)
 	low = find(alerts(buyer), "low_stock", "Rice 50kg")
 	re, _ := low["reorder"].(map[string]any)

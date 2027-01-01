@@ -33,6 +33,7 @@ The Riders page shows who is free, who is busy and who is off.
 ## Words you will see
 
 - **Free**: can take a delivery now.
+- **Link not tapped**: the rider has not opened the link in the SMS, so they cannot accept a delivery yet.
 - **Busy**: is out with a delivery, or said they are busy. It can be a delivery for another business. You are never told which business.
 - **Busy till 15:00**: the rider said when they will be free.
 - **Off**: the rider said they are not working.
@@ -54,7 +55,7 @@ The phone app has no button for Riders in its tabs.
 ## Who can use it
 
 - **Owners and admins** see everything here and can add, change and retire riders.
-- **Shift managers and cashiers** can see the riders, their areas and who is free. They see only the last four digits of a phone number, and not the fee or the link. The buttons to add, change and retire are still on their page, but Taskiem answers "requires storefront.manage". In chat, `riders` and `add rider` answer "Your role in Ada's Kitchen does not include this. Ask an owner or an admin." They can type `rider Musa` to ask about one rider.
+- **Shift managers and cashiers** can see the riders, their areas and who is free. They see only the last four digits of a phone number, and not the fee or the link. The buttons to add, change and retire are not on their page. In chat, `riders` and `add rider` answer "Your role in Ada's Kitchen does not include this. Ask an owner or an admin." They can type `rider Musa` to ask about one rider.
 - **Sales people** and other roles do not see riders.
 
 Riders belong to the **Online shop** part. An owner turns it on in **Settings**, **What your business uses**. They do not need the **E-commerce** part.
@@ -68,7 +69,7 @@ Text messages, WhatsApp and Telegram may not be on yet for every business.
 **On the web**
 
 1. Open **Storefront**, then **Riders**.
-2. Look at the word beside each name: **Free**, **Busy**, **Off** or **On leave**.
+2. Look at the word beside each name: **Free**, **Link not tapped**, **Busy**, **Off** or **On leave**.
 
 **On the phone**
 
@@ -212,6 +213,8 @@ Do this when somebody no longer delivers for you. Taskiem does not check whether
 
 Chat cannot retire a rider.
 
+If the rider still has your stock, Taskiem refuses. Take the stock back or count it on **Agents** first, then retire them.
+
 **What happens next:** the rider leaves your list and is not told. Their past deliveries, and what you owe each other, are kept.
 
 **To undo it:** add them again with the same number. They come back with the details you type now, and no text is sent if they already opened the link.
@@ -293,7 +296,8 @@ Chat lists only the riders you have now.
 - The rider says no SMS came: check the number, then share the link on WhatsApp yourself.
 - The rider opened the link but still shows **By SMS until they tap the link**: they must also press send on the message in WhatsApp, from the number you added.
 - The rider shows **Busy** but has nothing of yours: they may have another business's delivery, or they said they are busy.
-- The rider is **Free** but gets no offers: see if they opened the link, if they cover the area, and if the page says they are not answering offers today.
+- The rider says **Link not tapped**: press **Send the link again**, or share the link yourself. By turn, they are offered nothing until they open it.
+- The rider is **Free** but gets no offers: see if they cover the area, and if the page says they are not answering offers today.
 
 | What you see | Why | What to do |
 | --- | --- | --- |
@@ -304,7 +308,8 @@ Chat lists only the riders you have now.
 | "The fee per delivery is an amount from ₦0 to ₦100,000." | The fee is too high, or not a number. | Type a lower amount. |
 | "wait a few minutes before sending it again" | The link went less than 10 minutes ago. | Wait, or share the link yourself. |
 | "a rider's phone number cannot change; retire them and add the new number" | A number stays with its rider. | Retire them and add the new number. |
-| "requires storefront.manage" | Your role cannot change riders. | Ask an owner or an admin. |
+| "they still have your stock with them or on its way: 12 in all. Take it back, or count it, under Desk, Agents, then retire them" | You tried to retire a rider who has your goods. | Do what it says, then retire them. |
+| There is no **Add a rider** or **Change** | Your role cannot change riders. | Ask an owner or an admin. |
 | "Riders need text messages, which are not set up on this Taskiem yet." | Text messages are not on yet. | Riders cannot be used until they are. |
 
 ## What it does not do

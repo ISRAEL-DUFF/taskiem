@@ -713,7 +713,8 @@ List<Tool> toolsFor(bool Function(String) can, {String query = '', List<String>?
     for (final t in tools)
       if (can(t.perm) &&
           (!t.deliversOnly || delivers) &&
-          (only != null ? only.contains(t.key) : !t.staffOnly) &&
+          // The handover, for those with every tool, is found by typing it.
+          (only != null ? only.contains(t.key) : !t.staffOnly || (q.isNotEmpty && (can('invoice.manage') || can('storefront.manage')))) &&
           (q.isEmpty || t.title.toLowerCase().split(RegExp(r'\s+')).any((w) => w.startsWith(q)) || t.key.startsWith(q)))
         t,
   ];

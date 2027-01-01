@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -143,9 +144,12 @@ func clockAt(t time.Time) string { return t.In(storefront.Lagos).Format("15:04")
 
 // staffClockWords are what clocks in and out, said alone.
 var (
-	clockInWords  = []string{"in", "clock in", "clocking in", "i'm in", "im in", "i am in", "start shift", "start my shift"}
-	clockOutWords = []string{"out", "clock out", "clocking out", "i'm out", "im out", "i am out", "end shift", "end my shift"}
+	clockInWords  = []string{"in", "clock in", "clocking in", "i'm in", "im in", "i am in", "clock me in", "start shift", "start my shift"}
+	clockOutWords = []string{"out", "clock out", "clocking out", "i'm out", "im out", "i am out", "clock me out", "end shift", "end my shift"}
 	whoInWords    = []string{"who is in", "who's in", "whos in", "who is at work", "who is working"}
+	// "is Kemi at the shop": answered with all who are in, once Kemi is one
+	// of the staff.
+	isInWords = regexp.MustCompile(`^(?:is|has) (.+?) (?:(?:at|in) (?:the )?(?:shop|store|work|office)|in|come in|clocked in)(?: today| now| yet)?$`)
 )
 
 // waStaffClock answers "in", "out" and "who is in"; false for other words.
@@ -157,6 +161,12 @@ func (s *Server) waStaffClock(ctx context.Context, c *chat, cmd string) (bool, e
 	case slices.Contains(clockOutWords, cmd):
 		return true, s.waClock(ctx, c, false, "")
 	case slices.Contains(whoInWords, cmd):
+		return true, s.waWhoIsIn(ctx, c)
+	}
+	if m := isInWords.FindStringSubmatch(cmd); m != nil {
+		if hit, err := s.onTeam(ctx, c, m[1]); err != nil || !hit {
+			return false, err
+		}
 		return true, s.waWhoIsIn(ctx, c)
 	}
 	return false, nil
@@ -259,6 +269,8 @@ type staffLate struct {
 	User uuid.UUID `json:"user_id"`
 	Name string    `json:"name"`
 	Due  string    `json:"due"` // "08:00"
+	// start is when the shift began.
+	start time.Time
 }
 
 func (n staffNow) words() string {
@@ -308,7 +320,8 @@ func staffRotasTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) ([]staffPeop
 }
 
 // staffNowTx is who is in at now, and who is late (due 15 minutes ago or
-// more, within three hours, and not in).
+// more, their shift not over, and not in). A shift that began yesterday
+// and runs past midnight is looked at too.
 func staffNowTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, now time.Time) (staffNow, error) {
 	out := staffNow{In: []staffClock{}, Late: []staffLate{}}
 	people, err := staffRotasTx(ctx, tx, tenant)
@@ -353,17 +366,20 @@ func staffNowTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, now time.Time)
 		if open[p.User] {
 			continue
 		}
-		r, ok := rotaShiftOn(p.Rota, today)
-		if !ok {
-			continue
-		}
-		start, _ := shiftOn(today, r)
-		if now.Before(start.Add(staffLateAfter)) || now.After(start.Add(staffLateUntil)) {
-			continue
-		}
-		came := slices.ContainsFunc(recent, func(c staffClock) bool { return c.User == p.User && !c.In.Before(start.Add(-2*time.Hour)) })
-		if !came {
-			out.Late = append(out.Late, staffLate{User: p.User, Name: p.Name, Due: r.Start})
+		for _, day := range []time.Time{today, today.AddDate(0, 0, -1)} {
+			r, ok := rotaShiftOn(p.Rota, day)
+			if !ok {
+				continue
+			}
+			start, end := shiftOn(day, r)
+			if now.Before(start.Add(staffLateAfter)) || !now.Before(end) {
+				continue
+			}
+			came := slices.ContainsFunc(recent, func(c staffClock) bool { return c.User == p.User && !c.In.Before(start.Add(-2*time.Hour)) })
+			if !came {
+				out.Late = append(out.Late, staffLate{User: p.User, Name: p.Name, Due: r.Start, start: start})
+				break
+			}
 		}
 	}
 	return out, nil
@@ -467,8 +483,11 @@ func (s *Server) staffTickTenant(ctx context.Context, tenant uuid.UUID, now time
 		if err != nil {
 			return err
 		}
-		day := now.In(storefront.Lagos).Format("2006-01-02")
 		for _, l := range state.Late {
+			if now.After(l.start.Add(staffLateUntil)) {
+				continue
+			}
+			day := l.start.Format("2006-01-02")
 			tag, err := tx.Exec(ctx, `INSERT INTO staff_notices (tenant_id, key) VALUES ($1, $2) ON CONFLICT DO NOTHING`, tenant, "late:"+l.User.String()+":"+day)
 			if err != nil {
 				return err

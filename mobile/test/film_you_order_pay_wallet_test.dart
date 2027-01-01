@@ -1,7 +1,7 @@
 // A film: a customer pays an order from his wallet, in the chat (Episode 4 of
 // "Taskiem for you", second half; the first, you-order-pay, orders and pays by
 // bank transfer). Tobi opens his chat with Ada's Kitchen from You; her order
-// card offers Pay by transfer and Pay from wallet. He taps Pay from wallet:
+// card offers Pay by transfer and Pay from my wallet. He taps Pay from my wallet:
 // the Confirm page shows what is paid and from where; he taps Pay and types
 // his PIN on the app's own keypad; the receipt says Transfer successful; the
 // order card then shows Paid. Set-up from film_berrybowl_ch2_customer_app_test
@@ -102,7 +102,7 @@ void main() {
 
     film.say('The order card shows ₦10,000 due, with two ways to pay.');
     await film.hold(2.8);
-    film.say('He taps Pay from wallet on the order card.');
+    film.say('He taps Pay from my wallet on the order card.');
     await film.hold(1.2);
     final w = find.bySemanticsLabel(RegExp('^Pay from (my )?wallet'));
     await t.ensureVisible(w.last);

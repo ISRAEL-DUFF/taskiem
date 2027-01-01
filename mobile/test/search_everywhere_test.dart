@@ -19,8 +19,8 @@ import 'package:taskiem/theme/theme.dart';
 import 'looks.dart';
 import 'support.dart';
 
-Map<String, dynamic> _act(String id, String title, String line, {String? shortcut}) => {
-  'id': id, 'title': title, 'line': line, 'icon': 'rider', 'does': 'show', 'opens': 'show', 'shortcut': ?shortcut,
+Map<String, dynamic> _act(String id, String title, String line, {String? shortcut, String? tool}) => {
+  'id': id, 'title': title, 'line': line, 'icon': 'rider', 'does': 'show', 'opens': 'show', 'shortcut': ?shortcut, 'tool': ?tool,
 };
 
 final _catalogue = {
@@ -35,7 +35,10 @@ final _catalogue = {
     },
     {
       'id': 'sales', 'name': 'Sales', 'icon': 'sell', 'color': 'lime',
-      'actions': [_act('sales.today', "Today's sales", 'What came in today')],
+      'actions': [
+        _act('sales.sell', 'Record a sale', 'Items, amount, and how they paid', shortcut: 'sold 3 bags of rice 45,000 cash', tool: 'sell'),
+        _act('sales.today', "Today's sales", 'What came in today'),
+      ],
     },
   ],
 };
@@ -128,6 +131,10 @@ void main() {
     await t.enterText(find.byType(EditableText), 'transac');
     await settle(t);
     expect(find.text('Transactions'), findsOneWidget);
+    // "sell", as the hint says: Record a sale.
+    await t.enterText(find.byType(EditableText), 'sell');
+    await settle(t);
+    expect(find.text('Record a sale'), findsOneWidget);
     // "ada": the invoices from the server, three of nine, and Show more.
     await t.enterText(find.byType(EditableText), 'ada');
     await settle(t);

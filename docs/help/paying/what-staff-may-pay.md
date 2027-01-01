@@ -67,7 +67,7 @@ Do this once. The role can only be made on the web. Anybody who has it can send 
 1. In the menu, under Team, choose **Members & keys**.
 2. Beside **Roles**, press **New role**.
 3. Under **Name**, type a short name in small letters, such as `payer`.
-4. Under **Permissions**, tick **money.pay**. Press **Save**.
+4. Under **Permissions**, tick "Pay people from the business's payments account" (**money.pay**). Press **Save**.
 5. Press **Invite someone**. Under **Email**, type the email that shows under their name on this page.
 6. Under **Roles**, tick your new role. Untick **viewer** if they do not need it. Press **Send the invitation**. No email goes, because they are in already. They keep the roles they had.
 7. Set the role's limit. Until you do, every payment waits for you.
@@ -100,7 +100,7 @@ You cannot do this by typing.
 2. Under **What others may pay**, tap the role.
 3. Type both amounts and tap **Save**.
 
-The phone lists every role, even one that may not pay people. A limit does not let a role pay. Only the role's permission does.
+The phone lists only the roles that may pay people. A limit does not let a role pay. Only the role's permission does.
 
 **In chat**
 
@@ -116,8 +116,8 @@ When you approve, the money goes, and it cannot be called back in Taskiem. Check
 
 **On the web**
 
-1. In the menu, choose **Approvals**. The payment says **Confirm the payment**. The one who asked is named on the card in your chat with Taskiem.
-2. Read **Account name**, **Amount** and **Why**. **limit** means it is over their limit. **first** means your business never paid that account. **changed** means the saved account changed since it was last paid.
+1. In the menu, choose **Approvals**. The payment says **Confirm the payment**, and who asked.
+2. Read **The bank says**, the amount, **What for** and **Why it needs an OK**: it is over their limit, your business never paid that account before, or the saved account changed since it was last paid.
 3. Press **Approve** or **Reject**.
 4. Write a comment if you like, then press **Confirm with your passkey**.
 
@@ -204,6 +204,8 @@ You cannot do this by typing.
 
 Look for the payment's line in your own chat with Taskiem. It says **Waiting for the owner's OK**.
 
+**Check and pay** says before you confirm that it will wait for an owner's OK, and why.
+
 **What happens next:** an owner approves or refuses it. Do not pay the person again while it waits. Your bell tells you how it ended, with the owner's reason if they wrote one.
 
 **To undo it:** you cannot cancel a payment that is waiting. Ask an owner to refuse it.
@@ -241,7 +243,7 @@ A person with two roles gets the larger limit of the two.
 
 ## Messages it sends
 
-- **To the owners, when a payment waits:** a notice, "Approval waiting: Pay one person", and a card in their chat with Taskiem that says who asked.
+- **To the owners, when a payment waits:** a notice such as "Approval waiting: pay Bayo Rice Mills ₦45,000", which says who asked, and a card in their chat with Taskiem.
 - **To the staff member who paid:** a notice in the bell when the payment ends, such as "Refused, not paid: Bayo Rice Mills ₦45,000", with who refused it and why. The line in their own chat with Taskiem changes to **Received** or **Refused: nothing was paid**. If they started the payment by typing on WhatsApp, Telegram or Slack, a message there says how it ended.
 - **To the person being paid:** nothing while it waits, and nothing if it is refused.
 - **When you change a limit, or link, change or unlink an account:** nobody gets a message.
@@ -257,7 +259,7 @@ Messages on WhatsApp, Telegram and Slack, and phone notifications, may not be on
 
 ### I can't see What staff may pay
 
-Only an owner sees it. On the web, if a payment is open beside the list, close it: **What staff may pay** then stands in its place. If you are an owner and the web says "Only owners may pay. To let a role pay, allow it to pay people under Members, then set its limit here.", no role may pay yet.
+Only an owner sees it. On the web, if a payment is open beside the list, close it: **What staff may pay** then stands in its place. If you are an owner and the web says "Only owners may pay. To let a role pay, open Members, press New role, or Edit beside one of your own, and tick "Pay people".", no role may pay yet.
 
 ### Every payment by my staff waits for me
 
@@ -279,7 +281,7 @@ Only an owner sees it. On the web, if a payment is open beside the list, close i
 | "Type amounts in naira, like 50,000 or 50k." or "Type an amount, like 50,000 or 50k." | Type a number only. |
 | "One payment can't be more than a day's total." or "Give a day's total too." | Raise the day's total. |
 | "Only an owner sets what others may pay." | Ask an owner. |
-| "you cannot give a role money.pay, which you do not hold" | Only an owner can make a role that pays. |
+| "you cannot make a role that can do what you may not:" and paying people | Only an owner can make a role that pays. |
 | "Only an owner says where a staff member is paid." | Ask an owner to link the account. |
 | "No bank accounts saved yet." or "The business has no saved bank accounts yet: save theirs under Saved first." | Save the person's account in Saved things, then link it. |
 | "There is no such saved account in the business." | Somebody removed it. Choose another. |

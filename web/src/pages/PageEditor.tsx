@@ -10,6 +10,7 @@ import { saveFile } from "../lib/saveFile";
 import {
   PART_KINDS,
   conditionCount,
+  conditionInNaira,
   pageFileName,
   versionTitle,
   columnOf,
@@ -41,6 +42,7 @@ import {
   readChoices,
   recordMoney,
   missingRoleWords,
+  tablePicked,
   rolesMissing,
   type PageChoices,
   type RecordView,
@@ -56,7 +58,7 @@ import type { Table } from "../lib/tables";
 import { DrawnPageView } from "./Pages";
 import { ActionsForm, PlaceForm, RowStatusForm, StatusForm, TitlePick, ToolSourceForm } from "./PageEditorParts";
 import { BoardForm, ChartForm } from "./PageEditorG4";
-import { LinesMoney, MoneyChoice } from "./PageEditorMoney";
+import { LinesMoney, MoneyChoice, NairaCondition } from "./PageEditorMoney";
 
 // The page editor (pages §10, 5): no technical words on the way. An owner
 // adds parts (a count, a total, a list, a table, a heading; and, pages H5,
@@ -531,7 +533,7 @@ function AddPart({ tables, parts, choices, onClose, onAdd }: { tables: Table[]; 
             <select value={picked?.name ?? ""} onChange={(e) => setTable(e.target.value)}>
               {offered.map((t) => (
                 <option key={t.name} value={t.name}>
-                  {t.title || t.name}
+                  {tablePicked(t, offered)}
                 </option>
               ))}
             </select>
@@ -650,7 +652,7 @@ function PartForm({ part, tables, choices, filters, onChange }: { part: Part; ta
       <select value={part.source?.table ?? ""} onChange={(e) => set({ source: { table: e.target.value } })}>
         {tables.map((x) => (
           <option key={x.name} value={x.name}>
-            {x.title || x.name}
+            {tablePicked(x, tables)}
           </option>
         ))}
       </select>
@@ -881,6 +883,8 @@ function Conditions({ part, table, onChange }: { part: Part; table: Table | unde
                   <option value="true">Yes</option>
                   <option value="false">No</option>
                 </select>
+              ) : conditionInNaira(table, c.column) ? (
+                <NairaCondition key={c.column} label={`Condition ${i + 1}: value`} value={c.value} onChange={(value) => setList(list.map((x, j) => (j === i ? { ...x, value } : x)))} />
               ) : (
                 <input
                   aria-label={`Condition ${i + 1}: value`}

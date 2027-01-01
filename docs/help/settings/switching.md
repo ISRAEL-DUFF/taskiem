@@ -97,19 +97,19 @@ You cannot go to **You** in WhatsApp or Telegram. Those chats work for your busi
 
 ### Open a business that asks for its own sign-in
 
-The list says "Opens with your organisation's sign-in". The company that owns it wants you to come in with your work account.
+The list says "Opens with your company's sign-in". The company that owns it wants you to come in with your work account.
 
 **On the web**
 
 1. In **Switch to**, press the business.
-2. Press **Continue with your organisation's sign-in**, and sign in there.
-3. If Taskiem says "Sign out, then sign in to" the business "with your organisation's email", press **Sign out**. Then press **Sign in with email** and type your work email.
+2. Press **Continue with your company's sign-in**, and sign in there.
+3. If Taskiem says "Sign out, then sign in to" the business "with your company's email", press **Sign out**. Then press **Sign in with email** and type your work email.
 
 To stay where you are, press **Not now**.
 
 **On the phone**
 
-The app cannot open it. It says "Open Taskiem in your browser and sign in with your organisation's email."
+The app cannot open it. It says "Open Taskiem in your browser and sign in with your company's email."
 
 **In chat**
 
@@ -181,9 +181,9 @@ Nothing is sent when you switch. In chat, Taskiem answers "You are now working i
 | A business is not in the list | You used another phone number or email, or somebody took you off. Sign in the way you did before, or ask the owner. If you started it in WhatsApp or Telegram, send `sign in` there and open the link. |
 | "you are not in that business" | You were removed since the list was loaded. Ask the owner. |
 | "This browser cannot use passkeys. Open Taskiem on a device with your passkey." | Use the phone or computer where you made the passkey. |
-| "you signed in with your organisation's single sign-on: sign in to that business instead" | The company's sign-in opens only its own business. Sign out, and sign in with your phone number, email or passkey. |
+| "you signed in with your company's single sign-on: sign in to that business instead" | The company's sign-in opens only its own business. Sign out, and sign in with your phone number, email or passkey. |
 | "this session has ended: sign in again" | Sign in again. |
-| "Which organisation? Yours are:" in chat | The name you typed is not one of yours, or fits more than one. Send `switch` and the whole name. |
+| "Which business? Yours are:" in chat | The name you typed is not one of yours, or fits more than one. Tap the right one, or send `switch` and the whole name. |
 | "1 recording has not been sent" when you switch | A voice recording waits. In the app it stays with that business and goes when you open it again. In some browsers it is lost if you switch now. The question says which. |
 | You sold or typed something in the wrong business | Undo it there, then do it in the right one. The page about that work tells you how. |
 

@@ -745,14 +745,16 @@ type purchase struct {
 	// told of its money going back.
 	PayBy        *time.Time
 	RefundStatus string
+	// DealUntil is when the last price of a deal lapses.
+	DealUntil *time.Time
 }
 
 func purchaseTx(ctx context.Context, tx pgx.Tx, id uuid.UUID) (purchase, error) {
 	var p purchase
 	var change, short []byte
 	err := tx.QueryRow(ctx, `SELECT id, reference, link_id, total_kobo, note, status, COALESCE(seller_status, ''), change, delivered_at, cancel_asked_at,
-		short_at, short_agreed_at, short, invoiced_at, offer, pay_by, COALESCE(refund_status, '') FROM purchase_orders WHERE id = $1 FOR UPDATE`, id).Scan(&p.ID, &p.Reference, &p.Link, &p.Total, &p.Note, &p.Status,
-		&p.SellerStatus, &change, &p.DeliveredAt, &p.CancelAskedAt, &p.ShortAt, &p.ShortAgreedAt, &short, &p.InvoicedAt, &p.Offer, &p.PayBy, &p.RefundStatus)
+		short_at, short_agreed_at, short, invoiced_at, offer, pay_by, COALESCE(refund_status, ''), deal_until FROM purchase_orders WHERE id = $1 FOR UPDATE`, id).Scan(&p.ID, &p.Reference, &p.Link, &p.Total, &p.Note, &p.Status,
+		&p.SellerStatus, &change, &p.DeliveredAt, &p.CancelAskedAt, &p.ShortAt, &p.ShortAgreedAt, &short, &p.InvoicedAt, &p.Offer, &p.PayBy, &p.RefundStatus, &p.DealUntil)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return p, fmt.Errorf("%w: no such purchase order", ErrNotFound)
 	}
@@ -1165,6 +1167,12 @@ func DecideTx(ctx context.Context, tx pgx.Tx, seller uuid.UUID, ref, step string
 		_, err := tx.Exec(ctx, `UPDATE link_orders SET seller_note = $2, updated_at = now() WHERE order_id = $1`, o.ID, in.Note)
 		return err
 	}
+	// The end of an order says the reason given with it, or none: never the
+	// word that came with an earlier step.
+	ownNote := func() error {
+		_, err := tx.Exec(ctx, `UPDATE link_orders SET seller_note = NULLIF($2, ''), updated_at = now() WHERE order_id = $1`, o.ID, in.Note)
+		return err
+	}
 	decide := ""
 	switch step {
 	case StepAccept:
@@ -1211,7 +1219,7 @@ func DecideTx(ctx context.Context, tx pgx.Tx, seller uuid.UUID, ref, step string
 		default:
 			return refuse()
 		}
-		if err := note(); err != nil {
+		if err := ownNote(); err != nil {
 			return o, "", err
 		}
 		decide = DecideDecline
@@ -1318,7 +1326,7 @@ func DecideTx(ctx context.Context, tx pgx.Tx, seller uuid.UUID, ref, step string
 		case !live(o.Status) && o.Status != OrderProposed && o.Status != OrderToPay:
 			return refuse()
 		}
-		if err := note(); err != nil {
+		if err := ownNote(); err != nil {
 			return o, "", err
 		}
 		decide = DecideCancel
@@ -1776,6 +1784,10 @@ func AcceptChangeTx(ctx context.Context, tx pgx.Tx, buyer, id uuid.UUID, by Acto
 	}
 	if p.Link == nil || p.SellerStatus != OrderChanged || p.Change == nil {
 		return nil, fmt.Errorf("%w: %s has no change to accept", ErrState, p.Reference)
+	}
+	if p.Offer && p.DealUntil != nil && time.Now().After(*p.DealUntil) {
+		// Their price stands OfferFor, as ours did (lapsed).
+		return nil, fmt.Errorf("%w: their price on %s has lapsed; ask them to send it again, or cancel the order", ErrState, p.Reference)
 	}
 	if p.Status != "sent" && p.Status != "confirmed" {
 		return nil, fmt.Errorf("%w: %s is %s", ErrState, p.Reference, p.Status)

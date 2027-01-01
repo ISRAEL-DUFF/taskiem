@@ -4,6 +4,8 @@
 // where to pick up and where it goes, who it is for, the fee, the next step,
 // Delivered with a photo when the business asks for proof.
 
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 
 import '../app/auth.dart';
@@ -285,7 +287,27 @@ class _DeliveryViewState extends State<DeliveryView> {
   String? _error;
   PickedFile? _photo;
 
-  Map<String, dynamic> get _o => widget.order;
+  /// The delivery's own read: the cash still to take at the door is only
+  /// there, so an unpaid one offers Cash received and never Delivered.
+  Map<String, dynamic>? _full;
+
+  @override
+  void initState() {
+    super.initState();
+    if (_o['status'] == 'arrived' && _d['cash_kobo'] == null) unawaited(_read());
+  }
+
+  Future<void> _read() async {
+    try {
+      final r = await widget.auth.transport.send('GET', '/v1/trade-orders/${Uri.encodeComponent(_str(_o['id']))}');
+      final o = r is Map ? r['order'] : null;
+      if (mounted && o is Map && o['delivery'] is Map) setState(() => _full = o.cast<String, dynamic>());
+    } on Object {
+      // As the list had it: the server still asks for the money first.
+    }
+  }
+
+  Map<String, dynamic> get _o => _full ?? widget.order;
   Map<String, dynamic> get _d => (_o['delivery'] as Map).cast<String, dynamic>();
   String get _ref => _str(_o['order_reference']);
 

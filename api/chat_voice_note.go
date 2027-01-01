@@ -213,6 +213,74 @@ func (s *Server) keepChatVoice(ctx context.Context, c *chat, data []byte, dur ti
 	}
 }
 
+// chatVoiceNote keeps a voice note in a business's Taskiem chat that asks to
+// be kept ("note the plate supplier comes on Saturday") as a note, as the
+// microphone keeps the same words: a command of its own, read as the
+// person's, its seconds counted by the chat already. false when the words
+// ask no such thing, or voice is off for the business.
+func (s *Server) chatVoiceNote(ctx context.Context, c *chat, words string) (string, bool, error) {
+	if c.ch == nil || c.ch.Name() != "web" || c.p == nil || c.p.UserID == uuid.Nil || c.tenant.Kind == "personal" ||
+		!voiceNoteLead.MatchString(words) || voiceNoteBare.MatchString(words) || strings.Contains(words, voicePinHidden) {
+		return "", false, nil
+	}
+	j := voiceJob{id: uuid.Must(uuid.NewV7()), tenant: c.tenant.ID, user: c.p.UserID, saidAt: time.Now(), words: words, state: "heard", claim: uuid.New(), ownApp: c.ownApp}
+	on := false
+	err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{j.tenant}, func(tx pgx.Tx) error {
+		set, err := voiceSettingsTx(ctx, tx, j.tenant)
+		if on = set.On; err != nil || !on {
+			return err
+		}
+		sealed, err := s.Store.PII.SealTx(ctx, tx, j.tenant, "other", words)
+		if err != nil {
+			return err
+		}
+		_, err = tx.Exec(ctx, `INSERT INTO voice_commands (id, tenant_id, user_id, channel, said_where, said_at, state, claimed_at, words, claim, own_app)
+			VALUES ($1, $2, $3, 'web', 'chat', $4, 'heard', now(), $5, $6, $7)`, j.id, j.tenant, j.user, j.saidAt, sealed, j.claim, j.ownApp)
+		return err
+	})
+	if err != nil || !on {
+		return "", false, err
+	}
+	s.voiceReadWords(ctx, j)
+	v, err := s.voiceLoad(ctx, j.tenant, j.id)
+	if err != nil {
+		return "", false, err
+	}
+	line := voiceOr(v.Line, "Kept as a note")
+	if v.State == "note" {
+		line += "\nIt is in Voice, under Notes."
+	}
+	return line, true, nil
+}
+
+// dropChatVoice deletes the recording just kept on a voice note, with a PIN
+// or a code said in it; the note stays, saying how long it was.
+func (s *Server) dropChatVoice(ctx context.Context, c *chat) {
+	if c.ch == nil || c.ch.Name() != "web" || c.heardID == uuid.Nil || c.p == nil {
+		return
+	}
+	ctx = context.WithoutCancel(ctx)
+	var path *string
+	var seconds *int
+	err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{c.tenant.ID}, func(tx pgx.Tx) error {
+		if err := tx.QueryRow(ctx, `SELECT voice_path, voice_seconds FROM chat_history WHERE tenant_id = $1 AND id = $2 FOR UPDATE`, c.tenant.ID, c.heardID).Scan(&path, &seconds); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, `UPDATE chat_history SET voice_path = NULL, voice_type = NULL, voice_until = NULL WHERE tenant_id = $1 AND id = $2`, c.tenant.ID, c.heardID)
+		return err
+	})
+	if err == nil && path != nil && s.Media != nil {
+		err = s.Media.Delete(ctx, c.tenant.ID, media.PrivateBucket, []string{*path})
+	}
+	if err != nil {
+		s.Logger.Warn("chat: deleting a voice note with a code said in it", "err", err)
+		return
+	}
+	if live := liveOf(ctx); live != nil && seconds != nil {
+		live.setVoice(c.heardID, &TaskiemVoice{Seconds: *seconds})
+	}
+}
+
 // taskiemRecording is GET /v1/taskiem-chat/{id}/recording: the person's
 // own voice note's recording, to play; 410 once it is no longer kept.
 func (s *Server) taskiemRecording(w http.ResponseWriter, r *http.Request) {

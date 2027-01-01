@@ -467,6 +467,15 @@ func (e toolInputError) Error() string {
 	return "the values do not fit the tool's form: " + strings.Join(e, "; ")
 }
 
+// problemsSaid is problemWords for a version read from its stored
+// definition; the schema's own words when that cannot be read.
+func (s *Server) problemsSaid(wf uuid.UUID, version int, def []byte, probs []string) []string {
+	if d, err := s.definitionFor(wf, version, def); err == nil {
+		return problemWords(d, probs)
+	}
+	return probs
+}
+
 // problemWords are the values that do not fit a tool's form (the schema's
 // own words: "/: missing property 'ref'") as whoever filled it in reads
 // them: "Order number is missing", by the name the form shows.

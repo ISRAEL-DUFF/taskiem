@@ -54,13 +54,13 @@ There are two lists. **The business's** saved things are seen by everyone in the
 - **Phone:** go to your own side, **You**. Tap the three dots, then **Settings**, then **Saved things**.
 - **Chat:** type its name to Taskiem, like `@mum`.
 
-On the web, a cashier and a shift manager do not have **Secrets & settings** in the menu. They reach the page by typing `saved things` to Taskiem and choosing **Your saved things**.
+On the web, a cashier and a shift manager do not have **Secrets & settings** in the menu. They have **Saved accounts** there in its place.
 
 ## Who can use it
 
 **To see the business's saved things:** everyone in the business: owner, admin, shift manager, cashier, operator, builder, approver, auditor and viewer. Account numbers, phones and emails show only their last digits or are partly hidden in the list.
 
-**To add, change, remove, or show a number in full:** owners and admins only. The business can also make a role of its own that may manage saved things. Others see "The business's owners and admins add and change them." and have no buttons to change them. On the phone, only a photo or document opens for them. To read a saved text or a full address, they type its name to Taskiem, like `@price-list`.
+**To add, change, remove, or show a number in full:** owners and admins only. The business can also make a role of its own that may manage saved things. Others see "The business's owners and admins add and change them." and have no buttons to change them. They can open a thing and read a saved text or a full address. A phone or an email shows only partly.
 
 **Your own saved things:** anybody with a Taskiem account. You alone see, change and remove them. You do not need a business.
 
@@ -212,7 +212,7 @@ On WhatsApp or Telegram there is no card. Type `save francis: GTBank 0123456789`
 
 **In chat**
 
-You cannot save one as a provider's number by typing. If you type `save shop: Ikeja Electric 45012345678`, Taskiem keeps it as a plain text. Use the web or the phone.
+Type `save` with its name, the provider and the number, such as `save shop: Ikeja Electric 45012345678`.
 
 **What happens next:** it is under **Bills** on the Saved page. Everyone in the business sees a business's number in full.
 
@@ -270,16 +270,16 @@ If you talk to Taskiem on WhatsApp or Telegram, reply to a message that came fro
 
 1. Open **Saved**. When you have more than one kind, press **Accounts**, **People**, **Places**, **Texts**, **Bills** or **Files** to see one kind only.
 2. For a photo or document, press **Open**.
-3. To see everything about the rest, an owner or admin presses **Change**, and then **Cancel** after reading.
+3. For the rest, press **Show all**. You see each detail, with **Copy** beside it. **Show less** closes it.
 
-The page has no box to search. To look by name, type `@` and the first letters in a chat.
+When there are more than three things, a box at the top finds one by its name.
 
 **On the phone**
 
 1. Open **Saved**. Type in **Find by name**, or tap a kind on top.
 2. Tap it. You see each detail, with **Copy** beside the ones you may need to paste.
 
-Staff who cannot change saved things see the list but can only open photos and documents.
+Staff who cannot change saved things can open and read them, with phones and emails partly hidden.
 
 **In chat**
 
@@ -357,7 +357,7 @@ You cannot change one by typing. Use the web or the phone.
 
 ### Remove a saved thing
 
-Its details are deleted for good. Any reminders set on it are deleted too.
+Its details are deleted for good. Any reminders set on it are deleted too, everybody's. Taskiem says how many before you agree.
 
 **On the web**
 
@@ -542,7 +542,7 @@ An automation of yours can send a link to a saved file in a message. The link wo
 | "did not check the name just now; it is checked again later." | It is saved. Open **Saved** later. |
 | "Add a passkey first: changing a saved account, or seeing its number in full, needs one." | On the web, add a passkey on your **Account** page, then try again. |
 | "That passkey did not confirm this. Try again." | Try again with the same fingerprint, face or lock you added. |
-| "Someone changed this account just now. Open it again to see it, then make your change." | Close it, open it again and make your change. |
+| "Someone changed it just now. Open it again to see it, then make your change." | Close it, open it again and make your change. |
 | "Give the place its street and number.", "Write the text.", "Give the provider's name, like Ikeja Electric or DSTV." | Fill in what is missing. |
 | "A birthday is a day, like 1970-03-21." | Choose a real day that is not in the future. |
 | "This file is larger than 25 MB." | Use a smaller file. A photo can be up to 10 MB. |
@@ -570,7 +570,6 @@ An automation of yours can send a link to a saved file in a message. The link wo
 - It does not give you your saved things back as a file or a spreadsheet.
 - You keep up to 500 things of your own. A business keeps up to 2,000, or more on some plans.
 - Your saved files take up to 100 MB in all, and a business's up to 500 MB.
-- The web has no search box and no **Copy** on the Saved page. The phone has both.
 
 ## Questions people ask
 

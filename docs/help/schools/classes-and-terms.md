@@ -150,7 +150,25 @@ Add the session first.
 
 **What happens next:** the term is under its session, and is not started. You can set its fees now, before it starts. The third term is marked as the end of the session.
 
-**To undo it:** no page removes a term. You can change its name and dates.
+**To undo it:** remove the term, as below, before it starts.
+
+### Remove a term you added by mistake
+
+You can do this only while the term is not started.
+
+**On the web**
+
+1. In the menu, open **Schools**, then **Classes and terms**.
+2. Beside the term, press **Remove**. Read the question, and press **Remove it**.
+
+**On the phone**
+
+1. Open the **School** tab, then **Classes, terms and fees**, and tap the term.
+2. Tap **Change**, then **Remove the term**, then **Remove**.
+
+**What happens next:** the term is gone, with the fees you set for it. No student was in it, so nothing else changes.
+
+**To undo it:** add the term again, and set its fees again.
 
 ### Start a term
 
@@ -275,7 +293,7 @@ None. Adding classes and terms, and starting a term, tells nobody. Parents hear 
 ## What it does not do
 
 - It does not remove a class that a student was ever in.
-- It does not remove a session or a term.
+- It does not remove a session, or a term that has started.
 - It does not start or end a term by itself.
 - It does not send invoices when a term starts.
 - It does not move children to the next class. **Promotion** does that.

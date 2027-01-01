@@ -179,6 +179,9 @@ func TestSlackInviteAndAskToJoin(t *testing.T) {
 	if len(offer) != 1 || !strings.Contains(offer[0]["text"].(string), "invited you to work with Acme Foods") {
 		t.Fatalf("offer: %v", offer)
 	}
+	if v := w.scalar(t, `SELECT channel || '|' || name FROM chat_invites WHERE channel = 'slack'`); v != "slack|Ben Eze" {
+		t.Fatalf("waiting: %v", v)
+	}
 	join := buttons(offer[0])[0]
 	w.click(t, "U0BEN", "taskiem.reply.0", join, slackSecret)
 	terms := w.fake.to("U0BEN")

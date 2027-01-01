@@ -113,7 +113,7 @@ class _StatementPageState extends State<_StatementPageOpen> with Polling {
       children: [
         if (_error != null) TkErrorBox(_error!),
         if (st == null && _error == null) const TkSkeleton(rows: 3, label: 'Loading the statement…'),
-        if (st != null && theyOwe == null && weOwe == null) TkEmpty(icon: 'invoices', title: 'Nothing is open between you and $business.'),
+        if (st != null && theyOwe == null && weOwe == null) TkEmpty(icon: 'invoices', title: 'Nothing is open between you and ${business.replaceFirst(RegExp(r'\.$'), '')}.'),
         // The page's one figure on top: what they owe, or what you owe when
         // nothing is open from them; the other side as rows.
         if (theyOwe != null) ..._side(theyOwe, 'They owe you', 'Your invoices to them', 'invoice', top: true),
@@ -176,13 +176,19 @@ class _StatementPageState extends State<_StatementPageOpen> with Polling {
     // The page's one figure is on the green; the credit is two figures side
     // by side; the other side's total at the end of its heading. A side with
     // nothing open is one quiet line.
-    if (_quiet(side)) return [TkQuiet(kind == 'invoice' ? 'Nothing open from you to them.' : 'Nothing open from them to you.')];
     final credit = f.limit == null
         ? null
         : TkTwoFigures([
             (words: 'Credit limit', figure: naira(f.limit!), line: '', late: false),
             (words: 'Left to use', figure: naira(f.left == null || f.over ? 0 : f.left!), line: f.over ? 'Over the limit' : '', late: true),
           ]);
+    if (_quiet(side)) {
+      // The credit is still said, so a buyer who has paid it all sees its limit.
+      return [
+        if (credit != null) TkSection(title: kind == 'invoice' ? 'Their credit with you' : 'Your credit with them', lead: Padding(padding: const EdgeInsets.only(top: 4), child: credit)),
+        TkQuiet(kind == 'invoice' ? 'Nothing open from you to them.' : 'Nothing open from them to you.'),
+      ];
+    }
     final how = [f.terms, f.oldest].where((s) => s.isNotEmpty).join(' · ');
     return [
       if (top && credit != null) TkSection(title: 'Credit', lead: Padding(padding: const EdgeInsets.only(top: 4), child: credit)),

@@ -86,9 +86,9 @@ Count the money first. This cannot be undone.
 
 1. On **Agents**, press **Money** beside the rider.
 2. Type the amount in **Cash they handed in (₦)**.
-3. Press **Record cash**.
+3. Press **Record cash**. It asks "Record that Musa Bello handed in ₦11,000 in cash? It cannot be undone here." Agree if it is right.
 
-You can also do it on **Pay riders**: press **Record cash handed in**, check the amount, and press **Record it**.
+You can also do it on **Pay riders**: press **Record cash handed in**, check the amount, and press **Record it**. It asks once more.
 
 **On the phone**
 
@@ -112,7 +112,7 @@ If the rider writes the order number in the transfer, such as "cash for TK-A1B2C
 
 1. On **Agents**, press **Money** beside the rider.
 2. Under **Did they send one of these?**, look for their transfer. **Just what they owe** shows when the amount is the same.
-3. Be sure it is from this rider and not from a customer. Then press **Count this transfer**.
+3. Be sure it is from this rider and not from a customer. Then press **Count this transfer**, and agree when it asks.
 
 **On the phone**
 

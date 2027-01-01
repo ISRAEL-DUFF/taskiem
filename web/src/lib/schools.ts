@@ -467,6 +467,44 @@ export function studentsPath(f: StudentFilter): string {
   return `/v1/schools/students?${q.toString()}`;
 }
 
+/** Nobody found: a name searched while names are hidden finds nothing, and says so. */
+export function noStudentsWords(q: string, mayReveal: boolean, revealed: boolean): string {
+  if (!q.trim() || revealed) return "No students match.";
+  return mayReveal
+    ? "No admission number matches. Tick Show names to search by name too."
+    : "No admission number matches. Names are hidden from you, so a name finds nobody: ask an owner for the child's admission number.";
+}
+
+/** What is typed to correct a student: only what changed is sent. */
+export interface CorrectForm {
+  name: string;
+  admission_number: string;
+  date_of_birth: string;
+}
+
+/** The correction as filled in to start: a hidden name or date of birth starts empty, and left empty stays as it is. */
+export const correctForm = (s: { name: string; admission_number: string; date_of_birth?: string }, revealed: boolean): CorrectForm => ({
+  name: revealed ? s.name : "",
+  admission_number: s.admission_number,
+  date_of_birth: revealed ? (s.date_of_birth ?? "") : "",
+});
+
+export function correctProblem(f: CorrectForm, start: CorrectForm): string | null {
+  if (start.name && !f.name.trim()) return "Give the student's name.";
+  if (!ADMISSION.test(f.admission_number.trim())) return "An admission number has letters, digits and / _ . or -, such as GCA/2026/014.";
+  if (f.date_of_birth && !DATE.test(f.date_of_birth)) return "Give the date of birth as a date.";
+  return Object.keys(correctRequest(f, start)).length === 0 ? "Change something first." : null;
+}
+
+/** What PATCH /v1/schools/students/{id} is sent: only what changed. */
+export function correctRequest(f: CorrectForm, start: CorrectForm): Partial<CorrectForm> {
+  const out: Partial<CorrectForm> = {};
+  if (f.name.trim() && f.name.trim() !== start.name) out.name = f.name.trim();
+  if (f.admission_number.trim() !== start.admission_number) out.admission_number = f.admission_number.trim();
+  if (f.date_of_birth !== start.date_of_birth) out.date_of_birth = f.date_of_birth;
+  return out;
+}
+
 /** A student's page: by id. */
 export function studentPath(id: string, reveal = false): string {
   return `/v1/schools/students/${encodeURIComponent(id)}${reveal ? "?reveal=true" : ""}`;

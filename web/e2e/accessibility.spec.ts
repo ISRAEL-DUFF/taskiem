@@ -684,12 +684,12 @@ for (const scheme of ["light", "dark"] as const)
           }),
         ),
       );
-      // A server with no push keys: "We'll text you when they answer."
+      // A server with no push keys: "We may text you…"
       await page.route("**/v1/me/push/key", (r) => r.fulfill(json({ error: "not found" }, 404)));
       await page.goto("/you/chats/c1");
       await expect(page.getByTestId("offers-question")).toBeVisible();
       await expect(page.getByTestId("transfer-warning")).toBeVisible();
-      await expect(page.getByTestId("tell-me-line")).toHaveText("We'll text you when they answer.");
+      await expect(page.getByTestId("tell-me-line")).toHaveText("We may text you when someone there answers, at most once an hour.");
       await expect(page.getByTestId("person-trust")).toHaveText("Phone checked · Business checked · Payments through Taskiem · Trading 1 year");
       await expect(page.getByTestId("person-whatsapp-here")).toBeVisible();
       await expect(page.getByTestId("person-on-whatsapp")).toHaveCount(2);
@@ -1220,6 +1220,7 @@ for (const scheme of ["light", "dark"] as const)
       );
       await page.route("**/v1/me/groups/invites", (r) => r.fulfill(json({ invites: [{ group_id: "g9", name: "Church choir", photo: null, invited_by: "p2", by: "Bola Ade", at: now }] })));
       await page.route("**/v1/me/people/requests", (r) => r.fulfill(json({ requests: [] })));
+      await page.route("**/v1/me/people/blocked", (r) => r.fulfill(json({ people: [{ chat_id: "c3", person_id: "p3", name: "Chidi Eze", at: now }] })));
       await page.route(/\/v1\/me\/people(\?|$)/, (r) => r.fulfill(json({ chats: [], unread: 0, requests: 0 })));
       await page.route(/\/v1\/me\/groups(\?|$)/, (r) => r.fulfill(json({ groups: [group()], unread: 1, invites: 1, more: false })));
       await page.route("**/v1/me/contacts", (r) => r.fulfill(json({ contacts: [{ ...card("p2", "Bola Ade"), source: "number", added_at: now }, { ...card("p3", "Chidi Eze"), source: "link", added_at: now }] })));

@@ -287,6 +287,11 @@ func (s *Server) tellLinkEdit(ctx context.Context, to, link uuid.UUID, m links.M
 		var copies []phoneCopy
 		var from string
 		err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{to}, func(tx pgx.Tx) error {
+			// The bell's item of the message says the new words, and rings no more.
+			if _, err := tx.Exec(ctx, `UPDATE notifications SET body = left($3, 1000) WHERE tenant_id = $1 AND group_key = $2`,
+				to, "msg:"+m.PairID.String(), bellText(whatsapp.SafeText(linkMessageLine(lang.EN, m, true)))); err != nil {
+				return err
+			}
 			rows, err := tx.Query(ctx, `SELECT channel, address_hash, message_id FROM link_chat_sent WHERE tenant_id = $1 AND link_id = $2 AND pair_id = $3`, to, link, m.PairID)
 			if err != nil {
 				return err

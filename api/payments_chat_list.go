@@ -163,6 +163,11 @@ func (s *Server) waPayPasted(ctx context.Context, c *chat, what string, lines []
 		}
 		for j, bl := range read {
 			i := accountLines[j]
+			// What the line itself says it is for, else what the list does.
+			purpose, purposeNote := purpose, purposeNote
+			if bl.Purpose != "" {
+				purpose, purposeNote = bl.Purpose, bl.PurposeNote
+			}
 			switch {
 			case bl.Problem != "":
 				entries[i].problem = bl.Problem

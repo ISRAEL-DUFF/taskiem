@@ -16,6 +16,7 @@ import {
   MISSED_EXAM,
   TIES,
   addAssessment,
+  moveUp,
   assessmentsTotal,
   examWords,
   fromLastWords,
@@ -142,6 +143,11 @@ function SetupCard({ manage }: { manage: boolean }) {
               <li key={i} data-testid="assessment">
                 <input aria-label={`Assessment ${i + 1} name`} value={a.name} onChange={(e) => setAssessment(i, { name: e.target.value })} placeholder="CA1" />
                 <input aria-label={`${a.name || `Assessment ${i + 1}`} most marks`} value={a.max} inputMode="numeric" onChange={(e) => setAssessment(i, { max: e.target.value })} className="num" />
+                {i > 0 && (
+                  <button type="button" className="small" onClick={() => set({ assessments: moveUp(form.assessments, i) })}>
+                    Move up<span className="sr-only"> {a.name}</span>
+                  </button>
+                )}
                 {form.assessments.length > 1 && (
                   <button type="button" className="small" onClick={() => set({ assessments: form.assessments.filter((_, j) => j !== i) })}>
                     Remove<span className="sr-only"> {a.name}</span>

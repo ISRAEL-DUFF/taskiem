@@ -231,7 +231,7 @@ Two settings for the whole business count here too. An owner or admin turns voic
 
 ## Messages it sends
 
-When a reading brings in the last scores the class was waiting for, each person who may approve results gets a notice in the bell: "JSS 2's results are ready to check". Nobody else is told. Families get nothing.
+When a reading brings in the last scores the class was waiting for, each person who may approve results gets a notice in the bell: "JSS 2's results are ready to check". Nobody else is told. If you undo a reading and the class is not ready any more, they are told that too. Families get nothing.
 
 ## If something goes wrong
 

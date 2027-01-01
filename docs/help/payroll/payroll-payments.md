@@ -117,7 +117,7 @@ Type `payroll`. If the wallet is short, the card says so, after the payroll is l
 
 **What happens next:** if a locked payroll says **Waiting for money**, Payrolla pays as soon as the money is in. You do not press anything.
 
-If you have more than one payroll to pay, add them together yourself. Each payroll's page looks only at that payroll.
+If other payrolls are approved or locked and pay on or before the same day, they are counted too. It then says what they need together.
 
 **To undo it:** money in your Payrolla wallet is taken out in Payrolla, by its own rules.
 
@@ -188,13 +188,15 @@ A **Returned** payment went out, and the person's bank sent it back. **Pay the f
 2. Ask the person to check their account. If it is wrong, change it on **Team**, so that next month's pay goes through.
 3. Ask Payrolla where the money is now, and how to pay the person.
 
+**Payment** says the same: "The bank sent 1 payment back, and Taskiem can't send it again."
+
 **On the phone**
 
-Open the payroll and look under **Not paid** for **Returned**. Then do the same.
+Open the payroll. A note says that the bank sent a payment back. Look under **Not paid** for **Returned**. Then do the same.
 
 **In chat**
 
-The message names the person, with "returned by the bank". There is no button for it.
+The message names the person, with "Sent back by the bank", and says what to do. There is no button for it.
 
 **What happens next:** the payroll keeps saying **Partly paid**.
 
@@ -213,10 +215,12 @@ Taskiem sends these to the Taskiem chat, and to one chat app the person linked: 
 | Such as "December 2026 payroll pays on 31 Dec, in 3 days. Your Payrolla wallet has ₦100,000; it needs ₦307,050: short by ₦207,050. Add money before then." | In the morning, from 7am, 3 days before pay day, if the money is short |
 | The same, with "pays tomorrow" and "Add money today." | The morning before pay day, if the money is still short |
 | Such as "December 2026 payroll is waiting for money: short by ₦207,050." | Payrolla tried to pay and the money was not there. Once for a payroll |
+| Such as "December 2026 payroll pays on 31 Dec, but it is still waiting for approval. Nobody is paid until it is approved and locked." | In the morning, 3 days before pay day and again 1 day before, if nobody approved it |
+| Such as "December 2026 payroll pays on 31 Dec. It is approved, but not locked. Nobody is paid until it is locked." | On the same two mornings, if it is approved but not locked |
 | "December 2026 payroll is paid: all 3 people." | Everybody was paid |
-| Such as "December 2026 payroll: paid 2 of 3 people. 1 not paid: Musa Ali (account closed)." | Payrolla finished, and somebody was not paid |
+| Such as "December 2026 payroll: paid 2 of 3 people. 1 not paid: Musa Ali (account closed)." | Payrolla finished, and somebody was not paid. If nobody at all was paid, it comes on pay day or a morning after it |
 
-The two morning messages come only for a payroll that is approved or locked, and only when Payrolla is connected by signing in. They count every such payroll that pays on or before that day, together.
+The morning messages come only when Payrolla is connected by signing in. Those about money are for a payroll that is approved or locked, and count every such payroll that pays on or before that day, together.
 
 The person who was not paid is not told by these messages. Tell them yourself. These messages have no switch of their own.
 
@@ -229,7 +233,7 @@ The person who was not paid is not told by these messages. Tell them yourself. T
 | **Not paid**, "Account closed" | The bank refused the account | Give the person a new account, have it approved, then **Pay the failed ones again** |
 | **Returned** | The bank sent the money back | Ask Payrolla. It cannot be sent again from Taskiem |
 | A person says no money came, but it says **Paid** | Payrolla says the payment went | Ask them to check with their bank, and the account on **Team**. Then ask Payrolla |
-| It is pay day and nobody is paid | The payroll may not be locked, or the money is short | Read its step. **Approved** must still be locked. See Approve a payroll (`payroll/approve-payroll`) |
+| It is pay day and nobody is paid | The payroll may not be locked, or the money is short. Taskiem warned of both 3 days and 1 day before | Read its step. **Approved** must still be locked. See Approve a payroll (`payroll/approve-payroll`) |
 | "In Payrolla you can't send payments. Ask the owner." | You are not an Owner in Payrolla | Ask somebody who is |
 | No **Pay now** button | The payroll is not locked, or is being paid already, or you may not send payments | Read the step at the top |
 | "There is no locked payroll waiting for its pay day." (chat) | No payroll can be paid early now | Type `payroll` to see where it is |

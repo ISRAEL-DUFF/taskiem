@@ -30,7 +30,7 @@ export function SignInLink() {
       {good === false ? (
         <>
           <p className="error">
-            This link has been used or has expired. Send *sign in* to Taskiem in
+            This link has been used or has expired. Send <strong>sign in</strong> to Taskiem in
             your chat for a new one.
           </p>
           <p>

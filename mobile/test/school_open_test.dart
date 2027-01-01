@@ -167,6 +167,8 @@ void main() {
     await t.drag(find.byType(Scrollable).first, const Offset(0, 2000));
     await settle(t);
     await sheet(find.bySemanticsLabel('More for Amaka Obi'), 'school-more');
+    await tap(t, find.bySemanticsLabel('More for Amaka Obi'));
+    await sheet(find.text('Correct the details'), 'school-correct-student');
     expect(sent.where((s) => s.path != '/v1/schools/accounts/issue'), isEmpty, reason: 'looking sends nothing');
   });
 
@@ -310,7 +312,7 @@ void main() {
   testWidgets('the day’s close: what does not reconcile, each thing to fix, how the rest was matched', (t) async {
     await open(t, (c) => CloseDayPage(auth: c.auth, day: '2026-11-16'), height: 1200);
     await looks(t, 'school-close');
-    expect(find.text('Close yesterday again'), findsOneWidget);
+    expect(find.text('Close yesterday now'), findsOneWidget);
     await expectPressable(t);
   });
 

@@ -62,3 +62,49 @@ export function plainInput(uses: string, schema: JSONSchema | undefined): JSONSc
   );
   return { ...schema, properties } as JSONSchema;
 }
+
+/** A service's own name for something, as words: "transfer.failed" is
+ * "Transfer failed", "SUCCESSFUL_REFUND" is "Successful refund". */
+export const codeWords = (code: string): string => {
+  const w = code
+    .replace(/^V\d+_/, "")
+    .replace(/[._-]+/g, " ")
+    .replace(/([a-z])([A-Z])/g, (_, a: string, b: string) => `${a} ${b.toLowerCase()}`)
+    .replace(/\b[A-Z]{4,}\b/g, (x) => x.toLowerCase())
+    .trim();
+  return w.charAt(0).toUpperCase() + w.slice(1);
+};
+
+/** What a payment or books step gives back, as a later step's list names it. */
+const GIVES: Record<string, string> = {
+  payout_id: "the payment's own number, for a step that looks it up",
+  payment_id: "the payment's own number, for a step that looks it up",
+  batch_id: "the group of payments' own number, for a step that looks it up",
+  refund_id: "the refund's own number",
+  customer_id: "the customer in the books",
+  invoice_id: "the invoice in the books",
+  sale_id: "the sale in the books",
+  expense_id: "the expense in the books",
+  bill_id: "the bill in the books",
+  status: "how it stands",
+  reason: "why it did not go",
+  created: "whether it was added now",
+  fee_kobo: "the service's charge",
+  amount_kobo: "the amount",
+  settled_kobo: "what reached you",
+  available_kobo: "what is there to spend",
+  total_kobo: "the total",
+  outstanding_kobo: "what is still owed",
+  payment_url: "the page to pay on",
+  expires_at: "when it stops taking payments",
+  paid_at: "when it was paid",
+  settled_at: "when it reached your bank",
+  current_product: "the plan they have now",
+  truncated: "whether the list was cut short",
+};
+
+/** A payment or books step's output with each value named in plain words. */
+export function plainOutput(schema: JSONSchema | undefined): JSONSchema | undefined {
+  if (!schema?.properties) return schema;
+  return { ...schema, properties: Object.fromEntries(Object.entries(schema.properties).map(([k, v]) => [k, GIVES[k] && !v.title ? { ...v, title: GIVES[k] } : v])) };
+}

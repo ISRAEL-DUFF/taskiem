@@ -29,6 +29,8 @@ export interface Agent {
   days_left?: ItemDays[];
   /** What was lost against them in the last 30 days; absent with nothing. */
   lost?: RiderLost;
+  /** No longer one of the riders, and listed until their stock and cash are settled. */
+  retired?: boolean;
 }
 
 export interface AgentStatement {
@@ -179,7 +181,17 @@ export function sendingWords(s: StockSending, rider: string): string {
 }
 
 /** A rider kept but offered nothing, as the riders page says it. */
-export const agentAway = (a: Pick<Agent, "active">) => (a.active ? "" : "On leave");
+export const agentAway = (a: Pick<Agent, "active" | "retired">) => (a.retired ? "Retired" : a.active ? "" : "On leave");
+
+/** What sending stock did: a rider on no chat app was told nothing, and cannot say it came. */
+export const sentWords = (out: { told?: boolean } | undefined, rider = "") =>
+  out?.told === false
+    ? `Sent. ${rider || "The rider"} is on no chat app yet, so nothing was sent to them. Tell them yourself, and press It all arrived when it does.`
+    : "Sent. It is on the way until they say it arrived.";
+
+/** Asked before a loss is written down: it cannot be taken back. */
+export const lossAsk = (lost: number, of: { item: string; unit?: string }, rider: string) =>
+  `Record ${quantityWords(lost, of.unit)} × ${of.item} as lost with ${rider}? They are told, and it cannot be undone here.`;
 
 /** The sendings still on the way to a rider of one item: what a holding with none in hand waits on. */
 export const sendingsFor = (list: StockSending[], h: Pick<AgentHolding, "rider_id" | "stock_item_id">) =>

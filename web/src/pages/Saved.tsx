@@ -28,6 +28,10 @@ import {
   nameProblem,
   numberProblem,
   providerLine,
+  reminderWords,
+  removeWords,
+  savedFacts,
+  savedFound,
   savedBase,
   savedKindsBase,
   savedFileURL,
@@ -146,7 +150,10 @@ export function SavedCard({ mine, provider }: { mine: boolean; provider?: SavedP
   const of = (k: string) => every.filter((x) => (k.startsWith("k:") ? x.kind_id === k.slice(2) : x.kind === k));
   // A kind none are left of (its last one removed or ungrouped) shows all again.
   const kind = kindPicked && of(kindPicked).length > 0 ? kindPicked : "";
-  const all = kind ? of(kind) : every;
+  const [q, setQ] = useState("");
+  const all = (kind ? of(kind) : every).filter((x) => savedFound(x, q));
+  // The rows opened to read all they hold.
+  const [read, setRead] = useState<Record<string, boolean>>({});
   const kindsHeld = SAVED_KINDS.filter((k) => every.some((x) => x.kind === k));
   const smartHeld = every.some((x) => x.kind === "smart");
   const groupable = every.filter((x) => x.kind !== "smart" && x.kind !== "custom");
@@ -170,10 +177,9 @@ export function SavedCard({ mine, provider }: { mine: boolean; provider?: SavedP
   }, [mine, list.data?.can_check, list]);
 
   const remove = async (x: SavedThing) => {
-    const smart = x.kind === "smart";
     const yes = await sure.confirm({
       title: `Remove @${x.name}?`,
-      body: smart ? "The things it holds stay saved under their own names. Its name is free to use again." : "Its name is free to use again.",
+      body: removeWords(x),
       ok: "Remove",
       danger: true,
     });
@@ -261,6 +267,12 @@ export function SavedCard({ mine, provider }: { mine: boolean; provider?: SavedP
         </div>
       )}
       {line && <p className="hint">{line}</p>}
+      {every.length > 3 && (
+        <Field label="Find a saved thing">
+          <input type="search" value={q} autoComplete="off" onChange={(e) => setQ(e.target.value)} data-testid="saved-search" />
+        </Field>
+      )}
+      {q.trim() !== "" && every.length > 0 && all.length === 0 && <p className="hint">Nothing called “{q.trim()}”.</p>}
       {news && (
         <div className="notice" role="status">
           {news}
@@ -293,6 +305,7 @@ export function SavedCard({ mine, provider }: { mine: boolean; provider?: SavedP
             const def = x.kind === "custom" ? made.find((k) => k.id === x.kind_id) : undefined;
             const hidden = !!def && def.fields.some((f) => f.sensitive && x.values?.[f.key ?? ""]);
             const open = shownValues[x.id];
+            const facts = savedFacts(x);
             return (
               <Row
                 key={x.id}
@@ -316,17 +329,49 @@ export function SavedCard({ mine, provider }: { mine: boolean; provider?: SavedP
                     {def && (
                       <span className="block" data-testid="saved-values">
                         {def.fields
-                          .filter((f) => x.values?.[f.key ?? ""])
+                          .filter((f) => f.type !== "file" && x.values?.[f.key ?? ""])
                           .map((f) => `${f.label}: ${open?.[f.key ?? ""] ?? shownValue(f, x.values?.[f.key ?? ""] ?? "")}`)
                           .join(" · ")}
                       </span>
                     )}
+                    {def?.fields
+                      .filter((f) => x.files?.[f.key ?? ""])
+                      .map((f) => (
+                        <span key={f.key} className="block" data-testid="saved-file-value">
+                          {f.label}:{" "}
+                          <a href={savedFileURL(x.owner, x.id, f.key)} target="_blank" rel="noreferrer">
+                            {x.files?.[f.key ?? ""]?.name}
+                          </a>
+                        </span>
+                      ))}
                     {x.details.note && <span className="block">{x.details.note}</span>}
+                    {(x.reminders ?? []).map((r) => (
+                      <span key={`${r.field} ${r.days_before}`} className="block" data-testid="saved-reminder">
+                        You are reminded. {reminderWords(r)}
+                      </span>
+                    ))}
+                    {read[x.id] &&
+                      facts.map((f) => (
+                        <span key={f.label} className="block" data-testid="saved-fact">
+                          {f.label}: <span style={{ whiteSpace: "pre-wrap" }}>{f.words}</span>{" "}
+                          {f.copy && (
+                            <button type="button" className="link" onClick={() => void act.run(async () => navigator.clipboard.writeText(f.words), "Copied")}>
+                              Copy<span className="sr-only"> the {f.label.toLowerCase()}</span>
+                            </button>
+                          )}
+                        </span>
+                      ))}
                   </span>
                 }
                 testid="saved-row"
                 attrs={{ "data-name": x.name }}
               >
+                {facts.length > 0 && (
+                  <button type="button" className="small" aria-expanded={!!read[x.id]} onClick={() => setRead((cur) => ({ ...cur, [x.id]: !cur[x.id] }))}>
+                    {read[x.id] ? "Show less" : "Show all"}
+                    <span className="sr-only"> of @{x.name}</span>
+                  </button>
+                )}
                 {/* A file opens for whoever sees it, staff too. */}
                 {x.kind === "file" && (
                   <a className="button small" href={savedFileURL(x.owner, x.id)} target="_blank" rel="noreferrer">
@@ -686,6 +731,7 @@ export function AccountSheet({
         <Field label="Note" hint="Optional, for your own reference.">
           <input value={f.note} maxLength={200} onChange={(e) => set({ note: e.target.value })} />
         </Field>
+        {thing && !mine && <SavedRuns id={thing.id} />}
         {thing && accountChanges && <p className="hint">Changing the account asks for your passkey.</p>}
         {provider && !provider.connected && (
           <div className="warning" role="note" data-testid="saved-form-connect">

@@ -197,7 +197,7 @@ class PeopleCardView extends StatelessWidget {
                 ? 'Pay from your Taskiem wallet, or by your bank app and mark it paid.'
                 : 'Pay by your bank app. Taskiem does not check bank app payments.',
           ),
-        if (paid && c.paidByMe != null) TkSlipSmall('Marked paid by ${c.paidByMe! ? 'you' : person ?? 'someone else'}'),
+        if (paid && c.paidByMe != null) TkSlipSmall('Marked paid by ${c.paidByMe! ? 'you' : person ?? c.paidBy ?? 'someone else'}'),
       ],
       [
         if (onPaid != null) slipAnswer(paid ? 'Not paid yet' : 'Mark as paid', busy ? null : () => onPaid!(!paid), quiet: paid),
@@ -292,7 +292,7 @@ class _LiveCardSheetState extends State<_LiveCardSheet> {
   Future<void> _chat(String business, {String? tool}) async {
     final nav = Navigator.of(context);
     nav.pop();
-    await chatWithBusiness(nav.context, widget.auth, widget.openBusiness, business: business, from: 'shared', tool: tool);
+    await chatWithBusiness(nav.context, widget.auth, widget.openBusiness, business: business, name: _r?.live.business?.name ?? _r?.card.business ?? '', from: 'shared', tool: tool);
   }
 
   @override

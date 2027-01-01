@@ -71,11 +71,11 @@ String askedOf(List<(String, String)> rest) =>
   }
 
   final amountKey =
-      first(['amount_kobo', 'total_kobo', 'amount', 'total'], (v) => v is num) ?? s.keys.where((k) => k.endsWith('_kobo') && s[k] is num).firstOrNull;
+      first(['amount_kobo', 'total_kobo', 'total_naira', 'amount_naira', 'amount', 'total'], (v) => v is num) ?? s.keys.where((k) => k.endsWith('_kobo') && s[k] is num).firstOrNull;
   String? amount;
   if (amountKey != null) {
     final v = s[amountKey]! as num;
-    amount = amountKey.endsWith('_kobo') ? naira(v.toInt()) : _grouped(v);
+    amount = fieldValue(amountKey, v);
   }
   final toKey = first(['to', 'payee', 'recipient', 'beneficiary', 'account_name', 'supplier', 'customer', 'name'], (v) => v is String && v.trim().isNotEmpty);
   final bankKey = first(['bank', 'bank_name'], (v) => v is String && v.trim().isNotEmpty);
@@ -87,22 +87,80 @@ String askedOf(List<(String, String)> rest) =>
   }
   // Every other plain field, as label and value.
   final used = {?amountKey, ?toKey, ?accKey, if (accKey != null && bankKey != null) bankKey};
+  // The riders' payout: who gets what, one a line, and who is not paid for
+  // want of a bank account.
+  if ((s['riders'], s['pay'], s['total_naira']) case (final num riders, final String pay, final num _)) {
+    final notPaid = s['not_paid'];
+    return (
+      amount: amount,
+      to: riders == 1 ? '1 rider' : '$riders riders',
+      account: null,
+      rest: [
+        for (final line in pay.split('; ').where((l) => l.isNotEmpty))
+          (
+            line.split(': ').first,
+            line.split(': ').skip(1).join(': ').replaceAllMapped(RegExp(r'NGN ([\d.]+)'), (m) => fieldValue('n_naira', num.parse(m[1]!))),
+          ),
+        if (notPaid is String && notPaid.trim().isNotEmpty) ('Not paid: no bank account yet', notPaid),
+      ],
+    );
+  }
+  // A payment's: its codes in words, and no bare yes or no.
+  final pays = s['needs_ok'] is bool && s['why'] is String;
   final rest = <(String, String)>[
     for (final e in s.entries)
-      if (!used.contains(e.key) && (e.value is String || e.value is num || e.value is bool)) (fieldLabel(e.key), fieldValue(e.key, e.value!)),
+      if (!used.contains(e.key) && (e.value is String || e.value is num || e.value is bool))
+        if (!pays || !const {'needs_ok', 'why', 'for', 'account_name'}.contains(e.key))
+          (fieldLabel(e.key), fieldValue(e.key, e.value!))
+        else if (_payFact(e.key, '${e.value}') case final f?)
+          f,
   ];
   return (amount: amount, to: toKey == null ? null : s[toKey] as String, account: account, rest: rest);
 }
 
+/// A payment step's own fields in words (approvals.ts): what it is for, why
+/// the owner's OK is asked, the bank's name for the account.
+(String, String)? _payFact(String key, String v) {
+  const why = {
+    'limit': 'It is over the limit of the person who asked',
+    'changed': 'The account changed since it was last paid',
+    'first': 'Your business never paid this account before',
+  };
+  const what = {
+    'bill': 'A bill',
+    'wages': 'Wages',
+    'delivery': 'A delivery',
+    'refund': 'A refund',
+    'stock': 'Stock bought',
+    'airtime': 'Airtime',
+    'data': 'Data',
+    'electricity': 'Electricity',
+    'tv': 'TV',
+    'utilities': 'Electricity',
+    'subscriptions': 'A TV subscription',
+  };
+  switch (key) {
+    case 'why':
+      final w = [for (final n in v.split(',')) ?why[n.trim()]].join('. ');
+      return w.isEmpty ? null : ('Why it needs an OK', w);
+    case 'for':
+      return what[v] == null ? null : ('What for', what[v]!);
+    case 'account_name':
+      return v.isEmpty ? null : ('The bank says', v);
+  }
+  return null;
+}
+
 /// approvals.ts fieldLabel: "amount_kobo" is "Amount", "due_date" "Due date".
 String fieldLabel(String key) {
-  final words = key.replaceAll(RegExp(r'_kobo$'), '').replaceAll(RegExp(r'[_-]+'), ' ').trim();
+  final words = key.replaceAll(RegExp(r'_(kobo|naira)$'), '').replaceAll(RegExp(r'[_-]+'), ' ').trim();
   return words.isEmpty ? key : words[0].toUpperCase() + words.substring(1);
 }
 
 /// approvals.ts fieldValue: kobo as naira, numbers grouped, yes and no.
 String fieldValue(String key, Object v) {
   if (v is num && key.endsWith('_kobo')) return naira(v.toInt());
+  if (v is num && key.endsWith('_naira')) return naira((v * 100).round());
   if (v is num) return _grouped(v);
   if (v is bool) return v ? 'Yes' : 'No';
   return '$v';
@@ -823,6 +881,9 @@ class _AlertCardState extends State<_AlertCard> {
         return (words: 'Confirm, pay the fee', short: null, go: () => _run(() => _post('/v1/storefront/orders/${Uri.encodeComponent(a.reference ?? '')}/confirm')));
       case 'order_draft':
         return (words: 'Open the order', short: null, go: () => open?.call('customer', a));
+      case 'customer_waiting':
+        // ChatAlerts.tsx: a customer in the app waiting for an answer.
+        return (words: 'Answer them', short: null, go: () => open?.call('customer', a));
       case 'unmatched':
         // With likely invoices inline, the picker is for another.
         return can('invoice.manage') ? (words: widget.maybe.isNotEmpty ? 'Another invoice' : 'Match it', short: null, go: () => open?.call('match', a)) : null;

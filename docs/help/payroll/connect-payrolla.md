@@ -51,7 +51,7 @@ Only an owner connects, reconnects or disconnects Payrolla.
 
 Payroll is the owner's alone unless the business has a role of its own with a payroll permission. People with "See the payroll" or "Approve and pay the payroll" can open **Payroll settings**, but see no connect or disconnect button. Before Payrolla is connected they read "Ask the owner to connect Payrolla." Roles of your own come only with some plans. See Members and roles (`team/members-and-roles`).
 
-Anybody else, also somebody with only "Prepare payroll", reads "You do not have access to this. An owner can give it to you, under Team."
+Somebody with only "Prepare payroll" sees there how payroll is set up, and nothing about the connection. Anybody else reads "You do not have access to this. An owner can give it to you, under Team."
 
 Connecting to Payrolla may not be on yet for every business, and neither may WhatsApp.
 
@@ -131,7 +131,7 @@ It is done on the web. Do not send a key in a chat.
 
 **What happens next:** **Payroll settings** shows your company, "connected with a key", with **Reconnect Payrolla** for when you want to run payroll here too.
 
-**To undo it:** in the menu, under Build, choose **Connections**, and press **Disconnect** beside Payrolla. Then delete the key in Payrolla.
+**To undo it:** press **Disconnect Payrolla** on **Payroll settings**. Then delete the key in Payrolla.
 
 ### Reconnect Payrolla
 
@@ -157,23 +157,24 @@ Type `connect payrolla` and open the link. It mends the connection you have.
 
 ### Disconnect Payrolla
 
-This stops payroll in Taskiem for everybody in the business at once. Anything your business built in Taskiem that uses Payrolla stops too.
+This stops payroll in Taskiem for everybody in the business at once. Anything your business built in Taskiem that uses Payrolla stops too. You can also do it for a Payrolla connected with a key, or one that is no longer connected.
 
 **On the web**
 
 1. In the menu, under Money, choose **Payroll**, then **Payroll settings**.
 2. Press **Disconnect Payrolla** and read the warning.
 3. Press **Disconnect**, or **Keep it** to leave it as it is.
+4. If workflows of your business use Payrolla, you see their names. Press **Disconnect anyway** only if they may stop.
 
 **On the phone**
 
-It cannot be done in the app. Open Taskiem in a browser.
+Open **Payroll**, then **Payroll settings**, and tap **Disconnect Payrolla**. Your browser opens the page on the web, where you finish.
 
 **In chat**
 
 It cannot be done in chat. Use the web.
 
-**What happens next:** Taskiem stops seeing your payroll, and Payrolla is told to forget Taskiem. Your payroll and its history stay in Payrolla. Taskiem sends nobody a message about it, so tell the people who prepare and approve your payroll.
+**What happens next:** Taskiem stops seeing your payroll, and Payrolla is told to forget Taskiem. Your payroll and its history stay in Payrolla. The other owners are told. Nobody else is, so tell the people who prepare and approve your payroll.
 
 **To undo it:** press **Connect Payrolla** on the same page, and allow Taskiem again.
 
@@ -221,7 +222,8 @@ An owner whose WhatsApp or Telegram is linked can get the first two there as wel
 | "Only the owner can connect Payrolla." | You are not an owner | Ask the owner |
 | "Payrolla isn't connected yet." and what to do | Payrolla was never connected | An owner presses **Connect Payrolla** on the **Payroll** page |
 | "Connect again in one step so you can run payroll here." | You connected with a key | Press **Reconnect Payrolla** |
-| "Payrolla no longer accepts the key" | The key was deleted, or Payrolla ended the connection | Open **Payroll settings**. Press **Reconnect Payrolla** if it shows |
+| "Payrolla no longer accepts the key" | The key was deleted in Payrolla | Open **Payroll settings** and press **Reconnect Payrolla** |
+| "These workflows use Payrolla. They will stop at that step:" | You are disconnecting it, and something your business built still uses it | Press **Keep it**, or **Disconnect anyway** |
 | "Payrolla did not accept these details. Check you copied the whole value from the right page, then try again" | The key is wrong or cut short, or Live and Test were mixed | Copy the whole key again and check **Which kind?** |
 | "Payrolla hasn't allowed Taskiem to do this. Reconnect Payrolla and allow Approve and pay." | When you connected, not everything was allowed | On **Payroll settings**, press **Reconnect Payrolla**, and allow everything Payrolla asks |
 | "Payrolla did not answer just now; try again in a minute." | Payrolla is not answering | Wait a minute and open the page again |

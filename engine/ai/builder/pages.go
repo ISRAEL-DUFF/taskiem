@@ -154,6 +154,7 @@ Answer with JSON matching the response schema:
 6. A figure has no uses: it counts every row its own conditions pick. A list or table may use the page's filters (search, choice, dates, mine).
 7. Saved things of a kind the business made (context saved_kinds) are a source too: {"saved": "<kind>", "coming": "<a date field>", "within": days} on a list, a table or a figure that counts; their rows read row.title, row.name, row.<field> and row.coming (when the date comes, in words).
 8. Columns of type phone or email are personal: never put rows in groups or in order by them, add them up, or narrow them by a choice or dates.
+   Amounts on Taskiem's own records (total, paid, owed, fee) are kept in kobo: a condition "more than ₦5,000" has the value 500000.
 9. Write titles, labels and words for people: no technical words.`
 
 // pageSystem is the stable part of every page prompt: the instructions

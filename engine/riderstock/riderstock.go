@@ -291,7 +291,7 @@ func CountTx(ctx context.Context, tx pgx.Tx, tenant, rider, item uuid.UUID, coun
 		return 0, err
 	}
 	if counted > held {
-		return 0, fmt.Errorf("%w: they were sent %d; send the rest to them rather than count it in", ErrInvalid, held)
+		return 0, fmt.Errorf("%w: your records say they hold %d, and a count cannot add to it. If you gave them more, record it with Send stock; if you counted wrong, count again", ErrInvalid, held)
 	}
 	lost = held - counted
 	if lost > 0 {
@@ -300,6 +300,15 @@ func CountTx(ctx context.Context, tx pgx.Tx, tenant, rider, item uuid.UUID, coun
 		}
 	}
 	return lost, holdTx(ctx, tx, tenant, rider, item, -lost, "counted", lost, "", by, "counted:"+key)
+}
+
+// WithTx is how many of the business's goods, of every item, a rider holds
+// or has on the way.
+func WithTx(ctx context.Context, tx pgx.Tx, tenant, rider uuid.UUID) (int64, error) {
+	var n int64
+	err := tx.QueryRow(ctx, `SELECT (COALESCE((SELECT sum(count) FROM rider_stock WHERE tenant_id = $1 AND rider_id = $2), 0)
+		+ COALESCE((SELECT sum(quantity) FROM stock_sendings WHERE tenant_id = $1 AND rider_id = $2 AND status IN ('sent', 'asked')), 0))::bigint`, tenant, rider).Scan(&n)
+	return n, err
 }
 
 // HoldingsTx is what each rider holds and has on the way, of every item,

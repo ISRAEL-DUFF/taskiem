@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { del, get, post, put } from "../api";
+import { useAuth } from "../auth";
 import { byokRequest, healthLine, missingFields, providerFields, providerNames, versionState, type FieldSpec, type KeysView, type Provider } from "../lib/keys";
 import { useStepUp, type StepUpProof } from "../stepup";
 import { Badge, ErrorBox, Field, PageHeader, Skeleton, fmtTime, useAction, useLoad, PasswordInput } from "../ui";
@@ -14,6 +15,8 @@ export function Keys() {
   const view = useLoad(() => get<KeysView>("/v1/keys"), []);
   const act = useAction();
   const step = useStepUp();
+  const { me } = useAuth();
+  const canProve = !!me?.factors?.passkey || !!me?.factors?.totp;
   const [notice, setNotice] = useState("");
   const v = view.data;
   if (!v) return view.error ? <ErrorBox error={view.error} /> : <Skeleton />;
@@ -21,11 +24,11 @@ export function Keys() {
   const run = (fn: () => Promise<string>) => void act.run(async () => (setNotice(await fn()), view.reload()), false);
   return (
     <div>
-      <PageHeader title="Encryption keys" description="The keys that protect your secrets, credentials and personal data, and how to rotate them." />
+      <PageHeader title="Encryption keys" description="Taskiem locks your passwords, connections and people's private details. It works by itself: most businesses never need this page." />
       {step.modal}
       <p className="hint">
-        Every secret, connection credential and piece of personal data is encrypted with its own data key, under your organisation's tenant key. The tenant
-        key is wrapped by Taskiem's key{st.mode === "customer" ? " and by your own key" : ""}.
+        Each thing Taskiem keeps locked has a small key of its own. Your business has one main key that locks all of those, and Taskiem's key
+        {st.mode === "customer" ? " and your own key lock" : " locks"} the main key.
       </p>
       <ErrorBox error={act.error} />
       {notice && (
@@ -35,46 +38,48 @@ export function Keys() {
       )}
 
       <section className="card" data-testid="keys-summary">
-        <h2 style={{ marginTop: 0 }}>Tenant key</h2>
+        <h2 style={{ marginTop: 0 }}>Your main key</h2>
         <p>
-          Version <strong>{st.current_version || "—"}</strong>, wrapped by {st.mode === "customer" ? "your key and Taskiem's" : "Taskiem's key"}.
+          Version <strong>{st.current_version || "—"}</strong>, locked by {st.mode === "customer" ? "your key and Taskiem's" : "Taskiem's key"}.
         </p>
         {st.rewrap &&
           (st.rewrap.phase === "destroy" ? (
-            <p className="hint">Older versions are retired; their material is destroyed after {fmtTime(st.rewrap.not_before)}.</p>
+            <p className="hint">Older keys are no longer used. They are destroyed after {fmtTime(st.rewrap.not_before)}.</p>
           ) : (
             <p className="hint" data-testid="keys-rewrap">
-              Re-wrapping in the background: {st.rewrap.secrets} data keys and {st.rewrap.subject_keys} personal-data keys left.
+              Being locked with the new key, by itself: {st.rewrap.secrets} keys for passwords and connections and {st.rewrap.subject_keys} for private details left.
               {st.rewrap.last_error && <> Last error: {st.rewrap.last_error}</>}
             </p>
           ))}
         {st.parked_steps > 0 && (
           <p className="error" role="alert">
-            {st.parked_steps} step(s) are paused waiting for the key.
+            {st.parked_steps === 1 ? "1 automatic job is" : `${st.parked_steps} automatic jobs are`} paused until the key works.
           </p>
         )}
         <div className="toolbar">
           <button
             disabled={act.busy}
             onClick={() =>
-              confirm("Rotate the tenant key? Data keys are re-wrapped under a new version in the background; nothing is re-encrypted.") &&
+              // Without a passkey or a code there is nothing to say yes to yet:
+              // the box says what to add first.
+              (!canProve || confirm("Change the main key? Taskiem makes a new one and locks everything with it, by itself. Nothing you have changes, and nothing stops.")) &&
               run(
                 async () =>
-                  `Version ${(await step.request("rotate the tenant key", (p) => post<{ version: number }>("/v1/keys/rotate", p))).version} is current; re-wrapping runs in the background.`,
+                  `Version ${(await step.request("change the main key", (p) => post<{ version: number }>("/v1/keys/rotate", p))).version} is in use. Taskiem locks the rest with it by itself.`,
               )
             }
           >
-            Rotate tenant key
+            Change the main key
           </button>
         </div>
         <table>
           <thead>
             <tr>
               <th>Version</th>
-              <th>Wrapped by</th>
+              <th>Locked by</th>
               <th>State</th>
-              <th>Data keys</th>
-              <th>Personal-data keys</th>
+              <th>Passwords and connections</th>
+              <th>Private details</th>
               <th>Created</th>
             </tr>
           </thead>
@@ -103,8 +108,8 @@ export function Keys() {
             <p className="hint">{healthLine(st.byok)}</p>
             {st.byok.last_error && st.byok.status !== "active" && <p className="error">{st.byok.last_error}</p>}
             <p className="hint">
-              Credentials {st.byok.credentials_digest} (fingerprint), added by {st.byok.created_by} on {fmtTime(st.byok.created_at)}. Unwrapped tenant keys are kept
-              in memory for at most {Math.round(st.cache_ttl_seconds / 60)} minutes: revoking or disabling your key stops Taskiem within that time, and every
+              Credentials {st.byok.credentials_digest} (fingerprint), added by {st.byok.created_by} on {fmtTime(st.byok.created_at)}. Your main key stays open in Taskiem's
+              memory for at most {Math.round(st.cache_ttl_seconds / 60)} minutes: revoking or disabling your key stops Taskiem within that time, and every
               step that needs a secret pauses until you allow it again.
             </p>
             <div className="toolbar">
@@ -123,10 +128,10 @@ export function Keys() {
                 className="danger"
                 disabled={act.busy}
                 onClick={() =>
-                  confirm("Return to Taskiem's key? Your data is re-wrapped under a new tenant key that only Taskiem's key wraps. Your key must stay available until that finishes.") &&
+                  confirm("Return to Taskiem's key? Taskiem makes a new main key that only its own key locks, and locks everything with it. Your key must stay available until that finishes.") &&
                   run(
                     async () =>
-                      `Version ${(await step.request("return to Taskiem's key", (p) => del<{ version: number }>("/v1/keys/byok", p))).version} is current; your key is no longer used once re-wrapping finishes.`,
+                      `Version ${(await step.request("return to Taskiem's key", (p) => del<{ version: number }>("/v1/keys/byok", p))).version} is in use. Your key is no longer needed once everything is locked with it.`,
                   )
                 }
               >
@@ -185,12 +190,12 @@ function Onboard({ providers, request, onDone }: { providers: Provider[]; reques
         void act.run(async () => {
           const out = await request("use your own key", (p) => put<{ version: number }>("/v1/keys/byok", { ...byokRequest(provider, values, auth), ...p }));
           setValues({});
-          onDone(`Your key is in use: tenant key version ${out.version} is wrapped by it. Existing data keys are re-wrapped in the background.`);
+          onDone(`Your key is in use: it locks main key version ${out.version}. Taskiem locks the rest with it by itself.`);
         }, false);
       }}
     >
       <p className="hint">
-        Your tenant key will be wrapped by a key in your own KMS. Taskiem keeps the key's address and the credentials it uses (sealed by Taskiem's own key,
+        For companies that keep keys of their own, in a key service such as AWS KMS. Your key then locks your main key. Taskiem keeps the key's address and the credentials it uses (sealed by Taskiem's own key,
         never shown again, never available to workflows). If you revoke or disable the key, Taskiem can no longer read your secrets or personal data: runs
         pause rather than fail, and continue when you allow it again. Give Taskiem a credential that can only encrypt and decrypt with this one key.
       </p>

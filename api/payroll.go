@@ -91,6 +91,10 @@ func (s *Server) payrolla(ctx context.Context, connection, action string, in map
 			// A connection made in one step that Payrolla no longer honours
 			// ends here too; a key is the owner's to replace.
 			s.payrollaEnded(context.WithoutCancel(ctx), p.TenantID, connection)
+			// One made in one step has no key to make again.
+			if conn, cerr := s.payrollaConnection(ctx, p.TenantID); cerr == nil && conn != nil && conn.oauth() {
+				err = payrolla.ErrConnectionEnded
+			}
 		}
 		return nil, payrollaRefusal(err)
 	}
@@ -331,12 +335,12 @@ func employeeOf(m map[string]any) payrollaEmployee {
 	return e
 }
 
-// payrollaEmployees are the company's employees in Payrolla, up to 500,
-// those who left last.
+// payrollaEmployees are the company's employees in Payrolla, up to
+// payrolla.AllEmployeesPages pages of 100, as the Team page reads them.
 func (s *Server) payrollaEmployees(ctx context.Context, connection string) ([]payrollaEmployee, error) {
 	var out []payrollaEmployee
 	cursor := ""
-	for range 5 {
+	for range payrolla.AllEmployeesPages {
 		in := map[string]any{"limit": "100"}
 		if cursor != "" {
 			in["cursor"] = cursor

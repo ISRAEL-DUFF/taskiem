@@ -2,6 +2,7 @@ package storefront
 
 import (
 	"context"
+	"fmt"
 	"strings"
 
 	"github.com/google/uuid"
@@ -61,7 +62,9 @@ func StepTold(ord Order, step string) bool {
 
 // NotifyStep tells reference's customer of step with text, when they are
 // told of it by message at all (StepTold), under key (by default one per
-// step and order, so a step told by two paths is told once).
+// step and order, so a step told by two paths is told once; an order that
+// goes out again, after a rider took it and did not deliver it, is on its
+// way again, and that is told once for each trip).
 func (o *Orders) NotifyStep(ctx context.Context, tenant uuid.UUID, reference, step, text, subject, key string) (map[string]any, error) {
 	var ord Order
 	if err := db.InTenantTx(ctx, o.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
@@ -89,6 +92,18 @@ func (o *Orders) NotifyStep(ctx context.Context, tenant uuid.UUID, reference, st
 	}
 	if key == "" {
 		key = "step:" + step + ":" + reference
+		if step == StepOnTheWay {
+			var before int
+			if err := db.InTenantTx(ctx, o.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
+				return tx.QueryRow(ctx, `SELECT count(*) FROM deliveries WHERE tenant_id = $1 AND order_id = $2 AND picked_up_at IS NOT NULL AND status IN ('failed', 'released')`,
+					tenant, ord.ID).Scan(&before)
+			}); err != nil {
+				return nil, err
+			}
+			if before > 0 {
+				key = fmt.Sprintf("%s:%d", key, before+1)
+			}
+		}
 	}
 	out, err := o.NotifyCustomer(ctx, tenant, reference, text, subject, key)
 	if step == StepReady {
@@ -171,4 +186,42 @@ func (o *Orders) RefundWords(ctx context.Context, tenant uuid.UUID, reference st
 		return "", nil
 	}
 	return FormatNaira(ord.RefundKobo()), nil
+}
+
+// NoWayToPayTx reports whether an accepted order's customer is to pay now
+// and cannot be asked to: their form takes payment once an order is
+// accepted, and the business has no way to take it (PaymentLink refuses).
+func (o *Orders) NoWayToPayTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, reference string) (bool, error) {
+	if o.TakesMoney == nil {
+		return false, nil
+	}
+	ord, err := o.GetOrder(ctx, tx, tenant, reference)
+	if err != nil || ord.Kind != "order" || ord.Payment != "after_accept" || ord.PaidAt != nil {
+		return false, err
+	}
+	var connection string
+	if err := tx.QueryRow(ctx, `SELECT COALESCE((SELECT options->>'connection' FROM storefront_actions WHERE id = $1), '')`, ord.action).Scan(&connection); err != nil {
+		return false, err
+	}
+	takes, err := o.TakesMoney(ctx, tx, connection)
+	return !takes && err == nil, err
+}
+
+// SayOf is the message a step of an order's workflow means to send its
+// customer (a name without "customer."), and what fills it: an order closed
+// as the same one sent again is told as that, not as one the business
+// cannot take. Anything else is say itself.
+func (o *Orders) SayOf(ctx context.Context, tenant uuid.UUID, reference, say string) (string, []string, error) {
+	if say != "order_cancelled" && say != "order_declined" {
+		return say, nil, nil
+	}
+	var of string
+	err := db.InTenantTx(ctx, o.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
+		return tx.QueryRow(ctx, `SELECT COALESCE((SELECT e.detail->>'of' FROM desk_orders d JOIN desk_events e ON e.tenant_id = d.tenant_id AND e.order_id = d.order_id AND e.kind = 'duplicate'
+			WHERE d.tenant_id = $1 AND d.reference = $2 AND d.state = 'cancelled' AND d.reason = 'duplicate' ORDER BY e.at DESC LIMIT 1), '')`, tenant, reference).Scan(&of)
+	})
+	if err != nil || of == "" {
+		return say, nil, err
+	}
+	return "order_duplicate", []string{"other", of}, nil
 }

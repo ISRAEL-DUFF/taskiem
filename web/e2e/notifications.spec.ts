@@ -19,10 +19,10 @@ async function signIn(page: Page, email: string) {
   await expect(page.getByRole("heading", { level: 1, name: /^Good (morning|afternoon|evening)/ })).toBeVisible();
 }
 
-async function openSettings(page: Page) {
+async function openSettings(page: Page, row = "Jobs you started that finish") {
   await page.goto("/settings/notifications");
   await expect(page.getByRole("heading", { name: "Notifications", exact: true })).toBeVisible();
-  await expect(page.getByText("Failed runs", { exact: true })).toBeVisible();
+  await expect(page.getByText(row, { exact: true })).toBeVisible();
 }
 
 async function asMember(browser: Browser, owner: Page, email: string, role: string) {
@@ -40,6 +40,7 @@ test("the money summaries can be turned off, and on by others who can see invoic
   await openSettings(page);
 
   // An owner gets both by default, and the page says so.
+  await expect(page.getByText("Automatic jobs that fail", { exact: true })).toBeVisible();
   await expect(page.getByText("Money summaries", { exact: true })).toBeVisible();
   await expect(page.getByText(/Owners get them unless they turn them off/)).toBeVisible();
   const daily = page.getByLabel("Daily money summary (chat)");
@@ -63,6 +64,8 @@ test("the money summaries can be turned off, and on by others who can see invoic
   const stamp = Date.now();
   const viewer = await asMember(browser, page, `viewer-${stamp}@e2e.test`, "viewer");
   await expect(viewer.getByText("Money summaries", { exact: true })).toBeVisible();
+  // Failed jobs are sent to owners alone: nobody else is asked about them.
+  await expect(viewer.getByText("Automatic jobs that fail", { exact: true })).toHaveCount(0);
   await expect(viewer.getByLabel("Daily money summary (chat)")).not.toBeChecked();
   await expect(viewer.getByLabel("Monthly money email")).not.toBeChecked();
   await viewer.getByLabel("Monthly money email").click();
@@ -71,7 +74,7 @@ test("the money summaries can be turned off, and on by others who can see invoic
 
   // A builder cannot: no money group.
   const builder = await asMember(browser, page, `builder-${stamp}@e2e.test`, "builder");
-  await expect(builder.getByText("Setup problems", { exact: true })).toBeVisible();
+  await expect(builder.getByText("Things to put right", { exact: true })).toBeVisible();
   await expect(builder.getByText("Money summaries", { exact: true })).toHaveCount(0);
   await builder.context().close();
 });
@@ -90,7 +93,7 @@ test("a group the page does not know is shown plainly", async ({ page }) => {
         })
       : route.continue(),
   );
-  await openSettings(page);
+  await openSettings(page, "Automatic jobs that fail");
   await expect(page.getByText("Late payments", { exact: true })).toBeVisible();
   await expect(page.getByLabel("Late payments on WhatsApp or Telegram")).not.toBeChecked();
   await expect(page.getByLabel("Late payments by email")).toBeChecked();

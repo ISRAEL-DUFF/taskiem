@@ -68,15 +68,14 @@ Messages to families may not be on yet for every school.
 **On the web**
 
 1. In the menu, choose **Schools**, then **Receipts**. The newest are first.
-2. For an older one, type its whole number in the box, such as RCT-2026T1-0079. Small letters work too.
-3. Press **Find**. Press **Show the latest** to go back.
-
-For all of one child's receipts, open the student and go to **Receipts**.
+2. For an older one, type its number in the box, such as RCT-2026T1-0079. Only the last figures, such as 79, work too. Each term has its own receipt 79, so you may see more than one.
+3. Or type a child's whole admission number, such as GCA/001, for all of that child's receipts.
+4. Press **Find**. Press **Show the latest** to go back.
 
 **On the phone**
 
 1. Tap **School**, then **Receipts**.
-2. Type the whole number in **Receipt number**.
+2. In **Receipt or admission number**, type the receipt's number, only its last figures, or the child's whole admission number.
 
 For one child, open the student and tap **Receipts**.
 
@@ -193,7 +192,7 @@ There are no settings for receipts, and you cannot add a stamp or a signature. T
 
 | What you see | Why | What to do |
 | --- | --- | --- |
-| "No receipt is numbered …" | The number is wrong, or not whole. | Type all of it, such as RCT-2026T1-0079. |
+| "No receipt has the number …, and no student with that admission number has one." | The number is wrong, or an admission number is not whole. A child's name finds nothing here. | Type the last figures of the receipt, or the whole admission number. |
 | "No receipts yet. One is issued the moment a payment is counted towards a term invoice." | No payment has counted yet. | Record a payment, or wait for a transfer. |
 | A payment has no receipt | It waits for a second person, or the child had no invoice so it was kept as credit. | Look at it under **Payments**. |
 | **Voided**, "the payment was undone" | Somebody took the payment off the invoice. | Look at the invoice. If the money was put back, there is a new receipt. |

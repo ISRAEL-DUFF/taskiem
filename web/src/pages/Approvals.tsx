@@ -3,10 +3,12 @@ import { Link, useSearchParams } from "react-router-dom";
 import { Split, useSplit } from "../frame";
 import { passkeysSupported, stepUpAssert } from "../passkeys";
 import { ApiError, del, get, post, type Approval, type Delegation, type PublishRequest } from "../api";
+import { toast } from "../toast";
 import { useAuth } from "../auth";
 import { EmptyState, ErrorBox, Field, Item, Items, Json, Modal, PageHeader, Skeleton, fmtTime, useAction, useLoad } from "../ui";
 import { requestDetails, requestTitle, type Posting } from "../lib/schoolPayments";
 import { subjectWords } from "../lib/approvals";
+import { saidBeforePublish, type Readiness } from "../lib/readiness";
 import { shortWhen } from "../lib/time";
 import { Icon } from "../icons";
 import { RejectReason, keepFocus } from "../reviews";
@@ -104,6 +106,7 @@ function Waiting({ list, onDecide }: { list: Approval[]; onDecide: (a: Approval,
 
 /** One approval: what is asked and the answer, with its facts. */
 function ApprovalCard({ a, onDecide, beside }: { a: Approval; onDecide: (a: Approval, d: "approved" | "rejected") => void; beside?: boolean }) {
+  const { can } = useAuth();
   const w = subjectWords(a.subject);
   const raw = !w.amount && w.rest.length === 0 && a.subject !== undefined && a.subject !== null;
   const facts = raw || w.rest.length > 0;
@@ -198,7 +201,7 @@ function ApprovalCard({ a, onDecide, beside }: { a: Approval; onDecide: (a: Appr
         <span className="hint">
           {[a.role && `Anyone who is ${roleSays(a.role)} can answer`, a.policy && `rules: ${a.policy.replace(/_/g, " ")}`, a.environment !== "prod" && a.environment].filter(Boolean).join(" · ")}
         </span>
-        <Link to={`/runs/${a.run_id}`}>Open run</Link>
+        {can("run.read") && <Link to={`/runs/${a.run_id}`}>Open run</Link>}
       </div>
     </article>
   );
@@ -376,11 +379,28 @@ function PublishReviews() {
   const { data, error, reload } = useLoad(() => get<{ requests: PublishRequest[] }>("/v1/publish-requests"), []);
   const act = useAction();
   const [rejecting, setRejecting] = useState<PublishRequest | null>(null);
+  // What a version does that its approver should know first, such as paying
+  // with nobody asked: said before it goes live, as in the editor.
+  const [said, setSaid] = useState<{ key: string; words: string[] }>();
   if (!data || data.requests.length === 0) return error ? <ErrorBox error={error} /> : null;
   const send = async (r: PublishRequest, verdict: "approve" | "reject", comment = "") => {
     await post(`/v1/workflows/${r.workflow_id}/versions/${r.version}/publish/${verdict}`, comment ? { comment } : {});
     setRejecting(null);
+    setSaid(undefined);
     reload();
+  };
+  const approve = async (r: PublishRequest) => {
+    const key = `${r.workflow_id}/${r.version}`;
+    if (said?.key !== key) {
+      const read = await get<Readiness>(`/v1/workflows/${r.workflow_id}/versions/${r.version}/readiness`);
+      const words = read.ready ? saidBeforePublish(read.needs).map((n) => n.message) : [];
+      if (words.length > 0) {
+        setSaid({ key, words });
+        return;
+      }
+    }
+    await send(r, "approve");
+    toast("Published");
   };
   return (
     <section className="card">
@@ -402,6 +422,13 @@ function PublishReviews() {
                     ))}
                   </ul>
                 )}
+                {said?.key === `${r.workflow_id}/${r.version}` && (
+                  <div className="notice" role="alert" data-testid="publish-said">
+                    {said.words.map((w) => (
+                      <p key={w}>{w}</p>
+                    ))}
+                  </div>
+                )}
               </td>
               <td className="hint">
                 {r.asked ? "you asked" : `${r.requested_by_name ?? "somebody"} asked`} {fmtTime(r.requested_at)}
@@ -418,8 +445,8 @@ function PublishReviews() {
                   <span className="hint">You wrote it, so somebody else decides.</span>
                 ) : (
                   <>
-                    <button className="primary" disabled={act.busy} onClick={() => void act.run(() => send(r, "approve"), "Published")}>
-                      Publish
+                    <button className="primary" disabled={act.busy} onClick={() => void act.run(() => approve(r), false)}>
+                      {said?.key === `${r.workflow_id}/${r.version}` ? "Publish anyway" : "Publish"}
                     </button>{" "}
                     <button className="danger" disabled={act.busy} onClick={() => setRejecting(r)}>
                       Reject

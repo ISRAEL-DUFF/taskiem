@@ -70,6 +70,7 @@ describe("people chats", () => {
     expect(paidByWords({ paid: true, paid_by_me: true }, "Bayo")).toBe("Marked paid by you");
     expect(paidByWords({ paid: true, paid_by_me: false }, "Bayo")).toBe("Marked paid by Bayo");
     expect(paidByWords({ paid: true, paid_by_me: false })).toBe("Marked paid by someone else");
+    expect(paidByWords({ paid: true, paid_by_me: false, paid_by: "Bola" })).toBe("Marked paid by Bola");
     expect(paidByWords({ paid: true }, "Bayo")).toBe("");
     expect(paidByWords({ paid: false, paid_by_me: true }, "Bayo")).toBe("");
   });

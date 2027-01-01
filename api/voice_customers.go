@@ -611,16 +611,28 @@ func (s *Server) readsAsOrder(ctx context.Context, tenant uuid.UUID, words strin
 // order lines were found in them (a draft of this message, or its lines
 // put onto the thread's draft).
 func (s *Server) readOrderFirst(ctx context.Context, a customerAsk) bool {
-	s.readCustomerOrder(a.tenant, a.chat, a.message, a.words)
-	var found bool
-	if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{a.tenant}, func(tx pgx.Tx) error {
-		return tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM order_drafts WHERE tenant_id = $1 AND message_id = $2)
+	found := func(words string) bool {
+		s.readCustomerOrder(a.tenant, a.chat, a.message, words)
+		var found bool
+		if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{a.tenant}, func(tx pgx.Tx) error {
+			return tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM order_drafts WHERE tenant_id = $1 AND message_id = $2)
 			OR EXISTS (SELECT 1 FROM customer_messages WHERE tenant_id = $1 AND id = $2 AND acted_at IS NOT NULL)`, a.tenant, a.message).Scan(&found)
-	}); err != nil {
-		s.Logger.Warn("customer voice: an order first", "tenant", a.tenant, "err", err)
+		}); err != nil {
+			s.Logger.Warn("customer voice: an order first", "tenant", a.tenant, "err", err)
+		}
+		return found
 	}
-	return found
+	if found(a.words) {
+		return true
+	}
+	// "Is my order ready? I want 2 jollof rice": the order alone, when it
+	// is not found with the question beside it.
+	rest := strings.TrimSpace(askedSentence.ReplaceAllString(a.words, " "))
+	return rest != "" && rest != strings.TrimSpace(a.words) && s.readsAsOrder(ctx, a.tenant, rest) && found(rest)
 }
+
+// askedSentence is a whole sentence that ends as a question.
+var askedSentence = regexp.MustCompile(`[^.?!\n]*\?+`)
 
 // customerAnswerText is the answer to kind from the customer's own
 // records with the business: their latest order, or what they owe and

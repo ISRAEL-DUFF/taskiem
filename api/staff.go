@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -15,6 +16,7 @@ import (
 
 	"github.com/israel-duff/taskiem/engine/access"
 	"github.com/israel-duff/taskiem/engine/db"
+	"github.com/israel-duff/taskiem/engine/orderqueue"
 	"github.com/israel-duff/taskiem/engine/whatsapp"
 )
 
@@ -29,20 +31,46 @@ import (
 // staffInviteResend is how soon an invitation may be sent again.
 const staffInviteResend = 5 * time.Minute
 
+// ngLandlineRe is a Nigerian number that is not a mobile's: nothing sent to
+// it arrives.
+var ngLandlineRe = regexp.MustCompile(`^\+234[^789]`)
+
+// invitePhone is the number to invite, a mobile's.
+func (s *Server) invitePhone(typed string) (string, error) {
+	number, err := whatsapp.Normalise(typed, s.defaultCountry())
+	if err == nil && ngLandlineRe.MatchString(number) {
+		err = errors.New("not a mobile number")
+	}
+	return number, err
+}
+
+// mayInvitePhone is how often a business may have a message sent to one
+// number, whatever becomes of each invitation in between.
+func (s *Server) mayInvitePhone(tenant uuid.UUID, number string) error {
+	if !s.limiter("staff-invite:"+tenant.String()+":"+number, staffInviteResend, 3).Allow() {
+		return fmt.Errorf("%w: that number was sent an invitation a few minutes ago; wait a little before sending another", errConflict)
+	}
+	return nil
+}
+
 // staffInviteTx records an invitation by phone: one still waiting for the
 // same number is renewed (its roles, name and seven days), not doubled.
-// It answers the invitation and the inviter's name, for the message.
-func (s *Server) staffInviteTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, business string, p *Principal, number, name string, roles []string, via string) (uuid.UUID, string, error) {
+// It answers the invitation, the inviter's name, for the message, and
+// whether the same invitation went a moment ago, so is not to go again.
+func (s *Server) staffInviteTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, business string, p *Principal, number, name string, roles []string, via string) (uuid.UUID, string, bool, error) {
 	var inviter string
 	if err := tx.QueryRow(ctx, `SELECT name FROM users WHERE id = $1`, p.UserID).Scan(&inviter); err != nil && !errors.Is(err, pgx.ErrNoRows) {
-		return uuid.Nil, "", err
+		return uuid.Nil, "", false, err
 	}
 	if inviter = clip(strings.TrimSpace(inviter), 80); inviter == "" {
 		inviter = business
 	}
 	var id uuid.UUID
-	err := tx.QueryRow(ctx, `SELECT id FROM chat_invites WHERE tenant_id = $1 AND channel = 'whatsapp' AND address = $2 AND state = 'sent' AND expires_at > now()
-		ORDER BY created_at DESC LIMIT 1 FOR UPDATE`, tenant, number).Scan(&id)
+	var before []string
+	var sentAt *time.Time
+	just := false
+	err := tx.QueryRow(ctx, `SELECT id, roles, sent_at FROM chat_invites WHERE tenant_id = $1 AND channel = 'whatsapp' AND address = $2 AND state = 'sent' AND expires_at > now()
+		ORDER BY created_at DESC LIMIT 1 FOR UPDATE`, tenant, number).Scan(&id, &before, &sentAt)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
 		id = uuid.Must(uuid.NewV7())
@@ -52,21 +80,23 @@ func (s *Server) staffInviteTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID,
 		}
 		if _, err := tx.Exec(ctx, `INSERT INTO chat_invites (id, tenant_id, channel, address, roles, invited_by, inviter, name, expires_at)
 			VALUES ($1, $2, 'whatsapp', $3, $4, $5, $6, $7, now() + $8::interval)`, id, tenant, number, roles, by, inviter, name, chatInviteTTL.String()); err != nil {
-			return uuid.Nil, "", err
+			return uuid.Nil, "", false, err
 		}
 	case err != nil:
-		return uuid.Nil, "", err
+		return uuid.Nil, "", false, err
 	default:
+		slices.Sort(before)
+		just = sentAt != nil && time.Since(*sentAt) < staffInviteResend && slices.Equal(before, slices.Sorted(slices.Values(roles)))
 		if _, err := tx.Exec(ctx, `UPDATE chat_invites SET roles = $2, name = CASE WHEN $3 = '' THEN name ELSE $3 END, inviter = $4,
 			expires_at = now() + $5::interval WHERE id = $1`, id, roles, name, inviter, chatInviteTTL.String()); err != nil {
-			return uuid.Nil, "", err
+			return uuid.Nil, "", false, err
 		}
 	}
 	shown := number
 	if name != "" {
 		shown = name + " (" + number + ")"
 	}
-	return id, inviter, waAudit(ctx, tx, via, p, "member.invite", shown, map[string]any{"roles": roles, "via": via})
+	return id, inviter, just, waAudit(ctx, tx, via, p, "member.invite", shown, map[string]any{"roles": roles, "via": via})
 }
 
 // deliverStaffInvite sends the invitation to the person's WhatsApp, and
@@ -108,8 +138,8 @@ type staffMember struct {
 // staffInvite is an invitation by phone not yet answered.
 type staffInvite struct {
 	ID uuid.UUID `json:"id"`
-	// Channel is whatsapp, or telegram: a link the inviter passes on, which
-	// Taskiem cannot send again.
+	// Channel is whatsapp, telegram (a link the inviter passes on) or slack;
+	// Taskiem sends only WhatsApp's again.
 	Channel string `json:"channel"`
 	// Expired: it ran out unanswered, in the last two weeks.
 	Expired   bool       `json:"expired,omitempty"`
@@ -142,7 +172,7 @@ func (s *Server) listStaff(w http.ResponseWriter, r *http.Request) {
 			return err
 		}
 		rows, err := tx.Query(r.Context(), `SELECT id, channel, expires_at <= now(), name, address, roles, inviter, sent_at, expires_at, created_at FROM chat_invites i
-			WHERE tenant_id = $1 AND channel IN ('whatsapp', 'telegram') AND state = 'sent' AND expires_at > now() - interval '14 days'
+			WHERE tenant_id = $1 AND channel IN ('whatsapp', 'telegram', 'slack') AND state = 'sent' AND expires_at > now() - interval '14 days'
 			AND (expires_at > now() OR NOT EXISTS (SELECT 1 FROM chat_invites n WHERE n.tenant_id = $1 AND n.address = i.address AND n.created_at > i.created_at))
 			ORDER BY expires_at <= now(), created_at DESC`, p.TenantID)
 		if err != nil {
@@ -151,7 +181,14 @@ func (s *Server) listStaff(w http.ResponseWriter, r *http.Request) {
 		if invites, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (staffInvite, error) {
 			var x staffInvite
 			err := row.Scan(&x.ID, &x.Channel, &x.Expired, &x.Name, &x.Phone, &x.Roles, &x.Inviter, &x.SentAt, &x.ExpiresAt, &x.CreatedAt)
-			x.Phone = show(x.Phone)
+			if x.Channel == "slack" {
+				x.Phone = "" // a Slack account, not a number
+				if x.Name == "" {
+					x.Name = "Someone on Slack"
+				}
+			} else {
+				x.Phone = show(x.Phone)
+			}
 			return x, err
 		}); err != nil {
 			return err
@@ -249,7 +286,7 @@ func (s *Server) inviteStaff(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, fmt.Errorf("%w: give their name (up to 80 letters)", errBadRequest))
 		return
 	}
-	number, err := whatsapp.Normalise(in.Phone, s.defaultCountry())
+	number, err := s.invitePhone(in.Phone)
 	if err != nil {
 		s.fail(w, r, fmt.Errorf("%w: %s is not a mobile number Taskiem can reach (like 0803 123 4567)", errBadRequest, strings.TrimSpace(in.Phone)))
 		return
@@ -270,6 +307,7 @@ func (s *Server) inviteStaff(w http.ResponseWriter, r *http.Request) {
 	}
 	var business, inviter string
 	var id uuid.UUID
+	just := false
 	if err := s.tx(r, func(tx pgx.Tx) error {
 		for _, role := range roles {
 			if _, builtin := access.Roles[role]; builtin {
@@ -290,13 +328,16 @@ func (s *Server) inviteStaff(w http.ResponseWriter, r *http.Request) {
 			return err
 		}
 		var err error
-		id, inviter, err = s.staffInviteTx(r.Context(), tx, p.TenantID, business, p, number, name, roles, "web")
-		return err
+		if id, inviter, just, err = s.staffInviteTx(r.Context(), tx, p.TenantID, business, p, number, name, roles, "web"); err != nil || just {
+			return err
+		}
+		return s.mayInvitePhone(p.TenantID, number)
 	}); err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	sent := s.deliverStaffInvite(r.Context(), p.TenantID, business, inviter, number, roles, id)
+	// The same invitation, sent a moment ago, is with them already.
+	sent := just || s.deliverStaffInvite(r.Context(), p.TenantID, business, inviter, number, roles, id)
 	s.diaryChange(r.Context(), p, "Invited "+name+" as "+roleWords(roles))
 	writeJSON(w, http.StatusCreated, map[string]any{"id": id, "sent": sent})
 }
@@ -374,7 +415,8 @@ func dropLeaverLinksTx(ctx context.Context, tx pgx.Tx, tenant, user uuid.UUID) e
 // leaveTx is what goes with somebody whose last role in the business was
 // just taken, by whatever button: the owners are asked about their place in
 // Payrolla (P4b-2), their profile's links go, their open tasks go back to
-// whoever gave them (staff_tasks.go), an invitation still waiting goes.
+// whoever gave them (staff_tasks.go), the orders they were on are let go,
+// an invitation still waiting goes.
 // toldLeft says so after the commit.
 func (s *Server) leaveTx(ctx context.Context, tx pgx.Tx, tenant, user, by uuid.UUID, name string) ([]staffTask, error) {
 	if err := askEndLeaverTx(ctx, tx, tenant, user, name); err != nil {
@@ -385,6 +427,9 @@ func (s *Server) leaveTx(ctx context.Context, tx pgx.Tx, tenant, user, by uuid.U
 	}
 	returned, err := returnTasksTx(ctx, tx, tenant, user, by)
 	if err != nil {
+		return nil, err
+	}
+	if _, err := orderqueue.ReleaseAllTx(ctx, tx, tenant, user); err != nil {
 		return nil, err
 	}
 	_, err = tx.Exec(ctx, `DELETE FROM member_invitations WHERE tenant_id = $1 AND user_id = $2`, tenant, user)

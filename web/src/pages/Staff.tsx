@@ -2,6 +2,8 @@ import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { Face, RowTable, Split, useSplit } from "../frame";
 import { useMediaQuery } from "../kit";
+import { useAuth } from "../auth";
+import { areaOn } from "../lib/areas";
 import { COLUMNS_FROM } from "../lib/frame";
 import { StaffPerson } from "./StaffPerson";
 import { del, get, post, put } from "../api";
@@ -13,7 +15,9 @@ import {
   emptyStaff,
   fromBox,
   inviteSub,
+  mayGiveRole,
   personSub,
+  removeWords,
   roleWords,
   shiftWords,
   staffProblem,
@@ -37,20 +41,23 @@ export function Staff() {
 }
 
 function StaffList({ openId }: { openId?: string }) {
+  const { me, can } = useAuth();
   const split = useSplit();
   const table = useMediaQuery(COLUMNS_FROM);
   const view = useLoad(() => get<StaffView>("/v1/staff"), []);
   const [date, setDate] = useState("");
   const day = useLoad(() => get<StaffDay>(`/v1/staff/clock${date ? `?day=${date}` : ""}`), [date]);
   const [fixing, setFixing] = useState<StaffShift | null>(null);
-  const roles = useLoad(() => get<{ roles: { name: string }[] }>("/v1/roles").catch(() => ({ roles: [] })), []);
+  const roles = useLoad(() => get<{ roles: { name: string; permissions: string[] }[] }>("/v1/roles").catch(() => ({ roles: [] })), []);
   const [adding, setAdding] = useState(false);
   const act = useAction();
   const v = view.data;
-  // The business's own roles, after the ones staff usually have.
-  const own = (roles.data?.roles ?? [])
+  // The business's own roles, after the ones staff usually have: those this
+  // person may give, and the gate only where there is a school.
+  const all = roles.data?.roles ?? [];
+  const own = all
     .map((r) => r.name)
-    .filter((n) => n !== "owner" && !STAFF_ROLES.some((s) => s.value === n));
+    .filter((n) => n !== "owner" && !STAFF_ROLES.some((s) => s.value === n) && mayGiveRole(n, all, can) && (n !== "gate" || areaOn(me?.areas, "schools")));
   const head = (
     <>
       <PageHeader
@@ -112,11 +119,11 @@ function StaffList({ openId }: { openId?: string }) {
       <h2 id="staff-waiting" style={{ marginTop: 0 }}>
         Waiting to join
       </h2>
-      <p className="hint">They tap Join in the WhatsApp message Taskiem sent them, or open the Telegram link you passed on. An invitation lasts seven days; you are told when someone says no.</p>
+      <p className="hint">They tap Join in the WhatsApp message Taskiem sent them, open the Telegram link you passed on, or answer the message in Slack. An invitation lasts seven days; you are told when someone says no.</p>
       <Items label="Waiting to join">
         {v.invites.map((x) => (
           <Row key={x.id} letter={x.name || "?"} title={x.name || x.phone} sub={<span className="sub">{inviteSub(x)}</span>} testid="staff-invite">
-            {x.channel !== "telegram" && <button
+            {x.channel !== "telegram" && x.channel !== "slack" && <button
               type="button"
               className="small"
               disabled={act.busy}
@@ -177,9 +184,7 @@ function StaffList({ openId }: { openId?: string }) {
                   className="small danger"
                   disabled={act.busy}
                   onClick={() =>
-                    confirm(
-                      `Remove ${whoWords(p)} from the business? They lose ${p.roles.map(roleWords).join(", ")}; what they did stays. Their page closes, so note the hours and pay you still need from it first.`,
-                    ) && void act.run(async () => (await post(`/v1/staff/${p.user_id}/remove`), view.reload()), `${whoWords(p)} removed`)
+                    confirm(removeWords(whoWords(p), p.roles)) && void act.run(async () => (await post(`/v1/staff/${p.user_id}/remove`), view.reload()), `${whoWords(p)} removed`)
                   }
                 >
                   Remove<span className="sr-only"> {whoWords(p)}</span>
@@ -230,6 +235,7 @@ function StaffList({ openId }: { openId?: string }) {
       {fixing && <CorrectShift shift={fixing} onClose={() => setFixing(null)} onDone={() => (setFixing(null), day.reload())} />}
       {adding && (
         <AddStaff
+          usual={STAFF_ROLES.filter((s) => mayGiveRole(s.value, all, can))}
           own={own}
           onClose={() => setAdding(false)}
           onDone={(sent, name) => {
@@ -309,7 +315,7 @@ function CorrectShift({ shift, onClose, onDone }: { shift: StaffShift; onClose: 
   );
 }
 
-function AddStaff({ own, onClose, onDone }: { own: string[]; onClose: () => void; onDone: (sent: boolean, name: string) => void }) {
+function AddStaff({ usual, own, onClose, onDone }: { usual: typeof STAFF_ROLES; own: string[]; onClose: () => void; onDone: (sent: boolean, name: string) => void }) {
   const [f, setF] = useState<StaffForm>(emptyStaff);
   const [tried, setTried] = useState(false);
   const act = useAction();
@@ -339,7 +345,7 @@ function AddStaff({ own, onClose, onDone }: { own: string[]; onClose: () => void
         </Field>
         <Field label="What they do" hint={help}>
           <select value={f.role} onChange={(e) => setF({ ...f, role: e.target.value })}>
-            {STAFF_ROLES.map((r) => (
+            {usual.map((r) => (
               <option key={r.value} value={r.value}>
                 {r.label}
               </option>

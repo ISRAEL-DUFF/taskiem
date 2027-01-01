@@ -31,6 +31,13 @@ int _int(Object? v) => (v as num?)?.toInt() ?? 0;
 bool answersDelivery(Map<String, dynamic> p) =>
     (p['link_id'] as String? ?? '').isNotEmpty && p['seller_status'] == 'delivered' && (p['short_at'] as String? ?? '').isEmpty && p['status'] != 'cancelled';
 
+/// tradeorders.ts priceLapsed: whether the supplier's price in answer to our
+/// offer has lapsed: it is asked for again.
+bool priceLapsed(Map<String, dynamic> p) {
+  final until = DateTime.tryParse(p['deal_until'] as String? ?? '');
+  return p['seller_status'] == 'changed' && p['offer'] == true && until != null && until.isBefore(DateTime.now());
+}
+
 /// tradeorders.ts buyerSteps: what the buyer may do with it now.
 ({bool confirmProposed, bool acceptChange, bool cancel}) buyerSteps(Map<String, dynamic> p) {
   final linked = (p['link_id'] as String? ?? '').isNotEmpty;
@@ -38,7 +45,7 @@ bool answersDelivery(Map<String, dynamic> p) =>
   final proposed = linked && p['status'] == 'drafted' && p['seller_status'] == 'proposed';
   return (
     confirmProposed: proposed,
-    acceptChange: linked && open && p['seller_status'] == 'changed' && p['change'] != null,
+    acceptChange: linked && open && p['seller_status'] == 'changed' && p['change'] != null && !priceLapsed(p),
     cancel: proposed || (linked && open && p['cancel_asked_at'] == null && p['seller_status'] != 'delivered'),
   );
 }

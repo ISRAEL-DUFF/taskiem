@@ -202,7 +202,7 @@ This cannot be done in chat.
 
 This cannot be done in chat.
 
-**What happens next:** the new teacher can bring in the scores, and the old one can no longer see them, unless they are named for something else in the class. Scores already in stay. The new teacher gets a notice in the bell. The old one is not told.
+**What happens next:** the new teacher can bring in the scores, and the old one can no longer see them, unless they are named for something else in the class. Scores already in stay. Both get a notice in the bell.
 
 **To undo it:** choose the old teacher again.
 
@@ -250,7 +250,7 @@ This cannot be done in chat.
 
 ## Messages it sends
 
-When you name somebody, they get one notice in the bell for each save, such as "You are JSS 1's class teacher, and teach Mathematics there". You get none when you name yourself. A person whose name you take off is not told. Families are not told.
+When you name somebody, they get one notice in the bell for each save, such as "You are JSS 1's class teacher, and teach Mathematics there". You get none when you name yourself. A person whose name you take off gets one too, such as "You no longer teach Mathematics in JSS 1". Families are not told.
 
 ## If something goes wrong
 

@@ -81,12 +81,16 @@ const invoiceFilters = [
 
 const _mon = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
+/// Today, for the year [shortDay] leaves out (tests set a day).
+@visibleForTesting
+DateTime Function() shortDayToday = DateTime.now;
+
 /// A date short, as a phone says it: "12 Nov", with the year only when it
 /// is not this one.
 String shortDay(String ymd, [DateTime? now]) {
   final d = DateTime.tryParse('${ymd.length >= 10 ? ymd.substring(0, 10) : ymd}T00:00:00Z');
   if (d == null) return '';
-  final year = (now ?? DateTime.now()).toUtc().add(const Duration(hours: 1)).year;
+  final year = (now ?? shortDayToday()).toUtc().add(const Duration(hours: 1)).year;
   return '${d.day} ${_mon[d.month - 1]}${d.year == year ? '' : ' ${d.year}'}';
 }
 

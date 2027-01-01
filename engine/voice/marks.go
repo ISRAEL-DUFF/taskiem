@@ -54,6 +54,12 @@ func phraseEndOnly(said string) bool {
 	return false
 }
 
+// sentenceEnd reports whether a mark said ends a sentence and is a mark
+// wherever it is said.
+func sentenceEnd(said string) bool {
+	return !phraseEndOnly(said) && strings.ContainsAny(markOf(said), ".?!")
+}
+
 // atPhraseEnd reports whether the words after a mark said (rest, from just
 // after its word) end its phrase (the founder's rule, docs/spec/voice.md
 // §32): punctuation the speech service wrote after it (a pause), the end
@@ -100,7 +106,10 @@ func Marks(s string) string {
 			continue
 		}
 		next := i+1 < len(all) && keep[i+1] && strings.TrimSpace(s[loc[1]:all[i+1][0]]) == ""
-		keep[i] = atPhraseEnd(s[loc[3]:], next)
+		// "full stop new line please": said on the end of a sentence, it is
+		// the mark, with no pause after it.
+		ended := i > 0 && strings.TrimSpace(s[all[i-1][1]:loc[0]]) == "" && sentenceEnd(s[all[i-1][2]:all[i-1][3]])
+		keep[i] = ended || atPhraseEnd(s[loc[3]:], next)
 	}
 	var locs [][]int
 	for i, loc := range all {

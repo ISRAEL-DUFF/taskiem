@@ -188,7 +188,7 @@
       "reviewed": false
     },
     "agent.consent_none": {
-      "text": "Babu kasuwancin da ke jiran amincewarka. Tambayi wakilin ya sake farawa.",
+      "text": "Babu kasuwancin da ke jiran amincewarka da wannan lamba. Tana aiki na ɗan lokaci, kuma daga lambar wayar da ka ba wakilin kaɗai. Duba ko wannan ce lambar; idan ita ce, tambayi wakilin ya sake farawa.",
       "reviewed": false
     },
     "agent.consent_ok": {
@@ -481,6 +481,16 @@
       "text": "Ba mu iya kawo odar ku {reference} ba, don haka an rufe ta. Za a mayar muku da kuɗin ku {total}.",
       "reviewed": false,
       "context": "Draft, not reviewed: SMS to a customer who had paid: their delivery could not be made and the order is closed"
+    },
+    "customer.order_retry": {
+      "text": "Ba mu iya kawo odar ku {reference} ba. Za mu sake kawo ta ranar {day}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: SMS to a customer: their delivery could not be made and is tried again on a day ({day} is as Mon 5 Jan)"
+    },
+    "customer.order_duplicate": {
+      "text": "Odar ku {reference} iri ɗaya ce da odar ku {other}, don haka mun bar {other} mun rufe wannan. Babu matsala da {other}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: SMS to a customer: they sent the same order twice, one was confirmed ({other}) and this one ({reference}) is closed as the same"
     },
     "customer.order_declined_refund": {
       "text": "Yi haƙuri, ba za mu iya karɓar odar ku {reference} ba. Za a mayar muku da kuɗin ku {total}.",
@@ -849,12 +859,17 @@
       "reviewed": false
     },
     "lang.switched": {
-      "text": "Daga yanzu zan riƙa rubuta maka da {language}.",
+      "text": "Daga yanzu zan riƙa rubuta maka da {language} a wannan hira. Sauran hirarrakinka da Taskiem ba su canza ba.",
       "reviewed": false
     },
     "lang.unavailable": {
       "text": "{name} ba ya samuwa a nan. Harsunan da ke nan: {languages}.",
       "reviewed": false
+    },
+    "lang.offer": {
+      "text": "Don yin hira da {language}, aika *language {name}*.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: After \"Sorry, I did not understand that.\", when the message was in another language than the one the person chose: how to change it, said in that language. {name} is the word to type, such as pidgin"
     },
     "menu.about": {
       "text": "Game da {topic}. Me kake son yi?",
@@ -1787,7 +1802,7 @@
       "context": "Draft, not reviewed: A question a menu row asks in the chat (api/chat_actions.go)"
     },
     "menu.riders.add.ask.phone": {
-      "text": "Menene lambar wayar {name}?",
+      "text": "Menene lambar wayar {name}? Za su samu saƙo da mahaɗi da zarar ka ƙara su.",
       "reviewed": false,
       "context": "Draft, not reviewed: A question a menu row asks in the chat (api/chat_actions.go)"
     },
@@ -2749,6 +2764,26 @@
       "text": "Mun gode. {business} za su duba guda nawa suka iso.",
       "reviewed": false
     },
+    "rider.fees_paid_less": {
+      "text": "An fara cire {owed} na kasuwancin da ke hannunka.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: After rider.fees_paid: cash of the business the rider still held was taken off what they were paid"
+    },
+    "rider.fees_paid": {
+      "text": "An biya kuɗin isar da kayanka: {amount} sun shiga asusun bankinka.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: To a rider: a payout of their delivery fees went to their bank account"
+    },
+    "rider.stock_lost": {
+      "text": "An rubuta cewa {lost} × {item} sun ɓace daga kayan da ke hannunka. Rubutun ya ce kana riƙe da {held} yanzu. Idan ba haka ba, gaya wa kasuwancin yau.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: To a rider: the business recorded some of its stock with them as lost, after a count or when some did not arrive, and how many it now records with them"
+    },
+    "rider.no_jobs": {
+      "text": "Ba ka da kayan kaiwa yanzu. Sababbi za su zo maka a nan.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A rider asked for their deliveries and has none open"
+    },
     "rider.stock_answered": {
       "text": "An riga an amsa game da wannan kaya.",
       "reviewed": false
@@ -2789,6 +2824,10 @@
       "text": "Nawa ka karɓa don {reference}? Ana bin {due}",
       "reviewed": false
     },
+    "rider.voice.cash_other": {
+      "text": "Wani adadi dabam ne? Faɗa ko rubuta shi, misali: {example}",
+      "reviewed": false
+    },
     "rider.voice.cash_short": {
       "text": "{amount}, bai cika ba",
       "reviewed": false
@@ -2803,6 +2842,10 @@
     },
     "rider.voice.delivered": {
       "text": "An kai {reference} · an gaya wa {told}",
+      "reviewed": false
+    },
+    "rider.voice.failed_tap": {
+      "text": "Ba a sa alamar komai a {reference} ba tukuna. Buɗe shi, danna Could not deliver ka zaɓi dalili: za a gaya wa kasuwancin.",
       "reviewed": false
     },
     "rider.voice.neither": {
@@ -2838,6 +2881,10 @@
       "reviewed": false,
       "context": "Draft, not reviewed: a rider's word on a delivery's page that is no longer theirs to move; {ref} is its reference"
     },
+    "rider.voice.not_told": {
+      "text": "Ba a gaya wa {customer} ba: saƙon bai tafi ba. Don Allah ka gaya musu, ko ka ce {business} su gaya musu.",
+      "reviewed": false
+    },
     "rider.voice.not_understood": {
       "text": "Ban gane mataki ba. Faɗi an ɗauka, ina kan hanya, ina ƙofa, an kai, ko mai saye baya gida.",
       "reviewed": false
@@ -2870,6 +2917,10 @@
       "text": "An ɗauki {reference} · an gaya wa {told}",
       "reviewed": false
     },
+    "rider.voice.say_again": {
+      "text": "Sake faɗa ko rubuta shi tare da lambarsa, misali: {example}",
+      "reviewed": false
+    },
     "rider.voice.short": {
       "text": "{reference}: an karɓi {amount}, ana bin {due} · an gaya wa {business}, ba a rubuta komai ba",
       "reviewed": false
@@ -2884,6 +2935,10 @@
     },
     "rider.voice.which_delivered": {
       "text": "Wanne ka kai?",
+      "reviewed": false
+    },
+    "rider.voice.which_failed": {
+      "text": "Wanne ne ba ka iya kaiwa ba?",
       "reviewed": false
     },
     "rider.voice.which_not_home": {
@@ -3039,8 +3094,13 @@
       "reviewed": false
     },
     "door.email_is": {
-      "text": "Imel ɗin asusunka shine {email}. Don canza shi, yi amfani da bayananka a yanar gizo.",
+      "text": "Imel ɗin asusunka shi ne {email}. An tabbatar da shi, kuma ba a iya canza imel da aka tabbatar tukuna.",
       "reviewed": false
+    },
+    "door.email_unconfirmed": {
+      "text": "Imel ɗinka shi ne {email}, amma ba a tabbatar da shi ba tukuna. Buɗe hanyar da muka aika masa. Don sabuwar hanya, ko wani adireshi, aika email, sannan adireshin, kamar haka: email ada@example.com",
+      "reviewed": false,
+      "context": "Draft, not reviewed: 'email' in chat from someone whose account has an email they have not confirmed. {email} is it"
     },
     "door.email_ask": {
       "text": "Ƙara imel ɗinka don karɓar rasidai da invoice daga Taskiem. Aika email, sannan adireshin, kamar haka: email ada@example.com",
@@ -3074,6 +3134,31 @@
       "text": "Kana kan {plan}, {price} a wata. Zai sabunta a {date}.",
       "reviewed": false
     },
+    "door.plan_given": {
+      "text": "Kana kan {plan} kyauta. Babu abin da za ka biya.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: 'plan' or 'pay' in chat when Taskiem gave the plan free, with no end. {plan} the plan"
+    },
+    "door.plan_given_until": {
+      "text": "Kana kan {plan} kyauta har {date}. Babu abin da za ka biya yanzu.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: 'plan' or 'pay' in chat when Taskiem gave the plan free until a day. {plan} the plan, {date} the day"
+    },
+    "door.plan_ended": {
+      "text": "Biyan kuɗin tsarinka ya ƙare. Don sake amfani da {plan}, taɓa Biya.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: 'plan' in chat when the subscription was cancelled and has ended; a Pay button may follow. {plan} the plan it was on"
+    },
+    "door.plan_ending": {
+      "text": "Kana kan {plan}. Ka soke shi: zai ci gaba har {date}, sannan ya tsaya, ba za a sake cajin ka ba. Don ci gaba da shi, buɗe Billing a yanar gizo.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: 'plan' in chat when the subscription was cancelled and has not ended yet, a trial too. {plan} the plan, {date} when it ends"
+    },
+    "door.plan_active_year": {
+      "text": "Kana kan {plan}, {price} a shekara. Zai sabunta a {date}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: 'plan' in chat for a plan paid by the year. {plan} the plan, {price} a year, {date} when it renews"
+    },
     "door.button_pay": {
       "text": "Biya",
       "reviewed": false
@@ -3092,6 +3177,10 @@
     },
     "door.pay_nothing": {
       "text": "Babu bashin da ake bi yanzu.",
+      "reviewed": false
+    },
+    "door.pay_trial": {
+      "text": "Wannan biyan {plan} ne, na wata ɗaya. Watan da ka biya yana farawa da zarar ka biya, saboda haka sauran kwanakin kyauta za su ƙare. Akwai wasu tsare-tsare: duba su a yanar gizo, a Settings, Billing.",
       "reviewed": false
     },
     "door.pay_link": {
@@ -3174,6 +3263,10 @@
       "text": "Kana cikin {org}. Aika help don ganin abin da za ka iya yi a nan.",
       "reviewed": false
     },
+    "invite.moved": {
+      "text": "Yanzu wannan hira tana kan {org}, haka ma \"in\" da \"out\" na awanninka. Don komawa sauran kasuwancinka, aika switch.",
+      "reviewed": false
+    },
     "invite.button_ask": {
       "text": "Nemi shiga {org}",
       "reviewed": false
@@ -3227,7 +3320,7 @@
       "reviewed": false
     },
     "tg.link_taken": {
-      "text": "An haɗa wannan asusun Telegram da wani asusun Taskiem. Cire shi daga can tukuna.",
+      "text": "An haɗa wannan asusun Telegram da wani asusun Taskiem. Cire shi daga can tukuna, sannan ka yi sabuwar hanyar haɗi: an gama amfani da wannan.",
       "reviewed": false
     },
     "tg.linked": {
@@ -3363,7 +3456,7 @@
       "reviewed": false
     },
     "wa.approval.denied": {
-      "text": "Ba za ka iya yanke shawarar amincewa a {org} ba (yana buƙatar approval.decide).",
+      "text": "Ba za ka iya yanke shawarar amincewa a {org} ba. Mai kasuwancin zai iya ba ka, a Team.",
       "reviewed": false
     },
     "wa.approval.first_payment": {
@@ -3817,7 +3910,7 @@
       "reviewed": false
     },
     "wa.build.denied": {
-      "text": "Ba za ka iya gina ayyuka a {org} ba (yana buƙatar workflow.edit).",
+      "text": "Ba za ka iya gina ayyuka a {org} ba. Mai kasuwancin zai iya ba ka, a Team.",
       "reviewed": false
     },
     "wa.build.denied_now": {
@@ -4118,11 +4211,11 @@
       "reviewed": false
     },
     "wa.remind.set": {
-      "text": "Zan tuna maka a {date} cewa {label} na @{name} ya yi, da kowace shekara bayan haka. Faɗi *my reminders* don ganin su.",
+      "text": "A {date} zan tuna maka da {label} na @{name}, da kowace shekara bayan haka. Faɗi *my reminders* don ganin su.",
       "reviewed": false
     },
     "wa.remind.set_once": {
-      "text": "Zan tuna maka a {date} cewa {label} na @{name} ya yi. Faɗi *my reminders* don ganin su.",
+      "text": "A {date} zan tuna maka da {label} na @{name}. Faɗi *my reminders* don ganin su.",
       "reviewed": false
     },
     "wa.remind.set_before": {
@@ -4768,7 +4861,7 @@
       "reviewed": false
     },
     "wa.form.inputs": {
-      "text": "{workflow} yana buƙatar bayanai {count}. Danna *{cta}* don shigar da su; za ka tabbatar kafin ya fara. Aika *cancel* don tsayawa.",
+      "text": "Tambayoyi na {workflow}: {count}. Danna *{cta}* don shigar da su; za ka tabbatar kafin ya fara. Aika *cancel* don tsayawa.",
       "reviewed": false
     },
     "wa.form.code_now": {
@@ -5006,7 +5099,7 @@
       "reviewed": false
     },
     "wa.help.tables": {
-      "text": "• *tables*: teburorin bayanai na ƙungiyarka",
+      "text": "• *tables*: jerin da kasuwancinka ke ajiyewa",
       "reviewed": false
     },
     "wa.help.voice": {
@@ -5579,7 +5672,7 @@
       "reviewed": false
     },
     "wa.run.confirm": {
-      "text": "In fara {workflow} (sigar {version}) a {env}?\n\nAmsa da *yes* don fara shi ko *cancel*.",
+      "text": "In fara {workflow}?\n\nAmsa da *yes* don fara shi ko *cancel*.",
       "reviewed": false
     },
     "wa.run.left_out": {
@@ -5587,11 +5680,11 @@
       "reviewed": false
     },
     "wa.run.confirm_inputs": {
-      "text": "In fara {workflow} (sigar {version}) a {env} da:\n{inputs}\n\nAmsa da *yes* don fara shi ko *cancel*.",
+      "text": "In fara {workflow} da:\n{inputs}\n\nAmsa da *yes* don fara shi ko *cancel*.",
       "reviewed": false
     },
     "wa.run.denied": {
-      "text": "Ba za ka iya fara ayyuka a {org} ba (yana buƙatar run.start).",
+      "text": "Ba za ka iya fara ayyuka a {org} ba. Mai kasuwancin zai iya ba ka, a Team.",
       "reviewed": false
     },
     "wa.run.denied_now": {
@@ -5701,11 +5794,15 @@
       "reviewed": false
     },
     "wa.run.needs_inputs": {
-      "text": "{workflow} yana buƙatar bayanai {count}. Aika *cancel* don tsayawa.\n\n{prompt}",
+      "text": "Tambayoyi na {workflow}: {count}. Aika *cancel* don tsayawa.\n\n{prompt}",
       "reviewed": false
     },
     "wa.run.no_match": {
       "text": "Babu aikin da aka tura a {env} da ya dace da {name}. Aika *run* da sunan aikin.",
+      "reviewed": false
+    },
+    "wa.run.not_published": {
+      "text": "Ba a wallafa {workflow} ba tukuna, don haka ba zai iya aiki ba. Wallafa shi a Taskiem tukuna, sannan ka sake tambayata. Ba a fara komai ba.",
       "reviewed": false
     },
     "wa.run.started": {
@@ -6838,7 +6935,7 @@
       "reviewed": false
     },
     "wa.supplier.how": {
-      "text": "Rubuta shi kamar *add supplier Dangote Depot 0803 123 4567 for rice, indomie*.",
+      "text": "Rubuta shi kamar *add supplier Dangote Depot 0803 123 4567*.",
       "reviewed": false
     },
     "wa.supplier.for": {
@@ -6863,7 +6960,7 @@
       "context": "Draft, not reviewed: A supplier added, whose text message with the link could not go"
     },
     "wa.suppliers.none": {
-      "text": "Babu mai kawowa tukuna. Aika *add supplier Dangote Depot 0803 123 4567 for rice, indomie*.",
+      "text": "Babu mai kawowa tukuna. Aika *add supplier Dangote Depot 0803 123 4567*.",
       "reviewed": false
     },
     "wa.suppliers.title": {
@@ -6871,11 +6968,11 @@
       "reviewed": false
     },
     "wa.suppliers.line": {
-      "text": "• {name}: odoji {open} a buɗe, bashi {owed}",
+      "text": "• {name}: odoji a buɗe: {open}, bashi {owed}",
       "reviewed": false
     },
     "wa.suppliers.line_no_owed": {
-      "text": "• {name}: odoji {open} a buɗe",
+      "text": "• {name}: odoji a buɗe: {open}",
       "reviewed": false
     },
     "wa.order.which": {
@@ -6975,7 +7072,7 @@
       "reviewed": false
     },
     "wa.help.purchases": {
-      "text": "• *add supplier Dangote Depot 0803 123 4567 for rice*, *suppliers*, *order from Dangote*, *received 50 cartons of indomie*, *paid Dangote 425,000 transfer*: masu kawowa da odojinsu",
+      "text": "• *add supplier Dangote Depot 0803 123 4567*, *suppliers*, *order from Dangote*, *received 50 cartons of indomie*, *paid Dangote 425,000 transfer*: masu kawowa da odojinsu",
       "reviewed": false
     },
     "wa.count.how": {
@@ -7068,6 +7165,11 @@
       "text": "Ba a saita shiga ta yanar gizo a wannan Taskiem ba.",
       "reviewed": false
     },
+    "wa.signin.too_many": {
+      "text": "Na aika maka hanyoyin shiga da yawa cikin awa ɗaya. Buɗe na ƙarshe. Idan ba ya aiki, ka jira awa ɗaya, sannan ka sake aika *sign in*, ko ka shiga ta wata hanya: {link}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: \"sign in\" for a fourth time in an hour: three links an hour are sent"
+    },
     "wa.signin.here": {
       "text": "Ka riga ka shiga a nan. Don shiga a wata waya ko kwamfuta, buɗe Taskiem a can ka yi amfani da lambarka ko imel ɗinka.",
       "reviewed": false
@@ -7112,6 +7214,10 @@
       "text": "An saita PIN na asusunka na Taskiem. Ba kai ba ne? Aika *sign out everywhere*.",
       "reviewed": false
     },
+    "account.told.pin_removed": {
+      "text": "An cire PIN na asusunka na Taskiem. Ba kai ba ne? Aika *sign out everywhere*.",
+      "reviewed": false
+    },
     "account.told.totp_added": {
       "text": "An ƙara manhajar authenticator a asusunka na Taskiem. Ba kai ba ne? Aika *sign out everywhere*.",
       "reviewed": false
@@ -7132,6 +7238,10 @@
       "text": "An kunna biya da zanen yatsa a asusunka na Taskiem, a {name}. Ba kai ba ne? Aika *sign out everywhere*.",
       "reviewed": false
     },
+    "account.told.fingerprint_removed": {
+      "text": "An kashe biya da zanen yatsa a asusunka na Taskiem, a {name}. Ba kai ba ne? Aika *sign out everywhere*.",
+      "reviewed": false
+    },
     "account.passkey_only.on": {
       "text": "Shiga Taskiem da passkey ɗinka kawai yanzu a kunne yake: kalmar sirrinka da hirarka ba za su ƙara shigar da kai a yanar gizo ba. Ba kai ba ne? Aika *sign out everywhere*.",
       "reviewed": false
@@ -7141,7 +7251,7 @@
       "reviewed": false
     },
     "chat.signout.done": {
-      "text": "An fitar da kai daga yanar gizo ko'ina: an kawo ƙarshen zama {count}. Hirarka tana ci gaba kamar da.",
+      "text": "An fitar da kai a ko'ina, a yanar gizo da wayoyi: an kawo ƙarshen zama {count}. Wannan hira tana ci gaba kamar da.",
       "reviewed": false
     },
     "chat.signout.none": {
@@ -7149,7 +7259,7 @@
       "reviewed": false
     },
     "wa.status.denied": {
-      "text": "Ba za ka iya ganin ayyuka a {org} ba (yana buƙatar run.read).",
+      "text": "Ba za ka iya ganin ayyuka a {org} ba. Mai kasuwancin zai iya ba ka, a Team.",
       "reviewed": false
     },
     "wa.status.failed_head": {
@@ -7177,7 +7287,7 @@
       "reviewed": false
     },
     "wa.status.waiting": {
-      "text": "Amincewa {count} na jiran ka: aika *approvals*.",
+      "text": "Abin da ke jiran amincewarka: {count}. Aika *approvals*.",
       "reviewed": false
     },
     "wa.stepup_waiting": {
@@ -7185,7 +7295,7 @@
       "reviewed": false
     },
     "wa.switch.current": {
-      "text": "Kana aiki a {org}. Ƙungiyoyinka:\n{list}\nAika *switch* da suna don canzawa.",
+      "text": "Kana aiki a {org}. Kasuwancinka:\n{list}\nAika *switch* da suna don canzawa.",
       "reviewed": false
     },
     "wa.switch.done": {
@@ -7193,7 +7303,7 @@
       "reviewed": false
     },
     "wa.switch.which": {
-      "text": "Wace ƙungiya? Naka sune:\n{list}",
+      "text": "Wane kasuwanci? Naka su ne:\n{list}",
       "reviewed": false
     },
     "wa.table.add_failed": {
@@ -7357,7 +7467,7 @@
       "reviewed": false
     },
     "wa.file.too_big": {
-      "text": "Wannan fayil ya wuce 2 MB. Aika ƙarami, ko yi amfani da Import a shafin Tables{link}.",
+      "text": "Wannan fayil ya wuce 2 MB. Aika ƙarami, ko ajiye shi a matsayin CSV ka yi amfani da *Import CSV* a shafin Tables{link}.",
       "reviewed": false
     },
     "wa.file.too_many_rows": {
@@ -8237,12 +8347,12 @@
       "reviewed": false
     },
     "chatpin.web": {
-      "text": "Saita PIN ɗinka a manhajar Taskiem ko manhajar yanar gizo, ƙarƙashin Settings › PIN, a {where}: za mu fara aika lamba zuwa wayarka, ko ka tabbatar da passkey ɗinka.",
+      "text": "Saita PIN ɗinka a manhajar Taskiem, ƙarƙashin Settings › PIN, ko a yanar gizo a {where}: za mu fara aika lamba zuwa wayarka, ko ka tabbatar da passkey ɗinka.",
       "reviewed": false,
       "context": "Draft, not reviewed: pin: the person has a password, passkey or authenticator, so sets the PIN in the app or on the web, with a code to their phone or their passkey. {where} is the account page"
     },
     "chatpin.set_already": {
-      "text": "Kana da PIN tuni. Don canza shi, buɗe Settings › PIN a manhajar Taskiem ko manhajar yanar gizo, a {where}: za mu fara aika lamba zuwa wannan lambar.",
+      "text": "Kana da PIN tuni. Don canza shi, buɗe Settings › PIN a manhajar Taskiem, ko {where} a yanar gizo: za mu fara aika lamba zuwa wannan lambar.",
       "reviewed": false,
       "context": "Draft, not reviewed: 'pin' in chat from someone who has a PIN already: changing it is done in the app or on the web, with a code to their phone. {where} is the web app's Account page"
     },
@@ -9098,6 +9208,16 @@
       "text": "Mai {org} ko mai gudanarwa ne kawai zai iya haɗawa da wasu kasuwanci.",
       "reviewed": false
     },
+    "link.again": {
+      "text": "An riga an haɗa wannan hira, kuma tana aiki: babu abin da za a sake haɗawa. Don haɗa da wani kasuwanci, aika *link* da sunansa.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: \"link again\", the words of the account page, typed in a chat that is linked and works"
+    },
+    "link.find_denied": {
+      "text": "Mai shi ko admin na {org} ne kaɗai zai iya zaɓar ko wasu kasuwanci za su same shi.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: \"find us\" or \"hide us\" from someone who may not change it"
+    },
     "link.stopped": {
       "text": "Ba za ka iya neman haɗawa da sababbin kasuwanci ba a yanzu, saboda da yawa sun ce a'a. Waɗanda kuke haɗe da su suna nan. Don yin magana a kai, rubuta wa tallafin Taskiem.",
       "reviewed": false
@@ -9120,6 +9240,18 @@
     },
     "link.done_block": {
       "text": "An toshe. Buƙatun *{name}* ba za su riske ku ba.",
+      "reviewed": false
+    },
+    "link.block_open": {
+      "text": "*{name}* yana kasuwanci da ku tuni. Toshewa zai kuma kawo ƙarshen odar da ke buɗe tsakaninku: {orders}.",
+      "reviewed": false
+    },
+    "link.block_refund": {
+      "text": "{amount} da suka biya zai koma gare su.",
+      "reviewed": false
+    },
+    "link.block_sure": {
+      "text": "Ba a toshe komai ba tukuna, kuma ba a gaya musu ba. Danna Toshe don ci gaba, ko aika *links* don amsa buƙatar ta wata hanya.",
       "reviewed": false
     },
     "link.accepted_title": {
@@ -9359,7 +9491,7 @@
       "reviewed": false
     },
     "deal.owner_body": {
-      "text": "Oda {reference}: {why}. Karɓa ko ƙi a cikin hirar Taskiem.",
+      "text": "Oda {reference}: {why}. Yarda da shi a hirar Taskiem, ko buɗe hirar da kasuwancin don ba da wata amsa.",
       "reviewed": false
     },
     "deal.owner_asked": {
@@ -9980,6 +10112,10 @@
     },
     "order.link.within_limit": {
       "text": "Oda {reference} zuwa *{business}* ba ya jira kuma: kana cikin iyakar bashinka.",
+      "reviewed": false
+    },
+    "order.link.within_limit_asks": {
+      "text": "Oda {reference} zuwa *{business}* ta dawo cikin iyakar bashinka. Har yanzu sai sun karɓe ta.",
       "reviewed": false
     },
     "order.link.over_limit_seller_title": {
@@ -10835,7 +10971,7 @@
       "reviewed": false
     },
     "wa.pay.changed": {
-      "text": "Wannan asusun ya canza tun lokacin da aka biya shi a ƙarshe: ana neman amincewar mai shi.",
+      "text": "Wannan asusun ya canza tun lokacin da aka biya shi a ƙarshe. Ku tabbatar da su tukuna. Idan mai biyan ba mai shi ba ne, zai jira amincewar mai shi.",
       "reviewed": false
     },
     "wa.pay.again": {
@@ -10977,6 +11113,10 @@
       "text": "{business} ya biya ka {amount} domin {for} a ranar {date}, zuwa asusunka mai ƙarewa da {last4}.",
       "reviewed": false,
       "context": "Draft, not reviewed: A payment told to the person paid (a rider, a staff member) once the bank confirmed it: who paid, how much, what for, the day, their account's last four digits. Never who approved, the balance or the fee"
+    },
+    "wa.pay.payee.paid_plain": {
+      "text": "{business} ya biya ka {amount} a ranar {date}, zuwa asusunka mai ƙarewa da {last4}.",
+      "reviewed": false
     },
     "wa.pay.payee.back": {
       "text": "{amount} da {business} ya biya ka a ranar {date} bai isa asusunka ba: banki ya mayar da shi. An gaya musu.",
@@ -11399,6 +11539,51 @@
       "reviewed": false,
       "context": "Draft, not reviewed: This month's payroll (P4b-3, api/payroll_runs.go): a person without the permission"
     },
+    "payroll.short_together": {
+      "text": "Walat ɗinka na Payrolla yana da {available}. Wannan albashin da sauran da za a biya zuwa {date} suna buƙatar {needed} gaba ɗaya: ya rage {short}. Saka kuɗi kafin {date}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Payroll (api/payroll_runs.go, api/payroll_payment_chat.go): the wallet warning, with other payrolls paid before this one"
+    },
+    "payroll.told.approved_here": {
+      "text": "{by} ya amince da albashin {period}. Ba a biyan kowa sai an kulle shi ma.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Payroll (api/payroll_runs.go, api/payroll_payment_chat.go): told to the others who may approve, when someone approves in Taskiem"
+    },
+    "payroll.told.not_approved": {
+      "text": "Albashin {period} zai biya a {date}, amma har yanzu yana jiran amincewa. Ba a biyan kowa sai an amince da shi kuma an kulle shi.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Payroll (api/payroll_runs.go, api/payroll_payment_chat.go): pay day is near and the payroll still waits for approval"
+    },
+    "payroll.told.not_locked": {
+      "text": "Albashin {period} zai biya a {date}. An amince da shi, amma ba a kulle shi ba. Ba a biyan kowa sai an kulle shi.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Payroll (api/payroll_runs.go, api/payroll_payment_chat.go): pay day is near and the payroll is approved, not locked"
+    },
+    "payroll.told.returned": {
+      "text": "Banki ya mayar: {who}. Taskiem ba zai iya sake aikawa ba. Duba asusunsu a ƙarƙashin Team a shafin Payroll, ka tambayi Payrolla yadda za a biya su.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Payroll (api/payroll_runs.go, api/payroll_payment_chat.go): under who was not paid, for payments the bank sent back"
+    },
+    "payroll.unlinked.title": {
+      "text": "An cire haɗin asusunka na Payrolla",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Payroll (api/payroll_runs.go, api/payroll_payment_chat.go): told to an approver whom an owner unlinked"
+    },
+    "payroll.unlinked.body": {
+      "text": "{by} ya cire shi daga Taskiem, don haka ba za ka iya amincewa da albashi a nan yanzu ba. Tambaye shi dalili, ko ka sake haɗawa a Payroll settings.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Payroll (api/payroll_runs.go, api/payroll_payment_chat.go): told to an approver whom an owner unlinked"
+    },
+    "payroll.schedule.which": {
+      "text": "Faɗi wane wata, misali: {kind} schedule for december",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Payroll (api/payroll_runs.go, api/payroll_payment_chat.go): a schedule asked for a month nobody knows"
+    },
+    "payroll.schedule.page": {
+      "text": "Jadawalin haraji da fanshonka suna nan: {url}\nDon ɗaya, faɗi misali: pension schedule for december",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Payroll (api/payroll_runs.go, api/payroll_payment_chat.go): \"tax and pension\": the page, and how to ask for one"
+    },
     "payroll.told.rejected": {
       "text": "{by} ya mayar da albashin {period}: {note}",
       "reviewed": false,
@@ -11787,7 +11972,7 @@
       "context": "Draft, not reviewed: Account changes by chat (api/payroll_chat_words.go): on the web, in the app and on Slack, a link to Account changes, whose sheet takes the code"
     },
     "payroll.change.reject_how": {
-      "text": "Don ƙin shi, rubuta: reject {whose} account change, tare da dalili.",
+      "text": "Don ƙin shi, rubuta: reject {whose} account change, tare da dalili. Za a gaya musu dalilin.",
       "reviewed": false,
       "context": "Draft, not reviewed: Account changes by chat (api/payroll_chat_words.go): \"reject … account change\" without a note ({whose}: musa's, or the)"
     },
@@ -11817,7 +12002,7 @@
       "context": "Draft, not reviewed: Account changes by chat (api/payroll_chat_words.go): more than one change, and no name or a name of two people"
     },
     "payroll.staff.add_form": {
-      "text": "Saka {name} cikin albashi a wannan fom, tare da albashinsa da asusun bankinsa. Sunan asusun daga banki zai bayyana kafin ka ajiye: {url}",
+      "text": "Saka {name} cikin albashi a wannan fom, tare da albashinsa da asusun bankinsa. Banki zai duba asusun, kuma za ka ga sunan da ke kansa: {url}",
       "reviewed": false,
       "context": "Draft, not reviewed: Staff by chat (api/payroll_chat_words.go): \"add musa to payroll\" for a staff member not yet in Payrolla: the Add someone form, filled in from them"
     },
@@ -12850,6 +13035,10 @@
       "text": "Ban sami duka su ba cikin abubuwan da kuka ajiye. Rubuta @ don ganin su.",
       "reviewed": false
     },
+    "wa.smart.not_yours": {
+      "text": "Waɗannan abubuwan da {org} ta ajiye ne. Masu shi da admin kawai ke canza su.",
+      "reviewed": false
+    },
     "wa.smart.no_nesting": {
       "text": "@{name} rukuni ne tuni. Rukuni ba zai iya ɗaukar wani rukuni ba.",
       "reviewed": false
@@ -12955,7 +13144,7 @@
       "reviewed": false
     },
     "wa.airtime.not_yet": {
-      "text": "Katin waya da data ba su samu a Taskiem ba tukuna: ba a sayi komai ba.",
+      "text": "Ba a sayi komai ba: ana biyan katin waya da data daga walat ɗin Taskiem naka, kuma ba a kunna shi ba. A kasuwanci, mai shi ne ke kunna *Receive money with Taskiem* a Settings › Payments.",
       "reviewed": false
     },
     "wa.smart.none_electricity": {
@@ -12967,7 +13156,7 @@
       "reviewed": false
     },
     "wa.bill.not_yet": {
-      "text": "Wutar lantarki da TV ba su samu a Taskiem ba tukuna: ba a sayi komai ba.",
+      "text": "Ba a sayi komai ba: ana biyan wutar lantarki da TV daga walat ɗin Taskiem naka, kuma ba a kunna shi ba. A kasuwanci, mai shi ne ke kunna *Receive money with Taskiem* a Settings › Payments.",
       "reviewed": false
     },
     "wa.bill.prepared": {
@@ -13046,6 +13235,10 @@
     },
     "you.chat.orders": {
       "text": "Odar ku suna ƙarƙashin Orders, a You: kowanne yana faɗin inda ya kai.",
+      "reviewed": false
+    },
+    "you.chat.pin": {
+      "text": "Ku saita ko ku canza PIN ɗin ku a Settings, a You. Za mu fara aika lamba zuwa wayar ku. Kada ku taɓa rubuta PIN a hira.",
       "reviewed": false
     },
     "you.chat.no_wallet": {
@@ -13336,12 +13529,12 @@
       "context": "Draft, not reviewed: Staff by chat (api/payroll_add.go): the button that opens the Add someone form, in WhatsApp (a Flow's button, at most 30 characters) and on Telegram (a Mini App's button)"
     },
     "payroll.staff.add_flow": {
-      "text": "Saka {name} cikin albashi a wannan fom: albashinsa, sannan asusun bankinsa. Sunan asusun daga banki zai bayyana kafin ka ajiye. Danna *{cta}*.",
+      "text": "Saka {name} cikin albashi a wannan fom: albashinsa, sannan asusun bankinsa. Banki zai duba asusun, kuma za ka ga sunan da ke kansa. Danna *{cta}*.",
       "reviewed": false,
       "context": "Draft, not reviewed: Staff by chat (api/payroll_add_flow.go): \"add musa to payroll\" on WhatsApp with Flows set up: the message carrying the Add someone form; {cta} is payroll.staff.add_cta"
     },
     "payroll.staff.add_mini_app": {
-      "text": "Saka {name} cikin albashi a wannan fom, tare da albashinsa da asusun bankinsa. Sunan asusun daga banki zai bayyana kafin ka ajiye.",
+      "text": "Saka {name} cikin albashi a wannan fom, tare da albashinsa da asusun bankinsa. Banki zai duba asusun, kuma za ka ga sunan da ke kansa.",
       "reviewed": false,
       "context": "Draft, not reviewed: Staff by chat (api/payroll_add.go): \"add musa to payroll\" on Telegram: the message over the button that opens the Add someone form as a Mini App"
     },
@@ -14553,7 +14746,7 @@
       "context": "Draft, not reviewed: Someone asked to hand over their shift; the page opens from here"
     },
     "wa.office.handover_to": {
-      "text": "Don miƙa wa {name}, buɗe shafin ka ƙirga kuɗin. Sannan ka zaɓe su a can.",
+      "text": "Don miƙa aiki, buɗe shafin ka ƙirga kuɗin. Rubuta a bayanin cewa {name} ne zai karɓa.",
       "reviewed": false,
       "context": "Draft, not reviewed: The same, with the person who takes over named"
     },

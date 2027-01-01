@@ -13,7 +13,7 @@ import { TaskActions, TaskBoard, type TaskActs } from "./TaskBoard";
 import { del, get, post, upload } from "../api";
 import { useAuth } from "../auth";
 import { EmptyState, ErrorBox, Field, Items, Modal, PageHeader, Row, Skeleton, useAction, useLoad } from "../ui";
-import { roleWords, WEEKDAYS, type Weekday } from "../lib/team";
+import { fromBox, roleWords, WEEKDAYS, type Weekday } from "../lib/team";
 import {
   emptyTask,
   lagosToday,
@@ -347,6 +347,7 @@ function CantTask({ task, onClose, onDone }: { task: StaffTask; onClose: () => v
 
 function PassTask({ task, people, onClose, onDone }: { task: StaffTask; people: Person[]; onClose: () => void; onDone: () => void }) {
   const [who, setWho] = useState("");
+  const [by, setBy] = useState("");
   const act = useAction();
   return (
     <Modal title="Give to someone else" onClose={onClose}>
@@ -356,7 +357,9 @@ function PassTask({ task, people, onClose, onDone }: { task: StaffTask; people: 
           if (!who) return;
           const [kind, id] = [who.slice(0, who.indexOf(":")), who.slice(who.indexOf(":") + 1)];
           void act.run(
-            async () => (await post(`/v1/staff/tasks/${task.id}/give`, kind === "user" ? { to_user: id } : { to_role: id }), onDone()),
+            async () => (
+              await post(`/v1/staff/tasks/${task.id}/give`, { ...(kind === "user" ? { to_user: id } : { to_role: id }), ...(by && { due_at: fromBox(by) }) }), onDone()
+            ),
             "Given. They hear in their chat.",
           );
         }}
@@ -364,6 +367,9 @@ function PassTask({ task, people, onClose, onDone }: { task: StaffTask; people: 
         <p>{task.what}</p>
         <Field label="Who it is for now">
           <WhoSelect people={people} value={who} onChange={setWho} />
+        </Field>
+        <Field label="A new time (optional)" hint={task.due_at ? "Leave it empty to keep the time it has." : "Leave it empty for any time."}>
+          <input type="datetime-local" value={by} onChange={(e) => setBy(e.target.value)} />
         </Field>
         <ErrorBox error={act.error} />
         <div className="toolbar">

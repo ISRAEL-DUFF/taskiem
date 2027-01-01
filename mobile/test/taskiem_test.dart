@@ -19,6 +19,8 @@ import 'package:taskiem/chat/chats.dart';
 import 'package:taskiem/chat/give_task.dart';
 import 'package:taskiem/chat/thread.dart';
 import 'package:taskiem/chat/invoice_match.dart' show MatchSheet;
+import 'package:taskiem/chat/attachments.dart' show PickedFile;
+import 'package:taskiem/chat/money_in_card.dart' show alertsBesides;
 import 'package:taskiem/chat/taskiem.dart';
 import 'package:taskiem/kit/sheet.dart' show TkSheet;
 import 'package:taskiem/main.dart';
@@ -439,6 +441,8 @@ void main() {
     f.when = 'by';
     expect(taskProblem(f), 'Choose the time it is due.');
     f.time = '09:30';
+    expect(taskProblem(f, DateTime.utc(2026, 11, 11, 8)), isNull);
+    expect(taskProblem(f, DateTime.utc(2026, 11, 11, 9)), 'That time has passed. Choose a later one.');
     expect(taskRequest(f, null).toJson()['due_at'], '2026-11-11T08:30:00.000Z');
     f
       ..when = 'week'
@@ -499,6 +503,56 @@ void main() {
     await t.tap(open);
     await t.pump();
     expect(opened, ['c1']);
+  });
+
+  testWidgets('a customer waiting for an answer: "Answer them" opens their conversation', (t) async {
+    final opened = <String>[];
+    await screen(
+      t,
+      onOpenCustomer: opened.add,
+      also: (req, f) async => req.url.path == '/v1/chat-alerts'
+          ? json({
+              'alerts': [
+                {'key': 'customer_waiting:c2', 'kind': 'customer_waiting', 'at': '2026-11-11T13:00:00Z', 'title': 'Chidi is waiting for an answer', 'line': 'Do you deliver?', 'id': 'c2'},
+              ],
+            })
+          : null,
+    );
+    final open = find.bySemanticsLabel('Answer them: Chidi is waiting for an answer');
+    await t.ensureVisible(open);
+    await t.pumpAndSettle();
+    await t.tap(open);
+    await t.pump();
+    expect(opened, ['c2']);
+  });
+
+  testWidgets('a photo that did not go is back in the box, with its words', (t) async {
+    final f = Fixture('chat-taskiem');
+    final data = TaskiemData(
+      ChatsData(f.auth(also: (req) async => req.url.path == '/v1/taskiem-chat/files' ? http.Response(jsonEncode({'error': 'Not sent.'}), 503) : null), now: () => f.at)..load(),
+      follow: false,
+    );
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: TaskiemScreen(data: data)));
+    await settle(t);
+    final photo = base64Decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==');
+    await t.runAsync(() => data.sendFile(PickedFile(bytes: photo, name: 'receipt.png', type: 'image/png'), 'diesel for the van'));
+    await settle(t);
+    expect(find.textContaining('Photo: receipt.png'), findsOneWidget);
+    expect(find.text('diesel for the van'), findsOneWidget);
+  });
+
+  test('one payment is not asked about twice', () {
+    final alerts = [
+      for (final k in ['unmatched:e1', 'unmatched:e2']) ChatAlert.fromJson({'key': k, 'kind': 'unmatched', 'at': '2026-11-11T13:00:00Z', 'title': 'x', 'line': ''}),
+    ];
+    List<String> keys(String state) => [
+      for (final a in alertsBesides(alerts, [
+        TaskiemMessage.fromJson({'id': 'm1', 'channel': 'web', 'inbound': false, 'kind': 'money_in', 'text': jsonEncode({'entry_id': 'e1', 'amount_kobo': 100, 'state': state}), 'created_at': '2026-11-11T13:00:00Z'}),
+      ]))
+        a.key,
+    ];
+    expect(keys('ask'), ['unmatched:e2']);
+    expect(keys('later'), ['unmatched:e1', 'unmatched:e2']);
   });
 
   testWidgets('Agree on an offer staff left to the owner accepts the order: asked first', (t) async {
@@ -765,6 +819,20 @@ void main() {
         [('Bank code', '058'), ('Due on', '2026-11-12'), ('Urgent', 'Yes'), ('N', '1,200')]);
     expect(subjectWords({'total': 1500}).amount, '1,500');
     expect(subjectWords('not a map').amount, isNull);
+    // The riders' payout: who gets what, the cash taken off, who is not paid.
+    final riders = subjectWords({
+      'riders': 2,
+      'total_naira': 2300,
+      'pay': 'Musa (MUSA BELLO): NGN 1500, after NGN 500 of cash they hold is taken off; Tunde (TUNDE ADE): NGN 800',
+      'not_paid': 'Bola',
+      'accounts': [<String, String>{}],
+    });
+    expect((riders.amount, riders.to), ('₦2,300', '2 riders'));
+    expect(riders.rest, [
+      ('Musa (MUSA BELLO)', '₦1,500, after ₦500 of cash they hold is taken off'),
+      ('Tunde (TUNDE ADE)', '₦800'),
+      ('Not paid: no bank account yet', 'Bola'),
+    ]);
     expect(firstName('Ada Obi', 'ada@demo.test'), 'Ada');
     expect(firstName(null, 'ada@demo.test'), 'ada');
   });

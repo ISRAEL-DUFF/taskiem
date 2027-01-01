@@ -486,7 +486,7 @@ void main() {
 
   testWidgets('tasks: done; taken from a role and done with a photo; can’t with why; everyone’s, reminded and stopped', (t) async {
     final was = pickTaskPhoto;
-    pickTaskPhoto = () async => (bytes: [1, 2, 3], name: 'shop.jpg');
+    pickTaskPhoto = ({required bool camera}) async => (bytes: [1, 2, 3], name: 'shop.jpg');
     addTearDown(() => pickTaskPhoto = was);
     final sent = await open(t, (c) => TasksPage(auth: c.auth, now: () => _now));
     expect(find.textContaining('by 16:00'), findsOneWidget);
@@ -500,6 +500,10 @@ void main() {
     await t.tap(find.text('Sweep the shop'));
     await t.pumpAndSettle();
     await t.tap(find.text('Done, with a photo'));
+    await t.pumpAndSettle();
+    // The camera, or a photo there already.
+    expect(find.text('Choose from your photos'), findsOneWidget);
+    await t.tap(find.text('Take a photo'));
     await settle(t);
     expect(sent.last, startsWith('POST /v1/staff/tasks/T2/done '), reason: 'the photo sent with it');
     // Can't is on the task, pressed.
@@ -706,7 +710,7 @@ void main() {
 
   testWidgets('a task done with a photo, the camera refused: said with Open settings, and the task stays to do', (t) async {
     final was = pickTaskPhoto;
-    pickTaskPhoto = () async => throw PlatformException(code: 'camera_access_denied');
+    pickTaskPhoto = ({required bool camera}) async => throw PlatformException(code: 'camera_access_denied');
     addTearDown(() => pickTaskPhoto = was);
     final settingsWas = openPhoneSettings;
     var opened = 0;
@@ -718,6 +722,10 @@ void main() {
     await t.tap(find.text('Sweep the shop'));
     await t.pumpAndSettle();
     await t.tap(find.text('Done, with a photo'));
+    await t.pumpAndSettle();
+    // The camera, or a photo there already.
+    expect(find.text('Choose from your photos'), findsOneWidget);
+    await t.tap(find.text('Take a photo'));
     await settle(t);
     expect(sent.where((s) => s.startsWith('POST /v1/staff/tasks/T2/done')), isEmpty, reason: 'not done without its photo');
     expect(find.textContaining('Taskiem isn’t allowed to use your camera'), findsOneWidget);

@@ -1,6 +1,7 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -133,6 +134,23 @@ func (s *Server) payrollaDisconnectedBy(ctx context.Context, p *Principal) {
 			by = tr(l, "payroll.someone")
 		}
 		return tr(l, "payroll.disconnected.title"), tr(l, "payroll.disconnected.body", "by", by)
+	}, nil, nil)
+}
+
+// payrollUnlinkedBy tells someone an owner unlinked from their Payrolla
+// account: they can approve nothing here until they link it again.
+func (s *Server) payrollUnlinkedBy(ctx context.Context, p *Principal, user uuid.UUID) {
+	name := s.actingName(ctx, p)
+	s.tellPeopleSent(ctx, p.TenantID, func(tx pgx.Tx) ([]uuid.UUID, error) {
+		// Only someone still in the business who may approve.
+		users, err := holdersTx(ctx, tx, PermPayrollApprove)
+		return slices.DeleteFunc(users, func(u uuid.UUID) bool { return u != user }), err
+	}, "payrolla-unlinked:"+uuid.NewString(), "/payroll/settings", func(l lang.Tag) (string, string) {
+		by := name
+		if by == "" {
+			by = tr(l, "payroll.someone")
+		}
+		return tr(l, "payroll.unlinked.title"), tr(l, "payroll.unlinked.body", "by", by)
 	}, nil, nil)
 }
 
@@ -609,6 +627,12 @@ func (s *Server) startPayrollLink(w http.ResponseWriter, r *http.Request) {
 				if a.LinkedUser() == p.UserID && a.UserID != user {
 					err = &payrolla.Error{Status: http.StatusConflict, Code: "ALREADY_LINKED"}
 				}
+				if a.UserID == user && !a.CanApprove && !a.CanPay && err == nil {
+					// Someone who can do neither in Payrolla (an Admin) could
+					// do nothing here either: refused before a code is sent.
+					s.payFail(w, r, refusePay(http.StatusForbidden, "not_an_approver", "In Payrolla, "+cmp.Or(strings.TrimSpace(a.Name), "this person")+" can't approve or pay a payroll. Choose your own name, or ask the owner to make you an Approver in Payrolla."))
+					return
+				}
 			}
 		}
 	}
@@ -724,6 +748,9 @@ func (s *Server) unlinkPayroll(w http.ResponseWriter, r *http.Request) {
 				_ = s.tx(r, func(tx pgx.Tx) error {
 					return auditTx(r, tx, "payroll.unlink", "payrolla:"+user, map[string]any{"self": list[i].LinkedUser() == p.UserID})
 				})
+				if u := list[i].LinkedUser(); u != p.UserID {
+					s.payrollUnlinkedBy(context.WithoutCancel(ctx), p, u)
+				}
 				writeJSON(w, http.StatusOK, map[string]any{"unlinked": true})
 				return
 			}

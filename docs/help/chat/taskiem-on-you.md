@@ -158,7 +158,7 @@ Capital letters do not matter.
 | --- | --- |
 | `balance`, `my balance`, `check my balance`, `how much do i have`, `how much is in my wallet` | Tells you what your own wallet holds. |
 | `my account number`, `account number`, `pay me`, `my wallet number` | Gives your wallet's account number, bank and name. |
-| `send 5k to @mum`, `pay @mum 5k`, `transfer 5k to @mum` | Makes a payment ready for you to check. |
+| `send 5k to @mum`, `send @mum 5k`, `pay @mum 5k`, `transfer 5k to @mum` | Makes a payment ready for you to check. |
 | `send 5000 to @mum for school fees` | The same, with what it is for. |
 | `send 5k to 0123456789 gtbank` | Checks the name with the bank and makes the payment ready. |
 | `recharge 500 MTN to 08031234567`, `buy 1k airtime for 08031234567` | Makes airtime ready for you to check. |
@@ -178,8 +178,6 @@ These did not work when we tried them. If Taskiem's AI reading is on, it may und
 | If you type | What happens | Do this |
 | --- | --- | --- |
 | `recharge N500 MTN` | "Sorry, I did not understand that." | Add the phone number: `recharge 500 MTN to 08031234567`. |
-| `send @mum 5k` | "Sorry, I did not understand that." | Put the amount first: `send 5k to @mum`. |
-| `send 5k to mum` | It asks "Who is mum?" | Type `@mum`, with the @. |
 | `wetin be my balance` | "Sorry, I did not understand that." | Type `balance`. |
 | `sold 2 rice`, `who owes me`, `my tasks` | "That is for a business. Start something to have one." | Open your business's own chat with Taskiem. |
 | `remind me tomorrow at 10 to call Bisi` | "Sorry, I did not understand that." | Reminders here are for dates in your saved things. In a business's chat these words work. |
@@ -207,7 +205,7 @@ Taskiem answers only you, in this chat. Nothing you type here sends a message to
 | "Your Taskiem wallet is on hold: nothing can be paid or bought from it for now. Write to Taskiem's support to know why." | Money cannot leave the wallet now. | Type `talk to a person` in this chat, or open **Help**. |
 | "Your Taskiem wallet is closed: nothing can be paid or bought from it." | The wallet is closed. | The rest of the chat still works. |
 | "That is for a business. Start something to have one." | You typed business work, such as a sale. | If you have a business, go to it and type it in its own chat with Taskiem. On the web, press the name at the top of the menu and choose the business. On the phone, tap the three dots on **Chats**, then **Switch to a business**. If not, press **Start something**. |
-| "Airtime and data aren't available on Taskiem yet: nothing was bought." | Airtime is not on, or you have no wallet of your own yet. | Open your wallet first. If it still says this, airtime is not on yet. |
+| "Nothing was bought: airtime and data are paid from your Taskiem wallet, and it is not turned on." | The wallet cannot pay yet. | Open **Wallet** on **You** and follow what it says there. |
 | "Taskiem does not read photos here. Type what you want instead." | You sent a photo on the web. It was not sent. | Type the details. |
 | "Photos are not read here. Write it instead." | You sent a photo on the phone. It was not sent. | Type the details. |
 | "Tap Save to keep it as @bola, or Cancel." | Taskiem is still waiting for an earlier answer. | Press **Save** or **Cancel**, then type your new message. |

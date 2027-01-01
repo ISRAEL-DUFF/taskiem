@@ -39,8 +39,62 @@ export interface SavedThing {
    * (the server's rule, made-up kinds' sensitive fields included). */
   share_sensitive?: boolean;
   to_change: boolean;
+  /** Your reminders on its dates, and how many there are in all. */
+  reminders?: SavedReminder[];
+  reminded?: number;
   created_at: string;
   updated_at: string;
+}
+
+/** A reminder set on a saved date; day is absent when the date is sealed. */
+export interface SavedReminder {
+  field: string;
+  day?: string;
+  yearly: boolean;
+  days_before: number;
+}
+
+/** What removing it does, asked first: its name, and everybody's reminders. */
+export function removeWords(x: Pick<SavedThing, "kind" | "reminded">): string {
+  const n = x.reminded ?? 0;
+  return [
+    x.kind === "smart" ? "The things it holds stay saved under their own names." : "",
+    n === 1 ? "The reminder on it ends." : n > 1 ? `The ${n} reminders on it end, for everyone who set one.` : "",
+    "Its name is free to use again.",
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
+
+/** "Insurance due: 16 Jan 2027, every year". */
+export const reminderWords = (r: SavedReminder) => `${r.field}: ${r.day ? dateLabel(r.day) : "on its day"}${r.yearly ? ", every year" : ""}`;
+
+/** Whether typed finds a saved thing: by its title, @name or what it
+ * holds; words after an @ by its name alone (the phone's savedFound). */
+export function savedFound(x: SavedThing, typed: string): boolean {
+  const q = typed.trim().toLowerCase();
+  if (!q) return true;
+  if (q.startsWith("@")) return x.name.includes(cleanName(q));
+  return `${x.title}\n${x.name}\n${x.hint}`.toLowerCase().includes(q);
+}
+
+/** All that a saved person, place, text or bill holds, to read and copy.
+ * A phone or an email shows only its end to those who may not change it,
+ * as everywhere else. */
+export function savedFacts(x: SavedThing): { label: string; words: string; copy: boolean }[] {
+  if (x.kind === "smart" || x.kind === "custom" || x.kind === "bank_account" || x.kind === "file") return [];
+  const out: { label: string; words: string; copy: boolean }[] = [];
+  for (const f of KIND_FIELDS[x.kind]) {
+    const v = String(x.details[f.key] ?? "").trim();
+    if (!v) continue;
+    if (!x.to_change && (f.key === "phone" || f.key === "email")) {
+      const at = v.lastIndexOf("@");
+      out.push({ label: f.label, words: f.key === "email" && at > 0 ? `${v.slice(0, 1)}•••${v.slice(at)}` : `••${v.slice(-4)}`, copy: false });
+      continue;
+    }
+    out.push({ label: f.label, words: f.key === "birthday" && isDay(v) ? dateLabel(v) : v, copy: f.key !== "birthday" });
+  }
+  return out;
 }
 
 /** The kinds Taskiem knows (saved-objects §4.1), in the order the page
@@ -679,7 +733,7 @@ export function savedDates(things: SavedThing[], kinds: MadeKind[], today: Date 
       const kind = kinds.find((k) => k.id === x.kind_id);
       for (const f of kind?.fields ?? []) {
         const v = (x.values?.[f.key ?? ""] ?? "").trim();
-        if (f.type !== "date" || f.sensitive || !f.key || !isDay(v)) continue;
+        if (f.type !== "date" || f.sensitive || f.never_share || !f.key || !isDay(v)) continue;
         out.push({ key: `${x.id}:${f.key}`, thing: x, label: f.label, date: v });
       }
     }
@@ -710,6 +764,7 @@ export function bankCodeFor(banks: { code: string; name: string }[], d: Pick<Sav
  * passkey to show it with, or none used. */
 export function revealProblem(e: unknown): string {
   const x = e as { body?: Record<string, unknown>; name?: string; message?: string } | null;
+  if (x?.body?.no_business) return "Type the account number: showing a saved one in full needs a passkey, which an account in no business cannot add yet.";
   if (x?.body?.no_passkey) return "Add a passkey to use a saved account here.";
   if (x?.name === "NotAllowedError" || x?.name === "AbortError" || x?.message === "No passkey was used") return "No passkey was used: type the account number.";
   return "The account number could not be filled: type it.";

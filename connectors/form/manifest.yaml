@@ -5,6 +5,7 @@ manifest: connector/v1
 id: form
 version: 1.0.0
 name: Forms
+description: "Your forms. Answers the person who filled one in, and reads the files they sent."
 category: other
 regions: [NG]
 auth:

@@ -166,6 +166,7 @@ class _DataCopyScreenState extends State<DataCopyScreen> {
 
   Widget _page(BuildContext context) {
     final way = _way;
+    final ways = ownProofs(widget.auth);
     final large = MediaQuery.textScalerOf(context).scale(10) > 13;
     final acts = Column(
       mainAxisSize: MainAxisSize.min,
@@ -215,8 +216,8 @@ class _DataCopyScreenState extends State<DataCopyScreen> {
             children: [
               if (_phone != null)
                 TkListRow(title: _busy ? 'Sending…' : 'Send a code to ${keepPhonesWhole(showPhone(_phone))}', titleLines: 3, icon: 'b-phone', trailing: const TkGoes(), onTap: _busy ? null : _sendCode),
-              TkListRow(title: 'Use my passkey', icon: 'b-key', trailing: const TkGoes(), onTap: _busy ? null : _withPasskey),
-              TkListRow(title: 'Use my password', icon: 'b-lock', trailing: const TkGoes(), onTap: _busy ? null : () => setState(() => (_way = _Proof.password, _error = null))),
+              if (ways.passkey) TkListRow(title: 'Use my passkey', icon: 'b-key', trailing: const TkGoes(), onTap: _busy ? null : _withPasskey),
+              if (ways.password) TkListRow(title: 'Use my password', icon: 'b-lock', trailing: const TkGoes(), onTap: _busy ? null : () => setState(() => (_way = _Proof.password, _error = null))),
             ],
           ),
         ],

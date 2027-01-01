@@ -651,6 +651,31 @@ void main() {
       await drain(t);
     });
 
+    testWidgets('a member you blocked: said on their row, and unblocked from it', (t) async {
+      phone(t, 2400);
+      final api = groupApi();
+      var blocked = true;
+      api.routes['GET /v1/me/people/blocked'] = (_) => {
+        'people': [
+          if (blocked) {'person_id': 'p1', 'name': 'Ada Obi', 'chat_id': 'pc7', 'at': '2026-11-16T10:00:00Z'},
+        ],
+      };
+      api.routes['DELETE /v1/me/people/pc7/block'] = (_) {
+        blocked = false;
+        return {'blocked': false};
+      };
+      final d = GroupChatData(api.auth(), 'g1', follow: false, now: () => at);
+      await t.runAsync(d.open);
+      await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: GroupInfoScreen(data: d)));
+      await settle(t);
+      await press(t, find.text('Ada Obi').last);
+      expect(find.text('Block'), findsNothing);
+      await press(t, find.text('Unblock'));
+      expect(api.sent('DELETE', '/v1/me/people/pc7/block'), hasLength(1));
+      expect(find.text('Unblocked Ada Obi'), findsOneWidget);
+      await drain(t);
+    });
+
     testWidgets('add people: each answer in the server’s words', (t) async {
       phone(t, 2400);
       final api = groupApi();

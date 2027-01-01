@@ -354,6 +354,25 @@ func TestSchoolReadings(t *testing.T) {
 	if _, x := engOf(); x["in"] != false || x["assessments"].([]any)[0].(map[string]any)["in"] != float64(0) {
 		t.Fatalf("English after undo: %v", x)
 	}
+	// Every assessment read: the class is ready to check, and those who
+	// approve are told. The last one undone: they are told it is not.
+	last := ""
+	for i, a := range []string{"CA1", "CA2", "CA3", "Exam"} {
+		last = musa.must(200, "POST", base+"/readings", map[string]any{"subject_id": eng, "assessment": a})["id"].(string)
+		musa.readingPart(t, last, 1, recording(20+i, "Amina Yusuf eight, Bola Ade seven, Kelechi Umeh six, Ebube Eze five, Dayo Ojo four"))
+		musa.must(200, "POST", "/v1/schools/results/readings/"+last+"/submit", nil)
+	}
+	if _, x := engOf(); x["in"] != true || ready() != 1 {
+		t.Fatalf("English all read: %v, told %d", x, ready())
+	}
+	musa.must(200, "POST", "/v1/schools/results/readings/"+last+"/undo", nil)
+	var title, body string
+	if err := w.env.DB.Admin.QueryRow(ctx, `SELECT title, body FROM notifications WHERE kind = 'school_results_ready' ORDER BY created_at DESC, id DESC LIMIT 1`).Scan(&title, &body); err != nil {
+		t.Fatal(err)
+	}
+	if ready() != 2 || title != "JSS 1 A's results are not ready to check any more" || body != "Scores read aloud in English Language were taken back for First term 2026/2027. You are told again when every subject's scores are in." {
+		t.Fatalf("told %d after the undo: %q %q", ready(), title, body)
+	}
 
 	// A draft discarded.
 	d := tunde.must(200, "POST", base+"/readings", map[string]any{"subject_id": maths, "assessment": "CA3"})["id"].(string)

@@ -87,7 +87,7 @@ Future<void> saveNamed(BuildContext context, Auth auth, String name, {bool busin
 
 Future<void> _open(BuildContext context, SavedApi api, SavedCard start) async {
   final done = start.kind == 'bank_account'
-      ? (await showTkOpenSheet<String>(context, (_) => SavedAccountSheet(api: api, checks: false, start: start))) != null
+      ? (await showTkOpenSheet<String>(context, (_) => SavedAccountSheet(api: api, checks: !api.mine, start: start))) != null
       : (await showTkOpenSheet<bool>(context, (_) => SavedThingSheet(api: api, kind: start.kind, start: start))) == true;
   if (done && context.mounted) _saved(context, 'Saved');
 }

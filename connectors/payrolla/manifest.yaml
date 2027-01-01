@@ -304,6 +304,7 @@ actions:
 triggers:
   run_event:
     type: webhook
+    title: "A payroll moved on"
     registration: remote
     verify: { scheme: hmac_sha256_timestamped, header: Payrolla-Signature, signature_format: t_v1, tolerance: 5m }
     events: [run.computed, run.approved, run.rejected, run.locked, run.cancelled, run.disbursement_started, run.completed, run.partially_completed, ping]
@@ -313,6 +314,7 @@ triggers:
     test_event: =body.type == 'ping'
   payout_event:
     type: webhook
+    title: "An employee's pay went, failed or came back"
     registration: remote
     verify: { scheme: hmac_sha256_timestamped, header: Payrolla-Signature, signature_format: t_v1, tolerance: 5m }
     events: [payout.succeeded, payout.failed, payout.reversed, ping]
@@ -322,6 +324,7 @@ triggers:
     test_event: =body.type == 'ping'
   employee_event:
     type: webhook
+    title: "Employees added, changed or gone"
     registration: remote
     verify: { scheme: hmac_sha256_timestamped, header: Payrolla-Signature, signature_format: t_v1, tolerance: 5m }
     events: [employee.created, employee.updated, employee.terminated, ping]
@@ -331,6 +334,7 @@ triggers:
     test_event: =body.type == 'ping'
   payslip_event:
     type: webhook
+    title: "A payslip is ready"
     registration: remote
     verify: { scheme: hmac_sha256_timestamped, header: Payrolla-Signature, signature_format: t_v1, tolerance: 5m }
     events: [payslip.issued, ping]

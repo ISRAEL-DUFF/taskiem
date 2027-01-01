@@ -8,6 +8,7 @@ manifest: connector/v1
 id: stock
 version: 1.0.0
 name: Stock
+description: "Your stock. Reads what is left, and records what came in, went out or was counted."
 category: other
 regions: [NG]
 auth:

@@ -35,6 +35,7 @@ import {
 import { naira } from "../lib/invoices";
 import { useCollectionCount } from "./PayCollect";
 import { PhotoReadButton, readingPhoto, readPhoto, readWithAI } from "./PhotoRead";
+import { onePersonALine } from "../lib/photoText";
 import { aiOn, aiPhotoSetting, noLineRead } from "../lib/photoAI";
 import type { PayLine } from "../lib/dispatch";
 import type { SavedList, SavedThing } from "../lib/saved";
@@ -71,6 +72,7 @@ import {
   progressWords,
   resultsBy,
   rowBody,
+  withOkGiven,
   rowFromLine,
   rowFromRider,
   rowFromSaved,
@@ -137,7 +139,8 @@ export function PayListPage() {
   // Taskiem's AI (I3), its words then read as the device's are. The photo
   // is kept here only until the list is read or put away.
   const photo = useRef<{ file: Blob; byAI: boolean }>(undefined);
-  const takeWords = (words: string) => {
+  const takeWords = (read: string) => {
+    const words = onePersonALine(read);
     setPhotoWords(words);
     setAdding("paste");
     return null;
@@ -163,7 +166,7 @@ export function PayListPage() {
     const used = await readWithAI(was.file, async (words) => {
       // Put away while it was read: nothing opens again.
       if (photo.current !== was) return null;
-      if (words === photoWords) return "Not one line of that photo could be read.";
+      if (onePersonALine(words) === photoWords) return "Not one line of that photo could be read.";
       photo.current = { file: was.file, byAI: true };
       return takeWords(words);
     });
@@ -245,7 +248,8 @@ export function PayListPage() {
             >
               Add saved accounts
             </button>
-            {can("money.pay") && (
+            {/* What riders are due is read by who manages the shop only. */}
+            {can("money.pay") && can("storefront.manage") && (
               <button
                 type="button"
                 onClick={() => setAdding("riders")}
@@ -842,12 +846,17 @@ export function BatchPage() {
   const [now, setNow] = useState<PaymentBatch>();
   const [results, setResults] = useState<PaymentBatch["results"]>();
   const [dismissed, setDismissed] = useState<Set<number>>(new Set());
+  // Those the owner gave the OK for just now: each still reads as waiting
+  // for some seconds, until its run takes the OK.
+  const [okGiven, setOkGiven] = useState<Set<string>>(new Set());
   useEffect(() => setNow(undefined), [data]);
   useEffect(() => {
     setResults(undefined);
     setDismissed(new Set());
+    setOkGiven(new Set());
   }, [id]);
-  const b = now && now.id === id ? now : data?.batch;
+  const read = now && now.id === id ? now : data?.batch;
+  const b = useMemo(() => read && withOkGiven(read, okGiven), [read, okGiven]);
   // Read again while money is moving or rows wait for the OK.
   const wait = b ? pollAfter(b) : null;
   useEffect(() => {
@@ -872,7 +881,11 @@ export function BatchPage() {
     `/v1/payment-batches/${encodeURIComponent(id)}/approve`,
     "money.pay.approve",
     `batch:${id}`,
-    done,
+    (x) => {
+      const refused = new Set((x.results ?? []).filter((r) => r.code).map((r) => r.payment));
+      setOkGiven(new Set(waitingIds(x).filter((p) => !refused.has(p))));
+      done(x);
+    },
     reload,
   );
   const act = useAction();
