@@ -4,7 +4,7 @@ import json, subprocess, sys, wave
 from pathlib import Path
 import numpy as np
 H = Path(__file__).parent; T = json.loads((H / "timeline.json").read_text()); SC = {s["id"]: s for s in T["scenes"]}
-SEG = {t: json.loads((H / f"{t}.segs").read_text()) for t in "ab"}
+SEG = {t: json.loads((H / f"{t}.segs").read_text()) for t in "abc"}
 SR = 48000; N = int(round(T["dur"] * SR))
 def load(n, ch=2):
     r = subprocess.run(["ffmpeg", "-v", "error", "-i", str(H / "audio" / f"{n}.mp3"), "-f", "f32le", "-ac", str(ch), "-ar", str(SR), "-"], capture_output=True, check=True).stdout
@@ -17,7 +17,7 @@ def band(x, lo, hi):
     F, f = np.fft.rfft(x), np.fft.rfftfreq(len(x), 1 / SR); return np.fft.irfft(F / (1 + (lo / np.maximum(f, 1)) ** 4) / (1 + (f / hi) ** 4), len(x))
 heard = lambda x: 20 * np.log10(np.sqrt((x[np.abs(x) > .006] ** 2).mean()))
 # the voice: cut only in its silences, each phrase set in its place
-takes = {n: load(n, 1)[:, 0] for n in "ab"}; cuts = {}
+takes = {n: load(n, 1)[:, 0] for n in "abc"}; cuts = {}
 for k, p in T["voice"].items():
     L = SEG[p["take"]]; i = int(k[1:]); before = p["in"] - (L[i - 1][1] if i else 0); after = (L[i + 1][0] if i + 1 < len(L) else len(takes[p["take"]]) / SR) - p["out"]
     cuts[k] = (p["in"] - min(.10, before / 2), p["out"] + min(.18, after / 2))
@@ -36,16 +36,27 @@ want = np.minimum(1, (.07 / (np.sqrt(smooth(v * v, .06)) + 1e-6)) ** .3); v *= n
 def ride(y, target, much):
     e = np.sqrt(smooth((y ** 2).mean(1), 4.0)) + 1e-3; e = np.roll(e, -2 * SR); e[-2 * SR:] = e[-2 * SR - 1]
     return y * np.clip((target / e) ** much, .25, 2.2)[:, None]
-music = np.zeros((N, 2)); add(music, ride(load("see"), .16, .5), 0)
-w = ride(load("work"), .16, .8); home = SC["draw"]["at"] + SC["draw"]["v"]["b47"][1] + .5; start = SC["work"]["at"] + 5.0
+def again(y, *jumps, x=.06):
+    """A piece made longer: at each (from, to), in seconds of it, it goes back to bars that sound the same."""
+    out, i, c = [], 0, np.sin(np.linspace(0, np.pi / 2, int(2 * x * SR)))[:, None]
+    for a, b in [*jumps, (len(y) / SR - x, None)]:
+        z = y[i:int((a + x) * SR)].copy()
+        if out: z[:len(c)] *= c; z[:len(c)] += out[-1][-len(c):] * c[::-1]; out[-1] = out[-1][:-len(c)]
+        out.append(z); i = int((b - x) * SR) if b is not None else 0
+    return np.concatenate(out)
+
+
+SB = lambda n: .44 + n * .6524                                          # its beats
+music = np.zeros((N, 2)); add(music, ride(again(load("see"), (SB(189), SB(157)), (SB(236), SB(188))), .16, .5), 0)
+w = ride(load("work"), .16, .8); home = SC["draw"]["at"] + SC["draw"]["v"]["b47"][1] + .5; start = SC["work"]["at"] + 3.4
 w = w[:int((home - start) * SR)]; w[:SR // 4] *= np.linspace(0, 1, SR // 4)[:, None]; k = int(1.6 * SR); w[-k:] *= np.cos(np.linspace(0, np.pi / 2, k))[:, None]; add(music, w, start, .92)
-q = load("quiet"); bar = 4 * 60 / 91.92; B = lambda n: .305 + n * bar; X = .09; morning = SC["morning"]["at"] + .1; n0 = morning - B(12)
+q = load("quiet"); bar = 4 * 60 / 91.92; B = lambda n: .305 + n * bar; X = .09; morning = SC["morning"]["at"] - .3; n0 = morning - B(12)
 def piece(a, b):
     i, j = int(max(0, a - X) * SR), int((b + X) * SR); y = q[i:j].copy(); c = np.sin(np.linspace(0, np.pi / 2, int(2 * X * SR)))[:, None]
     if a > X: y[:len(c)] *= c
     return y
-night = piece(0, B(26)); c = np.sin(np.linspace(0, np.pi / 2, int(2 * X * SR)))[:, None]; night[-len(c):] *= c[::-1]; rest = piece(B(28), 102.0); k = 2 * SR; rest[-k:] *= np.linspace(1, 0, k)[:, None]
-j = int(8 * SR); qn = np.zeros((N, 2)); add(qn, night, n0); add(qn, rest, n0 + B(26) - X); g = np.ones(N); m = int(morning * SR); g[:m] = 1.45; f = int(.4 * SR); g[m - f:m] = np.linspace(1.45, 1.15, f); g[m:] = 1.15
+night = piece(0, B(24.25)); c = np.sin(np.linspace(0, np.pi / 2, int(2 * X * SR)))[:, None]; night[-len(c):] *= c[::-1]; rest = piece(B(16.25), 102.0); k = 2 * SR; rest[-k:] *= np.linspace(1, 0, k)[:, None]
+j = int(8 * SR); qn = np.zeros((N, 2)); add(qn, night, n0); add(qn, rest, n0 + B(24.25) - X); g = np.ones(N); m = int(morning * SR); g[:m] = 1.45; f = int(.4 * SR); g[m - f:m] = np.linspace(1.45, 1.15, f); g[m:] = 1.15
 music += qn * g[:, None]
 talk = np.clip(np.roll(smooth((np.sqrt(smooth(v * v, .05)) > .012).astype(float), .5), -int(.2 * SR)) * 1.3, 0, 1)
 music *= (.62 - .36 * talk)[:, None]; k = int(.7 * SR); music[-k:] *= np.linspace(1, 0, k)[:, None] ** 2
@@ -118,7 +129,7 @@ for i in range(4): at("musa", v["a14"][0] - .5 + i * .14, "click", .35)
 at("musa", v["a14"][0] - 1.2, "whoosh", .7); taps("musa", v["a14"][0] + 2.25, v["a14"][0] + 3.9); types("musa", v["a15"][0] - 1.9, v["a15"][0] - .5, 7); at("musa", v["a15"][0] + .1, "pop", .8)
 taps("musa", v["a17"][0] - 1.2, v["a18"][0] + .2, v["a20"][0] + .05); at("musa", v["a16"][1] - .3, "node", .7)
 for k in (v["a17"][0] + 1.8, v["a19"][0] + .1, v["a19"][0] + 1.3): at("musa", k, "whoosh", .5)
-at("musa", v["a20"][0] + 1.1, "recv", .8); types("musa", v["a21"][0] + .25, v["a21"][0] + 2.5, 19); at("musa", v["a21"][0] + 2.7, "tap"); at("musa", v["a21"][0] + 3.4, "recv", .7); taps("musa", v["a21"][0] + 4.5, v["a22"][0] + .2, v["a22"][0] + 1.4)
+at("musa", v["a20"][0] + 1.1, "recv", .8); types("musa", v["a21"][0] + .25, v["a21"][0] + 2.5, 19); at("musa", v["a21"][0] + 2.7, "tap"); at("musa", v["a21"][0] + 3.4, "recv", .7); taps("musa", v["a22"][0] - .7, v["a22"][0] + .2, v["a22"][0] + 1.4)
 for i in range(4): at("musa", v["a22"][0] + 2.3 + i * .22, "key", 1.2)
 at("musa", v["a22"][0] + 3.5, "chime", .8); at("musa", v["a22"][0] + 4.25, "tap", .7); at("musa", v["a22"][1] + .45, "whoosh", .5); at("musa", v["a24"][0] + .1, "land", .9)
 v = V["tolu"]; at("tolu", v["a26"][0] + .4, "whoosh", .5); at("tolu", v["a27"][0] - .5, "tap"); at("tolu", v["a27"][0] + .5, "recv", .8); types("tolu", v["a28"][0], v["a28"][1] + .4, 6, 1.1); at("tolu", v["a28"][1] + .9, "tap"); at("tolu", v["a29"][0] + .2, "recv", .6); at("tolu", v["a29"][0] + .5, "whoosh", .5)
@@ -170,15 +181,24 @@ for d, g in ((0, 1.0), (1.0, .8), (1.1, .8), (2.15, 1.0)): at("night", t + d, "n
 at("night", v["b50"][1] + .7, "whoosh", .8)
 for i, t in enumerate((v["b51"][0] + .25, v["b52"][0] + .15, v["b53"][0] + .1, v["b53"][1] + .15, v["b53"][1] + .45, v["b54"][1] + .1, v["b54"][1] + .35, v["b54"][1] + .6)): at("night", t, "slide", .35); at("night", t + .12, "node", .9 if i < 3 else .5)
 at("night", v["b54"][0] + .1, "slide", .5); at("night", v["b54"][0] + .6, "low", 1.1); at("night", v["b55"][0] - .5, "whoosh", .6); at("night", v["b57"][0] - .3, "slide", .6); at("night", v["b57"][0] + .3, "land", .8); at("night", v["b59"][0] - .1, "node", 1.1); at("night", v["b59"][0] + .2, "whoosh", .5)
-v = V["morning"]; types("morning", v["b61"][0] - .5, v["b61"][0] + 1.1, 12, .8); at("morning", v["b61"][1] + .15, "tap"); at("morning", v["b61"][1] + .7, "recv", .7); taps("morning", v["b62"][0] + .75, v["b63"][0] + .2); at("morning", v["b63"][0] + .7, "node", 1.0)
+v = V["morning"]; types("morning", v["b61"][0] - .5, v["b61"][0] + 1.1, 12, .8); at("morning", v["b62"][0] - 1.75, "tap"); at("morning", v["b62"][0] - 1.2, "recv", .7); taps("morning", v["b62"][0] + .75, v["b63"][0] + .2); at("morning", v["b63"][0] + .7, "node", 1.0)
 at("morning", v["b64"][0] + .45, "node", .9); at("morning", v["b65"][0] + .5, "node", 1.0); at("morning", v["b66"][0], "recv", .9)
 v = V["both"]; types("both", v["b69"][0] + .9, v["b69"][1] - .4, 19, .8); at("both", v["b69"][1] - .3, "tap"); at("both", v["b69"][1] + .5, "recv", .7); at("both", v["b69"][1] + 1.1, "tap"); at("both", v["b70"][0] - .3, "recv", .8); at("both", v["b70"][0] + .1, "whoosh", .5)
 at("both", v["b73"][0] - .8, "whoosh", 1.0); at("both", v["b74"][0] - .6, "slide", .7); at("both", v["b76"][0] - .4, "switch", .6); at("both", v["b77"][0] - .4, "whoosh", .7); at("both", v["b78"][0], "land", .9); at("both", v["b79"][0] - .4, "low", .6); at("both", v["b80"][0] - .95, "whoosh", 1.0); at("both", v["b80"][0] + .75, "chime", .9)
+# a feature's name: a soft note as its plate comes, the same each time; and one for each as they come together
+for s, *ks in (("musa", "c0", "c2", "c4", "c6"), ("tolu", "c7"), ("church", "c9", "c11"), ("team", "c16", "c17"), ("pay", "c19"), ("draw", "c21"), ("morning", "c23", "c24")):
+    for k in ks: at(s, V[s][k][0] - .3, "whoosh", .45); at(s, V[s][k][0] - .1, "node", 1.1); at(s, V[s][k][0] - .1, "pop", .4)
+for s, ks in (("grow", ("c12", "c13", "c14", "c15")), ("runs", ("c25", "c26", "c27", "c28"))):
+    at(s, V[s][ks[0]][0] - .95, "whoosh", .8)
+    for i, k in enumerate(ks): at(s, V[s][k][0] - .1, "node", .9 + .1 * i); at(s, V[s][k][0] + .2, "pop", .4)
+v = V["draw"]
+for i, d in enumerate((0, 1, 2, 2.9, 3.8, 4.7, 5.6)): at("draw", v["c21"][0] + d, "node", .3)
+at("morning", V["morning"]["c24"][0] + .15, "pop", .6)
 fx *= (1 - .6 * talk)[:, None]                                         # the clicks and rustles stay under the words
 v = voice_bus
 mix = music + np.stack([v, v], 1) + fx; top = np.abs(mix).max(); mix *= .89 / max(top, .89)
 def save(p, y):
     with wave.open(p, "wb") as f: f.setnchannels(y.shape[1]); f.setsampwidth(2); f.setframerate(SR); f.writeframes((np.clip(y, -1, 1) * 32767).astype(np.int16).tobytes())
-save(sys.argv[1], mix); save(sys.argv[1] + ".voice.wav", v[:, None]); print("bass returns", round(morning, 2), "last chord", round(n0 + B(26) + (94.28 - B(28)), 2), "kalimba from", round(n0, 2), "music stops", round(home, 2), "dur", T["dur"])
+save(sys.argv[1], mix); save(sys.argv[1] + ".voice.wav", v[:, None]); print("bass returns", round(morning, 2), "last chord", round(n0 + B(24.25) + (94.28 - B(16.25)), 2), "kalimba from", round(n0, 2), "music stops", round(home, 2), "dur", T["dur"])
 for s in T["scenes"]:
     a, b = int(s["at"] * SR), int((s["at"] + s["dur"]) * SR); z = v[a:b]; print(f"{s['id']:8} music {20*np.log10(np.sqrt((music[a:b]**2).mean())+1e-6):6.1f}  voice {20*np.log10(np.sqrt((z[np.abs(z)>.01]**2).mean())):6.1f}")

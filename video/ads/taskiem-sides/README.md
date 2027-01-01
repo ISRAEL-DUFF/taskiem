@@ -1,9 +1,14 @@
 # Film: Both Sides of Gorro
 
-Seven minutes (7:06), wide (1920 x 1080, 30 frames a second) and upright
+Nine minutes (8:54), wide (1920 x 1080, 30 frames a second) and upright
 (1080 x 1920), 1 January 2027. Gorro, a leading fintech company, is the star:
 **one side its customers see, one side they don't, and Taskiem on both.** Each
 side is also a film of its own (`halves.py`).
+
+After each moment the storyteller names the feature that did it and what Gorro
+gets, and its name comes up on a plate (`FEATURES` in `film.js`; `NAMED` in
+`timeline.py` says after which phrase). Each side ends with all of its names
+together: "How Gorro grows" (in `grow`) and "How Gorro runs" (`runs`).
 
 | Scene | What is said |
 | --- | --- |
@@ -21,6 +26,7 @@ side is also a film of its own (`halves.py`).
 | `draw` | They draw that evening once, on Taskiem's canvas. Kemi goes home |
 | `night` | Eleven o'clock. It starts by itself, and finds Seyi's ₦25,000 missing from the books. It asks |
 | `morning` | Yes, it's ours. The manager approves. It goes into Gorro by itself. Yesterday balances |
+| `runs` | How Gorro runs: clock in and tasks, payroll, workflows, approvals |
 | `both` | Seyi's friends ask: everybody's money is in. Both sides of Gorro. One Taskiem |
 
 ## What is real
@@ -64,8 +70,9 @@ python3 $FILM/halves.py $W/both-sides.mp4 $W
 ## The sound
 
 The voice is ElevenLabs' (eleven_v4, "Mama Adunni"), cut only in its own
-silences (`a.segs`, `b.segs`). Three pieces of music made for the film (`see`,
-`work`, `quiet`). The sounds are made in `mix.py`.
+silences (`a.segs`, `b.segs`, and `c.segs` for the lines that name the features). Three pieces of music made for the film (`see`,
+`work`, `quiet`); `see` and `quiet` go back over some of their own bars to be long
+enough (`again` and `piece`). The sounds are made in `mix.py`.
 
 `audio/*.mp3` is not in the repository: the founder keeps it, in
 `both-sides-audio.zip`. The chime comes from `smarto-card`, in
