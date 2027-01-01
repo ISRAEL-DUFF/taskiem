@@ -216,7 +216,8 @@ func TestFlowTokens(t *testing.T) {
 }
 
 func TestFlowJSONDocumented(t *testing.T) {
-	for name, gen := range map[string][]byte{FlowInputs: InputsFlowJSON(), FlowPin: PinFlowJSON(), FlowConnect: ConnectFlowJSON(), FlowPayrollAdd: PayrollAddFlowJSON()} {
+	for name, gen := range map[string][]byte{FlowInputs: InputsFlowJSON(), FlowPin: PinFlowJSON(), FlowConnect: ConnectFlowJSON(), FlowPayrollAdd: PayrollAddFlowJSON(),
+		FlowApp: AppFlowJSON(), FlowAppPin: AppPinFlowJSON()} {
 		var v struct {
 			Version string         `json:"version"`
 			Routing map[string]any `json:"routing_model"`
@@ -236,7 +237,7 @@ func TestFlowJSONDocumented(t *testing.T) {
 			t.Errorf("%s: %+v", name, v)
 		}
 		for i, sc := range v.Screens {
-			if len(sc.Layout.Children) > 50 || sc.Terminal != (i == len(v.Screens)-1) {
+			if len(sc.Layout.Children) > 50 || sc.Terminal != (i == len(v.Screens)-1 || sc.ID == ScreenAppCheck) {
 				t.Errorf("%s: screen %s", name, sc.ID)
 			}
 			if _, ok := v.Routing[sc.ID]; !ok {
@@ -287,5 +288,33 @@ func TestPayrollAddForms(t *testing.T) {
 	}
 	if c := AddConfirmForm("t", "MUSA BELLO", "line", ""); c["account_name"] != "MUSA BELLO" {
 		t.Fatalf("confirm: %v", c)
+	}
+}
+
+// A business app's form: each field in the box of its kind, words cut to
+// what WhatsApp takes, and read back in order.
+func TestAppForm(t *testing.T) {
+	fields := []AppField{
+		{Kind: AppNumber, Label: "How much", Required: true, Value: "5000"},
+		{Kind: AppRadio, Label: "What for", Required: true, Options: []AppOption{{ID: "0", Title: "Rent", Description: "Locked until 1 June"}, {ID: "1", Title: "Everyday, to take out any time you like"}}},
+		{Kind: AppDate, Label: "From"},
+		{Kind: AppText, Label: "What should we call it for you", Help: ""},
+	}
+	d, ok := AppForm("Save with Gorro", "", "Go on", "", fields)
+	if !ok || d["n1_on"] != true || d["t1_on"] != false || d["n1_v"] != "5000" || d["r2_opts"].([]AppOption)[0].Description != "Locked until 1 June" || d["d3_on"] != true || d["has_error"] != false {
+		t.Fatalf("form: %v %v", ok, d)
+	}
+	if n := len([]rune(d["r2_opts"].([]AppOption)[1].Title)); n > 30 {
+		t.Errorf("a choice of %d letters", n)
+	}
+	if d["t4_help"] != "What should we call it for you" {
+		t.Errorf("a cut label is said whole: %v", d["t4_help"])
+	}
+	got := AppValues(fields, map[string]any{"n1": 5000.0, "r2": "1", "d3": "2027-01-31", "t4": " My rent "})
+	if len(got) != 4 || got[0] != "5000" || got[1] != "1" || got[2] != "2027-01-31" || got[3] != "My rent" {
+		t.Errorf("read back: %v", got)
+	}
+	if _, ok := AppForm("x", "", "x", "", make([]AppField, AppSlots+1)); ok {
+		t.Error("more than a page holds")
 	}
 }

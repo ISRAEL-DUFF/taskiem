@@ -35,6 +35,9 @@ String? groupLinkCodeOf(String page) => RegExp(r'^/g/([A-Za-z0-9]{4,40})$').firs
 /// The code of a person's link the app opens (`/p/{code}`), or null.
 String? personLinkOf(String page) => RegExp(r'^/p/([A-Za-z0-9]{4,40})$').firstMatch(page)?[1];
 
+/// The word of a business app's link (`/a/gorro`), or null.
+String? appLinkOf(String page) => RegExp(r'^/a/([a-z][a-z0-9-]{2,30})$').firstMatch(page)?[1];
+
 /// A part of a /you link's question: letters, digits and dashes.
 final _plain = RegExp(r'^[A-Za-z0-9\-]{1,80}$');
 
@@ -61,6 +64,10 @@ String? appPageOf(Uri uri, {String server = taskiemUrl}) {
   // (people-chatting §9): the group's name, photo and count, then Join.
   final g = RegExp(r'^/g/([A-Za-z0-9]{4,40})/?$').firstMatch(uri.path);
   if (g != null) return '/g/${g[1]}';
+  // A business app's link or its QR code (business-apps §8): what it is and
+  // sees, then Add, in the person's Taskiem chat.
+  final a = RegExp(r'^/a/([A-Za-z][A-Za-z0-9-]{2,30})/?$').firstMatch(uri.path);
+  if (a != null) return '/a/${a[1]!.toLowerCase()}';
   // One of the business's pages, with the filters a Tell me message's page
   // button set (pages H5): the page's short name, and its filters only as
   // an object of short words by filter id.

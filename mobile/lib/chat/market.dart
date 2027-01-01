@@ -27,11 +27,13 @@ import 'package:flutter/widgets.dart';
 import '../api/api.g.dart';
 import '../api/transport.dart';
 import '../app/auth.dart';
+import '../app/this_year.dart';
 import '../app/you_money.dart' show RequestKey;
 import '../kit/forms.dart' show TkMoneyField, TkSwitch, nairaKobo;
 import '../kit/filters.dart' show TkChoiceChips;
 import '../kit/icon.dart';
 import '../kit/kit.dart';
+import '../kit/look.dart' show tkTabular;
 import '../kit/stars.dart';
 import '../kit/market.dart';
 import '../kit/mobile.dart';
@@ -337,20 +339,23 @@ Future<void> openMarketItem(BuildContext context, MarketReader reader, DiscoverM
 String marketRowTitle(String what, DiscoverHome h) => h.scope == 'area' && (h.area ?? '').isNotEmpty ? '$what in ${h.area}' : '$what across Nigeria';
 
 /// The category tiles: seven and More (the rest in a list).
-Widget marketTiles(BuildContext context, {required List<String> first, required ValueChanged<String> onPick}) {
+/// [onApps]: Apps among them, in Farm's place (farm goes under More).
+Widget marketTiles(BuildContext context, {required List<String> first, required ValueChanged<String> onPick, VoidCallback? onApps}) {
+  final shown = [for (final k in first) if (onApps == null || k != 'farm') k];
   // Four across; fewer at large text, so a word is never split.
   final scale = MediaQuery.textScalerOf(context).scale(10) / 10;
   return TkTiles(
     across: scale > 1.5 ? 2 : (scale > 1.15 ? 3 : 4),
     tiles: [
-      for (final k in first) (icon: findCategoryIcon(k), label: marketCategoryWords[k] ?? k, badge: 0, onTap: () => onPick(k), semantics: marketCategoryNames[k] ?? k),
+      for (final k in shown) (icon: findCategoryIcon(k), label: marketCategoryWords[k] ?? k, badge: 0, onTap: () => onPick(k), semantics: marketCategoryNames[k] ?? k),
+      if (onApps != null) (icon: 'b-plug', label: 'Apps', badge: 0, onTap: onApps, semantics: 'Apps for your chat'),
       (
         icon: 'b-more',
         label: 'More',
         badge: 0,
         semantics: 'More categories',
         onTap: () async {
-          final rest = [for (final k in marketCategoryNames.keys) if (!first.contains(k)) k];
+          final rest = [for (final k in marketCategoryNames.keys) if (!shown.contains(k)) k];
           final k = await pickOneOf(context, title: 'Categories', choices: [for (final k in rest) (k, marketCategoryNames[k]!, '')], icon: 'b-store', icons: {for (final k in rest) k: findCategoryIcon(k)}, open: true);
           if (k != null) onPick(k);
         },
@@ -364,6 +369,68 @@ List<Widget> marketRow(BuildContext context, MarketReader reader, {required Stri
   FindSectionHead(title: title, more: onSeeAll == null ? null : 'See all', moreSaid: 'See all: $title', onMore: onSeeAll),
   TkMarketRail(label: title, service: service, tiles: [for (final e in items) marketTile(e, onTap: () => openMarketItem(context, reader, e))]),
 ];
+
+/// What a search found, one under another: its photo or letter, who has it
+/// and how far, its price.
+class MarketRows extends StatelessWidget {
+  const MarketRows({super.key, required this.reader, required this.items});
+  final MarketReader reader;
+  final List<DiscoverMarketEntry> items;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TkTheme.tokens(context);
+    // At large text the price goes under the words, so a name keeps its room.
+    final large = MediaQuery.textScalerOf(context).scale(10) > 14;
+    Widget row(DiscoverMarketEntry e) {
+      final x = marketTile(e, onTap: () => openMarketItem(context, reader, e));
+      final price = x.price == null ? Text('Price on request', style: tkText(size: 14, color: t.muted)) : Text(x.price!, style: tkText(size: 16, weight: 640, color: t.text).copyWith(fontFeatures: tkTabular));
+      return Semantics(
+        button: true,
+        label: x.said,
+        excludeSemantics: true,
+        onTap: x.onTap,
+        child: TkPress(
+          onTap: x.onTap,
+          scale: 0.99,
+          child: ColoredBox(
+            color: TkLook.of(context).ground.withValues(alpha: 0),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 11, 20, 11),
+              child: Row(
+                children: [
+                  SizedBox(width: 48, height: 48, child: TkItemPhoto(name: x.name, image: x.image, radius: 13, letterSize: 20)),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(x.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: tkText(size: 16, weight: 550, lineHeight: 1.3, color: t.text)),
+                        Text([x.business, x.where].where((s) => s.isNotEmpty).join(' · '), maxLines: 2, overflow: TextOverflow.ellipsis, style: tkText(size: 14, lineHeight: 1.4, color: t.muted)),
+                        if (large) price,
+                      ],
+                    ),
+                  ),
+                  if (!large) ...[const SizedBox(width: 12), price],
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final (i, e) in items.indexed) ...[
+          if (i > 0) Container(height: 1, margin: const EdgeInsets.only(left: 82, right: 20), color: TkLook.of(context).line),
+          row(e),
+        ],
+      ],
+    );
+  }
+}
 
 // --- a category or a search ---
 
@@ -1616,6 +1683,6 @@ String ratingDay(String date, {DateTime? now}) {
   final d = DateTime.tryParse(date);
   if (d == null) return date;
   const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-  final year = (now ?? marketNow()).year;
+  final year = thisYear(now ?? marketNow());
   return '${d.day} ${months[d.month - 1]}${d.year == year ? '' : ' ${d.year}'}';
 }

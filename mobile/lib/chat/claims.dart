@@ -14,6 +14,7 @@ import 'package:flutter/widgets.dart';
 
 import '../app/auth.dart';
 import '../app/session.dart' show uuid4;
+import '../app/this_year.dart';
 import '../kit/filters.dart' show TkChoiceChips;
 import '../kit/forms.dart' show errorWords, nairaKobo, nairaText;
 import '../kit/kit.dart';
@@ -208,7 +209,7 @@ class _ConfirmClaimSheetState extends State<ConfirmClaimSheet> {
     final now = _now;
     final day = '${d.day} ${_months[d.month - 1]}';
     if (d.year == now.year && d.month == now.month && d.day == now.day) return 'Today, $day';
-    return d.year == now.year ? day : '$day ${d.year}';
+    return d.year == thisYear(now) ? day : '$day ${d.year}';
   }
 
   Future<void> _count() async {

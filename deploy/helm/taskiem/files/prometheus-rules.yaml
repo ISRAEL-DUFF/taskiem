@@ -799,6 +799,18 @@ groups:
     for: 0m
     labels:
       severity: ticket
+  - alert: TaskiemAppPaymentUntold
+    annotations:
+      description: A person paid a company in its app, and the company's system did
+        not say for a day that it has the payment. The money is in the company's wallet,
+        and the person was sent to the company. Up until someone reaches the company
+        and says so (Money alarms in the staff console).
+      runbook_url: https://github.com/israel-duff/taskiem/blob/main/docs/reliability.md#runbook-taskiemapppaymentuntold
+      summary: A company was paid in its app and never answered
+    expr: max(taskiem_money_alarms_open{kind="app_untold"}) > 0
+    for: 0m
+    labels:
+      severity: ticket
   - alert: TaskiemMoneyJobStopped
     annotations:
       description: 'A background job that moves or counts money has not finished a

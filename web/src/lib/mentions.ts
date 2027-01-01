@@ -24,11 +24,18 @@ export interface Suggestion {
     | "smarto"
     | "smarto-list"
     | "smarto-new"
+    /** A business app, and what it does (lib/bizapps.ts): on You's Taskiem
+     * chat. Picked, its `body` is said; an app not added opens its sheet. */
+    | "app"
+    | "app-home"
+    | "app-command"
     /** Save "mum"…: a name nothing has yet, to save as (saved objects S1). */
     | "save-new";
   /** The link (a business) or the seller's item id. */
   id: string;
   name: string;
+  /** A business app's: the colour of its mark. */
+  colour?: string;
   /** A second line: "₦9,500 a bag", or the business. */
   sub?: string;
   /** A short word on the right: "4 left". */
@@ -106,6 +113,8 @@ export interface MentionQuery {
   kind?: RefKind;
   /** "/smarto" and what follows it, as the whole message (Taskiem's chat). */
   smarto?: boolean;
+  /** Inside a business app: "/gorro " and the start of what it does. */
+  app?: boolean;
 }
 
 const REF_STATUS: Record<string, string> = {

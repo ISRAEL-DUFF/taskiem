@@ -2,6 +2,7 @@ package api_test
 
 import (
 	"context"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -86,6 +87,8 @@ func TestAPublicHolidayIsGiven(t *testing.T) {
 	recorded(t, w, "ops.holiday.remove")
 }
 
+var timesAndIDs = regexp.MustCompile(`\d{4}-\d\d-\d\dT[0-9:.]+Z|[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}`)
+
 // A company whose payouts cannot be read, or a terminal's sales, is shown by
 // whose it is and what kind of fault, never what was answered.
 func TestPayoutReadsThatFail(t *testing.T) {
@@ -130,7 +133,8 @@ func TestPayoutReadsThatFail(t *testing.T) {
 	if x := seen[pos]; x["terminals"] != 2.0 || x["terminals_failing"] != 1.0 || x["fault"] != nil || x["terminal_fault"] == nil {
 		t.Errorf("the terminals: %v", x)
 	}
-	if s := toJSON(out); strings.Contains(s, "5000") || strings.Contains(s, "2070") || strings.Contains(s, "Gone") {
+	// Times and ids aside: a clock at 17.207008 is no terminal's number.
+	if s := timesAndIDs.ReplaceAllString(toJSON(out), ""); strings.Contains(s, "5000") || strings.Contains(s, "2070") || strings.Contains(s, "Gone") {
 		t.Errorf("more than staff may read: %s", s)
 	}
 	for _, x := range out["companies"].([]any) {

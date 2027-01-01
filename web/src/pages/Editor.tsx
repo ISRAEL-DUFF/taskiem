@@ -54,6 +54,7 @@ interface VersionDoc {
   definition: WorkflowDefinition;
   layout?: Record<string, unknown>;
   problems: Problem[];
+  notes?: Problem[];
   /** A published tool's care (made tools §8), worked out from its steps. */
   tool_care?: { level: string; because?: string[] };
 }
@@ -88,6 +89,8 @@ export function Editor() {
   const [def, setDef] = useState<WorkflowDefinition>();
   const [layout, setLayout] = useState<Record<string, unknown>>({});
   const [problems, setProblems] = useState<Problem[]>([]);
+  // What to know, though it stops nothing.
+  const [notes, setNotes] = useState<Problem[]>([]);
   // A publish refused for a command another workflow has (made tools §12):
   // kept apart, since the saved version's own problems are read again.
   const [takenCommand, setTaken] = useState<Problem>();
@@ -151,6 +154,7 @@ export function Editor() {
     setDef(loaded.trigger && typeof loaded.trigger === "object" ? loaded : { ...loaded, trigger: { type: "manual" } });
     setLayout((doc.data.layout ?? {}) as Record<string, unknown>);
     setProblems(doc.data.problems);
+    setNotes(doc.data.notes ?? []);
     setDirty(false);
     past.current = [];
     future.current = [];
@@ -282,8 +286,9 @@ export function Editor() {
 
   const validate = () =>
     act.run(async () => {
-      const r = await post<{ valid: boolean; problems: Problem[] }>("/v1/validate", { definition: def && forSaving(def) });
+      const r = await post<{ valid: boolean; problems: Problem[]; notes?: Problem[] }>("/v1/validate", { definition: def && forSaving(def) });
       setProblems(r.problems);
+      setNotes(r.notes ?? []);
       setNotice(r.valid ? "Valid: this version can be published." : "");
     }, false);
 
@@ -559,6 +564,11 @@ export function Editor() {
             </ul>
           </details>
         )}
+        {notes.map((p) => (
+          <p key={p.path} className="notice" role="note">
+            {p.message}
+          </p>
+        ))}
       </div>
 
       {tab === "build" && (

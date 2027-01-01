@@ -198,6 +198,12 @@ type Server struct {
 	// SiteProver checks embed sites' proofs (docs/embed-sites.md); nil
 	// uses DNS and fetches through a default egress guard.
 	SiteProver *embedsites.Prover
+	// AppsGuard is the egress guard calls to companies' own systems go
+	// AppNow is the time apps' messages are counted by; nil is the clock.
+	AppNow func() time.Time
+	// through (business apps); nil uses a default one, to public
+	// addresses only.
+	AppsGuard *egress.Guard
 	// PublicHosts are the public host's own domains (the preview domain):
 	// never an embed site. The first is where storefronts are previewed.
 	PublicHosts []string
@@ -374,6 +380,9 @@ type Server struct {
 	// the chat link's page and the shared number point there; "" leaves
 	// it out.
 	AppGetURL string
+	// DiscoverAppsFrom is how many apps must be in Discover before it shows
+	// them (TASKIEM_DISCOVER_APPS_FROM); 0 is ten.
+	DiscoverAppsFrom int64
 	// UpdateChatTemplate: the taskiem_update_chat template, which carries
 	// "Reply in the Taskiem app" outside WhatsApp's 24 hours, is approved
 	// (TASKIEM_WA_UPDATE_CHAT_TEMPLATE); until then the link goes only in
@@ -445,6 +454,8 @@ type Server struct {
 	// previewAnyPort lets a link preview reach any port (tests' local pages).
 	previewAnyPort bool
 	bg             sync.WaitGroup
+	appLanes       sync.Map     // tenant -> chan: requests on their way to one company's system
+	appFits        sync.Map     // fitKey -> appFit: workflows as commands of an app (business_app.go)
 	supportKeys    supportBoxes // what support cases are sealed with (support_box.go)
 	bgActive       atomic.Int64 // work running after its request was answered (reset emails)
 	// failShopRefresh makes every refresh of a shop's copy fail (tests:
@@ -657,6 +668,8 @@ func (s *Server) Handler() http.Handler {
 			// (you_pay.go, you_chat.go).
 			s.youPayRoutes(r)
 			s.youChatRoutes(r)
+			// The companies' apps a person added to that chat (person_apps.go).
+			s.personAppRoutes(r)
 			r.Delete("/me/whatsapp/pin", s.removeWhatsAppPin)
 			r.Get("/me/telegram", s.getTelegram)
 			r.Post("/me/telegram", s.startTelegramLink)
@@ -926,6 +939,7 @@ func (s *Server) Handler() http.Handler {
 			r.With(s.need(PermStorefrontManage)).Post("/storefront/domains/{id}/check", s.checkStorefrontDomain)
 			r.With(s.need(PermStorefrontManage), s.tenantWide).Post("/storefront/domains/{id}/primary", s.primaryStorefrontDomain)
 			r.With(s.need(PermStorefrontManage), s.tenantWide).Delete("/storefront/domains/{id}", s.removeStorefrontDomain)
+			s.businessAppRoutes(r) // the business's own app in people's chat (business_app.go)
 			r.With(s.need(PermStorefrontManage)).Get("/embed-sites", s.listEmbedSites)
 			r.With(s.need(PermStorefrontManage), s.tenantWide).Post("/embed-sites", s.addEmbedSite)
 			r.With(s.need(PermStorefrontManage), s.tenantWide).Post("/embed-sites/{id}/verify", s.verifyEmbedSite)
@@ -1226,6 +1240,9 @@ func (s *Server) securityHeaders(next http.Handler) http.Handler {
 		httpsec.Set(w.Header())
 		if o := s.formOrigin(); o != "" {
 			w.Header().Set("Content-Security-Policy", httpsec.AppCSP([]string{o}))
+		}
+		if strings.HasPrefix(r.URL.Path, "/tg/") {
+			httpsec.SetTelegram(w.Header())
 		}
 		next.ServeHTTP(w, r)
 	})

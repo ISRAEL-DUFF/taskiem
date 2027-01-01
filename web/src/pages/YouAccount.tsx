@@ -750,3 +750,78 @@ export function AccountDeleted() {
     </div>
   );
 }
+
+interface ChatLinked {
+  enabled: boolean;
+  linked: boolean;
+  /** Which number or account. */
+  who: string;
+  since?: string;
+  dormant?: boolean;
+  /** Opens Taskiem there, with the word that starts linking. */
+  open?: string;
+}
+
+/** Settings › WhatsApp and Telegram: Taskiem from there too. It is linked by
+ * writing to Taskiem, then a Yes in the Taskiem chat here. */
+export function YouChatsCard() {
+  const { me } = useAuth();
+  const act = useAction();
+  const wa = useLoad(async (): Promise<ChatLinked> => {
+    const b = await get<{ enabled: boolean; number: string | null; verified_at: string | null; platform_number?: string; dormant?: boolean }>("/v1/me/whatsapp");
+    const to = (b.platform_number ?? "").replace(/\D/g, "");
+    return { enabled: b.enabled, linked: !!b.number, who: b.number ? showPhone(b.number) : "", since: b.verified_at ?? undefined, dormant: b.dormant, open: to ? `https://wa.me/${to}?text=apps` : undefined };
+  }, []);
+  const tg = useLoad(async (): Promise<ChatLinked> => {
+    const b = await get<{ enabled: boolean; linked: boolean; username?: string; verified_at?: string; bot_username?: string; dormant?: boolean }>("/v1/me/telegram");
+    return { enabled: b.enabled, linked: b.linked, who: b.username ? `@${b.username}` : "Your Telegram account", since: b.verified_at, dormant: b.dormant, open: b.bot_username ? `https://t.me/${b.bot_username}` : undefined };
+  }, []);
+  const rows = [
+    { name: "WhatsApp", path: "/v1/me/whatsapp", load: wa, how: "Write “apps” to Taskiem from the number on your account.", lose: " Your PIN goes with it: set it again after." },
+    { name: "Telegram", path: "/v1/me/telegram", load: tg, how: "Open Taskiem there and share your number.", lose: "" },
+  ].filter((r) => r.load.data?.enabled);
+  // Linking goes by the number on the account.
+  if (rows.length === 0 || (!me?.user?.phone && !rows.some((r) => r.load.data?.linked))) return null;
+  return (
+    <section className="card" aria-labelledby="you-chats-h" data-testid="you-chats">
+      <h2 id="you-chats-h">WhatsApp and Telegram</h2>
+      <p className="hint">Use your apps from there too. Write to Taskiem, then say Yes in your Taskiem chat here.</p>
+      <ErrorBox error={act.error} />
+      {rows.map((r) => {
+        const d = r.load.data as ChatLinked;
+        return (
+          <div key={r.name} className="setting-line" data-testid={`you-chats-${r.name.toLowerCase()}`}>
+            <div className="grow">
+              <strong>{r.name}</strong>
+              <div className="sub">
+                {!d.linked ? r.how : d.dormant ? `${d.who} has been quiet a long time, so it is resting. Unlink it, then link it again.` : `${d.who}${d.since ? `, linked ${dateLabel(d.since)}` : ""}`}
+              </div>
+            </div>
+            {d.linked ? (
+              <button
+                type="button"
+                className="danger"
+                disabled={act.busy}
+                onClick={() =>
+                  confirm(`Unlink ${r.name}?${r.lose}`) &&
+                  void act.run(async () => {
+                    await del(r.path);
+                    r.load.reload();
+                  }, `${r.name} unlinked`)
+                }
+              >
+                Unlink<span className="sr-only"> {r.name}</span>
+              </button>
+            ) : (
+              d.open && (
+                <a className="button" href={d.open} target="_blank" rel="noopener noreferrer">
+                  Open<span className="sr-only"> {r.name}</span>
+                </a>
+              )
+            )}
+          </div>
+        );
+      })}
+    </section>
+  );
+}

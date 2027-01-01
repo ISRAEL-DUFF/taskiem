@@ -151,7 +151,8 @@ func (s *Server) payOfferPin(w http.ResponseWriter, r *http.Request, x payment, 
 		return false, nil
 	}
 	methods, msg := []string{payStepUpPIN}, "confirm with your PIN"
-	if f.Passkey {
+	// A page inside Telegram cannot ask for a passkey.
+	if f.Passkey && p.AuthMethod != miniAppMethod {
 		methods, msg = []string{"passkey", payStepUpPIN}, "confirm with your passkey, or your PIN"
 	}
 	writeJSON(w, http.StatusForbidden, map[string]any{"error": msg, "step_up": "required", "methods": methods, "operation": payOpConfirm,

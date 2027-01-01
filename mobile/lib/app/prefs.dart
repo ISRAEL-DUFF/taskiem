@@ -67,6 +67,10 @@ class Prefs extends ChangeNotifier {
   Map<String, List<String>> shopRecent = const {};
   static const shopRecentKept = 12;
 
+  /// The apps of businesses said not now to, in their chats (docs/spec/
+  /// business-apps.md §6.9): not offered there again. The person's own.
+  List<String> appsNotNow = const [];
+
   /// Done once what is kept has been read.
   Future<void> get ready => _ready.future;
 
@@ -92,6 +96,7 @@ class Prefs extends ChangeNotifier {
       if (ways is Map) payWays = {for (final e in ways.entries) if (e.value is String) '${e.key}': e.value as String};
       shopSaved = _lists(await keys.read('shop-saved'));
       shopRecent = _lists(await keys.read('shop-recent'));
+      appsNotNow = (await keys.read('apps-not-now') ?? '').split(',').where((k) => k.isNotEmpty).toList();
     } on Object {
       // The phone's storage not read: the defaults.
     }
@@ -110,8 +115,9 @@ class Prefs extends ChangeNotifier {
     payWays = const {};
     shopSaved = const {};
     shopRecent = const {};
+    appsNotNow = const [];
     notifyListeners();
-    for (final k in const ['taskiem-seen', 'app-lock', 'app-lock-after', 'contacts-checked', 'pay-ways', 'shop-saved', 'shop-recent']) {
+    for (final k in const ['taskiem-seen', 'app-lock', 'app-lock-after', 'contacts-checked', 'pay-ways', 'shop-saved', 'shop-recent', 'apps-not-now']) {
       try {
         await keys.write(k, null);
       } on Object {
@@ -136,6 +142,18 @@ class Prefs extends ChangeNotifier {
     recentTools = [key, ...recentTools.where((k) => k != key)].take(2).toList();
     try {
       await keys.write('tools-recent', recentTools.join(','));
+    } on Object {
+      // Kept only while the app runs.
+    }
+  }
+
+  /// Not now to the app [handle], in its business's chat.
+  Future<void> appNotNow(String handle) async {
+    final all = [...appsNotNow.where((x) => x != handle), handle];
+    appsNotNow = all.length > 50 ? all.sublist(all.length - 50) : all;
+    notifyListeners();
+    try {
+      await keys.write('apps-not-now', appsNotNow.join(','));
     } on Object {
       // Kept only while the app runs.
     }

@@ -538,6 +538,21 @@ List<Color> tkFaceFor(String name) => tkFaces[name.codeUnits.fold<int>(0, (a, c)
   TkTileTone.address => (t.factAddressBg, t.factAddressInk),
 };
 
+/// The ground of a business app's mark, by the colour its company chose
+/// (engine/bizapps Colours), its first letter in white on it: the same names
+/// in light and dark, each dark enough for the letter to be read.
+Color tkAppGround(String colour, {required bool dark}) => switch (colour) {
+  'teal' => dark ? const Color(0xFF12807A) : const Color(0xFF0F766E),
+  'blue' => dark ? const Color(0xFF2E6BE0) : const Color(0xFF1D5FD0),
+  'purple' => dark ? const Color(0xFF6A5AEC) : const Color(0xFF4535C8),
+  'pink' => dark ? const Color(0xFFC73A82) : const Color(0xFFB4246F),
+  'red' => dark ? const Color(0xFFCF3A30) : const Color(0xFFB3261E),
+  'orange' => dark ? const Color(0xFFBE4F18) : const Color(0xFFB4440E),
+  'brown' => dark ? const Color(0xFF8A6248) : const Color(0xFF6B4A35),
+  'grey' => dark ? const Color(0xFF64707E) : const Color(0xFF4B5563),
+  _ => dark ? const Color(0xFF1F8743) : const Color(0xFF1B7F3B),
+};
+
 /// What a tile holds, by which it is coloured.
 enum TkTileTone { account, phone, email, address }
 

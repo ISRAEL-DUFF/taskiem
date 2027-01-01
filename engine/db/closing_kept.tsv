@@ -37,6 +37,8 @@ usage_snapshots	Taskiem's own record of it: what staff did, what was reported, w
 voice_deleted_use	Taskiem's own record of it: what staff did, what was reported, what it owed
 whatsapp_template_usage	Taskiem's own record of it: what staff did, what was reported, what it owed
 bill_payments	The books, which the law has a business keep: money in and out, bills, invoices, receipts, orders, purchases
+app_payment_refunds	The books, which the law has a business keep: money in and out, bills, invoices, receipts, orders, purchases
+app_payments	The books, which the law has a business keep: money in and out, bills, invoices, receipts, orders, purchases
 bills	The books, which the law has a business keep: money in and out, bills, invoices, receipts, orders, purchases
 customer_accounts	The books, which the law has a business keep: money in and out, bills, invoices, receipts, orders, purchases
 customer_credit_notes	The books, which the law has a business keep: money in and out, bills, invoices, receipts, orders, purchases
@@ -114,3 +116,4 @@ subject_keys	The keys: each is destroyed, and the row says so
 tenant_byok_keys	The keys: each is destroyed, and the row says so
 tenant_keys	The keys: each is destroyed, and the row says so
 tenant_activity	Taskiem's own record of it: the days it was used and when it first paid, for how many trials pay
+app_handles	The word its app answered to: nobody else takes it for 12 months, or they would meet its customers

@@ -179,6 +179,8 @@ type personChat struct {
 	// (§15: shown in the conversation's header).
 	Photo    *links.Photo   `json:"photo,omitempty"`
 	Verified *businessTrust `json:"verified,omitempty"`
+	// One conversation only: the business's app, to someone without it.
+	App *chatApp `json:"app,omitempty"`
 	// Notice is said once, on starting: what the business sees of you,
 	// and that Taskiem may read business conversations to help (§14).
 	Notice string `json:"notice,omitempty"`
@@ -580,6 +582,9 @@ func (s *Server) getPersonChat(w http.ResponseWriter, r *http.Request) {
 	})
 	if err == nil {
 		s.businessHead(ctx, person, &out)
+		if !out.Blocked && !out.BlockedYou {
+			out.App = s.appOffered(r, person, out.Business)
+		}
 	}
 	if err != nil {
 		s.personFail(w, r, err)

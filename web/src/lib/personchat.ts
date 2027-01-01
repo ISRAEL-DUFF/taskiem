@@ -109,6 +109,8 @@ export interface PersonChat {
   ask_offers: boolean;
   typing?: boolean;
   hours?: ChatHours;
+  /** One chat only: the business's app, to someone who has not added it. */
+  app?: { handle: string; name: string; about: string };
   /** Said once, on starting. */
   notice?: string;
   /** Said once in the thread after the person's first voice note (voice V7). */

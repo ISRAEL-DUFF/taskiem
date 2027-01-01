@@ -825,7 +825,7 @@ type syncWorkflowNote struct {
 	Path     string `json:"path"`
 	Key      string `json:"key"`
 	Workflow string `json:"workflow_id,omitempty"`
-	Action   string `json:"action"` // created | published | unchanged
+	Action   string `json:"action"` // created | published | unchanged; draft, of the app, which a person publishes
 	Version  int    `json:"version,omitempty"`
 }
 
@@ -892,7 +892,7 @@ func (s *Server) sync(ctx context.Context, tenant, id uuid.UUID, lease time.Time
 	if err != nil {
 		return "", err
 	}
-	snap, err := prov.Read(ctx, commit, []string{conn.Path, conn.TestsPath, policiesDir}, []string{".wd.json", ".test.json", ".policy.json"})
+	snap, err := prov.Read(ctx, commit, []string{conn.Path, conn.TestsPath, policiesDir}, []string{".wd.json", ".test.json", ".policy.json", "/" + appFile})
 	if err != nil {
 		return "", fmt.Errorf("reading %s: %w", conn.Repo, err)
 	}
@@ -949,6 +949,28 @@ func (s *Server) sync(ctx context.Context, tenant, id uuid.UUID, lease time.Time
 			continue
 		}
 		policies[name] = snap.Files[p]
+	}
+	// The business's app, which is one for the whole business: from prod's
+	// repository alone.
+	appPath := conn.Path + "/" + appFile
+	appDoc := snap.Files[appPath]
+	if appDoc != nil && conn.Environment != "prod" {
+		rep.Problems = append(rep.Problems, appPath+": a business has one app, so it comes only from the repository connected to prod, not from "+conn.Environment)
+		appDoc = nil
+	}
+	if appDoc != nil {
+		err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
+			_, err := gitAppDoc(appDoc, func(key string) (uuid.UUID, error) {
+				if _, here := keys[key]; here {
+					return uuid.NewSHA1(tenant, []byte(key)), nil // made below
+				}
+				return workflowByKey(ctx, tx, key)
+			})
+			return err
+		})
+		if err != nil {
+			rep.Problems = append(rep.Problems, appPath+": "+err.Error())
+		}
 	}
 	tests := &syncTests{}
 	for _, p := range paths {
@@ -1021,7 +1043,7 @@ func (s *Server) sync(ctx context.Context, tenant, id uuid.UUID, lease time.Time
 	if len(rep.Problems) > 0 || tests.Failed > 0 {
 		return "failed", nil
 	}
-	if len(defs) == 0 && len(policies) == 0 {
+	if len(defs) == 0 && len(policies) == 0 && appDoc == nil {
 		return "unchanged", nil
 	}
 
@@ -1151,6 +1173,21 @@ func (s *Server) sync(ctx context.Context, tenant, id uuid.UUID, lease time.Time
 			note.Workflow = wf.String()
 			rep.Workflows = append(rep.Workflows, note)
 		}
+		if appDoc == nil {
+			return nil
+		}
+		rev, wrote, err := saveGitApp(ctx, tx, tenant, appDoc, appPath, actor)
+		if err != nil {
+			return err
+		}
+		note := syncWorkflowNote{Path: appPath, Key: "app", Action: "unchanged", Version: rev}
+		if wrote {
+			changed, note.Action = true, "draft"
+			if err := auditSystem(ctx, tx, tenant, actor, "app.edit", "app", map[string]any{"commit": snap.Commit, "repo": conn.Repo, "path": appPath}); err != nil {
+				return err
+			}
+		}
+		rep.Workflows = append(rep.Workflows, note)
 		return nil
 	})
 	if err != nil {

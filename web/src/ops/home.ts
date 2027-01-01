@@ -163,6 +163,8 @@ const NEEDS: Record<string, Said> = {
   refunds: { one: "refund a business has owed a customer for 3 days", more: "refunds businesses have owed customers for 3 days", to: "/ops/refunds" },
   data_requests: { one: "request about someone’s data due within a week", more: "requests about people’s data due within a week", to: "/ops/data-requests" },
   storefront_reviews: { one: "storefront to review", more: "storefronts to review", to: "/ops/storefront-reviews" },
+  business_apps: { one: "business app to check", more: "business apps to check", to: "/ops/apps" },
+  app_listings: { one: "app to look at for Discover", more: "apps to look at for Discover", to: "/ops/app-listings" },
   contact_stops: { one: "business was stopped by itself from contacting people", more: "businesses were stopped by themselves from contacting people", to: "/ops/contact-stops" },
   photos: { one: "photo nobody has looked at", more: "photos nobody has looked at", to: "/ops/photos" },
   page_reports: { one: "report of a page or form", more: "reports of pages or forms", to: "/ops/reports" },

@@ -85,6 +85,13 @@ func (s *Server) converseYou(ctx context.Context, c *chat, p *Principal) error {
 	c.tenant = tenantRef{ID: p.TenantID, Name: name, Kind: "personal"}
 	c.tenants = []tenantRef{c.tenant}
 	ctx = withChatTenant(ctx, c.tenant.ID)
+	// A PIN typed here is not kept, not read and sent to nobody.
+	if _, typed, err := s.pinTyped(ctx, c, p.UserID); err != nil {
+		return err
+	} else if typed {
+		c.lang = s.chooseLang(ctx, c.tenant.ID, c.addr, "")
+		return c.say(ctx, s, c.t("you.pin_typed"))
+	}
 	s.recordHeard(ctx, c)
 	text := ""
 	if c.in.Type == "text" {
@@ -195,6 +202,10 @@ func (s *Server) waYouCommand(ctx context.Context, c *chat) (err error) {
 		text = c.in.Reply
 	}
 	cmd := normalizeCommand(text)
+	// "Is this Telegram yours?", or WhatsApp (telegram_join.go, whatsapp_join.go).
+	if done, err := s.waJoined(ctx, c); done || err != nil {
+		return err
+	}
 	if c.in.Reply == youStartButton {
 		if s.PublicURL == "" {
 			return c.say(ctx, s, c.t("you.chat.start_no_link"))
@@ -263,6 +274,10 @@ func (s *Server) waYouCommand(ctx context.Context, c *chat) (err error) {
 	// The menus: a row pressed, a number, a step's answer, help.
 	// "/smarto", and the same in plain words (saved_smarto_chat.go).
 	if done, err := s.waSmarto(ctx, c, text); done || err != nil {
+		return err
+	}
+	// "/gorro", a company's app (person_apps_chat.go).
+	if done, err := s.waApps(ctx, c, text); done || err != nil {
 		return err
 	}
 	if done, err := s.waMenuWords(ctx, c, text, cmd); done || err != nil {

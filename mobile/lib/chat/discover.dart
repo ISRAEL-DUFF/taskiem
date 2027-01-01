@@ -1,7 +1,8 @@
 // Discover on You (docs/spec/taskiem-for-everyone.md §10; "As built: stage
 // 3, Discover"): businesses a person can find, apart from Explore (which is
 // businesses finding businesses), drawn as Find a business is
-// (find_look.dart). One search by name or what they want, the area a chip
+// (find_look.dart), with companies' apps for the Taskiem chat beside them
+// (discover_apps.dart). One search by name or what they want, the area a chip
 // in it (its box in a sheet), the category chips (`GET
 // /v1/discover/categories`: Filters for several at once, `kit/filters.dart`,
 // and Clear); then the results (`POST /v1/discover/search` with
@@ -36,7 +37,10 @@ import '../kit/open_money.dart' show showTkOpenSheet;
 import '../kit/round_actions.dart';
 import '../kit/sheet.dart';
 import '../theme/theme.dart';
+import 'biz_app_share.dart' show addOfferedApp;
+import 'biz_apps.dart' show AppsApi;
 import 'biz_page.dart';
+import 'discover_apps.dart';
 import 'door.dart' show BusinessFace, photoUrl;
 import 'explore.dart' show categoryLook;
 import 'find_look.dart';
@@ -205,6 +209,9 @@ class _DiscoverTabState extends State<_DiscoverTabOpen> {
   String? _homeArea;
   List<DiscoverMarketEntry>? _found;
   String _foundFor = '';
+
+  /// Companies' apps for the words typed.
+  List<DiscoverFoundApp> _apps = const [];
   late final _market = PersonMarket(_page.auth, _page.onOpenChat);
 
   @override
@@ -279,7 +286,8 @@ class _DiscoverTabState extends State<_DiscoverTabOpen> {
   Future<void> _loadFound(String q, String area) async {
     final key = '$q|$area';
     _foundFor = key;
-    if (q.isEmpty) return setState(() => _found = null);
+    if (q.isEmpty) return setState(() => (_found = null, _apps = const []));
+    unawaited(_loadApps(key, q));
     try {
       final r = await _market.items(MarketAsk(kind: '', q: q, area: area), 0);
       if (mounted && _foundFor == key) setState(() => _found = r.items);
@@ -287,6 +295,26 @@ class _DiscoverTabState extends State<_DiscoverTabOpen> {
       if (mounted && _foundFor == key) setState(() => _found = null);
     }
   }
+
+  Future<void> _loadApps(String key, String q) async {
+    var got = const <DiscoverFoundApp>[];
+    try {
+      got = (await AppsApi(_page.auth).discover(q: q)).apps;
+    } on Object {
+      // No apps said; the rest of the search still shows.
+    }
+    if (mounted && _foundFor == key) setState(() => _apps = got);
+  }
+
+  /// One was added, or its page put away.
+  void _appsChanged() {
+    unawaited(_loadHome(_area.text.trim()));
+    if (_q.text.trim().isNotEmpty) unawaited(_loadApps(_foundFor, _q.text.trim()));
+  }
+
+  void _openApps() => unawaited(tkPush<void>(context, DiscoverAppsPage(auth: _page.auth)).then((_) {
+    if (mounted) _appsChanged();
+  }));
 
   Future<void> _search() async {
     _wait?.cancel();
@@ -424,6 +452,15 @@ class _DiscoverTabState extends State<_DiscoverTabOpen> {
     // you, then every business as rows.
     final market = h != null && (h.rows.isNotEmpty || h.book.isNotEmpty || h.openNear.isNotEmpty) && _cats.isEmpty && words.isEmpty;
     final found = _found ?? const <DiscoverMarketEntry>[];
+    final apps = words.isEmpty ? const <DiscoverFoundApp>[] : _apps;
+    final services = [for (final e in found) if (e.item.kind == 'service') e], products = [for (final e in found) if (e.item.kind != 'service') e];
+    // Companies' apps for the chat: none said until enough are there.
+    final strip = (h?.apps ?? const <DiscoverFoundApp>[]).isEmpty
+        ? const <Widget>[]
+        : [
+            FindSectionHead(title: 'Apps for your chat', more: 'See all', moreSaid: 'See all apps', onMore: _openApps),
+            AppStrip(auth: _page.auth, apps: h!.apps!, onChanged: _appsChanged),
+          ];
     final chips = FindChips(
       categories: [for (final c in _categories) (c.key, c.name)],
       on: _cats,
@@ -434,7 +471,7 @@ class _DiscoverTabState extends State<_DiscoverTabOpen> {
     final state = <Widget>[
       if (_error != null) Padding(padding: const EdgeInsets.fromLTRB(16, 14, 16, 0), child: Semantics(liveRegion: true, child: TkErrorBox(_error!))),
       if (results == null && _error == null) const Padding(padding: EdgeInsets.symmetric(horizontal: 16), child: TkSkeleton(rows: 4, label: 'Finding businesses…')),
-      if (results != null && results.isEmpty && _error == null) FindEmpty(title: _nothing().$1, words: _nothing().$2),
+      if (results != null && results.isEmpty && _error == null && found.isEmpty && apps.isEmpty) FindEmpty(title: _nothing().$1, words: _nothing().$2),
     ];
     // The next page on a tap (its races handled in _next), drawn as the
     // app's own (TkLoadMore's small button).
@@ -452,7 +489,8 @@ class _DiscoverTabState extends State<_DiscoverTabOpen> {
       final open = [for (final r in h.openNear) _biz(r)];
       children = [
         const SizedBox(height: 6),
-        marketTiles(context, first: personTiles, onPick: (k) => _openCategory(k)),
+        marketTiles(context, first: personTiles, onPick: (k) => _openCategory(k), onApps: strip.isEmpty ? null : _openApps),
+        ...strip,
         if (cats.isNotEmpty)
           ...marketRow(
             context,
@@ -477,9 +515,19 @@ class _DiscoverTabState extends State<_DiscoverTabOpen> {
       ];
     } else {
       children = [
+        if (!asked) ...strip,
+        // What the words found, apart from businesses, over them.
+        if (apps.isNotEmpty) ...[
+          FindSectionHead(title: 'Apps', more: apps.length > 3 ? 'See all' : null, moreSaid: 'See all apps for “$words”', onMore: () => unawaited(tkPush<void>(context, DiscoverAppsPage(auth: _page.auth, q: words)))),
+          AppRows(auth: _page.auth, apps: apps.take(3).toList(), onChanged: _appsChanged),
+        ],
+        for (final (title, kind, some) in [('Services', 'service', services), ('Products', 'product', products)])
+          if (some.isNotEmpty) ...[
+            FindSectionHead(title: title, more: 'See all', moreSaid: 'See all: $title for “$words”', onMore: () => _openCategory(null, kind: kind, q: words)),
+            MarketRows(reader: _market, items: some.take(4).toList()),
+          ],
+        if (apps.isNotEmpty || found.isNotEmpty) const SizedBox(height: 20),
         chips,
-        if (found.isNotEmpty)
-          ...marketRow(context, _market, title: 'Products for “$words”', items: found, onSeeAll: () => _openCategory(null, q: words)),
         ...state,
         if (cards.isNotEmpty) ...[
           FindSectionHead(title: near.isNotEmpty ? 'Near you' : (area.isNotEmpty ? 'In $area' : 'On Taskiem')),
@@ -503,7 +551,7 @@ class _DiscoverTabState extends State<_DiscoverTabOpen> {
       search: FindSearch(
         controller: _q,
         label: 'Search by name or what you want',
-        hint: 'Search food, clothes, phones',
+        hint: (h?.apps ?? const []).isEmpty ? 'Search food, clothes, phones' : 'Search food or apps',
         area: area,
         onArea: _pickArea,
       ),
@@ -595,6 +643,10 @@ class _DiscoverProfileScreenState extends State<_DiscoverProfileScreenOpen> {
     unawaited(_load());
   }
 
+  Future<void> _addApp(String handle) async {
+    if (await addOfferedApp(context, _page.auth, handle) && mounted) unawaited(_load());
+  }
+
   /// Their shop's page on the web, in the browser tab.
   void _visit(String url) {
     final u = Uri.tryParse(url);
@@ -658,6 +710,21 @@ class _DiscoverProfileScreenState extends State<_DiscoverProfileScreenOpen> {
                 onTap: () => shareWithPeople(context, _page.auth, SendPeopleMessageRequestCard(type: 'business', businessId: _page.business), what: p.name),
               ),
             ],
+      app: switch (p?.app) {
+        final a? => TkListRow(
+          title: '${a.name} in your Taskiem chat',
+          titleLines: 2,
+          sub: a.about,
+          subLines: 2,
+          icon: 'b-plug',
+          chevron: false,
+          onTap: () => unawaited(tkPush<void>(context, DiscoverAppPage(auth: _page.auth, handle: a.handle, name: a.name, colour: '')).then((_) => _load())),
+          trailing: a.added
+              ? TkInWords(label: 'Open', semantics: 'Open ${a.name}', size: 15.5, quiet: true, onTap: () => unawaited(askFoundApp(context, _page.auth, a.handle)))
+              : TkInWords(label: 'Add', semantics: 'Add ${a.name}', size: 15.5, onTap: () => unawaited(_addApp(a.handle))),
+        ),
+        _ => null,
+      },
       onMap: p == null || (p.mapLink ?? '').isEmpty ? null : () => openOrSay(context, () => openInBrowser(Uri.parse(p.mapLink!)), 'The map didn’t open. Try again.'),
       // Their page on the web, under Where they are.
       onVisit: shop.isNotEmpty ? () => _visit(shop) : null,

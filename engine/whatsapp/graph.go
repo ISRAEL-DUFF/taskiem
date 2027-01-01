@@ -18,7 +18,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"mime/multipart"
 	"net/http"
+	"net/textproto"
 	"net/url"
 	"strings"
 	"time"
@@ -150,8 +152,8 @@ func (c *Client) SendTextReply(ctx context.Context, to, body, replyTo string) (s
 const MaxButtonText = 1024
 
 // SendButtons sends text with up to three reply buttons (inside the window
-// only).
-func (c *Client) SendButtons(ctx context.Context, to, body string, buttons []Button) (string, error) {
+// only), under a picture that was uploaded when one is given.
+func (c *Client) SendButtons(ctx context.Context, to, body string, buttons []Button, picture string) (string, error) {
 	if len(buttons) == 0 || len(buttons) > 3 {
 		return "", errors.New("whatsapp: one to three buttons")
 	}
@@ -159,18 +161,65 @@ func (c *Client) SendButtons(ctx context.Context, to, body string, buttons []But
 	for i, b := range buttons {
 		bs[i] = map[string]any{"type": "reply", "reply": map[string]any{"id": b.ID, "title": clip(b.Title, 20)}}
 	}
-	return c.send(ctx, to, "interactive", map[string]any{"type": "button", "body": map[string]any{"text": clip(body, MaxButtonText)}, "action": map[string]any{"buttons": bs}})
+	return c.send(ctx, to, "interactive", pictured(map[string]any{"type": "button", "body": map[string]any{"text": clip(body, MaxButtonText)}, "action": map[string]any{"buttons": bs}}, picture))
+}
+
+// pictured puts an uploaded picture (Upload's id) over an interactive
+// message with buttons or a link; "" is none. WhatsApp shows no picture
+// over a list or a Flow.
+func pictured(m map[string]any, picture string) map[string]any {
+	if picture != "" {
+		m["header"] = map[string]any{"type": "image", "image": map[string]any{"id": picture}}
+	}
+	return m
+}
+
+// Upload gives Meta a PNG to send, and its id: Meta keeps it 30 days. It
+// is how a picture that has no public address is sent.
+func (c *Client) Upload(ctx context.Context, picture []byte) (string, error) {
+	id, err := c.upload(ctx, picture)
+	if c.Refused != nil && ctx.Err() == nil && Fault(err) {
+		c.Refused(ctx, err)
+	}
+	return id, err
+}
+
+func (c *Client) upload(ctx context.Context, picture []byte) (string, error) {
+	if c.PhoneNumberID == "" || c.Token == "" {
+		return "", errors.New("whatsapp: the platform number is not configured")
+	}
+	var body bytes.Buffer
+	w := multipart.NewWriter(&body)
+	_ = w.WriteField("messaging_product", "whatsapp")
+	_ = w.WriteField("type", "image/png")
+	part, err := w.CreatePart(textproto.MIMEHeader{"Content-Disposition": {`form-data; name="file"; filename="card.png"`}, "Content-Type": {"image/png"}})
+	if err != nil {
+		return "", err
+	}
+	_, _ = part.Write(picture)
+	_ = w.Close()
+	raw, err := c.postNumber(ctx, "media", w.FormDataContentType(), body.Bytes())
+	if err != nil {
+		return "", err
+	}
+	var out struct {
+		ID string `json:"id"`
+	}
+	if err := json.Unmarshal(raw, &out); err != nil || out.ID == "" {
+		return "", errors.New("whatsapp: a picture accepted without an id")
+	}
+	return out.ID, nil
 }
 
 // SendLink sends text with one button that opens a page (inside the window
 // only): WhatsApp's call-to-action button, which stands alone, with no
-// reply buttons beside it.
-func (c *Client) SendLink(ctx context.Context, to, body string, l LinkButton) (string, error) {
+// reply buttons beside it. A picture that was uploaded may go over it.
+func (c *Client) SendLink(ctx context.Context, to, body string, l LinkButton, picture string) (string, error) {
 	if !strings.HasPrefix(l.URL, "https://") {
 		return "", errors.New("whatsapp: a link button opens an https page")
 	}
-	return c.send(ctx, to, "interactive", map[string]any{"type": "cta_url", "body": map[string]any{"text": clip(body, 1024)},
-		"action": map[string]any{"name": "cta_url", "parameters": map[string]any{"display_text": clip(l.Title, 20), "url": l.URL}}})
+	return c.send(ctx, to, "interactive", pictured(map[string]any{"type": "cta_url", "body": map[string]any{"text": clip(body, 1024)},
+		"action": map[string]any{"name": "cta_url", "parameters": map[string]any{"display_text": clip(l.Title, 20), "url": l.URL}}}, picture))
 }
 
 // SendList sends text with a list of choices behind one button (inside
@@ -217,6 +266,16 @@ func (c *Client) SendImage(ctx context.Context, to, link, caption string) (strin
 	return c.send(ctx, to, "image", img)
 }
 
+// SendPicture sends a picture that was uploaded, with a caption (inside
+// the window only).
+func (c *Client) SendPicture(ctx context.Context, to, picture, caption string) (string, error) {
+	img := map[string]any{"id": picture}
+	if caption != "" {
+		img["caption"] = clip(caption, 1024)
+	}
+	return c.send(ctx, to, "image", img)
+}
+
 // SendTemplate sends an approved template with its body variables and,
 // for quick-reply buttons, their payloads in order.
 func (c *Client) SendTemplate(ctx context.Context, to string, t Template, lang string, vars map[string]string, payloads []string) (string, error) {
@@ -249,35 +308,9 @@ func (c *Client) post(ctx context.Context, to, kind string, content any, replyTo
 		msg["context"] = map[string]any{"message_id": replyTo}
 	}
 	body, _ := json.Marshal(msg)
-	hc, err := c.client()
+	raw, err := c.postNumber(ctx, "messages", "application/json", body)
 	if err != nil {
 		return "", err
-	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.base()+"/"+url.PathEscape(c.PhoneNumberID)+"/messages", bytes.NewReader(body))
-	if err != nil {
-		return "", err
-	}
-	req.Header.Set("Authorization", "Bearer "+c.Token)
-	req.Header.Set("Content-Type", "application/json")
-	resp, err := hc.Do(req)
-	if err != nil {
-		var ue *url.Error
-		if errors.As(err, &ue) {
-			err = ue.Err // the URL is harmless, but keep errors short
-		}
-		return "", fmt.Errorf("whatsapp: sending: %w", err)
-	}
-	defer func() { _ = resp.Body.Close() }()
-	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
-	if resp.StatusCode/100 != 2 {
-		var e struct {
-			Error *GraphError `json:"error"`
-		}
-		if json.Unmarshal(raw, &e) == nil && e.Error != nil {
-			e.Error.Status = resp.StatusCode
-			return "", e.Error
-		}
-		return "", fmt.Errorf("whatsapp: Graph API answered %s", resp.Status)
 	}
 	var out struct {
 		Messages []struct {
@@ -288,6 +321,41 @@ func (c *Client) post(ctx context.Context, to, kind string, content any, replyTo
 		return "", errors.New("whatsapp: accepted without a message id")
 	}
 	return out.Messages[0].ID, nil
+}
+
+// postNumber posts to one of the number's own addresses (messages, media).
+func (c *Client) postNumber(ctx context.Context, where, contentType string, body []byte) ([]byte, error) {
+	hc, err := c.client()
+	if err != nil {
+		return nil, err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.base()+"/"+url.PathEscape(c.PhoneNumberID)+"/"+where, bytes.NewReader(body))
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Authorization", "Bearer "+c.Token)
+	req.Header.Set("Content-Type", contentType)
+	resp, err := hc.Do(req)
+	if err != nil {
+		var ue *url.Error
+		if errors.As(err, &ue) {
+			err = ue.Err // the URL is harmless, but keep errors short
+		}
+		return nil, fmt.Errorf("whatsapp: sending: %w", err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
+	if resp.StatusCode/100 != 2 {
+		var e struct {
+			Error *GraphError `json:"error"`
+		}
+		if json.Unmarshal(raw, &e) == nil && e.Error != nil {
+			e.Error.Status = resp.StatusCode
+			return nil, e.Error
+		}
+		return nil, fmt.Errorf("whatsapp: Graph API answered %s", resp.Status)
+	}
+	return raw, nil
 }
 
 // clip shortens s to at most n runes.

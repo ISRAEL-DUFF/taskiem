@@ -313,6 +313,16 @@ func Rank(goal string, reg connector.Lookup, conns []Connection) []Ranked {
 	return out
 }
 
+// namesApp reports whether the goal speaks of an app ("our app").
+func namesApp(goal string) bool {
+	for _, w := range words(goal) {
+		if w == "app" {
+			return true
+		}
+	}
+	return false
+}
+
 func hit(term, text string) bool {
 	for _, w := range words(text) {
 		if w == term || (len(term) >= 4 && strings.HasPrefix(w, term)) {
@@ -350,7 +360,11 @@ func Catalogue(reg connector.Lookup) string {
 			sort.Strings(tn)
 			b.WriteString(". Triggers: " + strings.Join(tn, ", "))
 		}
-		b.WriteString(".\n")
+		b.WriteString(".")
+		if m.ID == "app" {
+			b.WriteString(" Only in a tool for customers that the business's app uses; in any other workflow these steps are refused.")
+		}
+		b.WriteString("\n")
 	}
 	b.WriteString(capabilities(reg))
 	b.WriteString(callableTemplates(reg))

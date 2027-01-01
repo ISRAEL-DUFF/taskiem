@@ -100,6 +100,7 @@ Planned maintenance spends budget like any outage. During the G4 window a spent 
 | `TaskiemMoneyNoOwner` | ticket | Money came in for a wallet nobody holds, until it is dealt with | [runbook](#runbook-taskiemmoneynoowner) |
 | `TaskiemClosedAccountMoney` | ticket | An account was closed with money in its wallet, until it is dealt with | [runbook](#runbook-taskiemclosedaccountmoney) |
 | `TaskiemRecordsDiffer` | ticket | A day of money records does not agree with iswallet's or Paystack's, until it is dealt with | [runbook](#runbook-taskiemrecordsdiffer) |
+| `TaskiemAppPaymentUntold` | ticket | A person paid in a company's app and the company did not answer for a day, until it is dealt with | [runbook](#runbook-taskiemapppaymentuntold) |
 | `TaskiemMoneyJobStopped` | page | A job that moves or counts money has finished no round for 15 minutes to an hour | [runbook](#runbook-taskiemmoneyjobstopped) |
 | `TaskiemChannelDown` | page | WhatsApp, a texts provider or email has not answered for some minutes, refuses what we send, or is no longer set up | [runbook](#runbook-taskiemchanneldown) |
 | `TaskiemOtherChannelDown` | ticket | The same of Telegram, Slack, email in or USSD | [runbook](#runbook-taskiemotherchanneldown) |
@@ -427,6 +428,10 @@ People chats are kept until the people delete them or their account ([decision 0
 ### Runbook: TaskiemRecordsDiffer
 
 **Records check** in the [operator console](operator-console.md#records-check) lists what differs. Put each right, then close the alarm in Money alarms ([money alarms](runbooks/money-alarms.md#a-day-of-records-that-does-not-agree)).
+
+### Runbook: TaskiemAppPaymentUntold
+
+**Money alarms** in the [operator console](operator-console.md#money-alarms) says which payment and which company. Reach the company, and stop its app if it goes on ([money alarms](runbooks/money-alarms.md#a-company-that-does-not-answer-for-a-payment)).
 
 ### Runbook: TaskiemMoneyJobStopped
 

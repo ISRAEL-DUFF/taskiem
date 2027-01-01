@@ -136,6 +136,7 @@ func (m peopleRow) view(key []byte, owner uuid.UUID) (peopleMessage, peopleSeale
 		out.Card.PaidAt = m.paidAt
 		out.Card.PaidByMe = m.paidByMe
 	}
+	out.Card = hideAppShare(out.Card)
 	// A saved thing's card: masked in its sender's copy; naming an account,
 	// it warns as a transfer does.
 	if out.Card != nil && out.Card.Type == "saved" && out.Card.Saved != nil {
@@ -1270,6 +1271,9 @@ func (s *Server) peopleDraftOf(ctx context.Context, person, chat, msg uuid.UUID)
 		d = peopleDraft{kind: m.Kind, body: v.Body, card: v.Card, location: v.Location, forwards: m.forwards + 1}
 		if v.Card != nil && (v.Card.Type == "split" || v.Card.Type == "basket") {
 			return customerSendErr{http.StatusConflict, "A share card or a shared basket is between the people in it: it is not forwarded."}
+		}
+		if v.Card != nil && v.Card.Type == "app" {
+			return errAppShareForward
 		}
 		// Someone's saved details, shared with you: theirs to share again.
 		if v.Card != nil && v.Card.Type == "saved" {

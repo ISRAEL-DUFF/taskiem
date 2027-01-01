@@ -74,6 +74,8 @@ var opsNeedLists = []struct {
 	byThem bool
 }{
 	{"storefront_reviews", []ops.Permission{ops.Trust}, 1000, `SELECT count(*), min(created_at) FROM taskiem_ops_storefront_reviews('pending', NULL, NULL, 1000, 0)`, false},
+	{"business_apps", []ops.Permission{ops.Trust}, 200, `SELECT count(*), min(published_at) FROM taskiem_ops_apps(true)`, false},
+	{"app_listings", []ops.Permission{ops.Trust}, 200, `SELECT count(*), min(sent_at) FROM taskiem_ops_app_listings(true)`, false},
 	{"page_reports", []ops.Permission{ops.Trust}, 1000, `SELECT count(*), min(created_at) FROM taskiem_ops_page_reports('open', NULL, NULL, 1000, 0)`, false},
 	{"people_reports", []ops.Permission{ops.Trust}, 1000, `SELECT count(*), min(created_at) FROM taskiem_ops_people_reports('open', NULL, NULL, 1000, 0)`, false},
 	{"customer_reports", []ops.Permission{ops.Trust}, 1000, `SELECT count(*), min(created_at) FROM taskiem_ops_customer_reports('open', NULL, NULL, 1000, 0)`, false},

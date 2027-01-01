@@ -194,6 +194,11 @@ func (s *Server) installBundle(r *http.Request, b pages.Bundle, publish bool, fr
 // bundleRoom refuses a bundle the plan has no room for, before anything
 // is made: its tools as workflows, its tables, and its page.
 func (s *Server) bundleRoom(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, b pages.Bundle) error {
+	return s.roomFor(ctx, tx, tenant, len(b.Tools), len(b.Tables), 1)
+}
+
+// roomFor refuses more tools, tables and pages than the plan has room for.
+func (s *Server) roomFor(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, tools, tables, pages int) error {
 	lim, err := s.Store.LimitsFor(ctx, tenant)
 	if err != nil {
 		return err
@@ -202,9 +207,9 @@ func (s *Server) bundleRoom(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, b 
 		limit, from string
 		max, need   int
 	}{
-		{"max_workflows", `workflows WHERE tenant_id = $1`, lim.MaxWorkflows, len(b.Tools)},
-		{"max_data_tables", `data_tables WHERE tenant_id = $1 AND kept_by IS NULL`, lim.MaxDataTables, len(b.Tables)},
-		{"max_pages", `pages WHERE tenant_id = $1`, lim.MaxPages, 1},
+		{"max_workflows", `workflows WHERE tenant_id = $1`, lim.MaxWorkflows, tools},
+		{"max_data_tables", `data_tables WHERE tenant_id = $1 AND kept_by IS NULL`, lim.MaxDataTables, tables},
+		{"max_pages", `pages WHERE tenant_id = $1`, lim.MaxPages, pages},
 	} {
 		if c.max <= 0 || c.need == 0 {
 			continue

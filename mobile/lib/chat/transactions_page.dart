@@ -20,6 +20,7 @@ import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:flutter/widgets.dart';
 
 import '../api/api.g.dart' show GetMoneyEntryResponse, MoneyExplanation, ListMoneyEntriesResponse, ListMoneyEntriesResponseEntriesItem, MoneyTotals;
+import '../app/this_year.dart';
 import '../app/auth.dart';
 import '../kit/filters.dart' show TkChoiceChips, TkFilterBar;
 import '../kit/forms.dart' show TkSwitchRow, errorWords;
@@ -338,7 +339,7 @@ String txStamp(DateTime when, DateTime now) {
   final day = txDay(when, now);
   if (day == 'Today' || day == 'Yesterday') return '$day $time';
   final label = dateLabel(lagosDay(iso));
-  final year = ' ${lagosDate(now).substring(0, 4)}';
+  final year = ' ${thisYear(now.toUtc().add(const Duration(hours: 1)))}';
   return '${label.endsWith(year) ? label.substring(0, label.length - year.length) : label} $time';
 }
 

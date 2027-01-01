@@ -1,7 +1,11 @@
 package wdcheck
 
 import (
+	"cmp"
+	"encoding/json"
 	"fmt"
+	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/israel-duff/taskiem/engine/connector"
@@ -145,6 +149,9 @@ func stepCare(st *wd.Step, reg connector.Lookup) string {
 		if st.Type == "connector" && spendsMoney[st.Connector+"/"+st.Action] {
 			return CareStepUp
 		}
+		if st.Type == "connector" && st.Connector == appConnector && st.Action == "call" && callReads(st) {
+			return CareAnswers // it says it changes nothing
+		}
 		switch templates.StepEffect(st, reg) {
 		case templates.EffectMovesMoney:
 			return CareStepUp
@@ -262,4 +269,164 @@ func expandedDef(doc []byte, find expansion.Templates) (*wd.Definition, error) {
 		return nil, err
 	}
 	return wd.Load(expanded)
+}
+
+// AppFit is what a customers' tool is as a command of the business's app
+// (docs/spec/business-apps.md §8.3, §10.2): whether every step of it only
+// reads, so it answers without a yes once the app was added, and the steps
+// that look somebody up by what was typed. Its template steps are expanded
+// with find.
+func AppFit(doc []byte, reg connector.Lookup, find expansion.Templates) (reads bool, typed []TypedLookup, steps AppSteps, err error) {
+	def, err := expandedDef(doc, find)
+	if err != nil {
+		return false, nil, steps, err
+	}
+	reads = true
+	def.Walk(func(st *wd.Step) { reads = reads && stepCare(st, reg) == CareAnswers })
+	return reads, TypedLookups(def, reg), appSteps(def), nil
+}
+
+// typedPerson are inputs that say who somebody is: a phone number, an
+// email, an account or a name.
+var typedPerson = regexp.MustCompile(`(?i)(phone|mobile|msisdn|whatsapp|email|account|customer|member|bvn|nin|\bname\b|full_?name|user)`)
+
+// bodyRef finds what a step reads from what was typed: trigger.body.phone,
+// trigger.body["phone"].
+var bodyRef = regexp.MustCompile(`trigger\.body(?:\.([A-Za-z_][A-Za-z0-9_]*)|\[\s*\\?["']([^"'\\]+)\\?["']\s*\])`)
+
+// TypedLookup is a step that looks somebody up by what was typed.
+type TypedLookup struct {
+	Step  string // its name, or its id
+	Field string // the input
+}
+
+// TypedLookups are the steps that read or change something kept by a phone
+// number, an email, an account or a name that was typed, and not by who is
+// asking (trigger.customer): in an app anyone in the world can start them,
+// so anyone could type someone else's (docs/spec/business-apps.md §10.2).
+// Who is asking must be in what finds the row: writing it beside does not
+// count. A reference (an order's number) is not one, and keeping what was
+// typed in a new row finds nobody. def is the definition with its templates
+// expanded. It reads what a step names itself, not what an earlier step
+// worked out from it.
+func TypedLookups(def *wd.Definition, reg connector.Lookup) []TypedLookup {
+	personal := map[string]bool{}
+	if schema, _ := def.InputsSchema(); schema != nil {
+		m, _ := schema.(map[string]any)
+		props, _ := m["properties"].(map[string]any)
+		for name, v := range props {
+			p, _ := v.(map[string]any)
+			category, _ := p["x-pii"].(string)
+			personal[name] = category != "" && category != "other" && category != "address"
+		}
+	}
+	var out []TypedLookup
+	def.Walk(func(st *wd.Step) {
+		switch st.Type {
+		case "connector", "capability", "http", "container", "subflow":
+		default:
+			return
+		}
+		if st.Connector == appConnector {
+			// The app's own steps always say who is asking.
+			return
+		}
+		by, theirs := findsBy(st, stepCare(st, reg) == CareAnswers)
+		if theirs {
+			return
+		}
+		for _, m := range bodyRef.FindAllStringSubmatch(by, -1) {
+			f := cmp.Or(m[1], m[2])
+			if personal[f] || typedPerson.MatchString(f) {
+				out = append(out, TypedLookup{Step: cmp.Or(st.Name, st.ID), Field: f})
+				return
+			}
+		}
+	})
+	return out
+}
+
+const whoAsks = "trigger.customer"
+
+// changesRows is SQL that finds rows to change; an insert finds none.
+var changesRows = regexp.MustCompile(`(?i)\b(update|delete|merge)\b`)
+
+// findKeys are the parts of an input that choose what a step works on.
+var findKeys = []string{"filters", "filter", "key", "keys", "where", "match", "query", "criteria"}
+
+// findsBy is what a step finds things by, as it is written, and whether that
+// keeps it to who is asking.
+func findsBy(st *wd.Step, reads bool) (by string, theirs bool) {
+	var in map[string]any
+	_ = json.Unmarshal(st.RawInput, &in)
+	if fs, ok := in["filters"].([]any); ok {
+		by := rawJSON(fs, in["key"])
+		return by, slices.ContainsFunc(fs, keepsToAsker) || strings.Contains(rawJSON(in["key"]), whoAsks)
+	}
+	if st.Type == "http" {
+		// Where it asks, and what it asks for; a body only when it reads.
+		var c map[string]any
+		_ = json.Unmarshal(st.RawConfig, &c)
+		parts := []any{c["url"], c["query"], in["url"], in["query"]}
+		if reads {
+			parts = append(parts, c["body"], in)
+		}
+		by = rawJSON(parts...)
+		return by, strings.Contains(by, whoAsks)
+	}
+	if reads {
+		by = string(st.RawInput) + string(st.RawConfig)
+		return by, strings.Contains(by, whoAsks)
+	}
+	if sql, ok := in["sql"].(string); ok {
+		if !changesRows.MatchString(sql) {
+			return "", false
+		}
+		by = string(st.RawInput)
+		return by, strings.Contains(by, whoAsks)
+	}
+	var parts []any
+	for _, k := range findKeys {
+		parts = append(parts, in[k])
+	}
+	// Added, or changed when one like it is there already: by these columns.
+	if on, ok := in["on_conflict"]; ok {
+		rows, _ := in["rows"].([]any)
+		for _, x := range append(rows, in["row"]) {
+			row, _ := x.(map[string]any)
+			for col, v := range row {
+				if strings.Contains(rawJSON(on), col) {
+					parts = append(parts, v)
+				}
+			}
+		}
+	}
+	by = rawJSON(parts...)
+	return by, strings.Contains(by, whoAsks)
+}
+
+// keepsToAsker reports whether a filter lets through only what is the
+// asker's: it is for them, or every way through it is.
+func keepsToAsker(f any) bool {
+	m, _ := f.(map[string]any)
+	if or, ok := m["any"].([]any); ok {
+		return len(or) > 0 && !slices.ContainsFunc(or, func(x any) bool { return !keepsToAsker(x) })
+	}
+	switch m["op"] {
+	case "eq", "in", "is":
+		return strings.Contains(rawJSON(m["value"], m["values"]), whoAsks)
+	}
+	return false
+}
+
+func rawJSON(vs ...any) string {
+	var b strings.Builder
+	for _, v := range vs {
+		if v != nil {
+			raw, _ := json.Marshal(v)
+			b.Write(raw)
+			b.WriteByte(' ')
+		}
+	}
+	return b.String()
 }

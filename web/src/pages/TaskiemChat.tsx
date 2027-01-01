@@ -9,8 +9,10 @@ import { SaleChatCard } from "./ChatSaleCard";
 import { parseSaleCard } from "../lib/salecard";
 import { useSavedPicks } from "./SavedPicks";
 import { SmartoChatCard, smartoSheetOf, SmartoSheets, type SmartoSheetOf } from "./SmartoCard";
+import { findApp, parseAppCard } from "../lib/bizapps";
 import { parseSmarto, saysSmarto } from "../lib/smarto";
-import { Link, useSearchParams } from "react-router-dom";
+import { AppChatCard, AppMark, AppSheets, useAppPicks, type AppSheetOf } from "./BizAppCard";
+import { useLocation, useNavigate, Link, useSearchParams } from "react-router-dom";
 import { TOOLS, type ToolKey } from "../lib/tools";
 import { DiaryLine } from "../kit";
 import { ChatBuySlip } from "./ChatBuySlip";
@@ -67,7 +69,7 @@ import {
 } from "../lib/taskiemvoice";
 import { SaveAsItem, useSaveAs } from "./SaveAs";
 import { useChatLive } from "./ChatLive";
-import { del, get, post, upload } from "../api";
+import { ApiError, del, get, post, upload } from "../api";
 import type { Conversation } from "../lib/linkchat";
 import { categoriesOf } from "../lib/mentions";
 import {
@@ -99,7 +101,7 @@ import { slipsMove, yesTo } from "../lib/buyslip";
 import { markSeen, seenAt, unreadAfter } from "../lib/taskiemSeen";
 import { setDraft } from "../lib/drafts";
 import { toast } from "../toast";
-import { ErrorBox, fmtTime, useAction, useLoad } from "../ui";
+import { ErrorBox, errorText, fmtTime, useAction, useLoad } from "../ui";
 import { PayChatCard, PayDiaryState, PayReadyCard } from "./PayDiary";
 import { LinkedWords } from "./ChatLinks";
 import { LowStockCard, ReorderAnswer } from "./ChatStockCard";
@@ -300,6 +302,14 @@ export function TaskiemPane({
   const savedPicks = useSavedPicks("all");
   // The Smarto sheet open over the chat (SmartoCard.tsx).
   const [smarto, setSmarto] = useState<SmartoSheetOf>();
+  // Business apps, asked as /gorro (BizAppCard.tsx): the person's own, on You.
+  const apps = useAppPicks(you);
+  const readTheirApps = apps.reload;
+  // For their tiles in the tools.
+  useEffect(() => readTheirApps(), [readTheirApps]);
+  const go = useNavigate();
+  const [appSheet, setAppSheet] = useState<AppSheetOf>();
+  const appSaid = (got: TaskiemMessage[]) => setMessages((cur) => mergeTaskiem(cur ?? [], got));
   // Save as… on a message (saved objects S1, part 4): in a business, its
   // saved things for whoever may manage them; else one's own.
   const saveAs = useSaveAs({
@@ -323,6 +333,29 @@ export function TaskiemPane({
     // A tool saved: the server's diary line is pulled in.
     // A tool saved a change: its diary line, and the cards it settles.
     onDiary: () => (afterDiary.current(), alerts.reload()),
+    appTiles:
+      you && apps.mine.length > 0
+        ? [
+            ...apps.mine.slice(0, 5).map((a) => ({
+              key: `app:${a.handle}`,
+              title: a.name,
+              line: a.about,
+              mark: <AppMark name={a.name} colour={a.colour} size={40} />,
+              onPick: () => say({ text: `/${a.handle}` }),
+            })),
+            {
+              key: "app:all",
+              title: "All apps",
+              line: `${apps.mine.length} added`,
+              mark: (
+                <span className="tk-tile-icon">
+                  <Icon name="grid" />
+                </span>
+              ),
+              onPick: () => go("/you/apps"),
+            },
+          ]
+        : undefined,
     extras: chatTools
       ? [
           ...(briefs
@@ -406,6 +439,8 @@ export function TaskiemPane({
       saveNamed: (name) => saveAs.named(name),
       // "/smarto": a row picked is said; New Smarto opens its sheet at once.
       onSmarto: (words) => (words === "/smarto new" ? setSmarto({ open: "new", title: "" }) : say({ text: words })),
+      apps: you ? apps : undefined,
+      onApp: (add, words) => (add ? setAppSheet({ k: "add", app: add }) : say({ text: words })),
     },
     onSend: (s) => {
       if (!s.file && briefs && asksBriefing(s.text)) showBriefing();
@@ -493,6 +528,32 @@ export function TaskiemPane({
     setParams({ with: "taskiem" }, { replace: true });
     // Once, when the switch is known.
   }, [chatTools]);
+  // An app's link (/a/gorro): what it is and sees, then Add; one added is
+  // in the box, with what it does.
+  const mentions = useRef(c.mentions);
+  mentions.current = c.mentions;
+  useEffect(() => {
+    const handle = you ? params.get("app") : null;
+    if (!handle) return;
+    setParams({}, { replace: true });
+    findApp(handle).then(
+      (a) => {
+        if (!a.added) return setAppSheet({ k: "add", app: a });
+        c.setText((cur) => (cur === "" ? `/${a.handle} ` : cur));
+        // By the apps read by now: they may have come before this did.
+        mentions.current.update(`/${a.handle} `, null);
+      },
+      (e: unknown) => toast(e instanceof ApiError && e.status === 404 ? `No app answers to /${handle} now.` : errorText(e), "error"),
+    );
+    // Once, as the chat opens.
+  }, []);
+  // What an app does is offered once the person's apps are read: a link to
+  // one they have writes its word before that.
+  const boxNow = useRef(c.text);
+  boxNow.current = c.text;
+  useEffect(() => {
+    if (apps.mine.length > 0 && /^\/\S+ $/.test(boxNow.current)) c.mentions.update(boxNow.current, null);
+  }, [apps.mine]);
   // A message the last page left on its way, read as this page is first
   // drawn: before anything is sent from it. Read when the history comes
   // instead, a message sent quickly from this page (before the history
@@ -533,6 +594,15 @@ export function TaskiemPane({
     savedPicks.reload();
     void reread();
   };
+  // Come to again while it is open (a notification pressed, "Gorro answered
+  // you"): what it is about may have changed a card already here.
+  const came = useLocation().key;
+  const cameAt = useRef(came);
+  useEffect(() => {
+    if (cameAt.current === came) return;
+    cameAt.current = came;
+    if (you) refresh();
+  }, [came]);
   const loadOlder = async () => {
     const first = messages?.[0];
     if (!first || loadingOlder.current) return;
@@ -984,6 +1054,16 @@ export function TaskiemPane({
                 </div>
               );
           }
+          // What a business app answered or asks (BizAppCard.tsx).
+          if (m.kind === "app") {
+            const card = parseAppCard(m.text);
+            if (card)
+              return (
+                <div className="tk-chart-row" data-msg={m.id}>
+                  <AppChatCard card={card} onSaid={appSaid} onChanged={() => (apps.reload(), refresh())} onSheet={setAppSheet} />
+                </div>
+              );
+          }
           // "/smarto": all of them, one, or New Smarto (SmartoCard.tsx).
           if (m.kind === "smarto") {
             const card = parseSmarto(m.text);
@@ -1296,6 +1376,7 @@ export function TaskiemPane({
       )}
       {saveAs.node}
       {sure.node}
+      {appSheet && <AppSheets sheet={appSheet} onSheet={setAppSheet} onSaid={appSaid} onChanged={() => (apps.reload(), refresh())} />}
       {smarto && <SmartoSheets sheet={smarto} onSheet={setSmarto} onMade={(name) => (savedPicks.reload(), say({ text: `/smarto ${name}` }))} onChanged={refresh} />}
     </section>
   );

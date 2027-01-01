@@ -229,6 +229,9 @@ func (s *Server) waFlowRequest(ctx context.Context, wa *whatsapp.Platform, req w
 	if row.kind == "payroll_add" {
 		return s.waFlowPayrollAdd(ctx, row, req), http.StatusOK
 	}
+	if row.kind == "app" {
+		return s.waFlowApp(ctx, row, req)
+	}
 	resp, err := s.waFlowInputs(ctx, row, req)
 	if err != nil {
 		s.Logger.Error("whatsapp: a Flow request", "err", err)

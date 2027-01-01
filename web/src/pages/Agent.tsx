@@ -7,6 +7,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate, useParams, type NavigateFunction } from "react-router-dom";
 import { ApiError, currentAgentSession, get, post, setAgentSession, subscribeAgentSession, uploadFile } from "../api";
 import { AgentPermissions, useAuth } from "../auth";
+import { dataURL } from "../lib/dataURL";
 import { AGENT_PERMISSIONS, attestPath, consentChannels, endReason, fitWithin, formatLeft, msLeft, type AgentSession, type ConsentChannel } from "../lib/agent";
 import { Badge, ErrorBox, Field, Skeleton, fmtTime, useAction, useLoad } from "../ui";
 import { brandFile } from "../brand";
@@ -423,15 +424,6 @@ async function shrink(file: File): Promise<Blob> {
   }
 }
 
-function dataURL(b: Blob): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const r = new FileReader();
-    r.onload = () => resolve(String(r.result));
-    r.onerror = () => reject(r.error ?? new Error("The photo could not be read."));
-    r.readAsDataURL(b);
-  });
-}
-
 type Place = { lat: number; lng: number; accuracy: number };
 
 /** The visit: a photo of the shop or stall and where it is. */
@@ -500,7 +492,7 @@ function RecordVisit() {
             void act.run(async () => {
               const b = await shrink(f);
               setPhoto(b);
-              setPreview(await dataURL(b));
+              setPreview(await dataURL(b, "The photo could not be read."));
             }, false);
           }}
         />

@@ -120,7 +120,8 @@ func youPayFitsTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, x payment) e
 
 func (s *Server) youPayRoutes(r chi.Router) {
 	// Every route but the list needs the wallet: before it, 409 no_wallet.
-	y := func(h http.HandlerFunc) http.HandlerFunc { return s.asYou(false, s.youWalletOpen(h)) }
+	// A page inside Telegram reaches what an app asked for only.
+	y := func(h http.HandlerFunc) http.HandlerFunc { return s.asYou(false, s.youWalletOpen(s.tgPagePays(h))) }
 	confirm := func(h http.HandlerFunc) http.HandlerFunc { return y(s.youConfirmOnce(h)) }
 	r.Get("/me/payments", s.asYou(false, s.listPayments))
 	r.Get("/me/payments/banks", y(s.listPayBanks))
@@ -362,6 +363,10 @@ func (s *Server) createYouPayment(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p := principalFrom(r.Context())
+	if p.AuthMethod == miniAppMethod && in.App == nil {
+		s.payFail(w, r, errTGPagePays)
+		return
+	}
 	if in.given() > 0 {
 		// An order, an invoice or a share card: what is due on it, where it
 		// goes; no payee of the person's own with it.

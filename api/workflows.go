@@ -680,6 +680,9 @@ func (s *Server) getVersion(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out := map[string]any{"version": info, "definition": json.RawMessage(def), "problems": nonNil(probs)}
+	if notes := s.workflowNotes(r.Context(), principalFrom(r.Context()).TenantID, def); len(notes) > 0 {
+		out["notes"] = notes
+	}
 	if layout != nil {
 		out["layout"] = json.RawMessage(layout)
 	}
@@ -977,7 +980,21 @@ func (s *Server) validate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	probs := s.checkFor(r, req.Definition)
-	writeJSON(w, http.StatusOK, map[string]any{"valid": len(probs) == 0, "problems": nonNil(probs)})
+	out := map[string]any{"valid": len(probs) == 0, "problems": nonNil(probs)}
+	if notes := s.workflowNotes(r.Context(), principalFrom(r.Context()).TenantID, req.Definition); len(notes) > 0 {
+		out["notes"] = notes
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// workflowNotes are what whoever makes a workflow should know, though
+// nothing stops it.
+func (s *Server) workflowNotes(ctx context.Context, tenant uuid.UUID, doc []byte) []problem {
+	reg, err := s.Registry.For(connector.ManifestsOnly(ctx), tenant.String())
+	if err != nil {
+		return nil
+	}
+	return wdcheck.Notes(doc, reg, s.callables(ctx, tenant))
 }
 
 // tryDraft runs a draft once with sample data: the workflow builder's

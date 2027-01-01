@@ -26,6 +26,7 @@ import '../app/notify.dart' show PhoneNotifications, PushNote, youChatOf;
 import '../app/presence.dart';
 import '../chat/people_cards.dart' show PayoutAccountPage;
 import '../chat/payroll_team.dart' show openMyPay;
+import '../chat/biz_apps_page.dart' show AppsPage;
 import '../chat/saved_accounts.dart' show SavedAccountsPage;
 import '../chat/people_chat.dart' show PeopleChatData, PeopleChatScreen;
 import '../chat/people_contacts.dart' show ContactMatch, ContactsMatchScreen, DevicePhoneContacts, PeopleContactsScreen, PhoneContacts, contactsDay, recheckContacts;
@@ -71,6 +72,7 @@ import 'announcement.dart';
 import 'home_tabs.dart';
 import 'second_proof.dart';
 import 'secure_account.dart' show SecureAccountScreen;
+import 'settings_more.dart' show YouChatsSection;
 import 'sign_in_way.dart';
 import 'start_something.dart';
 import 'you_links.dart';
@@ -429,6 +431,13 @@ class _YouHomeState extends State<YouHome> with Polling {
       Navigator.of(context).popUntil((r) => r.isFirst);
       await tkPush<void>(context, PersonLinkScreen(auth: widget.auth, code: person, openChat: _openPerson));
       await _chats.load();
+      return;
+    }
+    // A business app's link (business-apps §8).
+    final app = appLinkOf(page);
+    if (app != null) {
+      Navigator.of(context).popUntil((r) => r.isFirst);
+      await tkPush<void>(context, YouTaskiemScreen(auth: widget.auth, prefs: widget.prefs, now: widget.now, app: app));
       return;
     }
     final code = chatCodeOf(page);
@@ -1081,8 +1090,17 @@ class YouSettingsScreen extends StatelessWidget {
                   square: look.teal,
                   onTap: () => tkPush<void>(context, SavedAccountsPage(auth: auth, mine: true)),
                 ),
+                TkListRow(
+                  title: 'Your apps',
+                  sub: 'Companies you use from Taskiem',
+                  icon: 'b-store',
+                  square: look.violet,
+                  onTap: () => tkPush<void>(context, AppsPage(auth: auth, now: now)),
+                ),
               ],
             ),
+            // Your apps on WhatsApp and Telegram (business-apps.md §6.7).
+            YouChatsSection(auth: auth),
             // As main's Settings: signing out a red row.
             TkSection(
               inset: 56,

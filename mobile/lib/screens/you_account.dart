@@ -15,6 +15,7 @@ import '../app/auth.dart';
 import '../app/notify.dart' show PhoneNotifications;
 import '../app/passkey.dart' show PasskeyCancelled, passkeys;
 import '../app/phone.dart' show keepPhonesWhole, showPhone;
+import '../app/this_year.dart';
 import '../chat/approve.dart' show TkTextBox;
 import '../chat/composer.dart' show Pickers;
 import '../chat/my_chat.dart';
@@ -470,7 +471,7 @@ class _YouPrivacyPageState extends State<YouPrivacyPage> {
 String dayLabelOf(DateTime d, DateTime now) {
   final l = d.toLocal(), n = now.toLocal();
   const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-  return '${l.day} ${months[l.month - 1]}${l.year == n.year ? '' : ' ${l.year}'}';
+  return '${l.day} ${months[l.month - 1]}${l.year == thisYear(n) ? '' : ' ${l.year}'}';
 }
 
 // --- deleting the account ---

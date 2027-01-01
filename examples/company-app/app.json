@@ -1,0 +1,29 @@
+{
+  "app": "app/v1",
+  "handle": "savingsclub",
+  "name": "Savings Club",
+  "about": "Save, and see what you have saved",
+  "colour": "teal",
+  "sees": ["name", "phone"],
+  "connection": { "url": "https://api.example.com/taskiem" },
+  "home": { "command": "home" },
+  "commands": [
+    { "name": "home", "title": "My savings", "about": "What you have", "says": ["how much have I saved"], "answers_at_once": true },
+    { "name": "statement", "title": "Statement", "about": "What went in and out", "answers_at_once": true },
+    {
+      "name": "save",
+      "title": "Save money",
+      "about": "Put money in your savings",
+      "input": {
+        "type": "object",
+        "required": ["amount", "goal"],
+        "properties": {
+          "amount": { "type": "integer", "title": "How much", "minimum": 100 },
+          "goal": { "type": "string", "title": "Into", "enum": ["rent", "everyday"] }
+        }
+      }
+    }
+  ],
+  "pays": true,
+  "help": { "phone": "+2348030000000", "hours": "Monday to Friday, 9 to 5" }
+}

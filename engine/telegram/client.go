@@ -20,6 +20,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"mime/multipart"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -139,7 +140,16 @@ func transport(err error) error {
 
 // call invokes one method and decodes "result" into out (nil: ignore it).
 func (c *Client) call(ctx context.Context, method string, body map[string]any, out any) error {
-	err := c.redact(c.do(ctx, method, body, out))
+	raw, err := json.Marshal(body)
+	if err != nil {
+		return fmt.Errorf("telegram: %s: %w", method, err)
+	}
+	return c.post(ctx, method, "application/json", raw, out)
+}
+
+// post is call with the body as it is sent (a photo's is a form).
+func (c *Client) post(ctx context.Context, method, contentType string, raw []byte, out any) error {
+	err := c.redact(c.do(ctx, method, contentType, raw, out))
 	if c.Went != nil && strings.HasPrefix(method, "send") && ctx.Err() == nil && (err == nil || fault(err)) {
 		c.Went(ctx, err)
 	}
@@ -160,13 +170,9 @@ func fault(err error) bool {
 	return true
 }
 
-func (c *Client) do(ctx context.Context, method string, body map[string]any, out any) error {
+func (c *Client) do(ctx context.Context, method, contentType string, raw []byte, out any) error {
 	if c.Token == "" {
 		return errors.New("telegram: the platform bot is not configured")
-	}
-	raw, err := json.Marshal(body)
-	if err != nil {
-		return fmt.Errorf("telegram: %s: %w", method, err)
 	}
 	hc, err := c.client("telegram_platform", 15*time.Second)
 	if err != nil {
@@ -176,7 +182,7 @@ func (c *Client) do(ctx context.Context, method string, body map[string]any, out
 	if err != nil {
 		return fmt.Errorf("telegram: %s: %w", method, transport(err))
 	}
-	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Content-Type", contentType)
 	resp, err := hc.Do(req)
 	if err != nil {
 		return fmt.Errorf("telegram: %s: %w", method, transport(err))
@@ -300,6 +306,91 @@ func (c *Client) SendPhoto(ctx context.Context, chatID int64, photoURL, caption 
 		return 0, errors.New("telegram: sendPhoto: accepted without a message id")
 	}
 	return m.MessageID, nil
+}
+
+// SendPhotoFile sends a PNG picture's own bytes, for one that is at no
+// public address (a card drawn for this person alone), with a caption and
+// rows as in SendPhoto.
+func (c *Client) SendPhotoFile(ctx context.Context, chatID int64, png []byte, caption string, rows [][]InlineButton) (int64, error) {
+	if len(png) == 0 {
+		return 0, errors.New("telegram: sendPhoto: no picture")
+	}
+	fields := map[string]string{"chat_id": strconv.FormatInt(chatID, 10)}
+	inJSON := func(name string, v any) error {
+		b, err := json.Marshal(v)
+		fields[name] = string(b)
+		return err
+	}
+	if strings.TrimSpace(caption) != "" {
+		plain, ents := Bold(caption)
+		fields["caption"] = clip(plain, 1024)
+		if ents = clipEntities(ents, 1023); len(ents) > 0 {
+			if err := inJSON("caption_entities", ents); err != nil {
+				return 0, fmt.Errorf("telegram: sendPhoto: %w", err)
+			}
+		}
+	}
+	if len(rows) > 0 {
+		kb, err := keyboard(rows)
+		if err == nil {
+			err = inJSON("reply_markup", kb)
+		}
+		if err != nil {
+			return 0, fmt.Errorf("telegram: sendPhoto: %w", err)
+		}
+	}
+	var buf bytes.Buffer
+	form := multipart.NewWriter(&buf)
+	for k, v := range fields {
+		if err := form.WriteField(k, v); err != nil {
+			return 0, fmt.Errorf("telegram: sendPhoto: %w", err)
+		}
+	}
+	part, err := form.CreateFormFile("photo", "card.png")
+	if err == nil {
+		_, err = part.Write(png)
+	}
+	if err == nil {
+		err = form.Close()
+	}
+	if err != nil {
+		return 0, fmt.Errorf("telegram: sendPhoto: %w", err)
+	}
+	var m struct {
+		MessageID int64 `json:"message_id"`
+	}
+	if err := c.post(ctx, "sendPhoto", form.FormDataContentType(), buf.Bytes(), &m); err != nil {
+		return 0, err
+	}
+	if m.MessageID == 0 {
+		return 0, errors.New("telegram: sendPhoto: accepted without a message id")
+	}
+	return m.MessageID, nil
+}
+
+// SendContact sends a phone number as a contact, which the person can call
+// from the chat (an inline button cannot hold a tel: link).
+func (c *Client) SendContact(ctx context.Context, chatID int64, phone, name string) error {
+	return c.call(ctx, "sendContact", map[string]any{"chat_id": chatID, "phone_number": phone, "first_name": clip(name, 64)}, nil)
+}
+
+// DeleteMessage takes a message out of a private chat, the person's own
+// too, within the 48 hours Telegram allows.
+func (c *Client) DeleteMessage(ctx context.Context, chatID, messageID int64) error {
+	return c.call(ctx, "deleteMessage", map[string]any{"chat_id": chatID, "message_id": messageID}, nil)
+}
+
+// SetMenuButton puts a button beside the box of one private chat that opens
+// a page inside Telegram; with no url, the usual one is back.
+func (c *Client) SetMenuButton(ctx context.Context, chatID int64, text, url string) error {
+	button := map[string]any{"type": "default"}
+	if url != "" {
+		if !strings.HasPrefix(url, "https://") {
+			return errors.New("telegram: setChatMenuButton: a page is opened by its https URL")
+		}
+		button = map[string]any{"type": "web_app", "text": text, "web_app": map[string]string{"url": url}}
+	}
+	return c.call(ctx, "setChatMenuButton", map[string]any{"chat_id": chatID, "menu_button": button}, nil)
 }
 
 // keyboard is an inline keyboard's reply_markup.

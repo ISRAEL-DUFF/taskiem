@@ -136,7 +136,7 @@ plans:
       form_followups: 1000
       link_messages_daily: 1000
       max_saved_objects: 5000
-    features: {receive_money: true, storefront_pay_on_order: true, ai: true}
+    features: {receive_money: true, storefront_pay_on_order: true, business_app: true, ai: true}
 
   - id: growth
     name: Growing Business
@@ -168,7 +168,7 @@ plans:
       form_followups: 1000
       link_messages_daily: 2000
       max_saved_objects: 10000
-    features: {receive_money: true, storefront_pay_on_order: true, ai: true, git: true}
+    features: {receive_money: true, storefront_pay_on_order: true, business_app: true, ai: true, git: true}
 
   - id: business
     name: Business
@@ -200,7 +200,7 @@ plans:
       form_followups: 0
       link_messages_daily: 5000
       max_saved_objects: 25000
-    features: {receive_money: true, storefront_pay_on_order: true, ai: true, git: true, sso: true, embedded: true}
+    features: {receive_money: true, storefront_pay_on_order: true, business_app: true, ai: true, git: true, sso: true, embedded: true}
     partner:
       max_subtenants: 50
       subtenant_runs_per_month: 200000
@@ -229,7 +229,7 @@ plans:
       max_saved_objects: 100000
       max_pages: 0
       voice_minutes_monthly: 0
-    features: {receive_money: true, storefront_pay_on_order: true, ai: true, git: true, sso: true, scim: true, custom_roles: true, white_label: true, byok: true, embedded: true}
+    features: {receive_money: true, storefront_pay_on_order: true, business_app: true, ai: true, git: true, sso: true, scim: true, custom_roles: true, white_label: true, byok: true, embedded: true}
     partner:
       max_subtenants: 0
     overage:

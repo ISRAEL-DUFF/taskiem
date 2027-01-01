@@ -87,3 +87,9 @@ func dedupe(in []string) []string {
 	}
 	return out
 }
+
+// Check reports whether the schema itself compiles.
+func (s *Schema) Check() error {
+	s.once.Do(s.compile)
+	return s.err
+}

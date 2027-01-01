@@ -44,7 +44,7 @@ var personalRoutes = regexp.MustCompile(`^(GET /v1/me|POST /v1/me/terms|GET /v1/
 	// The person's own devices for pushes on You (push.go, 00460).
 	`GET /v1/me/push(/key)?|(PUT|DELETE) /v1/me/push|(PATCH|DELETE) /v1/me/push/[^/]+|` +
 	// Orders on You and saved addresses (person_orders.go, person_addresses.go, stage 3).
-	`(GET|PUT|DELETE) /v1/me/pin|POST /v1/me/pin/code|GET /v1/me/orders(/[^/]+/[^/]+(/pay)?)?|(GET|POST) /v1/me/addresses|(PUT|DELETE) /v1/me/addresses/[^/]+|` +
+	`(GET|PUT|DELETE) /v1/me/pin|(GET|DELETE) /v1/me/(whatsapp|telegram)|POST /v1/me/pin/code|GET /v1/me/orders(/[^/]+/[^/]+(/pay)?)?|(GET|POST) /v1/me/addresses|(PUT|DELETE) /v1/me/addresses/[^/]+|` +
 	// The person's own saved things (saved.go, saved objects S0).
 	`(GET|POST) /v1/me/saved|GET /v1/me/saved/resolve|POST /v1/me/saved/step-up/options|(GET|PUT|DELETE) /v1/me/saved/[^/]+|POST /v1/me/saved/[^/]+/reveal|GET /v1/me/banks|POST /v1/me/saved/read|POST /v1/me/saved/uploads|GET /v1/me/saved/[^/]+/file|(GET|POST) /v1/me/saved-kinds|(PUT|DELETE) /v1/me/saved-kinds/[^/]+|` +
 	// The person's account: deleting it, their photo, pushes, privacy (person_account.go).
@@ -71,8 +71,8 @@ var personalRoutes = regexp.MustCompile(`^(GET /v1/me|POST /v1/me/terms|GET /v1/
 // discoverPersonRoutes are Discover's routes for a person (discover.go,
 // stage 3), the market's (§10.1) and an item's page and a service's free
 // times (discover_item.go).
-var discoverPersonRoutes = regexp.MustCompile(`^(POST /v1/discover/(search|items|home)|GET /v1/discover/[^/]+|POST /v1/discover/[^/]+/report|` +
-	`GET /v1/discover/[^/]+/items/[^/]+|GET /v1/discover/[^/]+/services/[^/]+/times)$`)
+var discoverPersonRoutes = regexp.MustCompile(`^(POST /v1/discover/(search|items|home|apps)|GET /v1/discover/[^/]+|POST /v1/discover/[^/]+/report|` +
+	`GET /v1/discover/apps/[^/]+|GET /v1/discover/[^/]+/items/[^/]+|GET /v1/discover/[^/]+/services/[^/]+/times)$`)
 
 // peoplePersonRoutes are finding and seeing other people (people.go,
 // stage 5a).
@@ -81,7 +81,7 @@ var peoplePersonRoutes = regexp.MustCompile(`^(POST /v1/people/lookup|GET /v1/pe
 func personalAllowed(method, path string) bool {
 	route := method + " " + strings.TrimSuffix(path, "/")
 	return personalRoutes.MatchString(route) || discoverPersonRoutes.MatchString(route) || peoplePersonRoutes.MatchString(route) || peopleChatPersonRoutes.MatchString(route) || groupPersonRoutes.MatchString(route) || basketPersonRoutes.MatchString(route) || safetyPersonRoutes.MatchString(route) || supportPersonRoutes.MatchString(route) ||
-		customerToolPersonRoutes.MatchString(route)
+		customerToolPersonRoutes.MatchString(route) || personAppRoutesRe.MatchString(route)
 }
 
 // deviceCookie names a browser, so a second proof made there holds for it

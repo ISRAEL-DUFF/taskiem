@@ -7,7 +7,7 @@ For Finance: something is wrong with money that only a person can put right. (A 
 ## Who is told
 
 - **On a single server**, the server's own check, every 5 minutes, sends an email or a webhook message to the alert address given at setup (`ALERT_EMAIL`, `ALERT_WEBHOOK`; [the single server](../vm.md)), once, when something new comes up. With neither set, nobody is told: run `taskiem-vps setup` and give one.
-- **On Kubernetes**, Prometheus's rules raise `TaskiemBusinessChargedTwice`, `TaskiemMoneyNoOwner`, `TaskiemClosedAccountMoney`, `TaskiemRecordsDiffer` (tickets) ([alerts](../reliability.md#alerts)).
+- **On Kubernetes**, Prometheus's rules raise `TaskiemBusinessChargedTwice`, `TaskiemMoneyNoOwner`, `TaskiemClosedAccountMoney`, `TaskiemRecordsDiffer`, `TaskiemAppPaymentUntold` (tickets) ([alerts](../reliability.md#alerts)).
 
 The messages say what happened and how many, never who or how much.
 
@@ -61,6 +61,15 @@ The [records check](../operator-console.md#records-check) compared a day with is
 - **Could not be looked at**: Look again. If it fails, an engineer reads the server's log for `checking records`.
 
 Close the alarm once every payment is explained, saying how.
+
+### A company that does not answer for a payment
+
+A person paid in a company's [app](../contracts/app-v1.md#being-paid), and the company's system did not say for 24 hours that it has the payment. The money is in the company's own wallet; Taskiem holds none of it. The person was told to talk to the company, with their receipt; the company's people were told after 15 minutes.
+
+1. Look at the app in **Business apps**: is it closed, or has its system not answered for days?
+2. Reach the company with the payment's number (`pay_…`) and its own (`ref`). It does what was paid for and tells the person, or sends the money back (`POST /v1/app/payments/{payment}/refund`). Taskiem does not tell it again by itself.
+3. It keeps happening, or nobody answers: **stop the app** in **Business apps**, so that nobody else pays it.
+4. Close the alarm with what the company did.
 
 ## What is not covered
 

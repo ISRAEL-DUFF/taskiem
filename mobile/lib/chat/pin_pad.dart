@@ -51,7 +51,17 @@ enum PinOutcome { done, cancelled, fingerprint, passkey, forgot }
 
 /// What the PIN sheet asks for.
 class PinAsk {
-  const PinAsk({required this.line, required this.submit, this.title, this.note, this.fingerprint = false, this.passkey = false, this.head, this.tight = false, this.passkeyWords = 'Use passkey'});
+  const PinAsk({required this.line, required this.submit, this.title, this.note, this.fingerprint = false, this.passkey = false, this.head, this.tight = false, this.passkeyWords = 'Use passkey', this.lead, this.digits = pinDigits, this.prompt = 'Enter your PIN', this.wrong, this.forgotWords = 'Forgot PIN?', this.foot});
+
+  /// A business app's own PIN (biz_app_turns.dart): whose it is before the
+  /// title, how many digits, what is said under the dots, what was wrong
+  /// before it opened, and the line under the pad. No [forgotWords], no way
+  /// to say so.
+  final Widget? lead, foot;
+  final int digits;
+  final String prompt, forgotWords;
+  final String? wrong;
+
   /// What the sheet is titled, over [line]; [line] itself when null.
   final String? title;
 
@@ -119,7 +129,7 @@ class PinPadSheet extends StatefulWidget {
 class _PinPadSheetState extends State<PinPadSheet> with SingleTickerProviderStateMixin {
   String _typed = '';
   bool _busy = false;
-  String? _error;
+  late String? _error = widget.ask.wrong;
   late final AnimationController _shake = AnimationController(vsync: this, duration: const Duration(milliseconds: 380));
 
   @override
@@ -146,11 +156,11 @@ class _PinPadSheetState extends State<PinPadSheet> with SingleTickerProviderStat
       _error = null;
       if (k == 'del') {
         if (_typed.isNotEmpty) _typed = _typed.substring(0, _typed.length - 1);
-      } else if (_typed.length < pinDigits) {
+      } else if (_typed.length < widget.ask.digits) {
         _typed += k;
       }
     });
-    if (_typed.length < pinDigits) return;
+    if (_typed.length < widget.ask.digits) return;
     setState(() => _busy = true);
     final route = ModalRoute.of(context);
     final going = widget.ask.submit(_typed);
@@ -187,12 +197,12 @@ class _PinPadSheetState extends State<PinPadSheet> with SingleTickerProviderStat
       builder: (context, child) => Transform.translate(offset: Offset(math.sin(_shake.value * math.pi * 6) * 10 * (1 - _shake.value), 0), child: child),
       child: Semantics(
         liveRegion: true,
-        label: '${_typed.length} of $pinDigits digits typed',
+        label: '${_typed.length} of ${a.digits} digits typed',
         excludeSemantics: true,
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            for (var i = 0; i < pinDigits; i++) ...[
+            for (var i = 0; i < a.digits; i++) ...[
               if (i > 0) const SizedBox(width: 18),
               AnimatedContainer(
                 duration: const Duration(milliseconds: 120),
@@ -261,6 +271,7 @@ class _PinPadSheetState extends State<PinPadSheet> with SingleTickerProviderStat
     return TkSheet(
       title: a.title ?? a.line,
       sub: a.title == null ? null : a.line,
+      lead: a.lead,
       body: _scroll(
         !fits,
         Padding(
@@ -278,7 +289,7 @@ class _PinPadSheetState extends State<PinPadSheet> with SingleTickerProviderStat
               constraints: const BoxConstraints(minHeight: 48),
               child: Column(
                 children: [
-                  Text(_busy ? 'Checking…' : 'Enter your PIN', textAlign: TextAlign.center, style: tkText(size: 15, lineHeight: 1.4, color: t.muted)),
+                  Text(_busy ? 'Checking…' : a.prompt, textAlign: TextAlign.center, style: tkText(size: 15, lineHeight: 1.4, color: t.muted)),
                   if (!_busy && (_error ?? _note).isNotEmpty)
                     Text(_error ?? _note, textAlign: TextAlign.center, maxLines: 3, style: tkText(size: 14, lineHeight: 1.35, color: _error != null ? look.redInk : t.muted)),
                 ],
@@ -289,6 +300,7 @@ class _PinPadSheetState extends State<PinPadSheet> with SingleTickerProviderStat
             row(['7', '8', '9']),
             row([a.fingerprint ? 'finger' : '', '0', 'del']),
             const SizedBox(height: 8),
+            if (a.foot != null) Padding(padding: const EdgeInsets.symmetric(horizontal: 4), child: a.foot),
             // With large text the two go one under the other, never off
             // the sheet.
             if (a.passkey)
@@ -299,11 +311,11 @@ class _PinPadSheetState extends State<PinPadSheet> with SingleTickerProviderStat
                   TkTextButton(label: 'Forgot PIN?', onTap: _busy ? null : () => _close(PinOutcome.forgot)),
                 ],
               )
-            else
+            else if (a.forgotWords.isNotEmpty)
               Row(
                 children: [
                   const Spacer(),
-                  TkTextButton(label: 'Forgot PIN?', onTap: _busy ? null : () => _close(PinOutcome.forgot)),
+                  TkTextButton(label: a.forgotWords, onTap: _busy ? null : () => _close(PinOutcome.forgot)),
                 ],
               ),
           ],

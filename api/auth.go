@@ -86,6 +86,11 @@ const (
 	// PermPageEdit and PermPagePublish are the business's pages (pages.go).
 	PermPageEdit    = access.PageEdit
 	PermPagePublish = access.PagePublish
+	// PermAppEdit and PermAppPublish are the business's app in people's own
+	// Taskiem chat (business_app.go).
+	PermAppEdit    = access.AppEdit
+	PermAppPublish = access.AppPublish
+	PermAppAnswer  = access.AppAnswer
 )
 
 // allPermissions are every permission, in the role editor's order.
@@ -390,6 +395,11 @@ func (s *Server) authenticate(next http.Handler) http.Handler {
 
 func (s *Server) resolve(r *http.Request) (*Principal, error) {
 	ctx := r.Context()
+	if r.Header.Get(initDataHeader) != "" {
+		// A page inside Telegram (telegram_pages.go), whatever session the
+		// browser it runs in has.
+		return s.tgPagePerson(r)
+	}
 	tok, viaCookie := "", false
 	if h := r.Header.Get("Authorization"); strings.HasPrefix(h, "Bearer ") {
 		tok = strings.TrimPrefix(h, "Bearer ")

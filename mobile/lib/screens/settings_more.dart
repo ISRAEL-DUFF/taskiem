@@ -484,11 +484,141 @@ String _rests(String what) => 'This $what has been quiet a long time, so it acts
 /// A chat's page while it is read, or when it could not be.
 Widget _waits(String title, String? error) => TkPageScreen(title: title, backLabel: 'Back to Settings', children: [error == null ? const TkLoading() : TkErrorBox(error)]);
 
+/// A chat's page from You's Settings: linked, with Unlink; or the steps to
+/// link it, which are done there and end with a Yes here.
+Widget _youChat({
+  required String name,
+  required String icon,
+  required String? who,
+  required String? since,
+  required bool rests,
+  required String word,
+  required ({Uri? open, String title, String line}) steps,
+  required String? error,
+  required VoidCallback? onUnlink,
+}) => TkPageScreen(
+  title: name,
+  backLabel: 'Back to Settings',
+  hero: who == null
+      ? null
+      : TkPineLinked(
+          icon: icon,
+          state: rests ? 'Resting' : 'Linked',
+          ink: rests ? TkPine.late : null,
+          end: since == null ? '' : 'since $since',
+          figure: who,
+          line: rests ? 'It has been quiet a long time, so it acts for no one. Unlink it, then link it again.' : 'Write “$word” there to use your apps.',
+        ),
+  children: [
+    if (who == null) ...[
+      TkPageSays('Your apps, in $name too', line: 'Check a balance, or pay a company you use, without leaving $name.'),
+      Padding(
+        padding: const EdgeInsets.only(top: 8),
+        child: TkStepsDown([
+          (
+            title: steps.title,
+            line: steps.line,
+            end: null,
+            done: false,
+            body: steps.open == null ? const [] : [const SizedBox(height: 14), TkCta(label: 'Open $name', waits: false, onTap: () => openOutside(steps.open!))],
+          ),
+          (title: 'Say Yes here', line: 'We ask in your Taskiem chat if it is you', end: null, done: false, body: const []),
+        ]),
+      ),
+    ],
+    if (error != null) TkErrorBox(error),
+    if (who != null)
+      TkSection(
+        title: 'This link',
+        inset: 56,
+        children: [TkListRow(title: 'Unlink', icon: 'b-x', danger: true, semanticsLabel: 'Unlink $name', onTap: onUnlink)],
+      ),
+  ],
+);
+
+/// You's Settings: WhatsApp and Telegram, where this Taskiem has them.
+class YouChatsSection extends StatefulWidget {
+  const YouChatsSection({super.key, required this.auth});
+  final Auth auth;
+
+  @override
+  State<YouChatsSection> createState() => _YouChatsSectionState();
+}
+
+class _YouChatsSectionState extends State<YouChatsSection> {
+  WhatsAppBinding? _wa;
+  TelegramLink? _tg;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    // One this Taskiem has not, or that could not be read, is not shown.
+    try {
+      final b = await widget.auth.api.getWhatsApp();
+      if (mounted) setState(() => _wa = b);
+    } on Object {
+      // Not shown.
+    }
+    try {
+      final b = await widget.auth.api.getTelegram();
+      if (mounted) setState(() => _tg = b);
+    } on Object {
+      // Not shown.
+    }
+  }
+
+  Future<void> _open(Widget page) async {
+    await tkPush<void>(context, page);
+    if (mounted) await _load();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final look = TkLook.of(context);
+    Widget stands(bool linked, bool rests) => rests
+        ? TkEndWords('Resting', ink: look.orangeInk)
+        : linked
+        ? TkEndWords('Linked', ink: look.accent)
+        : const TkEndWords('Not linked');
+    final wa = _wa?.enabled == true ? _wa : null;
+    final tg = _tg?.enabled == true ? _tg : null;
+    if (wa == null && tg == null) return const SizedBox.shrink();
+    return TkSection(
+      title: 'Your apps from',
+      inset: 56,
+      children: [
+        if (wa != null)
+          TkListRow(
+            title: 'WhatsApp',
+            icon: 'b-whatsapp',
+            trailing: stands(wa.number is String, wa.number is String && wa.dormant == true),
+            onTap: () => _open(WhatsAppPage(auth: widget.auth, you: true)),
+          ),
+        if (tg != null)
+          TkListRow(
+            title: 'Telegram',
+            icon: 'b-telegram',
+            trailing: stands(tg.linked, tg.linked && tg.dormant == true),
+            onTap: () => _open(TelegramPage(auth: widget.auth, you: true)),
+          ),
+      ],
+    );
+  }
+}
+
 /// Account.tsx WhatsApp: the number linked by a code sent to it, and the
 /// person's PIN, which approves there.
 class WhatsAppPage extends StatefulWidget {
-  const WhatsAppPage({super.key, required this.auth});
+  const WhatsAppPage({super.key, required this.auth, this.you = false});
   final Auth auth;
+
+  /// From You's Settings: for the person's own apps, linked by writing to
+  /// Taskiem and a Yes in the Taskiem chat.
+  final bool you;
 
   @override
   State<WhatsAppPage> createState() => _WhatsAppPageState();
@@ -535,7 +665,7 @@ class _WhatsAppPageState extends _Section<WhatsAppPage> {
       title: 'Unlink this number?',
       body: placeholder
           ? 'Your account was made in a chat: its sign-in name comes from this number and is released with it. Add your email first, so you can still sign in.'
-          : null,
+          : (widget.you ? 'Your PIN goes with it: set it again after.' : null),
       ok: 'Unlink',
       danger: true,
       icon: 'b-whatsapp',
@@ -578,6 +708,24 @@ class _WhatsAppPageState extends _Section<WhatsAppPage> {
     if (b == null || !b.enabled) return _waits('WhatsApp', error);
     final number = b.number is String ? b.number as String : null;
     final rests = b.dormant == true;
+    if (widget.you) {
+      final to = (b.platformNumber ?? '').replaceAll(RegExp(r'\D'), '');
+      return _youChat(
+        name: 'WhatsApp',
+        word: 'apps',
+        icon: 'b-whatsapp',
+        who: number == null ? null : showPhone(number),
+        since: b.verifiedAt is String ? _fmt(DateTime.parse(b.verifiedAt as String)) : null,
+        rests: rests,
+        steps: (
+          open: to.isEmpty ? null : Uri.parse('https://wa.me/$to?text=apps'),
+          title: 'Write “apps” to Taskiem',
+          line: 'On WhatsApp${b.platformNumber != null ? ', ${b.platformNumber}' : ''}, from the number on your account',
+        ),
+        error: error,
+        onUnlink: busy ? null : _unlink,
+      );
+    }
     final what = 'Approve requests, check what ran and start workflows by chat${b.platformNumber != null ? ' with Taskiem’s number ${b.platformNumber}' : ''}.';
     const roles = 'Your roles and approval policies apply exactly as here; some approvals still ask for your passkey or authenticator code.';
     final linking = number == null || _another || b.pending != null || _sent;
@@ -697,8 +845,11 @@ class _WhatsAppPageState extends _Section<WhatsAppPage> {
 /// Account.tsx Telegram: a one-time t.me link opens the bot, and the
 /// Telegram account that opens it is linked.
 class TelegramPage extends StatefulWidget {
-  const TelegramPage({super.key, required this.auth});
+  const TelegramPage({super.key, required this.auth, this.you = false});
   final Auth auth;
+
+  /// As [WhatsAppPage.you].
+  final bool you;
 
   @override
   State<TelegramPage> createState() => _TelegramPageState();
@@ -768,6 +919,23 @@ class _TelegramPageState extends _Section<TelegramPage> {
   Widget _page(BuildContext context) {
     final b = _b;
     if (b == null || !b.enabled) return _waits('Telegram', error);
+    if (widget.you) {
+      return _youChat(
+        name: 'Telegram',
+        word: '/apps',
+        icon: 'b-telegram',
+        who: !b.linked ? null : ((b.username ?? '').isNotEmpty ? '@${b.username}' : 'Your Telegram account'),
+        since: b.verifiedAt != null ? _fmt(b.verifiedAt!) : null,
+        rests: b.dormant == true,
+        steps: (
+          open: (b.botUsername ?? '').isEmpty ? null : Uri.parse('https://t.me/${b.botUsername}'),
+          title: 'Share your number with Taskiem',
+          line: 'On Telegram${b.botUsername != null ? ', with @${b.botUsername}' : ''}',
+        ),
+        error: error,
+        onUnlink: busy ? null : _unlink,
+      );
+    }
     final what = 'Approve requests and run workflows from Telegram${b.botUsername != null ? ' with @${b.botUsername}' : ''}.';
     const roles = 'Your roles and approval rules apply as here; some approvals still ask for your passkey or code.';
     final rests = b.dormant == true;

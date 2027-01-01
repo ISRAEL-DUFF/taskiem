@@ -61,7 +61,10 @@ class TkSlipGrow extends StatelessWidget {
 /// a tick once the two belong together. [torn] is a till receipt's foot,
 /// [pile] a slip on others, [holes] an edge that waits for its other half.
 class TkSlip extends StatelessWidget {
-  const TkSlip({super.key, required this.child, this.under, this.joined, this.torn = false, this.pile = false, this.holes = false, this.answers = false, this.top = 14, this.strips = const [], this.stripsLabel, this.fits = false});
+  const TkSlip({super.key, required this.child, this.under, this.joined, this.torn = false, this.pile = false, this.holes = false, this.answers = false, this.top = 14, this.strips = const [], this.stripsLabel, this.fits = false, this.over});
+
+  /// A photo over its words, to the edges of the paper (none when null).
+  final Widget? over;
 
   /// In a place of a set height (a sheet): what is on it takes what is left
   /// over its strips, and scrolls there.
@@ -90,9 +93,16 @@ class TkSlip extends StatelessWidget {
     final dark = TkTheme.of(context).mode == TkMode.dark;
     final two = under != null || strips.isNotEmpty;
     final foot = joined == null ? 13.0 : 21.0;
+    final words = Padding(padding: fits ? EdgeInsets.only(top: top) : EdgeInsets.fromLTRB(_side, top, _side, torn ? 11 : (answers ? 2 : (two || holes ? foot : 13))), child: child);
     final paper = CustomPaint(
       painter: _Paper(look.paper, dark: dark, torn: torn, pile: pile, below: two || holes),
-      child: Padding(padding: fits ? EdgeInsets.only(top: top) : EdgeInsets.fromLTRB(_side, top, _side, torn ? 11 : (answers ? 2 : (two || holes ? foot : 13))), child: child),
+      child: over == null
+          ? words
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
+              children: [ClipRRect(borderRadius: const BorderRadius.vertical(top: Radius.circular(_Paper._round)), child: over), words],
+            ),
     );
     return Padding(
       padding: EdgeInsets.only(bottom: pile ? 8 : 0),

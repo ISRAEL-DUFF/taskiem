@@ -537,6 +537,8 @@ func (s *Server) RunInvoices(ctx context.Context) error {
 	go s.RunPush(ctx)
 	// Money in on You, told on the person's devices (you_money_push.go).
 	go s.runMoneyInPushes(ctx)
+	// Business apps: workflows' ends, who left, closings.
+	go s.runAppRounds(ctx)
 	// Orders at places that accept by themselves, accepted (order_auto_accept.go).
 	go s.runAutoAccept(ctx)
 	// Approvals waiting, in the bell (whatsapp_approvals.go).
@@ -596,6 +598,9 @@ func (s *Server) runInvoicePayments(ctx context.Context) {
 		s.Invoices.LinkReceived = func(ctx context.Context, tenant, link uuid.UUID, r invoicing.Received) error {
 			return s.matcher().LinkPaid(ctx, tenant, link, r)
 		}
+	}
+	if s.Invoices.AppReceived == nil {
+		s.Invoices.AppReceived = s.appReceived
 	}
 	for _, job := range []string{jobwatch.InvoicePayments, jobwatch.Matching, jobwatch.InvoiceRuns} {
 		s.jobBegan(ctx, job)

@@ -8,6 +8,7 @@ import 'dart:convert';
 import 'dart:ui' show PlatformDispatcher;
 
 import '../api/api.g.dart';
+import '../app/this_year.dart';
 import 'order_pay_words.dart';
 import 'words.g.dart';
 
@@ -40,7 +41,7 @@ String dayWords(DateTime d, DateTime now) {
   if (days == 0) return 'Today';
   if (days == 1) return 'Yesterday';
   final date = '${d.day} ${_months[d.month - 1]}';
-  if (d.year != now.year) return '$date ${d.year}';
+  if (d.year != thisYear(now)) return '$date ${d.year}';
   if (days > 1 && days < 7) return '${_days[d.weekday % 7]} $date';
   return date;
 }

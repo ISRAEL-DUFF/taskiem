@@ -117,6 +117,8 @@
                 <data android:pathPrefix="/p/"/>
                 <!-- A group's invite link and its QR code (people-chatting §9). -->
                 <data android:pathPrefix="/g/"/>
+                <!-- A business app's link and its QR code (docs/spec/business-apps.md §8). -->
+                <data android:pathPrefix="/a/"/>
                 <!-- The email's link that confirms this phone (taskiem-for-everyone §5.4). -->
                 <data android:path="/second-proof"/>
                 <!-- A password reset's link (lib/screens/forgot_password.dart). -->

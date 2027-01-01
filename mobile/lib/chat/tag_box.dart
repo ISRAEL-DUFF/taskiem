@@ -11,6 +11,7 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 
 import '../api/api.g.dart';
+import 'biz_apps.dart' show AppPicks, PersonApp;
 import 'over_box.dart';
 import 'saved_picks.dart';
 import 'tag_picker.dart';
@@ -29,7 +30,12 @@ typedef TagSources = ({
 void putWords(TextEditingController box, String words) => box.value = TextEditingValue(text: words, selection: TextSelection.collapsed(offset: words.length));
 
 class TagBox {
-  TagBox({required this.text, required this.sources, required this.grouped, required this.taskiem, required this.onChange, this.explore, this.onExplore, this.saved, this.onShareSaved, this.savedAsTags = false, this.onSaveNamed, this.onAttachSaved, this.searchRefs, this.priceList, this.onSmarto, this.toolCalled});
+  TagBox({required this.text, required this.sources, required this.grouped, required this.taskiem, required this.onChange, this.explore, this.onExplore, this.saved, this.onShareSaved, this.savedAsTags = false, this.onSaveNamed, this.onAttachSaved, this.searchRefs, this.priceList, this.onSmarto, this.toolCalled, this.apps, this.onApp});
+
+  /// Business apps "/" and a word finds (the Taskiem chat on You,
+  /// biz_apps.dart), and one that was picked: to add, or its words to say.
+  final AppPicks? apps;
+  final void Function(PersonApp? add, String words)? onApp;
 
   final TextEditingController text;
   final TagSources Function() sources;
@@ -117,13 +123,17 @@ class TagBox {
     _soon?.cancel();
     _back?.cancel();
     _refSoon?.cancel();
+    apps?.dispose();
   }
 
   /// "/smarto" is being typed.
   bool get smarto => query?.kind == 'smarto';
 
+  /// Inside an app: "/gorro " and the start of what it does.
+  bool get inApp => query?.kind == 'app';
+
   /// With its tabs (the tools' picker), not one list.
-  bool get tabbed => query != null && !smarto && grouped() && (query!.mark == '@' || query!.mark == '/');
+  bool get tabbed => query != null && !smarto && !inApp && grouped() && (query!.mark == '@' || query!.mark == '/');
 
   String get _words => query != null && grouped() && query!.mark == '@' ? query!.query.trim() : '';
 
@@ -161,6 +171,8 @@ class TagBox {
     if (v.text.isEmpty) _named.clear();
     final caret = v.selection.baseOffset < 0 ? v.text.length : v.selection.baseOffset;
     var q = tagQuery(v.text, caret, smarto: onSmarto != null);
+    if (apps?.inside(v.text.substring(0, caret)) case final a?) q = (mark: '/', query: a.rest, start: 0, kind: 'app');
+    apps?.typed(v.text);
     if (q != null && alreadyPicked(q, _named)) q = null;
     if (q == query) return;
     // Another tag begun: the picker starts again on its own chip.
@@ -220,8 +232,18 @@ class TagBox {
     final q = query;
     if (q == null) return const [];
     if (smarto) return smartoGroups(q.query, saved?.list ?? const []);
+    if (inApp) {
+      final a = apps?.inside(text.text);
+      return a == null ? const [] : AppPicks.commands(a.app, a.rest);
+    }
     final src = sources();
     if (q.mark == '/' && q.kind == null) {
+      // An app by its whole word first; one of the tools before the start of one.
+      final whole = RegExp(r'^/\S*$').hasMatch(text.text);
+      final named = whole ? apps?.named(q.query) ?? const <TagSuggestion>[] : const <TagSuggestion>[];
+      if (named.isNotEmpty && (named.any((a) => a.id == q.query.toLowerCase()) || !(toolCalled?.call(q.query) ?? false))) {
+        return [(label: 'Apps', items: named)];
+      }
       if (RegExp(r'^/\S*$').hasMatch(text.text) && (toolCalled?.call(q.query) ?? false)) return const [];
       // "/mum": the saved things by that name, if any.
       final found = suggest(saved?.list ?? const [], q.query).take(4).toList();
@@ -415,6 +437,22 @@ class TagBox {
       onExplore?.call(explored);
       return;
     }
+    if (s.kind == 'app' || s.kind.startsWith('app-')) {
+      final a = s.kind == 'app' ? apps?.of(s.id) : null;
+      if (a != null && a.added) {
+        // What it does, next.
+        text.value = TextEditingValue(text: '/${a.handle} ', selection: TextSelection.collapsed(offset: a.handle.length + 2));
+        typed();
+        return;
+      }
+      _picking = true;
+      text.clear();
+      _picking = false;
+      query = null;
+      onChange();
+      onApp?.call(a, s.words ?? '/${s.id}');
+      return;
+    }
     final say = onSmarto;
     if (smarto && say != null) {
       _picking = true;
@@ -572,6 +610,7 @@ class TagBox {
       final whose = priceList?.call().whose ?? '';
       return whose.isEmpty ? 'a product' : (whose == 'Yours' ? 'from your price list' : 'from their price list');
     }
+    if (inApp) return 'what to do';
     if (!tabbed) return q.mark == '@' ? (sources().businesses.isEmpty ? 'something saved' : 'a business') : 'its name';
     return switch (chip) {
       'all' => 'things and businesses',
@@ -622,7 +661,7 @@ class TagBox {
       onParts: openParts,
       opened: opened,
       mark: q.mark,
-      label: smarto ? 'Smarto' : onlySaved ? 'Saved things' : (q.mark == '@' ? 'Businesses to mention' : (q.mark == '/' ? 'Things to tag' : 'Items to mention')),
+      label: smarto ? 'Smarto' : inApp || now.every((g) => g.label == 'Apps') ? 'Apps' : onlySaved ? 'Saved things' : (q.mark == '@' ? 'Businesses to mention' : (q.mark == '/' ? 'Things to tag' : 'Items to mention')),
       head: q.mark == '#' ? (priceList?.call() ?? (title: 'Products', whose: '')) : null,
     );
   }

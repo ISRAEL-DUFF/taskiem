@@ -108,6 +108,7 @@ class BizPageView extends StatelessWidget {
     this.under,
     this.over,
     this.actions = const [],
+    this.app,
     this.onMap,
     this.onVisit,
     this.onReport,
@@ -131,6 +132,9 @@ class BizPageView extends StatelessWidget {
 
   /// The round buttons under it (Their shop, Book, Share), those that apply.
   final List<TkRoundAction> actions;
+
+  /// Its app for the Taskiem chat, a row under them.
+  final Widget? app;
   final VoidCallback? onMap;
   final VoidCallback? onVisit;
   final VoidCallback? onReport;
@@ -224,6 +228,7 @@ class BizPageView extends StatelessWidget {
           ),
         ),
         if (actions.isNotEmpty) ...[const SizedBox(height: 14), TkRoundActions(items: actions), const SizedBox(height: 14), const TkOpenLine()],
+        if (app != null) ...[app!, const TkOpenLine()],
       ],
     );
   }

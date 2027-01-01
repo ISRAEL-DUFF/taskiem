@@ -26,6 +26,7 @@ import (
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 
 	"github.com/israel-duff/taskiem/api"
+	appconn "github.com/israel-duff/taskiem/connectors/app"
 	"github.com/israel-duff/taskiem/connectors/builtin"
 	emailconn "github.com/israel-duff/taskiem/connectors/email"
 	formconn "github.com/israel-duff/taskiem/connectors/form"
@@ -120,6 +121,9 @@ type config struct {
 	// AppGetURL is where people get the Taskiem app (TASKIEM_APP_GET_URL):
 	// a chat link's page and the shared number's answer to a customer.
 	AppGetURL string
+	// DiscoverAppsFrom is how many apps must be in Discover before it shows
+	// them (TASKIEM_DISCOVER_APPS_FROM, 10).
+	DiscoverAppsFrom int64
 	// UpdateChatTemplate says Meta approved taskiem_update_chat
 	// (TASKIEM_WA_UPDATE_CHAT_TEMPLATE): updates outside WhatsApp's 24 hours
 	// then carry the business's chat link too.
@@ -521,6 +525,7 @@ func loadConfig() (config, error) {
 		AppMinVersion:      os.Getenv("TASKIEM_APP_MIN_VERSION"),
 		SupportEmail:       strings.TrimSpace(os.Getenv("TASKIEM_SUPPORT_EMAIL")),
 		AppGetURL:          os.Getenv("TASKIEM_APP_GET_URL"),
+		DiscoverAppsFrom:   discoverAppsFrom(),
 		UpdateChatTemplate: flag("TASKIEM_WA_UPDATE_CHAT_TEMPLATE", false),
 		Queues:             strings.Split(env("TASKIEM_WORKER_QUEUES", "connector,sandbox,ai"), ","),
 		Connectors: builtin.Options{
@@ -780,6 +785,8 @@ type engine struct {
 	// linkOps does link@1's actions (business links L6): the api role's
 	// server, or a worker's own when the api role runs elsewhere.
 	linkOps *linkconn.Late
+	// appOps does app@1's actions, as linkOps its own.
+	appOps *appconn.Late
 	// forms are hosted forms' api side (S7); nil without the public key.
 	forms *forms.Service
 	// schoolInboxKey opens what school families send from their pages
@@ -871,6 +878,7 @@ func newEngine(ctx context.Context, cfg config, log *slog.Logger) (*engine, erro
 	tell := &notify.Late{}
 	invoiceOps := &invconn.Late{}
 	linkOps := &linkconn.Late{}
+	appOps := &appconn.Late{}
 	schoolOps := &schconn.Late{}
 	payOps := &payconn.Late{}
 	copts := cfg.Connectors
@@ -884,6 +892,7 @@ func newEngine(ctx context.Context, cfg config, log *slog.Logger) (*engine, erro
 	copts.Bills = bills
 	copts.Payments = payOps
 	copts.Link = linkOps
+	copts.App = appOps
 	copts.Stock = stockOps
 	copts.Forms = formOps
 	copts.Email = emailOps
@@ -913,7 +922,7 @@ func newEngine(ctx context.Context, cfg config, log *slog.Logger) (*engine, erro
 		Platform: secrets.PlatformClients{"iswallet": cfg.ISWallet.credentials()}}
 	off := &switches.Watch{Pool: pool, Log: log}
 	egress.SetStops(off.Purpose)
-	e := &engine{switches: off, content: &content.Watch{Pool: pool, Log: log}, channels: &channelwatch.Recorder{Pool: pool, Log: log}, calls: &stuckwatch.Recorder{Pool: pool, Log: log}, costs: &costs.Recorder{Pool: pool, Log: log, Off: off.AI}, cfg: cfg, log: log, pool: pool, registry: reg, vault: vault, connectors: src, linkOps: linkOps,
+	e := &engine{switches: off, content: &content.Watch{Pool: pool, Log: log}, channels: &channelwatch.Recorder{Pool: pool, Log: log}, calls: &stuckwatch.Recorder{Pool: pool, Log: log}, costs: &costs.Recorder{Pool: pool, Log: log, Off: off.AI}, cfg: cfg, log: log, pool: pool, registry: reg, vault: vault, connectors: src, linkOps: linkOps, appOps: appOps,
 		store: &runtime.Store{Pool: pool, Registry: reg, PII: vault, Defaults: &cfg.Limits, Billing: cfg.Billing.On, MoneyLog: &moneylog.Log{Pool: pool, PII: vault}, PayoutSent: bills, HooksURL: cfg.HooksURL,
 			WakeInterval: cfg.Wake.Interval, WakeInTx: cfg.Wake.InTx}}
 	// A business's saved things its workflows read, at each run's start
@@ -1478,6 +1487,7 @@ func serve(ctx context.Context, args []string) error {
 		}
 		srv.SiteProver = &embedsites.Prover{LookupTXT: api.LookupTXT, Guard: &egress.Guard{Logger: log}}
 		e.linkOps.Set(srv)
+		e.appOps.Set(srv)
 		tasks = append(tasks, httpTask("api", cfg.Listen, srv.Handler(), log), srv.RunGitSyncs, srv.RunWhatsApp, srv.RunUSSD, srv.RunStorefronts, srv.RunStorefrontOrders, srv.RunForms, srv.RunInvoices, srv.RunCustomerChats, srv.RunDiscover, srv.RunSafety, srv.RunStaffRequests)
 		if e.wa != nil {
 			// Template statuses from Meta, at start and hourly (docs/whatsapp.md#templates).
@@ -1643,10 +1653,12 @@ func serve(ctx context.Context, args []string) error {
 	if is("worker") {
 		if !is("api") {
 			// link@1's actions (business links L6) need the api's side of
-			// links, stock and invoices: a server of the worker's own.
+			// links, stock and invoices, and app@1's that of business apps:
+			// a server of the worker's own.
 			ls := &api.Server{Store: e.store, Vault: e.vault, Registry: e.registry, Connectors: e.connectors, Logger: log, Invoices: e.invoices, Orders: e.orders}
 			e.chat(ls)
 			e.linkOps.Set(ls)
+			e.appOps.Set(ls)
 		}
 		host, _ := os.Hostname()
 		loopback := connectorLoopback(e.registry, log)
@@ -2031,6 +2043,7 @@ func (e *engine) chat(srv *api.Server) {
 		srv.People.Key = e.cfg.Messages.HashKey
 	}
 	peoplechats.JoinPeople(srv.People)
+	srv.DiscoverAppsFrom = e.cfg.DiscoverAppsFrom
 	srv.AppGetURL, srv.UpdateChatTemplate = e.cfg.AppGetURL, e.cfg.UpdateChatTemplate
 	// A person's own sign-in code by SMS, through the same providers: no
 	// tenant, no outbox (docs/spec/taskiem-for-everyone.md §5.1).
@@ -2122,4 +2135,14 @@ func hooksShareConsole(publicURL, hooksURL string) bool {
 		return false
 	}
 	return true
+}
+
+// discoverAppsFrom is how many apps must be in Discover before it shows them
+// (TASKIEM_DISCOVER_APPS_FROM); 0, or anything that is no number, is ten.
+func discoverAppsFrom() int64 {
+	n, err := strconv.ParseInt(strings.TrimSpace(os.Getenv("TASKIEM_DISCOVER_APPS_FROM")), 10, 64)
+	if err != nil || n < 1 {
+		return 0
+	}
+	return n
 }

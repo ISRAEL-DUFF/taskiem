@@ -52,9 +52,32 @@ func (s *Server) pageDescribeRoutes(r chi.Router) {
 // describePage is POST /v1/page-builds {goal}: a draft, worked out in the
 // background; GET /v1/page-builds/{id} reads it.
 func (s *Server) describePage(w http.ResponseWriter, r *http.Request) {
+	p := principalFrom(r.Context())
+	var pctx builder.PageContext
+	s.describe(w, r, pageDescribed, func(tx pgx.Tx) (err error) {
+		pctx, err = s.pageBuildContext(r.Context(), tx, p)
+		return err
+	}, func(id uuid.UUID, who aiActor, goal string) {
+		s.runPageBuild(id, who, *p, builder.PageRequest{Goal: goal, Context: pctx})
+	})
+}
+
+// described is what Describe it drafts, in its own words.
+type described struct {
+	kind, what, instead string
+}
+
+var (
+	pageDescribed = described{"page", "page", "start from a starter or a table instead"}
+	appDescribed  = described{"app", "app", "start from a ready-made one instead"}
+)
+
+// describe takes a goal to be drafted in the background: read reads what
+// the draft needs as it is kept, run drafts it.
+func (s *Server) describe(w http.ResponseWriter, r *http.Request, d described, read func(pgx.Tx) error, run func(id uuid.UUID, who aiActor, goal string)) {
 	if s.AI == nil || s.AI.Provider == nil {
 		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"code": "ai_disabled",
-			"error": "Describe it is not set up on this deployment: start from a starter or a table instead."})
+			"error": "Describe it is not set up on this deployment: " + d.instead + "."})
 		return
 	}
 	if switchedOff(w, s.Switches.AI(r.Context())) {
@@ -75,7 +98,7 @@ func (s *Server) describePage(w http.ResponseWriter, r *http.Request) {
 	}
 	req.Goal = strings.TrimSpace(req.Goal)
 	if req.Goal == "" || len(req.Goal) > aiGoalMax {
-		s.fail(w, r, fmt.Errorf("%w: say what the page is for, in up to %d letters", errBadRequest, aiGoalMax))
+		s.fail(w, r, fmt.Errorf("%w: say what the %s is for, in up to %d letters", errBadRequest, d.what, aiGoalMax))
 		return
 	}
 	ctx := r.Context()
@@ -87,19 +110,19 @@ func (s *Server) describePage(w http.ResponseWriter, r *http.Request) {
 	if limit > 0 && used >= limit {
 		s.Store.LimitHit(ctx, p.TenantID, "ai_monthly_tokens")
 		writeJSON(w, http.StatusTooManyRequests, map[string]string{"code": "ai_budget_exhausted", "limit": "ai_monthly_tokens",
-			"error": "This month's AI budget is used up: start from a starter or a table instead."})
+			"error": "This month's AI budget is used up: " + d.instead + "."})
 		return
 	}
 	who := aiActor{tenant: p.TenantID, actor: p.Actor(), actorType: p.ActorType(), ip: clientIP(r)}
 	id := uuid.Must(uuid.NewV7())
-	var pctx builder.PageContext
 	err = s.tx(r, func(tx pgx.Tx) error {
-		var err error
-		if pctx, err = s.pageBuildContext(ctx, tx, p); err != nil {
-			return err
+		if read != nil {
+			if err := read(tx); err != nil {
+				return err
+			}
 		}
 		_, err = tx.Exec(ctx, `INSERT INTO ai_builds (id, tenant_id, actor, goal, environment, provider, model, channel, kind)
-			VALUES ($1, $2, $3, $4, '', $5, $6, 'web', 'page')`, id, p.TenantID, who.actor, pii.Redact(req.Goal), s.AI.Provider.Name(), s.AI.Provider.Model())
+			VALUES ($1, $2, $3, $4, '', $5, $6, 'web', $7)`, id, p.TenantID, who.actor, pii.Redact(req.Goal), s.AI.Provider.Name(), s.AI.Provider.Model(), d.kind)
 		return err
 	})
 	if err != nil {
@@ -109,7 +132,7 @@ func (s *Server) describePage(w http.ResponseWriter, r *http.Request) {
 	s.bg.Add(1)
 	go func() {
 		defer s.bg.Done()
-		s.runPageBuild(id, who, *p, builder.PageRequest{Goal: req.Goal, Context: pctx})
+		run(id, who, req.Goal)
 	}()
 	writeJSON(w, http.StatusAccepted, map[string]any{"id": id, "status": "running"})
 }
@@ -197,6 +220,49 @@ func (s *Server) pageBuildContext(ctx context.Context, tx pgx.Tx, p *Principal) 
 // The model is called with no principal; the draft is checked as the
 // person who asked would find it (asker: their business, its areas).
 func (s *Server) runPageBuild(id uuid.UUID, who aiActor, asker Principal, req builder.PageRequest) {
+	s.runDescribed(id, who, pageDescribed, func(ctx context.Context, run describedRun) (*describedDraft, error) {
+		b := &builder.PageBuilder{
+			Provider: s.AI.Provider,
+			Validate: func(d builder.PageDraft) []builder.Problem {
+				var out []builder.Problem
+				err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{who.tenant}, func(tx pgx.Tx) error {
+					out = s.checkPageDraft(context.WithValue(ctx, ctxKey{}, &asker), tx, who.tenant, d)
+					return nil
+				})
+				if err != nil {
+					out = append(out, builder.Problem{Path: "/", Message: "the draft could not be checked just now"})
+				}
+				return out
+			},
+			Meter: run.meter, Recorder: run.recorder, Progress: run.progress, Effort: s.AI.Effort, MaxTokens: s.AI.MaxTokens,
+		}
+		p, err := b.Build(ctx, req)
+		if p == nil {
+			return nil, err
+		}
+		return &describedDraft{proposal: p, rounds: p.Rounds, tokens: p.Usage.Total(), model: p.Model, valid: p.Valid()}, err
+	})
+}
+
+// describedRun is what a build is run with.
+type describedRun struct {
+	meter    builder.Meter
+	recorder builder.Recorder
+	progress func(string)
+}
+
+// describedDraft is what a build came to, of whatever kind.
+type describedDraft struct {
+	proposal any
+	rounds   int
+	tokens   int64
+	model    string
+	valid    bool
+}
+
+// runDescribed runs a build in the background, as long as it may take, and
+// keeps what came of it.
+func (s *Server) runDescribed(id uuid.UUID, who aiActor, d described, build func(context.Context, describedRun) (*describedDraft, error)) {
 	ctx, cancel := context.WithTimeout(context.Background(), aiBuildTimeout)
 	defer cancel()
 	if s.Done != nil {
@@ -208,58 +274,38 @@ func (s *Server) runPageBuild(id uuid.UUID, who aiActor, asker Principal, req bu
 			}
 		}()
 	}
-	inTx := func(fn func(pgx.Tx) error) error {
-		return db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{who.tenant}, fn)
-	}
-	b := &builder.PageBuilder{
-		Provider: s.AI.Provider,
-		Validate: func(d builder.PageDraft) []builder.Problem {
-			var out []builder.Problem
-			err := inTx(func(tx pgx.Tx) error {
-				out = s.checkPageDraft(context.WithValue(ctx, ctxKey{}, &asker), tx, who.tenant, d)
-				return nil
-			})
-			if err != nil {
-				out = append(out, builder.Problem{Path: "/", Message: "the draft could not be checked just now"})
-			}
-			return out
-		},
-		Meter:     aiMeter{s: s, tenant: who.tenant, purpose: "build", ttl: aiBuildTimeout + time.Minute},
-		Recorder:  aiRecorder{s: s, build: id, who: who, provider: s.AI.Provider.Name()},
-		Effort:    s.AI.Effort,
-		MaxTokens: s.AI.MaxTokens,
-		Progress: func(stage string) {
-			_ = inTx(func(tx pgx.Tx) error {
+	prop, err := build(ctx, describedRun{
+		meter:    aiMeter{s: s, tenant: who.tenant, purpose: "build", ttl: aiBuildTimeout + time.Minute},
+		recorder: aiRecorder{s: s, build: id, who: who, provider: s.AI.Provider.Name()},
+		progress: func(stage string) {
+			_ = db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{who.tenant}, func(tx pgx.Tx) error {
 				_, err := tx.Exec(ctx, `UPDATE ai_builds SET stage = $2 WHERE id = $1`, id, stage)
 				return err
 			})
 		},
-	}
-	prop, err := b.Build(ctx, req)
+	})
 	ctx = context.WithoutCancel(ctx)
 	status, msg := "proposed", ""
 	switch {
 	case errors.Is(err, ai.ErrBudgetExhausted):
-		status, msg = "failed", "This month's AI budget is used up: start from a starter or a table instead."
+		status, msg = "failed", "This month's AI budget is used up: "+d.instead+"."
 		s.Store.LimitHit(ctx, who.tenant, "ai_monthly_tokens")
 	case errors.Is(err, builder.ErrRefused):
-		status, msg = "failed", "The model declined this request: say it another way, or start from a starter."
+		status, msg = "failed", "The model declined this request: say it another way, or "+d.instead+"."
 	case errors.As(err, new(*switches.OffError)):
 		status, msg = "failed", switches.PausedAI
 	case err != nil:
-		status, msg = "failed", "Describe it could not draft the page: try again, or start from a starter."
-		s.Logger.Error("page build failed", "build", id, "err", err)
+		status, msg = "failed", "Describe it could not draft the "+d.what+": try again, or "+d.instead+"."
+		s.Logger.Error("a described draft failed", "kind", d.kind, "build", id, "err", err)
 	}
 	var raw []byte
 	rounds, total, model := 0, int64(0), ""
 	var valid *bool
-	detail := map[string]any{"build": id.String(), "status": status, "ip": who.ip, "provider": s.AI.Provider.Name(), "kind": "page"}
+	detail := map[string]any{"build": id.String(), "status": status, "ip": who.ip, "provider": s.AI.Provider.Name(), "kind": d.kind}
 	if prop != nil {
-		raw, _ = json.Marshal(prop)
-		rounds, total, model = prop.Rounds, prop.Usage.Total(), prop.Model
-		v := prop.Valid()
-		valid = &v
-		detail["model"], detail["co_author"], detail["rounds"], detail["valid"], detail["tokens"] = prop.Model, "ai:"+prop.Model, prop.Rounds, v, total
+		raw, _ = json.Marshal(prop.proposal)
+		rounds, total, model, valid = prop.rounds, prop.tokens, prop.model, &prop.valid
+		detail["model"], detail["co_author"], detail["rounds"], detail["valid"], detail["tokens"] = model, "ai:"+model, rounds, prop.valid, total
 	}
 	audit, _ := json.Marshal(detail)
 	if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{who.tenant}, func(tx pgx.Tx) error {
@@ -270,7 +316,7 @@ func (s *Server) runPageBuild(id uuid.UUID, who aiActor, asker Principal, req bu
 		_, err := tx.Exec(ctx, `SELECT taskiem_audit_append($1, $2, $3, $4, $5, $6)`, who.tenant, who.actorType, who.actor, "ai.propose", id.String(), audit)
 		return err
 	}); err != nil {
-		s.Logger.Error("recording a page build", "build", id, "err", err)
+		s.Logger.Error("recording a described draft", "kind", d.kind, "build", id, "err", err)
 	}
 }
 

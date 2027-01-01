@@ -29,6 +29,10 @@ var regularTTF []byte
 //go:embed fonts/receipt-sans-bold.ttf
 var boldTTF []byte
 
+// Faces are the receipt's own fonts, regular and bold, for what else draws
+// words Taskiem writes (engine/appcard).
+func Faces() (regular, bold []byte) { return regularTTF, boldTTF }
+
 // Page sizes, in points.
 const (
 	A5Width  = 419.53

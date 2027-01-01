@@ -58,7 +58,9 @@ type ToolInput struct {
 }
 
 var (
-	commandRe = regexp.MustCompile(`^[a-z][a-z0-9-]{1,23}$`)
+	// commandRe: a tool's command, or an app's: its word, a dot and one of
+	// its commands (gorro.balance; docs/spec/business-apps.md §13).
+	commandRe = regexp.MustCompile(`^[a-z][a-z0-9-]{1,23}(\.[a-z][a-z0-9-]{1,23})?$`)
 	inputRe   = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}$`)
 )
 

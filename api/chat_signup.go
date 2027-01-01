@@ -168,6 +168,9 @@ type signupState struct {
 	// Proof is the digest of the app's sign-up token (app_signup.go): each
 	// answer in the app carries the token.
 	Proof string `json:"proof,omitempty"`
+	// Number is the number shared by someone who has an account and is
+	// joining from Telegram (telegram_join.go).
+	Number string `json:"number,omitempty"`
 }
 
 // signupChat is a message in a sign-up.

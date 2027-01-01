@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { dataURL } from "../lib/dataURL";
 import { useChatTools } from "../lib/useChatTools";
 import { setSound, soundOn } from "../lib/moments";
 import { AreaPageTabs } from "./AreaPageTabs";
@@ -1407,17 +1408,6 @@ function LinkActions({
     default:
       return null;
   }
-}
-
-// A data: URL, not a blob: one: the console's Content Security Policy allows only data: images besides its own.
-function dataURL(b: Blob): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const r = new FileReader();
-    r.onload = () => resolve(String(r.result));
-    r.onerror = () =>
-      reject(r.error ?? new Error("could not read the QR code"));
-    r.readAsDataURL(b);
-  });
 }
 
 /** The business's link code: the address that opens a request to it, and

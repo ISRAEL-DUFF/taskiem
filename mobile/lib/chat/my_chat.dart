@@ -77,6 +77,7 @@ import 'saved_card.dart' show askShare, saveSavedCard, sendSaved;
 import 'words.dart';
 import 'saved_files.dart' show attachSavedFile;
 import 'menu.dart' show HeldActs, MenuItem, MessageSelection, SelectionHead, SelectionScope;
+import 'biz_app_share.dart' show AppOffer, addOfferedApp;
 import 'pay_collect.dart' show PayListBar;
 import 'sales.dart' show SalesWith, movesSales, openSaleOf, openSales, salesNote;
 
@@ -1181,6 +1182,18 @@ class _MyChatScreenState extends State<MyChatScreen> with Polling {
   /// The messages held (WhatsApp's selection, menu.dart).
   late final _sel = MessageSelection(actsOf: _actsOf);
 
+  /// The business's app, added from its line here, or not now.
+  bool _appAdded = false, _appLater = false, _appBusy = false;
+
+  Future<void> _addApp(String handle) async {
+    if (_appBusy) return;
+    _appBusy = true;
+    final d = widget.data;
+    final added = await addOfferedApp(context, d.auth, handle, prefs: d.prefs, now: d.now);
+    _appBusy = false;
+    if (added && mounted) setState(() => _appAdded = true);
+  }
+
   /// What may be done with a message held: Copy, Save as… and Edit.
   /// Deletes your voice note's recording, asked first (voice V7): the
   /// business's kept copy and yours; the words stay.
@@ -1740,6 +1753,11 @@ class _MyChatScreenState extends State<MyChatScreen> with Polling {
                       action: 'OK',
                       onAction: () => setState(() => d.notice = null),
                     ),
+                  if (c?.app case final app? when !_appAdded && !_appLater && !(d.prefs?.appsNotNow.contains(app.handle) ?? false))
+                    AppOffer(name: app.name, about: app.about, onAdd: () => unawaited(_addApp(app.handle)), onLater: () {
+                      setState(() => _appLater = true);
+                      unawaited(d.prefs?.appNotNow(app.handle));
+                    }),
                   Expanded(
                     child: SelectionScope(selection: _sel, child: ThreadView<MyLine>(selection: _sel, 
                       // Opened afresh (at a message, or back at the newest): placed afresh.

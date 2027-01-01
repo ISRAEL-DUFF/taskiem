@@ -9,6 +9,7 @@ import {
   type AgentSession,
 } from "./lib/agent";
 import type { Trigger } from "@sdk/wd";
+import { miniAppData } from "./lib/miniapp";
 import { KEYED, NOT_ON_YOU, requestDone, requestKey, youMoneyOn, youPath } from "./lib/youMoney";
 
 export interface Problem {
@@ -76,6 +77,9 @@ function headersFor(
   path: string,
   headers: Record<string, string>,
 ): Record<string, string> {
+  // A page inside Telegram: signed by Telegram, never by a session.
+  const tg = miniAppData();
+  if (tg) return { ...headers, "X-Taskiem-Request": "1", "X-Telegram-Init-Data": tg };
   return withAgentHeader(
     path,
     { ...headers, "X-Taskiem-Request": "1" },
@@ -149,7 +153,7 @@ export function putForm<T = unknown>(path: string, form: FormData): Promise<T> {
 export async function getBlob(asked: string): Promise<Blob> {
   const path = onYou(asked);
   const res = await fetch(path, {
-    credentials: "same-origin",
+    credentials: miniAppData() ? "omit" : "same-origin",
     headers: headersFor(path, {}),
   });
   if (!res.ok) {
@@ -206,7 +210,7 @@ async function request<T>(
   try {
     res = await fetch(path, {
       method,
-      credentials: "same-origin",
+      credentials: miniAppData() ? "omit" : "same-origin",
       headers: headersFor(path, headers),
       body,
     });
@@ -785,5 +789,7 @@ export interface JSONSchema {
   format?: string;
   minimum?: number;
   maximum?: number;
+  minLength?: number;
+  maxLength?: number;
   $ref?: string;
 }

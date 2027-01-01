@@ -137,6 +137,7 @@ var featureNames = map[string]string{
 	FeatureWhiteLabel: "white-label custom domains", FeatureBYOK: "bring-your-own-key encryption", FeatureGit: "Git integration",
 	FeatureAI: "AI building", FeatureEmbedded: "embedding and the partner API",
 	FeatureStorefrontPayOnOrder: "payment when a customer orders", FeatureReceiveMoney: "receiving money with Taskiem",
+	FeatureBusinessApp: "an app of your own in people's chat",
 }
 
 // Require returns a *FeatureError unless the tenant's plan has feature.

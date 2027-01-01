@@ -52,6 +52,7 @@ import 'edits.dart';
 import 'doc_slip.dart' show docSlipWidth;
 import 'door.dart' show doorFileMessage, doorFiles;
 import 'menu.dart';
+import 'biz_app_share.dart';
 import 'my_chat.dart' show OpenMyChat, sayFailure;
 import 'group_chat.dart' show GroupReactionChips;
 import 'groups.dart' show ChatsAndGroups, askSure, forwardWords, pickAction, pickChatsAndGroups;
@@ -1199,7 +1200,7 @@ class _PeopleChatScreenState extends State<PeopleChatScreen> with Polling {
       reply: write && live ? () => setState(() => _reply = m) : null,
       words: live && m.card == null ? m.body : '',
       edit: edit ? () => _startEdit(m) : null,
-      forward: live && m.card?.type != 'split',
+      forward: live && m.card?.type != 'split' && m.card?.type != 'app',
       star: live ? () => d.star(m) : null,
       starred: m.starred == true,
       delete: true,
@@ -1359,6 +1360,7 @@ class _PeopleChatScreenState extends State<PeopleChatScreen> with Polling {
                                     quoteMissing: m.replyTo != null && quoted == null,
                                     readTicks: d.readTicks,
                                     busy: _paying == m.id,
+                                    onApp: m.card?.app == null || m.deleted == true || x.local ? null : (i) => pressAppShare(context, d.auth, chat: d.id, message: m.id, button: i, now: d.now),
                                     onOpenCard: m.card == null || m.card!.type == 'split'
                                         ? null
                                         : m.card!.type == 'saved'
@@ -1468,6 +1470,7 @@ class PeopleBubble extends StatelessWidget {
     this.quoteName,
     this.spans,
     this.previewPath,
+    this.onApp,
   });
   final PeopleLine line;
 
@@ -1501,6 +1504,9 @@ class PeopleBubble extends StatelessWidget {
   /// A reaction chip tapped: the same as theirs, or yours taken back.
   final ValueChanged<String>? onReact;
   final bool busy;
+
+  /// A button of an app's card, by its place.
+  final Future<void> Function(int button)? onApp;
 
   @override
   Widget build(BuildContext context) {
@@ -1546,6 +1552,8 @@ class PeopleBubble extends StatelessWidget {
             if (head != null) Padding(padding: const EdgeInsets.fromLTRB(4, 0, 4, 3), child: head),
             if (c == null)
               PlaceSlip(name: place!.label ?? '', onOpen: () => openPlace(place), time: stamp, over: over, words: words)
+            else if (c.app != null)
+              AppShareView(card: c.app!, onPress: busy ? null : onApp, time: stamp, over: over)
             else if (c.type == 'saved' && c.saved != null)
               SavedCardView(card: c.saved!, mine: mine, onSave: onOpenCard, time: stamp, over: over, words: words)
             else

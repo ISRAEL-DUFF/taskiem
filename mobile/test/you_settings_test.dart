@@ -51,6 +51,47 @@ Future<void> settings(WidgetTester t, Api api, {Pickers pickers = const _Pick()}
 void main() {
   setUpAll(loadFonts);
 
+  testWidgets('WhatsApp and Telegram: how to link them, and Unlink', (t) async {
+    phone(t);
+    final api = you();
+    api.routes['GET /v1/me'] = (_) => me();
+    var linked = true;
+    api.routes['GET /v1/me/whatsapp'] = (_) => {
+      'enabled': true,
+      'platform_number': '+234 800 000 0001',
+      'number': linked ? '+2348031230000' : null,
+      'verified_at': linked ? '2026-11-01T10:00:00Z' : null,
+      'pin': {'set': false, 'set_at': null, 'locked_until': null},
+      'flows': true,
+      'dormant': false,
+    };
+    api.routes['GET /v1/me/telegram'] = (_) => {'enabled': true, 'bot_username': 'TaskiemBot', 'linked': false, 'dormant': false};
+    api.routes['DELETE /v1/me/whatsapp'] = (_) {
+      linked = false;
+      return answer({}, 204);
+    };
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: YouSettingsScreen(auth: api.auth(), pickers: const _Pick(), now: () => at)));
+    await settle(t);
+    await t.scrollUntilVisible(find.text('Telegram'), 200, scrollable: find.byType(Scrollable).first);
+    await settle(t);
+    expect(find.text('Linked'), findsOneWidget);
+    await press(t, find.text('WhatsApp'));
+    // Nothing of a business: approvals, roles.
+    expect(find.textContaining('pprove'), findsNothing);
+    expect(find.textContaining('+234 803 123 0000'), findsOneWidget);
+    await press(t, find.text('Unlink'));
+    expect(find.text('Your PIN goes with it: set it again after.'), findsOneWidget);
+    await press(t, find.text('Unlink').last);
+    expect(api.sent('DELETE', '/v1/me/whatsapp'), hasLength(1));
+    expect(find.text('Write “apps” to Taskiem'), findsOneWidget);
+    expect(find.text('Open WhatsApp'), findsOneWidget);
+    await press(t, find.bySemanticsLabel('Back to Settings'));
+    await press(t, find.text('Telegram'));
+    expect(find.text('Share your number with Taskiem'), findsOneWidget);
+    expect(find.text('Open Telegram'), findsOneWidget);
+    await drain(t);
+  });
+
   testWidgets('the photo: added, only the person\'s, then removed', (t) async {
     phone(t);
     final api = you();

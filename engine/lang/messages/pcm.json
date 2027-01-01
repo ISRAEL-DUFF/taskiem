@@ -5106,6 +5106,10 @@
       "reviewed": false,
       "context": "Draft, not reviewed: Typed \"undo that\": where to undo. Stock, Money, Customers and Undo are page and button names"
     },
+    "you.app.none": {
+      "text": "No app dey Taskiem wey dey answer /{handle}. Check how you write am, abi ask the company for their word.",
+      "reviewed": false
+    },
     "wa.not_understood": {
       "text": "Sorry, I no understand wetin you talk.",
       "reviewed": false
@@ -12639,6 +12643,26 @@
       "text": "The account number for this don expire: start again make you pay am.",
       "reviewed": false
     },
+    "you.pays.app_gone": {
+      "text": "{app} no dey ask for dis money again. Ask am again.",
+      "reviewed": false
+    },
+    "you.pays.app_over": {
+      "text": "Di time wey {app} give to pay dis don finish. Ask am again.",
+      "reviewed": false
+    },
+    "you.pays.app_off": {
+      "text": "{app} no dey open now, so you no fit pay am here.",
+      "reviewed": false
+    },
+    "you.pays.app_wallet": {
+      "text": "You no fit pay {app} from your wallet now. Nothing go.",
+      "reviewed": false
+    },
+    "you.pays.app_day": {
+      "text": "You allow make {app} collect reach {limit} for one day, and e don collect {today} today. Nothing go. You fit change am for {app} page.",
+      "reviewed": false
+    },
     "you.pays.changed_amount": {
       "text": "Na {amount} e be now, no be {was}: nothing go. Start again make you pay am.",
       "reviewed": false
@@ -14721,6 +14745,519 @@
     },
     "access.on_web": {
       "text": "Abeg answer this one inside Taskiem: {link}",
+      "reviewed": false
+    },
+    "tg.join.welcome": {
+      "text": "*Use your Taskiem for here too*\nYour apps, your wallet and your orders, inside Telegram.\n\nThis Telegram account never join any Taskiem account. Share your number make we know say na you. We go then ask you to say yes for Taskiem.\n\nNo phone number dey your account? Sign in, open {where}, choose Link Telegram.",
+      "reviewed": false
+    },
+    "tg.join.share": {
+      "text": "Share my number",
+      "reviewed": false,
+      "same": true
+    },
+    "tg.join.own": {
+      "text": "That one no be your own number. Tap the button wey dey under to share your own.",
+      "reviewed": false
+    },
+    "tg.join.too_many": {
+      "text": "You don try am too much. Wait one hour, then try again.",
+      "reviewed": false
+    },
+    "tg.join.none": {
+      "text": "No Taskiem account get the number {number}.",
+      "reviewed": false
+    },
+    "tg.join.none_ways": {
+      "text": "You get account with another number, or with your email? You fit use your email for here. You new for Taskiem? Start for our page, then come back.",
+      "reviewed": false
+    },
+    "tg.join.email_button": {
+      "text": "Use my email",
+      "reviewed": false,
+      "same": true
+    },
+    "tg.join.new_button": {
+      "text": "Start with Taskiem",
+      "reviewed": false,
+      "same": true
+    },
+    "tg.join.has": {
+      "text": "Your Taskiem account don get another Telegram. Unlink that one first: sign in and open {where}.",
+      "reviewed": false
+    },
+    "tg.join.passkey": {
+      "text": "Na your passkey dey open your account, so link Telegram from there: sign in, open {where}, choose Link Telegram.",
+      "reviewed": false
+    },
+    "tg.join.asked": {
+      "text": "We don see you. Open Taskiem and say *Yes* for your Taskiem chat there. Then this chat don ready.",
+      "reviewed": false
+    },
+    "tg.join.or_code": {
+      "text": "Taskiem no dey with you now? We fit send code to your number instead.",
+      "reviewed": false
+    },
+    "tg.join.code_button": {
+      "text": "Send me code",
+      "reviewed": false
+    },
+    "tg.join.code_sent": {
+      "text": "We don send 6-digit code to {number}. Type am for here. E go work for 10 minutes.",
+      "reviewed": false
+    },
+    "tg.join.not_sent": {
+      "text": "The code no gree go now. Try again small time.",
+      "reviewed": false
+    },
+    "tg.join.code_wrong": {
+      "text": "That code no correct, or e don expire. Check am and type am again.",
+      "reviewed": false
+    },
+    "tg.join.owner": {
+      "text": "Somebody wan use your Taskiem from {chat}. Dem share your phone number there.\n\nNa you be that? If you say Yes, that chat fit do wetin you fit do for Taskiem. Say Yes only if na you ask for am just now.",
+      "reviewed": false
+    },
+    "tg.join.owner_yes": {
+      "text": "Yes, na me",
+      "reviewed": false
+    },
+    "tg.join.owner_no": {
+      "text": "No, no be me",
+      "reviewed": false
+    },
+    "tg.join.push_title": {
+      "text": "Na your Telegram be this?",
+      "reviewed": false
+    },
+    "tg.join.push": {
+      "text": "Somebody wan use your Taskiem from Telegram. Open Taskiem to say yes or no.",
+      "reviewed": false
+    },
+    "tg.join.owner_done": {
+      "text": "E don do: that Telegram don join your Taskiem. You fit unlink am anytime for Account.",
+      "reviewed": false
+    },
+    "tg.join.owner_late": {
+      "text": "E don tey, or dem don answer am. Share your number again for Telegram.",
+      "reviewed": false
+    },
+    "tg.join.refused": {
+      "text": "Good. Nothing join. If e still dey happen, tell us from Help.",
+      "reviewed": false
+    },
+    "tg.you.hello": {
+      "text": "Na you be that, *{name}*.",
+      "reviewed": false
+    },
+    "tg.you.apps": {
+      "text": "You get {count} apps for here. Tap one, or write wetin you want.",
+      "reviewed": false
+    },
+    "tg.you.one_app": {
+      "text": "You get one app for here. Tap am, or write wetin you want.",
+      "reviewed": false
+    },
+    "tg.you.no_apps": {
+      "text": "You never get any app. Find one, or write wetin you want: help go show wetin you fit do here.",
+      "reviewed": false
+    },
+    "tg.you.find": {
+      "text": "Find more apps",
+      "reviewed": false,
+      "same": true
+    },
+    "tg.you.open": {
+      "text": "Open",
+      "reviewed": false,
+      "same": true
+    },
+    "tg.you.words_only": {
+      "text": "I fit read words and voice notes for here, no be files or photos. Send those ones from Taskiem.",
+      "reviewed": false
+    },
+    "tg.pin_typed": {
+      "text": "That one resemble PIN, so I don delete am from this chat. I no use am and I no keep am. Nobody dey type PIN for here: tap the button of wetin you dey do, and enter am for the page wey open.",
+      "reviewed": false
+    },
+    "tg.pin_typed_left": {
+      "text": "That one resemble PIN. I no use am and I no keep am, but I no fit delete am: abeg delete that message yourself. Nobody dey type PIN for here: tap the button of wetin you dey do, and enter am for the page wey open.",
+      "reviewed": false
+    },
+    "tg.app.checked": {
+      "text": "Taskiem don check am",
+      "reviewed": false
+    },
+    "tg.app.show": {
+      "text": "Show am",
+      "reviewed": false
+    },
+    "tg.app.message": {
+      "text": "*{name}* get message for you.",
+      "reviewed": false
+    },
+    "tg.app.answered": {
+      "text": "*{name}* don answer you.",
+      "reviewed": false
+    },
+    "tg.app.open": {
+      "text": "Open {name}",
+      "reviewed": false,
+      "same": true
+    },
+    "tg.app.see": {
+      "text": "See everything",
+      "reviewed": false
+    },
+    "tg.app.form": {
+      "text": "This one need small details. Fill am for the page.",
+      "reviewed": false
+    },
+    "tg.app.fill": {
+      "text": "Fill am",
+      "reviewed": false
+    },
+    "tg.app.add": {
+      "text": "{about}\n\nNa {company} get am, Taskiem don check am. {name} never dey your Taskiem. The page go show wetin e fit see before you add am.",
+      "reviewed": false
+    },
+    "tg.app.add_button": {
+      "text": "Add {name}",
+      "reviewed": false,
+      "same": true
+    },
+    "tg.app.remove": {
+      "text": "Remove {name} from Taskiem itself: open Your apps there.",
+      "reviewed": false,
+      "same": true
+    },
+    "tg.app.pin": {
+      "text": "{name} dey ask for your {name} PIN, the one wey you dey use with dem. Enter am for the page, no be here.",
+      "reviewed": false
+    },
+    "tg.app.pin_button": {
+      "text": "Enter my PIN",
+      "reviewed": false,
+      "same": true
+    },
+    "tg.app.link": {
+      "text": "Bring your {name} account come here for the page.",
+      "reviewed": false
+    },
+    "tg.app.link_button": {
+      "text": "Bring my account",
+      "reviewed": false,
+      "same": true
+    },
+    "tg.app.code": {
+      "text": "{name} don send you code. Enter am for the page.",
+      "reviewed": false
+    },
+    "tg.app.code_button": {
+      "text": "Enter the code",
+      "reviewed": false,
+      "same": true
+    },
+    "tg.app.pick": {
+      "text": "Wetin you want do with {name}?",
+      "reviewed": false
+    },
+    "tg.app.over": {
+      "text": "This question don finish. Ask again if you still want am.",
+      "reviewed": false
+    },
+    "tg.app.asks_pay": {
+      "text": "{amount} for {for}, to {name}.",
+      "reviewed": false,
+      "same": true
+    },
+    "tg.app.pay": {
+      "text": "Pay {amount}",
+      "reviewed": false,
+      "same": true
+    },
+    "tg.app.paid": {
+      "text": "Paid",
+      "reviewed": false,
+      "same": true
+    },
+    "tg.app.receipt": {
+      "text": "Receipt",
+      "reviewed": false,
+      "same": true
+    },
+    "tg.app.help": {
+      "text": "Write wetin you want from {name}, or open the page.",
+      "reviewed": false
+    },
+    "tg.app.yes": {
+      "text": "Yes",
+      "reviewed": false,
+      "same": true
+    },
+    "tg.app.no": {
+      "text": "No",
+      "reviewed": false,
+      "same": true
+    },
+    "tg.app.not_now": {
+      "text": "No be now",
+      "reviewed": false
+    },
+    "tg.app.again": {
+      "text": "Ask again",
+      "reviewed": false,
+      "same": true
+    },
+    "tg.app.look": {
+      "text": "Look again",
+      "reviewed": false,
+      "same": true
+    },
+    "tg.app.answer": {
+      "text": "Answer",
+      "reviewed": false,
+      "same": true
+    },
+    "tg.app.stopped": {
+      "text": "E don stop. Nothing happen.",
+      "reviewed": false
+    },
+    "wa.pin_typed": {
+      "text": "Abeg *delete that message*: hold am, then Delete for everyone.\n\nWe no use am, we no keep am. Na only inside the form you dey type PIN.",
+      "reviewed": false
+    },
+    "wa.app.open_taskiem": {
+      "text": "Open Taskiem",
+      "reviewed": false,
+      "same": true
+    },
+    "wa.app.open_form": {
+      "text": "Open the form",
+      "reviewed": false,
+      "same": true
+    },
+    "wa.app.choose": {
+      "text": "Choose",
+      "reviewed": false,
+      "same": true
+    },
+    "wa.app.more": {
+      "text": "More",
+      "reviewed": false,
+      "same": true
+    },
+    "wa.app.more_of": {
+      "text": "More from {name}",
+      "reviewed": false,
+      "same": true
+    },
+    "wa.app.another": {
+      "text": "Another app",
+      "reviewed": false,
+      "same": true
+    },
+    "wa.app.see": {
+      "text": "See everything",
+      "reviewed": false
+    },
+    "wa.app.all": {
+      "text": "Everything from {name} dey inside your Taskiem chat.",
+      "reviewed": false
+    },
+    "wa.app.page": {
+      "text": "This one go open {name} page, outside Taskiem.",
+      "reviewed": false
+    },
+    "wa.app.receipt": {
+      "text": "Your receipt: {amount} to {name}.",
+      "reviewed": false,
+      "same": true
+    },
+    "wa.app.not_here": {
+      "text": "{name} never dey answer for WhatsApp. Use am for Taskiem.",
+      "reviewed": false
+    },
+    "wa.app.elsewhere": {
+      "text": "This part of {name} no dey WhatsApp. E dey Taskiem.",
+      "reviewed": false
+    },
+    "wa.app.none": {
+      "text": "You never get any app wey dey answer for here. Find them for Taskiem.",
+      "reviewed": false
+    },
+    "wa.app.one": {
+      "text": "You get one app for here.",
+      "reviewed": false
+    },
+    "wa.app.many": {
+      "text": "You get {count} apps for here.",
+      "reviewed": false
+    },
+    "wa.app.form": {
+      "text": "This one need small details.",
+      "reviewed": false
+    },
+    "wa.app.add": {
+      "text": "{about}\n\nNa {company} get am, Taskiem don check am. {name} never dey your Taskiem. Add am there first.",
+      "reviewed": false
+    },
+    "wa.app.pin": {
+      "text": "{name} dey ask for your {name} PIN, the one wey you dey use with them. Put am inside the form, never for the chat.",
+      "reviewed": false
+    },
+    "wa.app.link": {
+      "text": "Bring your {name} account come Taskiem first. Na there dem dey do am.",
+      "reviewed": false
+    },
+    "wa.app.go_on": {
+      "text": "Go on",
+      "reviewed": false,
+      "same": true
+    },
+    "wa.app.your_pin": {
+      "text": "Your {name} PIN",
+      "reviewed": false,
+      "same": true
+    },
+    "wa.app.a_pin": {
+      "text": "Your PIN with them",
+      "reviewed": false,
+      "same": true
+    },
+    "wa.app.pin_help": {
+      "text": "E dey go {name}. Taskiem no dey keep am. E no dey the chat.",
+      "reviewed": false
+    },
+    "wa.app.pin_wrong": {
+      "text": "That PIN no correct. Try again.",
+      "reviewed": false
+    },
+    "wa.app.pin_wrong_left": {
+      "text": "That PIN no correct. Tries wey remain: {count}.",
+      "reviewed": false
+    },
+    "wa.app.taskiem_pin": {
+      "text": "Your Taskiem PIN",
+      "reviewed": false,
+      "same": true
+    },
+    "wa.app.taskiem_pin_help": {
+      "text": "Na only Taskiem e dey go. E no dey the chat.",
+      "reviewed": false
+    },
+    "wa.app.wallet": {
+      "text": "Taskiem wallet",
+      "reviewed": false,
+      "same": true
+    },
+    "wa.app.to": {
+      "text": "To",
+      "reviewed": false,
+      "same": true
+    },
+    "wa.app.for": {
+      "text": "For",
+      "reviewed": false,
+      "same": true
+    },
+    "wa.app.from": {
+      "text": "From",
+      "reviewed": false,
+      "same": true
+    },
+    "wa.app.fee": {
+      "text": "Fee",
+      "reviewed": false,
+      "same": true
+    },
+    "wa.app.free": {
+      "text": "Free",
+      "reviewed": false,
+      "same": true
+    },
+    "wa.app.pay_form": {
+      "text": "{amount} for {for}. Check am and pay inside the form.",
+      "reviewed": false
+    },
+    "wa.app.pay_there": {
+      "text": "Na inside Taskiem you go pay {amount} to {name}. {why}",
+      "reviewed": false
+    },
+    "wa.app.pay_held": {
+      "text": "Your wallet no fit pay now. Open Taskiem to see why.",
+      "reviewed": false
+    },
+    "wa.app.pay_bank": {
+      "text": "You fit pay with bank transfer there.",
+      "reviewed": false
+    },
+    "wa.app.sent": {
+      "text": "E don go {name}",
+      "reviewed": false
+    },
+    "wa.app.sent_now": {
+      "text": "Wetin {name} talk dey the chat.",
+      "reviewed": false
+    },
+    "wa.app.sent_later": {
+      "text": "{name} dey take time. Im answer go come for the chat.",
+      "reviewed": false
+    },
+    "wa.app.back": {
+      "text": "Go back to the chat",
+      "reviewed": false
+    },
+    "wa.app.wrong": {
+      "text": "Something no go well. Try again.",
+      "reviewed": false
+    },
+    "wa.app.not_fit": {
+      "text": "Something no dey or e no fit. Check am again.",
+      "reviewed": false
+    },
+    "wa.app.slow": {
+      "text": "E take too long, and nothing go. Try again.",
+      "reviewed": false
+    },
+    "wa.app.go_on_here": {
+      "text": "E don ready. Check am and put your PIN inside the form.",
+      "reviewed": false
+    },
+    "wa.join.owner": {
+      "text": "Somebody write Taskiem for {chat}, from your phone number.\n\nNa you? If you say Yes, that chat fit do wetin you fit do for Taskiem. Say Yes only if na you write there just now.",
+      "reviewed": false
+    },
+    "wa.join.push_title": {
+      "text": "Na your WhatsApp be this?",
+      "reviewed": false
+    },
+    "wa.join.push": {
+      "text": "Somebody wan use your Taskiem from WhatsApp. Open Taskiem make you talk yes or no.",
+      "reviewed": false
+    },
+    "wa.join.owner_done": {
+      "text": "E don do: that WhatsApp number don join your Taskiem. You fit remove am anytime for Account.",
+      "reviewed": false
+    },
+    "wa.join.owner_late": {
+      "text": "E don tey, or person don answer am already. Write Taskiem for WhatsApp again.",
+      "reviewed": false
+    },
+    "wa.join.has": {
+      "text": "Your Taskiem account get another WhatsApp number wey join am. Remove am first: sign in and open {where}.",
+      "reviewed": false
+    },
+    "wa.join.passkey": {
+      "text": "Na passkey you dey use open your account, so join WhatsApp from there: sign in, open {where}, and add this number under WhatsApp.",
+      "reviewed": false
+    },
+    "wa.join.taken": {
+      "text": "This WhatsApp number don join another Taskiem account. Remove am there first.",
+      "reviewed": false
+    },
+    "you.pin_typed": {
+      "text": "That one look like PIN. We no use am, we no send am to anybody, we no keep am. You no dey type PIN inside chat: only for the PIN page wey dey open when e need am.",
       "reviewed": false
     }
   }

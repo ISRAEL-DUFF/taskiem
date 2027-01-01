@@ -92,12 +92,14 @@ func (a *payoutAccount) check() error {
 
 // peopleCard is a card in a people chat.
 type peopleCard struct {
-	// Type: product, business, order, delivery, split ("your share"), basket
-	// or saved (a saved thing shared).
+	// Type: product, business, order, delivery, split ("your share"), basket,
+	// saved (a saved thing shared) or app (a business app's card).
 	Type  string `json:"type"`
 	Title string `json:"title"`
 	// Saved is the saved thing shared, as it was when sent.
 	Saved *saved.Card `json:"saved,omitempty"`
+	// App is a card of a business app (person_apps_share.go).
+	App *appShareCard `json:"app,omitempty"`
 	// The business shared, or the business of the product, order or
 	// delivery.
 	BusinessID *uuid.UUID `json:"business_id,omitempty"`
@@ -154,6 +156,8 @@ type cardRequest struct {
 	// Saved is one of the sender's own saved things (type saved; saved
 	// objects S1): shared as a copy of it now (saved_share.go).
 	Saved *savedShare `json:"saved"`
+	// App is the token of a Share button of an app's answer (type app).
+	App string `json:"app"`
 }
 
 // enterCardTx goes through the card door into a business, as the person.
@@ -295,6 +299,8 @@ func (s *Server) makeCard(ctx context.Context, person uuid.UUID, in cardRequest)
 			return nil
 		})
 		return c, err
+	case "app":
+		return s.appShareCardOf(ctx, person, in.App)
 	case "split":
 		in.What = strings.TrimSpace(in.What)
 		if in.AmountKobo < 100 || in.AmountKobo > 100_000_000_000 {
@@ -326,7 +332,7 @@ func (s *Server) makeCard(ctx context.Context, person uuid.UUID, in cardRequest)
 		})
 		return c, err
 	}
-	return nil, customerSendErr{http.StatusBadRequest, "a card's type is product, business, order, delivery or split"}
+	return nil, customerSendErr{http.StatusBadRequest, "a card's type is product, business, order, delivery, split or app"}
 }
 
 // liveCard is what a card shows when opened now.
@@ -356,30 +362,7 @@ func (s *Server) openPeopleCard(w http.ResponseWriter, r *http.Request) {
 		s.personFail(w, r, err)
 		return
 	}
-	var card *peopleCard
-	err = db.InPersonTx(ctx, s.Store.Pool, person, func(tx pgx.Tx) error {
-		c, err := peopleCopyTx(ctx, tx, person, chi.URLParam(r, "id"), false)
-		if err != nil {
-			return err
-		}
-		m, err := ownMessageTx(ctx, tx, person, c, chi.URLParam(r, "message"))
-		if err != nil {
-			return err
-		}
-		if m.Kind != "card" || m.Deleted {
-			return errDoorNone
-		}
-		key, err := s.keys().KeyTx(ctx, tx, person, false)
-		if err != nil {
-			return err
-		}
-		v, _ := m.view(key, person)
-		card = v.Card
-		return nil
-	})
-	if err == nil && card == nil {
-		err = errDoorNone
-	}
+	card, err := s.peopleCardOf(ctx, person, chi.URLParam(r, "id"), chi.URLParam(r, "message"))
 	if err != nil {
 		s.personFail(w, r, err)
 		return

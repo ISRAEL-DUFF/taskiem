@@ -209,6 +209,12 @@ var Alerts = []Alert{
 		Expr:        `max(taskiem_money_alarms_open{kind="records_differ"}) > 0`,
 	},
 	{
+		Name: "TaskiemAppPaymentUntold", Severity: "ticket", For: "0m",
+		Summary:     "A company was paid in its app and never answered",
+		Description: "A person paid a company in its app, and the company's system did not say for a day that it has the payment. The money is in the company's wallet, and the person was sent to the company. Up until someone reaches the company and says so (Money alarms in the staff console).",
+		Expr:        `max(taskiem_money_alarms_open{kind="app_untold"}) > 0`,
+	},
+	{
 		Name: "TaskiemMoneyJobStopped", Severity: "page", For: "2m",
 		Summary:     "A background job that moves or counts money has stopped",
 		Description: "A background job that moves or counts money has not finished a round for 15 minutes to an hour, by the job: payments wait, or are not seen. Background jobs in the staff console lists the jobs, and why one cannot finish.",

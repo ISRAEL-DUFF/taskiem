@@ -271,6 +271,7 @@ func (s *Server) groupMessagesTx(ctx context.Context, tx pgx.Tx, person, group u
 				v.Card.PaidByMe = &by
 			}
 		}
+		v.Card = hideAppShare(v.Card)
 		// A saved thing's card: masked in its sender's view.
 		if v.Card != nil && v.Card.Type == "saved" && v.Card.Saved != nil {
 			c := *v.Card
@@ -1386,32 +1387,7 @@ func (s *Server) openGroupCard(w http.ResponseWriter, r *http.Request) {
 		s.personFail(w, r, err)
 		return
 	}
-	var card *peopleCard
-	err = db.InPersonTx(ctx, s.Store.Pool, person, func(tx pgx.Tx) error {
-		g, err := groupTx(ctx, tx, person, chi.URLParam(r, "id"), false)
-		if err != nil {
-			return err
-		}
-		m, err := groupMessageTx(ctx, tx, person, g.ID, chi.URLParam(r, "message"))
-		if err != nil {
-			return err
-		}
-		if m.kind != "card" || m.deletedAt != nil {
-			return errDoorNone
-		}
-		key, err := s.keys().GroupKeyTx(ctx, tx, g.ID)
-		if err != nil {
-			return err
-		}
-		list, err := s.groupMessagesTx(ctx, tx, person, g.ID, key, []groupMsgRow{m})
-		if err == nil {
-			card = list[0].Card
-		}
-		return err
-	})
-	if err == nil && card == nil {
-		err = errDoorNone
-	}
+	card, err := s.groupCardOf(ctx, person, chi.URLParam(r, "id"), chi.URLParam(r, "message"))
 	if err != nil {
 		s.personFail(w, r, err)
 		return
@@ -1821,6 +1797,9 @@ func (s *Server) groupDraftOf(ctx context.Context, person, group, msg uuid.UUID)
 		}
 		if v.Card != nil && (v.Card.Type == "split" || v.Card.Type == "basket" || v.Card.Type == "saved") {
 			return customerSendErr{http.StatusConflict, "A share card, a shared basket or a saved thing is not forwarded."}
+		}
+		if v.Card != nil && v.Card.Type == "app" {
+			return errAppShareForward
 		}
 		d = peopleDraft{kind: m.kind, body: v.Body, card: v.Card, location: v.Location, forwards: m.forwards + 1}
 		if m.attach != nil {

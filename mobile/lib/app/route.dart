@@ -6,7 +6,7 @@
 enum RouteScreen { none, conversation, customer, taskiem, invoice, bill, purchase, tradeOrder, storefrontOrder, ordersSettings, you, youPage, payments, paymentBatch, payroll, payrollPage, pages, money, page, supportAccess }
 
 /// A page of You (taskiem-for-everyone §7) a link opens.
-enum YouPage { chats, chat, newChat, wallet, orders, order, discover, business, person, requests, request, standing, group, groupInvites, help, payment, secure }
+enum YouPage { chats, chat, newChat, wallet, orders, order, discover, business, person, requests, request, standing, group, groupInvites, help, taskiem, payment, secure }
 
 /// A page of You: [id] is the chat (a business's, or a person's, a
 /// request's: people-chatting §7), the business (an order's, a profile's,
@@ -87,6 +87,10 @@ YouRoute? _youRouteOf(String path) {
       if (parts.length == 2) return r(YouPage.help);
       if (parts.length != 3) return null;
       return r(YouPage.help, int.tryParse(parts[2]) == null ? '' : parts[2]);
+    // Their Taskiem chat (a push that a business app answered or asks:
+    // business-apps.md §8.3).
+    case 'taskiem':
+      return parts.length == 2 ? r(YouPage.taskiem) : null;
     // The person's own wallet (personal-money.md: money in, a withdrawal
     // or a payment ended is pushed with /you/wallet).
     case 'wallet':

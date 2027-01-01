@@ -87,7 +87,7 @@ void main() {
     final pages = [
       for (final f in appPageForms) '/${f.replaceAll('[^/]+', 'ab12')}',
       // Those the app reads for themselves.
-      '/m/AbC123', '/p/AbC123', '/g/AbC123', '/pages/disks', '/second-proof', '/reset-password',
+      '/m/AbC123', '/p/AbC123', '/g/AbC123', '/a/gorro', '/pages/disks', '/second-proof', '/reset-password',
     ];
     for (final p in pages) {
       if (p == '/reset-password') {
@@ -121,6 +121,7 @@ void main() {
     expect(youRouteOf('/you/chats/new?business=b1&tool=book'), (page: YouPage.newChat, id: 'b1', ref: '', tool: 'book'));
     expect(youRouteOf('/you/orders/b1/MK-1042'), (page: YouPage.order, id: 'b1', ref: 'MK-1042', tool: null));
     expect(youRouteOf('/you/discover/b1'), (page: YouPage.business, id: 'b1', ref: '', tool: null));
+    expect(youRouteOf('/you/taskiem'), (page: YouPage.taskiem, id: '', ref: '', tool: null));
     // From notifications: a payment's receipt, and "Not me".
     expect(youRouteOf('/you/payments/p1'), (page: YouPage.payment, id: 'p1', ref: '', tool: null));
     expect(youRouteOf('/you/settings/secure'), (page: YouPage.secure, id: '', ref: '', tool: null));
@@ -132,6 +133,7 @@ void main() {
     expect(routeOf('/you/chats/c1'), (tab: tabChats, screen: RouteScreen.you, id: 'c1'));
     expect(routeOf('/you/orders/b1/MK-1042'), (tab: tabChats, screen: RouteScreen.youPage, id: '/you/orders/b1/MK-1042'));
     expect(routeOf('/you/chats/new?business=b1'), (tab: tabChats, screen: RouteScreen.youPage, id: '/you/chats/new?business=b1'));
+    expect(routeOf('/you/taskiem'), (tab: tabChats, screen: RouteScreen.youPage, id: '/you/taskiem'));
     expect(routeOf('/you'), (tab: tabChats, screen: RouteScreen.none, id: ''));
   });
 

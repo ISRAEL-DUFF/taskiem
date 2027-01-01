@@ -117,13 +117,14 @@ mixin _AddsFound<T extends StatefulWidget> on State<T> {
   /// The name you know them by; and that they are yours already, or when
   /// they were last here.
   static String shown(PersonCard p) => p.contactName is String && (p.contactName as String).isNotEmpty ? p.contactName as String : p.name;
-  String standing(PersonCard p) => p.inContacts || added ? 'In your contacts' : (lastSeenWords(p, wordsNow()) ?? 'On Taskiem');
+  String standing(PersonCard p, DateTime now) => p.inContacts || added ? 'In your contacts' : (lastSeenWords(p, now) ?? 'On Taskiem');
 }
 
 /// A person found by their number, under it: their face and name, Chat, and
 /// Add to contacts.
 class FoundPerson extends StatefulWidget {
-  const FoundPerson({super.key, required this.auth, required this.found, required this.from, required this.onChat});
+  const FoundPerson({super.key, required this.auth, required this.found, required this.from, required this.onChat, this.now = wordsNow});
+  final DateTime Function() now;
   final Auth auth;
   final PersonFound found;
 
@@ -157,7 +158,7 @@ class _FoundPersonState extends State<FoundPerson> with _AddsFound {
                     children: [
                       Text(name, maxLines: 3, overflow: TextOverflow.ellipsis, style: tkOpenType(name, size: 23, lineHeight: 1.2, color: t.text)),
                       const SizedBox(height: 2),
-                      Text(standing(p), style: tkText(size: 15, lineHeight: 1.4, color: t.muted)),
+                      Text(standing(p, widget.now()), style: tkText(size: 15, lineHeight: 1.4, color: t.muted)),
                     ],
                   ),
                 ),
@@ -176,7 +177,8 @@ class _FoundPersonState extends State<FoundPerson> with _AddsFound {
 /// New chat: by a phone number, by a link, from your contacts; and your
 /// own link to share.
 class NewPeopleChatScreen extends StatefulWidget {
-  const NewPeopleChatScreen({super.key, required this.auth, required this.openChat, this.contacts = const DevicePhoneContacts(), this.scanner = const DeviceQrScanner(), this.onContactsChecked, this.openGroup});
+  const NewPeopleChatScreen({super.key, required this.auth, required this.openChat, this.contacts = const DevicePhoneContacts(), this.scanner = const DeviceQrScanner(), this.onContactsChecked, this.openGroup, this.now = wordsNow});
+  final DateTime Function() now;
 
   /// Opens a group (one made here, or joined by its link); null: no New
   /// group.
@@ -293,7 +295,7 @@ class _NewPeopleChatScreenState extends State<NewPeopleChatScreen> {
             onPressed: _mine,
           )
         else if (f != null && f.found && f.person != null)
-          FoundPerson(key: ValueKey('found ${f.person!.id}'), auth: widget.auth, found: f, from: 'number', onChat: () => _chat(f.person!.id)),
+          FoundPerson(key: ValueKey('found ${f.person!.id}'), auth: widget.auth, now: widget.now, found: f, from: 'number', onChat: () => _chat(f.person!.id)),
         if (f != null && !f.found) ...[
           Semantics(
             liveRegion: true,
@@ -436,7 +438,8 @@ String personLinkProblem(Object e) => switch (e) {
 /// the phone's camera): who it is, Chat (a request unless they know you)
 /// and Add to contacts.
 class PersonLinkScreen extends StatefulWidget {
-  const PersonLinkScreen({super.key, required this.auth, required this.code, required this.openChat, this.found});
+  const PersonLinkScreen({super.key, required this.auth, required this.code, required this.openChat, this.found, this.now = wordsNow});
+  final DateTime Function() now;
 
   /// Who it is, when it was read already (a link typed in New chat).
   final PersonFound? found;
@@ -508,7 +511,7 @@ class _PersonLinkScreenState extends State<PersonLinkScreen> with _AddsFound {
           TkMeet(
             face: PersonFace(name: p.name, transport: widget.auth.transport, photo: p.photo, size: 104, letterSize: 34),
             name: _AddsFound.shown(p),
-            line: standing(p),
+            line: standing(p, widget.now()),
             words: 'If you have not chatted before, your first message waits in their requests until they accept.',
           ),
       ],
@@ -670,7 +673,7 @@ class LinkOnGreen extends StatelessWidget {
 /// have not added. Opening one tells the sender nothing; in it, Accept,
 /// Delete, or Block and report.
 class PeopleRequestsScreen extends StatefulWidget {
-  const PeopleRequestsScreen({super.key, required this.auth, required this.openChat, this.now = DateTime.now, this.live, this.openGroup});
+  const PeopleRequestsScreen({super.key, required this.auth, required this.openChat, this.now = wordsNow, this.live, this.openGroup});
   final Auth auth;
   final OpenPeopleChat openChat;
 

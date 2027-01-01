@@ -28,6 +28,7 @@ import 'app/shortcuts.dart';
 import 'app/sound.dart' show chime;
 import 'app/store.dart' show LocalStore;
 import 'api/api.g.dart';
+import 'chat/you_taskiem.dart' show YouTaskiemScreen;
 import 'chat/bills_page.dart' show openBill;
 import 'voice/voice_list.dart';
 import 'voice/voice_mic.dart' show VoiceMicButton;
@@ -776,6 +777,13 @@ class _HomeState extends State<_Home> with WidgetsBindingObserver {
     final person = personLinkOf(path);
     if (person != null) {
       unawaited(tkPush<void>(context, PersonLinkScreen(auth: _chats.auth, code: person, openChat: _openPerson)));
+      return;
+    }
+    // A business app's link (business-apps §8): the person's own Taskiem
+    // chat, over the business.
+    final app = appLinkOf(path);
+    if (app != null) {
+      unawaited(tkPush<void>(context, YouTaskiemScreen(auth: _chats.auth, prefs: _chats.prefs, app: app)));
       return;
     }
     // A group's link (people-chatting §9): the group, then Join, over the

@@ -39,7 +39,9 @@ import { LinkedWords } from "./ChatLinks";
 import { exploreLogo, type ExploreCard, type ExploreResult } from "../lib/explore";
 import { BusinessCardSheet } from "./BusinessCardSheet";
 import { savedIcon } from "../lib/saved";
+import type { PersonApp } from "../lib/bizapps";
 import { smartoGroups, smartoTyped } from "../lib/smarto";
+import { AppMark, type AppPicks } from "./BizAppCard";
 
 // Mentions in the composer (business links L4, §5.5): typing "@" offers
 // linked businesses, "#" items with their unit and price. Enter or Tab
@@ -85,6 +87,10 @@ export function useMentions(
     /** "/smarto" offered (Taskiem's own chat, saved-smart-objects §16): a
      * row picked, its words to be said. */
     onSmarto?: (words: string) => void;
+    /** Business apps (You's Taskiem chat, BizAppCard.tsx useAppPicks), and
+     * one picked: to add, or its words to say. */
+    apps?: AppPicks;
+    onApp?: (add: PersonApp | undefined, words: string) => void;
     /** Saved things other than texts kept as tags, sent with the message
      * (a business's chat with another business; saved objects S1). */
     savedAsTags?: boolean;
@@ -207,7 +213,14 @@ export function useMentions(
       () => setOffline(true),
     );
   };
-  const groups: SuggestionGroup[] = q?.smarto
+  // An app by its word first: one of the tools before the start of one.
+  const appsHere = q?.mark === "/" && !q.kind && !q.smarto && !q.app && /^\/\S*$/.test(text) ? (sources.apps?.named(q.query) ?? []) : [];
+  const appFirst = appsHere.length > 0 && (appsHere.some((a) => a.id === q?.query.toLowerCase()) || !sources.toolCalled?.(q?.query ?? ""));
+  const groups: SuggestionGroup[] = q?.app
+    ? (sources.apps?.commands(text) ?? [])
+    : appFirst
+    ? [{ label: "Apps", items: appsHere }]
+    : q?.smarto
     ? smartoGroups(q.query, sources.saved ?? [])
     : chips.length > 0 && chip !== "all"
       ? [
@@ -282,6 +295,10 @@ export function useMentions(
     if (value === "") named.current.clear();
     const said = sources.onSmarto ? smartoTyped(value.slice(0, caret ?? value.length)) : null;
     let next: MentionQuery | null = said === null ? mentionQuery(value, caret ?? value.length) : { mark: "/", query: said, start: 0, smarto: true };
+    const before = value.slice(0, caret ?? value.length);
+    sources.apps?.typed(before);
+    const inApp = sources.apps?.inside(before);
+    if (inApp) next = { mark: "/", query: inApp.rest, start: 0, app: true };
     if (next && !searched && alreadyPicked(next, named.current)) next = null;
     setBySearch(searched);
     if (next?.mark === "@" || (next?.mark === "/" && !next.kind)) sources.wantSaved?.();
@@ -294,6 +311,22 @@ export function useMentions(
       // Not linked: its card, with Connect; the words stay as typed.
       setCard({ card: s.explore, from });
       setQ(null);
+      return;
+    }
+    if (s.kind === "app" || s.kind === "app-home" || s.kind === "app-command") {
+      const a = s.kind === "app" ? sources.apps?.of(s.id) : undefined;
+      if (a?.added) {
+        // What it does, next.
+        const words = `/${a.handle} `;
+        flushSync(() => setText(words));
+        el?.focus();
+        el?.setSelectionRange(words.length, words.length);
+        update(words, words.length);
+        return;
+      }
+      setText("");
+      setQ(null);
+      sources.onApp?.(a, s.body ?? `/${s.id}`);
       return;
     }
     if (q.smarto) {
@@ -498,6 +531,7 @@ export function GroupedPicker({ m }: { m: Mentions }) {
     groups: SuggestionGroup[];
     kind?: RefKind;
     smarto?: boolean;
+    app?: boolean;
   }>({
     query: "",
     groups: [],
@@ -508,6 +542,7 @@ export function GroupedPicker({ m }: { m: Mentions }) {
       groups: m.groups,
       kind: m.q?.kind,
       smarto: m.q?.smarto,
+      app: !!m.shown[0]?.kind.startsWith("app"),
     };
   return (
     <>
@@ -518,6 +553,7 @@ export function GroupedPicker({ m }: { m: Mentions }) {
           groups={last.current.groups}
           kind={last.current.kind}
           smarto={last.current.smarto}
+          app={last.current.app}
           leaving={p.leaving}
         />
       )}
@@ -590,6 +626,13 @@ function PickIcon({ s }: { s: Suggestion }) {
         {initialsOf(s.name)}
       </span>
     );
+  if (s.kind === "app" || s.kind === "app-home") return <AppMark name={s.kind === "app" ? s.name : s.id} colour={s.colour ?? ""} />;
+  if (s.kind === "app-command")
+    return (
+      <span className="pick-icon soft" aria-hidden="true">
+        <Icon name="bolt" />
+      </span>
+    );
   if (s.kind === "smarto-list" || s.kind === "smarto-new")
     return (
       <span className="pick-icon soft" aria-hidden="true">
@@ -653,6 +696,7 @@ function Picker({
   groups,
   kind,
   smarto = false,
+  app = false,
   leaving,
 }: {
   m: Mentions;
@@ -662,6 +706,8 @@ function Picker({
   kind?: RefKind;
   /** "/smarto": the rows alone, searched by what is typed after it. */
   smarto?: boolean;
+  /** Business apps: the rows alone too. */
+  app?: boolean;
   leaving: boolean;
 }) {
   let n = 0;
@@ -671,11 +717,11 @@ function Picker({
       ref={leaving ? undefined : m.list}
       className={`tk-picker${leaving ? " leaving" : ""}`}
       aria-hidden={leaving || undefined}
-      aria-label={smarto ? "Smarto" : kind ? what : "Tag something"}
+      aria-label={app ? "Apps" : smarto ? "Smarto" : kind ? what : "Tag something"}
       data-testid="mention-list"
     >
       {/* The search box and the kinds (menus-everywhere.md §7). */}
-      {!smarto && <div className="tk-picker-search">
+      {!smarto && !app && <div className="tk-picker-search">
         <Icon name="search" />
         <input
           type="search"
@@ -815,7 +861,7 @@ function Picker({
           <kbd>↑</kbd> <kbd>↓</kbd> to move
         </span>
         <span>
-          <kbd>Enter</kbd> to {smarto ? "open" : "tag"}
+          <kbd>Enter</kbd> to {smarto || app ? "open" : "tag"}
         </span>
         <span>
           <kbd>/</kbd> for tools
@@ -857,7 +903,7 @@ function PlainList({ m }: { m: Mentions }) {
                 `Save "@${s.name}"…`
               ) : (
                 <>
-                  {m.q?.smarto ? "" : mark === "/" ? (s.kind === "saved" ? "@" : "#") : mark}
+                  {m.q?.smarto || s.kind.startsWith("app") ? "" : mark === "/" ? (s.kind === "saved" ? "@" : "#") : mark}
                   {s.name}
                 </>
               )}

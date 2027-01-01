@@ -833,7 +833,11 @@ func refundOfTransferTx(ctx context.Context, tx pgx.Tx, seller uuid.UUID, transf
 // its wallet just got some.
 func (s *Server) retryRefunds(ctx context.Context, seller uuid.UUID) {
 	if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{seller}, func(tx pgx.Tx) error {
-		_, err := links.RetryRefundsTx(ctx, tx, seller)
+		if _, err := links.RetryRefundsTx(ctx, tx, seller); err != nil {
+			return err
+		}
+		// And those of what was paid in its app (person_apps_refunds.go).
+		_, err := tx.Exec(ctx, `UPDATE app_payment_refunds SET next_at = now() WHERE tenant_id = $1 AND state = 'short'`, seller)
 		return err
 	}); err != nil {
 		s.warn("links: refunds waiting for money (the worker tries again)", "tenant", seller, "err", err)

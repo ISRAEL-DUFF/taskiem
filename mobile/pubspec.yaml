@@ -53,6 +53,9 @@ dependencies:
   flutter_contacts: 2.6.0
   # SHA-256 of a contact's number with the week's key (lib/chat/people_contacts.dart). BSD-3-Clause.
   crypto: 3.0.8
+  # Locking a company's own PIN with that company's key on the phone (lib/chat/lock_pin.dart;
+  # docs/spec/business-apps.md §10.3): P-256 and AES-GCM in plain Dart, no native code. MIT.
+  pointycastle: 4.0.0
   # Sending a place in a chat with a person, asked for only when the person taps
   # Location (lib/chat/people_place.dart; docs/spec/people-chatting.md §7). MIT.
   geolocator: 14.1.2

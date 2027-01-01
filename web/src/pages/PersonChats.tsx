@@ -7,6 +7,7 @@ import { PayFromMessages, PayListBar, PhotoAccountItems } from "./PayChip";
 import type { Suggestion } from "../lib/mentions";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { ApiError, get, post, put, upload, del } from "../api";
+import { appNotNow, appNotWanted } from "../lib/bizapps";
 import { useAuth } from "../auth";
 import { Icon } from "../icons";
 import { Pill } from "../kit";
@@ -421,6 +422,9 @@ export function PersonChatPage() {
   // as they are, it keeps its client_id, so it is not there twice.
   const kept = useRef<KeptSend | undefined>(undefined);
   const [notice, setNotice] = useState<string | undefined>(() => (loc.state as { notice?: string } | null)?.notice);
+  // The business's app, not wanted: kept in this browser (people have it to
+  // add from Your apps, its word or its link still).
+  const [later, setAppLater] = useState(false);
   // A tool asked for on the way in (Their shop or Book from Discover).
   const [tool, setTool] = useState<{ key: PersonTool | "menu"; from?: DOMRect; item?: string; service?: string } | undefined>(() => {
     const t = (loc.state as { tool?: string } | null)?.tool;
@@ -479,6 +483,7 @@ export function PersonChatPage() {
   const thread = useThread({ items: shown, isMine: (m) => m.mine, hasOlder, loadOlder: olderCb });
   const base = `/v1/me/chats/${encodeURIComponent(id)}`;
   const c = chat.data;
+  const appLater = later || (!!c?.app && appNotWanted(c.app.handle));
 
   const pull = useCallback(
     async (first: boolean) => {
@@ -807,6 +812,21 @@ export function PersonChatPage() {
             : undefined
         }
       />
+      {c?.app && !appLater && (
+        <div className="notice pc-notice pc-app" role="note" data-testid="chat-app-offer">
+          <Icon name="connections" />
+          <span className="grow">
+            <strong>{c.app.name} is in your Taskiem chat too</strong>
+            <span>{c.app.about}</span>
+          </span>
+          <Link className="button small" to={`/a/${encodeURIComponent(c.app.handle)}`}>
+            Add<span className="sr-only"> {c.app.name}</span>
+          </Link>
+          <button type="button" className="icon-button" aria-label="Not now" onClick={() => (appNotNow(c.app?.handle ?? ""), setAppLater(true))}>
+            <Icon name="close" />
+          </button>
+        </div>
+      )}
       {notice && (
         <div className="notice pc-notice" role="status" data-testid="person-notice">
           <span className="grow">{notice}</span>

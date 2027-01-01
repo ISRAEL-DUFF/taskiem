@@ -4,7 +4,7 @@
 // its icon, what it is and how many; one not known yet a dashed "Add". And
 // what can be done with them, a green icon over each word, nothing filled.
 
-import 'dart:ui' show PathMetric;
+import 'dart:ui' show FontFeature, PathMetric;
 
 import 'package:flutter/widgets.dart';
 
@@ -80,6 +80,34 @@ class TkFactTile extends StatelessWidget {
               ],
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A figure on a coloured tile, what it is under it (a business app's home
+/// card): the company's own words, so either may run to two lines.
+class TkFigureTile extends StatelessWidget {
+  const TkFigureTile({super.key, required this.tone, required this.value, required this.label, this.sub = ''});
+  final TkTileTone tone;
+  final String value, label, sub;
+
+  @override
+  Widget build(BuildContext context) {
+    final (ground, ink) = tkTile(TkTheme.tokens(context), tone);
+    return MergeSemantics(
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(12, 13, 12, 12),
+        decoration: BoxDecoration(color: ground, borderRadius: BorderRadius.circular(16)),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(value, style: tkText(size: value.length > 12 ? 15.5 : 18, weight: 650, lineHeight: 1.25, letterSpacing: -0.2, color: ink).copyWith(fontFeatures: const [FontFeature.tabularFigures()])),
+            const SizedBox(height: 3),
+            Text(sub.isEmpty ? label : '$label · $sub', style: tkText(size: 13, lineHeight: 1.3, color: ink)),
+          ],
         ),
       ),
     );

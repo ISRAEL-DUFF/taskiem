@@ -1,0 +1,146 @@
+{
+  "id": "membership",
+  "title": "Membership",
+  "line": "A card, a plan, classes",
+  "icon": "person",
+  "about": "Your membership, your classes, and joining",
+  "home": "home",
+  "tables": [
+    {
+      "name": "app_members",
+      "title": "App members",
+      "whose": "phone",
+      "columns": [
+        {
+          "name": "plan",
+          "title": "Plan",
+          "type": "text",
+          "required": true,
+          "choices": [
+            "Monthly",
+            "Quarterly",
+            "Yearly"
+          ],
+          "ask": "Plans people can join"
+        },
+        {
+          "name": "until",
+          "title": "Paid until",
+          "type": "date"
+        },
+        {
+          "name": "status",
+          "title": "Status",
+          "type": "text"
+        }
+      ]
+    },
+    {
+      "name": "app_classes",
+      "title": "App classes",
+      "whose": "all",
+      "columns": [
+        {
+          "name": "class",
+          "title": "Class",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "day",
+          "title": "Day",
+          "type": "date",
+          "required": true
+        },
+        {
+          "name": "time",
+          "title": "Time",
+          "type": "text"
+        },
+        {
+          "name": "teacher",
+          "title": "Teacher",
+          "type": "text"
+        }
+      ]
+    }
+  ],
+  "commands": [
+    {
+      "name": "home",
+      "title": "My membership",
+      "about": "Your plan, and until when",
+      "says": [
+        "when does my plan end",
+        "my membership card"
+      ],
+      "does": "show",
+      "table": "app_members",
+      "order": "created_at",
+      "last": true,
+      "head": "name",
+      "sub": "plan",
+      "state": "status",
+      "lines": [
+        "until",
+        "ref"
+      ],
+      "empty": "You are not a member yet",
+      "buttons": [
+        {
+          "label": "Join",
+          "command": "join"
+        },
+        {
+          "label": "Classes",
+          "command": "classes"
+        }
+      ]
+    },
+    {
+      "name": "join",
+      "title": "Join",
+      "about": "Choose a plan, and we will reach you to pay",
+      "says": [
+        "I want to join"
+      ],
+      "does": "add",
+      "table": "app_members",
+      "asks": [
+        "plan"
+      ],
+      "sets": {
+        "status": "Asked to join"
+      },
+      "without": {
+        "status": "Ended"
+      },
+      "most": 1,
+      "lines": [
+        "plan",
+        "ref"
+      ],
+      "done": "We have it, and will reach you to pay"
+    },
+    {
+      "name": "classes",
+      "title": "Classes",
+      "about": "What is on from today",
+      "says": [
+        "what classes are there today"
+      ],
+      "does": "show",
+      "table": "app_classes",
+      "from": "day",
+      "order": "day",
+      "list": true,
+      "head": "class",
+      "sub": "day",
+      "lines": [
+        "time",
+        "teacher"
+      ],
+      "empty": "No class is written down yet"
+    }
+  ]
+}

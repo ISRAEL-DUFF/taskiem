@@ -157,7 +157,7 @@ Draft from the code and [PC5](../../needs-people.md) ("App-store privacy labels 
 | Personal info: Address | Yes | Optional | Saved delivery addresses, copied onto an order |
 | Financial info: Purchase history | Yes | Optional | Orders and payments with businesses; a business's sales |
 | Financial info: Other financial info | Yes | Optional | A business's invoices, bills and money records |
-| Location: Approximate and precise | Yes | Optional | Only when a person shares a place in a chat; not tracked |
+| Location: Approximate and precise | Yes | Optional | Only while the app is in use: a place shared in a chat, a location a form or tool asks for (read when the person taps), and sorting Discover by distance; not tracked |
 | Messages: Other in-app messages | Yes | Required | Chats with businesses and people (kept encrypted at rest, readable by Taskiem's servers, not end-to-end encrypted) |
 | Photos and videos | Yes | Optional | Sent in chats; product photos |
 | Audio: Voice or sound recordings | Yes | Optional | Voice notes sent in chats |
@@ -175,11 +175,33 @@ Play asks why some are needed; these are the answers to give where it asks.
 | Permission | When the app asks | What for |
 | --- | --- | --- |
 | Contacts (`READ_CONTACTS`) | Only when the person taps **Find friends from your contacts**, after a screen saying what happens | To find which of their contacts are on Taskiem, sent as keyed hashes; nothing stored. Also to pick a customer from the phone's contacts |
-| Location (`ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION`) | Only when the person taps **Share a place** in a chat | To send where they are, once. Never in the background |
+| Location (`ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION`) | When the person taps to send a place in a chat, or to fill in a location on a form or tool; and when they open Discover with no area chosen, or pick Nearest | To send where they are, once, and to show how far businesses are. Never in the background. The words for "Precise location reason" are [below](#precise-location-reason) |
 | Camera | When the person takes a photo or scans a QR code | Photos in chats, product photos, a delivery's proof, scanning a person's code |
 | Microphone (`RECORD_AUDIO`) | When the person holds to record a voice note | Voice notes |
 | Notifications (`POST_NOTIFICATIONS`) | Once after signing in | Messages, orders and payments as they happen |
 | Fingerprint or face (`USE_BIOMETRIC`) | When the person turns on the app lock | Opening the app with the phone's own lock |
+
+### Precise location reason
+
+**Which features require precise location:** tick **One-time location sharing** (a place sent in a chat) and **Location tagging by user** (a location on a form or tool). Not Search nearby or Personalisation: Discover works with approximate location, which Google's rules say is enough for it.
+
+**Why approximate location, or the location button, is not enough:**
+
+> Taskiem is a chat and business app used by shops, riders and field staff in Nigeria. Two features need precise location:
+>
+> 1. One-time location sharing. In a chat, the person taps to send where they are, sees the coordinates and their accuracy, and taps Send. It guides a rider or customer to a gate, shop or meeting point. Many addresses here have no clear street number, so the shared point is often the only way to find them.
+>
+> 2. Location tagging by user. On a form or tool a business uses, the person taps a location field to record, for example, where a visit or delivery took place.
+>
+> Why approximate location is not sufficient: it can be off by a kilometre or more. It would send a rider to the wrong street and could not show that a visit happened at the right place.
+>
+> Location button: the app currently targets Android 16 (API level 36), so it uses the standard permission request. We plan to use the location button for these features when the app targets Android 17.
+>
+> The app also shows how far businesses are in Discover. This works with approximate location.
+>
+> Location is read once each time, only while the app is in use. It is never read in the background and never used for advertising. If the person allows only approximate location, or refuses, the rest of the app keeps working.
+
+**When the app targets Android 17 (API level 37),** Google requires its [location button](https://support.google.com/googleplay/android-developer/answer/17033915?hl=en) for one-time uses like these, from 27 January 2027.
 
 ## For the reviewers (App access)
 
@@ -196,4 +218,4 @@ Google's reviewers cannot receive a WhatsApp or SMS code. Before production:
 | Internal testing | 1.0.0 (1), `taskiem-1.0.0-1-staging.aab` | Staging (`staging.ispend.name.ng`) |
 | Internal testing, then Production | 1.0.1 (2), from Actions › mobile-release | Production (`app.taskiem.ng`) |
 
-Each upload needs a version code higher than any before (`--build-number`; mobile/README.md, "Releasing to Google Play").
+Each upload needs a version code higher than any before (`--build-number`; mobile/README.md, "Releasing to Google Play"). The steps are in the [release runbook](../../runbooks/phone-app-release.md).

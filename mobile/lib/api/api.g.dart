@@ -7111,9 +7111,10 @@ class ChatAttachment {
 /// rider's progress when shared), or a share (amount, what for, the account to
 /// pay to, paid).
 class PeopleCard {
-  const PeopleCard({this.amountKobo, this.area, this.basketId, this.business, this.businessId, this.delivery, this.for_, this.forId, this.itemId, this.paid, this.paidAt, this.paidByMe, this.payFromWallet, this.payTo, this.priceKobo, this.reference, this.saved, this.state, required this.title, required this.type, this.what});
+  const PeopleCard({this.amountKobo, this.app, this.area, this.basketId, this.business, this.businessId, this.delivery, this.for_, this.forId, this.itemId, this.paid, this.paidAt, this.paidByMe, this.payFromWallet, this.payTo, this.priceKobo, this.reference, this.saved, this.state, required this.title, required this.type, this.what});
 
   final int? amountKobo;
+  final AppShareCard? app;
   final String? area;
   /// A shared basket (5b C): made by the server; GET /v1/me/baskets/{basket_id}
   /// reads it.
@@ -7148,6 +7149,7 @@ class PeopleCard {
 
   factory PeopleCard.fromJson(Map<String, dynamic> j) => PeopleCard(
         amountKobo: j['amount_kobo'] == null ? null : (j['amount_kobo'] as num).toInt(),
+        app: j['app'] == null ? null : AppShareCard.fromJson(j['app'] as Map<String, dynamic>),
         area: j['area'] == null ? null : j['area'] as String,
         basketId: j['basket_id'] == null ? null : j['basket_id'] as String,
         business: j['business'] == null ? null : j['business'] as String,
@@ -7172,6 +7174,7 @@ class PeopleCard {
 
   Map<String, dynamic> toJson() => {
         'amount_kobo': ?amountKobo,
+        'app': ?app?.toJson(),
         'area': ?area,
         'basket_id': ?basketId,
         'business': ?business,
@@ -7192,6 +7195,114 @@ class PeopleCard {
         'title': title,
         'type': type,
         'what': ?what,
+      };
+}
+
+/// A business app's card in a chat between people. Its buttons are pressed with
+/// POST /v1/me/app-shares; what they send the company is not told here.
+class AppShareCard {
+  const AppShareCard({this.colour, required this.handle, required this.name, required this.share});
+
+  final String? colour;
+  final String handle;
+  final String name;
+  final AppShareCardShare share;
+
+  factory AppShareCard.fromJson(Map<String, dynamic> j) => AppShareCard(
+        colour: j['colour'] == null ? null : j['colour'] as String,
+        handle: j['handle'] as String,
+        name: j['name'] as String,
+        share: AppShareCardShare.fromJson(j['share'] as Map<String, dynamic>),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'colour': ?colour,
+        'handle': handle,
+        'name': name,
+        'share': share.toJson(),
+      };
+}
+
+class AppShareCardShare {
+  const AppShareCardShare({required this.buttons, this.pairs, this.progress, this.sub, required this.title});
+
+  final List<AppShareCardShareButtonsItem> buttons;
+  final List<AppShareCardSharePairsItem>? pairs;
+  final AppShareCardShareProgress? progress;
+  final String? sub;
+  final String title;
+
+  factory AppShareCardShare.fromJson(Map<String, dynamic> j) => AppShareCardShare(
+        buttons: (j['buttons'] as List).map((e) => AppShareCardShareButtonsItem.fromJson(e as Map<String, dynamic>)).toList(),
+        pairs: j['pairs'] == null ? null : (j['pairs'] as List).map((e) => AppShareCardSharePairsItem.fromJson(e as Map<String, dynamic>)).toList(),
+        progress: j['progress'] == null ? null : AppShareCardShareProgress.fromJson(j['progress'] as Map<String, dynamic>),
+        sub: j['sub'] == null ? null : j['sub'] as String,
+        title: j['title'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'buttons': buttons.map((e) => e.toJson()).toList(),
+        'pairs': ?pairs?.map((e) => e.toJson()).toList(),
+        'progress': ?progress?.toJson(),
+        'sub': ?sub,
+        'title': title,
+      };
+}
+
+class AppShareCardShareButtonsItem {
+  const AppShareCardShareButtonsItem({this.command, required this.label, this.link});
+
+  final String? command;
+  final String label;
+  final String? link;
+
+  factory AppShareCardShareButtonsItem.fromJson(Map<String, dynamic> j) => AppShareCardShareButtonsItem(
+        command: j['command'] == null ? null : j['command'] as String,
+        label: j['label'] as String,
+        link: j['link'] == null ? null : j['link'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'command': ?command,
+        'label': label,
+        'link': ?link,
+      };
+}
+
+class AppShareCardSharePairsItem {
+  const AppShareCardSharePairsItem({required this.label, required this.value});
+
+  final String label;
+  final String value;
+
+  factory AppShareCardSharePairsItem.fromJson(Map<String, dynamic> j) => AppShareCardSharePairsItem(
+        label: j['label'] as String,
+        value: j['value'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'label': label,
+        'value': value,
+      };
+}
+
+class AppShareCardShareProgress {
+  const AppShareCardShareProgress({required this.percent, required this.target, required this.value});
+
+  final int percent;
+  final String target;
+  final String value;
+
+  factory AppShareCardShareProgress.fromJson(Map<String, dynamic> j) => AppShareCardShareProgress(
+        percent: (j['percent'] as num).toInt(),
+        target: j['target'] as String,
+        value: j['value'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'percent': percent,
+        'target': target,
+        'value': value,
       };
 }
 
@@ -8299,7 +8410,9 @@ class TaskiemMessage {
   /// `main`; `can`, of pay, airtime, deliver and invoice; `words`, the same in
   /// words; `gone` once removed), new (make one, its `name` and `title` when
   /// said) or add (a saved thing by `id` and `name`, a Smarto once something is
-  /// added to it); `open` is the sheet the answer opens, new, edit or add.
+  /// added to it); `open` is the sheet the answer opens, new, edit or add; app
+  /// what a business's app answered on You, its text the AppCard JSON (`words`,
+  /// the same in words), its `state` as it stands when the chat is read.
   final String kind;
   /// On a diary line about an order's step, the order's reference, so one
   /// order's lines fold into one line that opens to show each step
@@ -11323,8 +11436,11 @@ class ListMyChatsResponse {
 /// One of a person's chats with a business, as their own side shows it
 /// (taskiem-for-everyone §7, §8).
 class PersonChat {
-  const PersonChat({required this.archived, required this.askOffers, required this.blocked, required this.blockedYou, required this.business, this.hours, required this.id, required this.last, required this.lastAt, required this.lastMine, this.lines, required this.muted, required this.name, this.notice, required this.offers, this.offersRefused, this.photo, this.typing, required this.unread, this.verified, this.voiceNotice});
+  const PersonChat({this.app, required this.archived, required this.askOffers, required this.blocked, required this.blockedYou, required this.business, this.hours, required this.id, required this.last, required this.lastAt, required this.lastMine, this.lines, required this.muted, required this.name, this.notice, required this.offers, this.offersRefused, this.photo, this.typing, required this.unread, this.verified, this.voiceNotice});
 
+  /// One conversation only: the business’s app, offered to someone who has
+  /// not added it (docs/spec/business-apps.md §6.9)
+  final PersonChatApp? app;
   final bool archived;
   /// Ask it now (once, at the first chat or order). False once answered, once
   /// shown and passed over (`PUT {offers_asked: true}`), and while either side
@@ -11371,6 +11487,7 @@ class PersonChat {
   final String? voiceNotice;
 
   factory PersonChat.fromJson(Map<String, dynamic> j) => PersonChat(
+        app: j['app'] == null ? null : PersonChatApp.fromJson(j['app'] as Map<String, dynamic>),
         archived: j['archived'] as bool,
         askOffers: j['ask_offers'] as bool,
         blocked: j['blocked'] as bool,
@@ -11395,6 +11512,7 @@ class PersonChat {
       );
 
   Map<String, dynamic> toJson() => {
+        'app': ?app?.toJson(),
         'archived': archived,
         'ask_offers': askOffers,
         'blocked': blocked,
@@ -11416,6 +11534,28 @@ class PersonChat {
         'unread': unread,
         'verified': ?verified?.toJson(),
         'voice_notice': ?voiceNotice,
+      };
+}
+
+/// One conversation only: the business’s app, offered to someone who has not
+/// added it (docs/spec/business-apps.md §6.9)
+class PersonChatApp {
+  const PersonChatApp({required this.about, required this.handle, required this.name});
+
+  final String about;
+  final String handle;
+  final String name;
+
+  factory PersonChatApp.fromJson(Map<String, dynamic> j) => PersonChatApp(
+        about: j['about'] as String,
+        handle: j['handle'] as String,
+        name: j['name'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'about': about,
+        'handle': handle,
+        'name': name,
       };
 }
 
@@ -12878,9 +13018,11 @@ class DiscoverCategoriesResponseCategoriesItem {
 /// A business's profile in Discover (its listing, with its hours' line and the
 /// person's own chat).
 class DiscoverProfile {
-  const DiscoverProfile({this.address, this.area, required this.business, required this.canChat, this.category, required this.categoryName, this.chat, this.checked, required this.hasBook, required this.hasShop, required this.hours, required this.line, this.mapLink, required this.name, required this.openNow, this.photo, required this.photos, this.ratingAvg, this.ratingCount, this.shop, this.tagline});
+  const DiscoverProfile({this.address, this.app, this.area, required this.business, required this.canChat, this.category, required this.categoryName, this.chat, this.checked, required this.hasBook, required this.hasShop, required this.hours, required this.line, this.mapLink, required this.name, required this.openNow, this.photo, required this.photos, this.ratingAvg, this.ratingCount, this.shop, this.tagline});
 
   final String? address;
+  /// The business's own app for the Taskiem chat, when it offers one.
+  final DiscoverProfileApp? app;
   final String? area;
   final String business;
   /// Chat is offered (POST /v1/me/chats with from discover).
@@ -12917,6 +13059,7 @@ class DiscoverProfile {
 
   factory DiscoverProfile.fromJson(Map<String, dynamic> j) => DiscoverProfile(
         address: j['address'] == null ? null : j['address'] as String,
+        app: j['app'] == null ? null : DiscoverProfileApp.fromJson(j['app'] as Map<String, dynamic>),
         area: j['area'] == null ? null : j['area'] as String,
         business: j['business'] as String,
         canChat: j['can_chat'] as bool,
@@ -12941,6 +13084,7 @@ class DiscoverProfile {
 
   Map<String, dynamic> toJson() => {
         'address': ?address,
+        'app': ?app?.toJson(),
         'area': ?area,
         'business': business,
         'can_chat': canChat,
@@ -12961,6 +13105,30 @@ class DiscoverProfile {
         'rating_count': ?ratingCount,
         'shop': ?shop,
         'tagline': ?tagline,
+      };
+}
+
+/// The business's own app for the Taskiem chat, when it offers one.
+class DiscoverProfileApp {
+  const DiscoverProfileApp({required this.about, required this.added, required this.handle, required this.name});
+
+  final String about;
+  final bool added;
+  final String handle;
+  final String name;
+
+  factory DiscoverProfileApp.fromJson(Map<String, dynamic> j) => DiscoverProfileApp(
+        about: j['about'] as String,
+        added: j['added'] as bool,
+        handle: j['handle'] as String,
+        name: j['name'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'about': about,
+        'added': added,
+        'handle': handle,
+        'name': name,
       };
 }
 
@@ -13223,8 +13391,10 @@ class DiscoverHomeRequest {
 
 /// The market's first screen.
 class DiscoverHome {
-  const DiscoverHome({this.area, required this.book, required this.openNear, required this.rows, required this.scope});
+  const DiscoverHome({this.apps, this.area, required this.book, required this.openNear, required this.rows, required this.scope});
 
+  /// Companies' apps for the Taskiem chat; absent until enough are there.
+  final List<DiscoverFoundApp>? apps;
   /// The area looked in, with scope `area`.
   final String? area;
   /// Services with a free time, the soonest first.
@@ -13238,6 +13408,7 @@ class DiscoverHome {
   final String scope;
 
   factory DiscoverHome.fromJson(Map<String, dynamic> j) => DiscoverHome(
+        apps: j['apps'] == null ? null : (j['apps'] as List).map((e) => DiscoverFoundApp.fromJson(e as Map<String, dynamic>)).toList(),
         area: j['area'] == null ? null : j['area'] as String,
         book: (j['book'] as List).map((e) => DiscoverMarketEntry.fromJson(e as Map<String, dynamic>)).toList(),
         openNear: (j['open_near'] as List).map((e) => DiscoverResult.fromJson(e as Map<String, dynamic>)).toList(),
@@ -13246,11 +13417,52 @@ class DiscoverHome {
       );
 
   Map<String, dynamic> toJson() => {
+        'apps': ?apps?.map((e) => e.toJson()).toList(),
         'area': ?area,
         'book': book.map((e) => e.toJson()).toList(),
         'open_near': openNear.map((e) => e.toJson()).toList(),
         'rows': rows.map((e) => e.toJson()).toList(),
         'scope': scope,
+      };
+}
+
+/// A company's app in Discover, as a row.
+class DiscoverFoundApp {
+  const DiscoverFoundApp({required this.added, this.colour, required this.company, required this.handle, this.kind, required this.known, required this.line, required this.name});
+
+  /// The person has it.
+  final bool added;
+  final String? colour;
+  /// Who runs it, as Taskiem checked.
+  final String company;
+  final String handle;
+  final String? kind;
+  /// They chat with its business, or bought from it.
+  final bool known;
+  /// One line about it.
+  final String line;
+  final String name;
+
+  factory DiscoverFoundApp.fromJson(Map<String, dynamic> j) => DiscoverFoundApp(
+        added: j['added'] as bool,
+        colour: j['colour'] == null ? null : j['colour'] as String,
+        company: j['company'] as String,
+        handle: j['handle'] as String,
+        kind: j['kind'] == null ? null : j['kind'] as String,
+        known: j['known'] as bool,
+        line: j['line'] as String,
+        name: j['name'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'added': added,
+        'colour': ?colour,
+        'company': company,
+        'handle': handle,
+        'kind': ?kind,
+        'known': known,
+        'line': line,
+        'name': name,
       };
 }
 
@@ -18744,9 +18956,11 @@ class SendPeopleMessageRequest {
 /// orders (a delivery once a rider has it); split: amount_kobo, what, and
 /// pay_to (else your saved payout account).
 class SendPeopleMessageRequestCard {
-  const SendPeopleMessageRequestCard({this.amountKobo, this.businessId, this.itemId, this.payTo, this.reference, this.saved, required this.type, this.what});
+  const SendPeopleMessageRequestCard({this.amountKobo, this.app, this.businessId, this.itemId, this.payTo, this.reference, this.saved, required this.type, this.what});
 
   final int? amountKobo;
+  /// For an app: the token of a Share button of an answer it gave you.
+  final String? app;
   final String? businessId;
   final String? itemId;
   final PayoutAccount? payTo;
@@ -18757,6 +18971,7 @@ class SendPeopleMessageRequestCard {
 
   factory SendPeopleMessageRequestCard.fromJson(Map<String, dynamic> j) => SendPeopleMessageRequestCard(
         amountKobo: j['amount_kobo'] == null ? null : (j['amount_kobo'] as num).toInt(),
+        app: j['app'] == null ? null : j['app'] as String,
         businessId: j['business_id'] == null ? null : j['business_id'] as String,
         itemId: j['item_id'] == null ? null : j['item_id'] as String,
         payTo: j['pay_to'] == null ? null : PayoutAccount.fromJson(j['pay_to'] as Map<String, dynamic>),
@@ -18768,6 +18983,7 @@ class SendPeopleMessageRequestCard {
 
   Map<String, dynamic> toJson() => {
         'amount_kobo': ?amountKobo,
+        'app': ?app,
         'business_id': ?businessId,
         'item_id': ?itemId,
         'pay_to': ?payTo?.toJson(),
@@ -19986,9 +20202,11 @@ class SendGroupMessageRequest {
 }
 
 class SendGroupMessageRequestCard {
-  const SendGroupMessageRequestCard({this.amountKobo, this.businessId, this.itemId, this.payTo, this.reference, this.saved, required this.type, this.what});
+  const SendGroupMessageRequestCard({this.amountKobo, this.app, this.businessId, this.itemId, this.payTo, this.reference, this.saved, required this.type, this.what});
 
   final int? amountKobo;
+  /// For an app: the token of a Share button of an answer it gave you.
+  final String? app;
   final String? businessId;
   final String? itemId;
   final SendGroupMessageRequestCardPayTo? payTo;
@@ -19999,6 +20217,7 @@ class SendGroupMessageRequestCard {
 
   factory SendGroupMessageRequestCard.fromJson(Map<String, dynamic> j) => SendGroupMessageRequestCard(
         amountKobo: j['amount_kobo'] == null ? null : (j['amount_kobo'] as num).toInt(),
+        app: j['app'] == null ? null : j['app'] as String,
         businessId: j['business_id'] == null ? null : j['business_id'] as String,
         itemId: j['item_id'] == null ? null : j['item_id'] as String,
         payTo: j['pay_to'] == null ? null : SendGroupMessageRequestCardPayTo.fromJson(j['pay_to'] as Map<String, dynamic>),
@@ -20010,6 +20229,7 @@ class SendGroupMessageRequestCard {
 
   Map<String, dynamic> toJson() => {
         'amount_kobo': ?amountKobo,
+        'app': ?app,
         'business_id': ?businessId,
         'item_id': ?itemId,
         'pay_to': ?payTo?.toJson(),
@@ -22502,7 +22722,8 @@ class PaymentBill {
 
 /// On You, what a payment from the person's wallet pays
 /// (docs/spec/personal-money.md, As built: phase 5): a business's order or
-/// invoice, or a friend's share card.
+/// invoice, a friend's share card, or what an app the person added asked for
+/// (`app`: reference is its payment's id).
 class PaymentPays {
   const PaymentPays({this.businessId, this.chatId, this.groupId, required this.kind, this.ownBank, required this.reference, required this.settled, required this.title});
 
@@ -33179,13 +33400,20 @@ class YouListPaymentsResponse {
 }
 
 class YouCreatePaymentRequest {
-  const YouCreatePaymentRequest({this.accountNumber, this.amountKobo, this.bankName, this.from, this.invoice, this.mine, this.note, this.order, this.orderReference, this.payee, this.payeeWords, this.purpose, this.purposeNote, this.riderId, this.savedId, this.sendReceipt, this.share, this.staffId, this.tellPayee, this.where});
+  const YouCreatePaymentRequest({this.accountNumber, this.amountKobo, this.app, this.bankName, this.from, this.invoice, this.mine, this.note, this.order, this.orderReference, this.payee, this.payeeWords, this.purpose, this.purposeNote, this.riderId, this.savedId, this.sendReceipt, this.share, this.staffId, this.tellPayee, this.where});
 
   /// An account not saved (pay.account), with bank_name; its name is checked
   /// with the bank as it is prepared. 409 `name_not_checked` when the bank did
   /// not say it.
   final String? accountNumber;
   final int? amountKobo;
+  /// Pay what a company's app asked for (docs/spec/business-apps.md §14): from
+  /// the wallet to the company's Taskiem wallet, free and at once; the company
+  /// is told until it answers. 404 when it is not the person's; 409
+  /// `already_paid`, `closed` (let go, or its time is over), `area_off` (the
+  /// app is paused or closed), `no_account`, `app_day_limit` (over the most the
+  /// person lets this app be paid in a day; also when it is confirmed).
+  final YouCreatePaymentRequestApp? app;
   final String? bankName;
   final String? from;
   /// Pay an invoice the business sent the person (as GET
@@ -33261,6 +33489,7 @@ class YouCreatePaymentRequest {
   factory YouCreatePaymentRequest.fromJson(Map<String, dynamic> j) => YouCreatePaymentRequest(
         accountNumber: j['account_number'] == null ? null : j['account_number'] as String,
         amountKobo: j['amount_kobo'] == null ? null : (j['amount_kobo'] as num).toInt(),
+        app: j['app'] == null ? null : YouCreatePaymentRequestApp.fromJson(j['app'] as Map<String, dynamic>),
         bankName: j['bank_name'] == null ? null : j['bank_name'] as String,
         from: j['from'] == null ? null : j['from'] as String,
         invoice: j['invoice'] == null ? null : YouCreatePaymentRequestInvoice.fromJson(j['invoice'] as Map<String, dynamic>),
@@ -33284,6 +33513,7 @@ class YouCreatePaymentRequest {
   Map<String, dynamic> toJson() => {
         'account_number': ?accountNumber,
         'amount_kobo': ?amountKobo,
+        'app': ?app?.toJson(),
         'bank_name': ?bankName,
         'from': ?from,
         'invoice': ?invoice?.toJson(),
@@ -33302,6 +33532,26 @@ class YouCreatePaymentRequest {
         'staff_id': ?staffId,
         'tell_payee': ?tellPayee,
         'where': ?where,
+      };
+}
+
+/// Pay what a company's app asked for (docs/spec/business-apps.md §14): from
+/// the wallet to the company's Taskiem wallet, free and at once; the company is
+/// told until it answers. 404 when it is not the person's; 409 `already_paid`,
+/// `closed` (let go, or its time is over), `area_off` (the app is paused or
+/// closed), `no_account`, `app_day_limit` (over the most the person lets this
+/// app be paid in a day; also when it is confirmed).
+class YouCreatePaymentRequestApp {
+  const YouCreatePaymentRequestApp({required this.paymentId});
+
+  final String paymentId;
+
+  factory YouCreatePaymentRequestApp.fromJson(Map<String, dynamic> j) => YouCreatePaymentRequestApp(
+        paymentId: j['payment_id'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'payment_id': paymentId,
       };
 }
 

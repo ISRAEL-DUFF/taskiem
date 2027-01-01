@@ -15,6 +15,9 @@ import { safeNext } from "./lib/safePath";
 import { useOpenFromPush } from "./lib/pushOpen";
 import { PushNotices } from "./pages/PushNotices";
 import { Login } from "./pages/Login";
+import { AppLinkPage } from "./pages/AppLinkPage";
+import { AppMakerPage } from "./pages/AppMaker";
+
 import { Workflows } from "./pages/Workflows";
 import { NewWorkflow } from "./pages/NewWorkflow";
 import { Editor } from "./pages/Editor";
@@ -48,6 +51,7 @@ import { DeleteAccountPage, PrivacyPage } from "./pages/Legal";
 import { HelpCase, HelpPage } from "./pages/Help";
 import { SupportAccess } from "./pages/SupportAccess";
 import { PeopleOnYou, PersonLinkPage } from "./pages/People";
+import { AppsOnYou } from "./pages/YourApps";
 import { GroupLinkPage } from "./pages/Groups";
 import { ChatLinkPage } from "./pages/ChatLinkPage";
 import { CustomerChatSettings } from "./pages/CustomerChatSettings";
@@ -55,7 +59,7 @@ import { DiscoverSettings } from "./pages/DiscoverSettings";
 import { signedInTo } from "./pages/WayIn";
 import { StartSomething } from "./pages/StartSomething";
 import { Switcher } from "./pages/Switch";
-import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import { Icon } from "./icons";
 import {
   EmptyState,
@@ -77,6 +81,7 @@ import { Templates } from "./pages/Templates";
 import { Billing, BillingBanner } from "./pages/Billing";
 import { ConnectDone, ConnectPage, SlackAdded } from "./pages/Connect";
 import { PayrollAddMiniApp } from "./pages/PayrollAddMiniApp";
+import { TELEGRAM_APPS, TelegramApps } from "./pages/TelegramApps";
 import { ConfirmEmail, LinkChat } from "./pages/ChatDoors";
 import { SignInWayStep } from "./pages/SignInWay";
 import { AnnouncementBanner } from "./pages/Announcement";
@@ -236,6 +241,9 @@ import { standalone, useInstall } from "./install";
 import { BusinessProfilePage } from "./pages/BusinessProfile";
 import { PULL_AT, insideScroller, pullRefreshes, pullShown } from "./lib/pull";
 
+// Read by few, and it holds the whole contract and a sample.
+const Developers = lazy(() => import("./pages/Developers"));
+
 export function App() {
   return (
     <AuthProvider>
@@ -377,6 +385,8 @@ function Shell() {
         <Route path="/tg/payroll-add/:tenant" element={<PayrollAddMiniApp />} />
       </Routes>,
     );
+  // A person's apps inside Telegram (docs/spec/business-apps.md §6.7).
+  if (TELEGRAM_APPS.test(loc.pathname)) return <TelegramApps />;
   if (me === undefined) return alone(<Skeleton rows={3} />);
   // A business's chat link (taskiem-for-everyone §8.2, §9): its card,
   // signed out or in a business; on You it is You's own page.
@@ -412,6 +422,13 @@ function Shell() {
       </Routes>,
     );
   if (me === null) {
+    // A company's app, by its link or QR code (business-apps.md §6.9).
+    if (/^\/a\/[A-Za-z0-9]{3,20}\/?$/.test(loc.pathname))
+      return alone(
+        <Routes>
+          <Route path="/a/:handle" element={<AppLinkPage />} />
+        </Routes>,
+      );
     if (loc.pathname === "/signup") return alone(<Signup />);
     // A second proof's link opened where nobody is signed in: it proves
     // only the browser that asked for it. Its token goes no further.
@@ -685,6 +702,8 @@ function SignedIn() {
     entry("build", "/tables", "Tables", "tables", can("table.read")),
     // The business's own screens (pages/Pages.tsx).
     entry("build", "/pages", "Pages", "dashboard", true),
+    // The business's own /name in people's Taskiem chat (pages/AppMaker.tsx).
+    entry("build", "/app", "Your app", "sparkle", can("app.edit")),
     entry("build", "/connections", "Connections", "connections", can("connection.manage")),
     entry("build", "/templates", "Templates", "templates", true),
     entry("build", "/dashboard", "Dashboard", "dashboard", can("run.read")),
@@ -993,6 +1012,8 @@ function SignedIn() {
                     <Route path="/you/pay" element={<MoneyOnYou />} />
                     <Route path="/you/payments/:id" element={<MoneyOnYou />} />
                     <Route path="/you/taskiem" element={<MoneyOnYou />} />
+                    <Route path="/you/apps/*" element={<AppsOnYou />} />
+                    <Route path="/a/:handle" element={<AppsOnYou />} />
                     <Route path="/support-access" element={<SupportAccess />} />
                     <Route path="/you/help" element={<HelpPage />} />
                     <Route path="/you/settings/secure" element={<SecurePage />} />
@@ -1020,6 +1041,15 @@ function SignedIn() {
                     <Route path="/tables/new" element={<NewTable />} />
                     <Route path="/tables/:id" element={<TablePage />} />
                     <Route path="/pages" element={<Pages />} />
+                    <Route path="/app" element={<AppMakerPage />} />
+                    <Route
+                      path="/app/developers"
+                      element={
+                        <Suspense fallback={<Skeleton rows={6} />}>
+                          <Developers />
+                        </Suspense>
+                      }
+                    />
                     <Route path="/pages/:name" element={<PageScreen />} />
                     <Route path="/pages/:name/edit" element={<PageEditor />} />
                     <Route path="/storefront" element={<Storefront />} />

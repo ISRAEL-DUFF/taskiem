@@ -69,7 +69,7 @@ class ToolsController extends ChangeNotifier {
 
   /// Open: from the button, or "/" and a word as the whole message. With
   /// the built-in tools off, the business's own tools still open it.
-  bool get shown => _any && (_open || _slash != null);
+  bool get shown => _any && (_open || (_slash != null && (chats.chatTools || made.isNotEmpty || pages.isNotEmpty)));
 
   /// Open by its button, not by "/": the tray up.
   bool get opened => _any && _open && _slash == null;
@@ -77,7 +77,10 @@ class ToolsController extends ChangeNotifier {
   /// The tools button drawn on.
   bool get lit => opened;
 
-  bool get _any => chats.chatTools || made.isNotEmpty || pages.isNotEmpty;
+  /// The person's apps are tiles here (You): the tray opens for them alone.
+  bool apps = false;
+
+  bool get _any => chats.chatTools || apps || made.isNotEmpty || pages.isNotEmpty;
 
   // --- the business's pages (pages G3), in Taskiem's conversation only ---
 

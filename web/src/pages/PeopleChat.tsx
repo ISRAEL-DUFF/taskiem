@@ -16,11 +16,8 @@ import { naira, toKobo } from "../lib/invoices";
 import { clock, REACTIONS } from "../lib/linkchat";
 import {
   accountDigits,
-  canSendTo,
   cardKind,
   closedWords,
-  forwardCap,
-  forwardSaid,
   forwardWords,
   headWords,
   KEPT_WORDS,
@@ -50,18 +47,16 @@ import {
   type PayoutAccount,
   type PeopleCard,
   type PeopleChat,
-  type PeopleChatList,
   type PeopleMessage,
 } from "../lib/people";
 import { clientFor, mayHaveArrived, shopPhotosVia, REPORT_REASONS, type KeptSend, type ShopItem } from "../lib/personchat";
-import { usePagedList } from "../lib/usePagedList";
 import { AT_FIND_WORDS, atFindState, chatWithPresence, typingWords, checkPlace, FIND_PAGES, type AtFind, mapURL, placeFigures, placeProblem, threadWithGone, threadWithLive, TypingGate, type Place } from "../lib/peoplelive";
 import { livePoll, usePeopleLive } from "./PeopleLive";
 import { useThread } from "../lib/useThread";
-import type { Group } from "../lib/groups";
 import type { PersonOrderDetail, PersonOrders } from "../lib/youorders";
 import { EmptyState, ErrorBox, fmtTime, Items, Modal, Row, Skeleton, useAction, useLoad } from "../ui";
 import { AppAttachmentView } from "./AppCards";
+import { AppShareView } from "./BizAppShare";
 import { BasketCardBody } from "./Basket";
 import { BubbleShell, CopyItem, EditedMark, EditItem, PopItem } from "./BubbleShell";
 import { canEdit, editTarget, lastEditable, saveEdit } from "../lib/edits";
@@ -71,7 +66,7 @@ import { LinkCard, LinkedWords, type PreviewChoice } from "./ChatLinks";
 import { ChatHead } from "./ChatHead";
 import { ChatStream } from "./ChatStream";
 import { useConfirm } from "./ConfirmSheet";
-import { MoreRows } from "./MoreRows";
+import { ForwardSheet } from "./ForwardSheet";
 import { TellMe } from "./PersonChats";
 import { VoiceTextarea } from "../voiceType";
 
@@ -682,7 +677,7 @@ export function PeopleChatPage() {
                           {!card && m.body && <CopyItem text={m.body} />}
                           {!c?.blocked && !c?.gone && canEdit(m) && <EditItem onClick={() => (close(), composer.startEdit(editTarget(m)))} />}
                           {!card && m.body && <SaveAsItem text={m.body} onSave={saveAs.fromWords} close={close} />}
-                          {card?.type !== "split" && card?.type !== "basket" && !c?.request && (
+                          {card?.type !== "split" && card?.type !== "basket" && card?.type !== "app" && !c?.request && (
                             <PopItem icon="forward" onClick={() => (close(), setSheet({ k: "forward", m }))}>
                               Forward
                             </PopItem>
@@ -745,6 +740,7 @@ export function PeopleChatPage() {
               {card && (
                 <PeopleCardView
                   card={card}
+                  at={live && !m.local ? { chat: id, message: m.id } : undefined}
                   onOpen={card.type !== "split" ? () => setSheet({ k: "card", m }) : undefined}
                   mine={m.mine}
                   onPaid={card.type === "split" && live && !c?.gone && !c?.request ? (paid) => void markPaid(m, paid) : undefined}
@@ -885,8 +881,11 @@ export function PeopleCardView({
   onPaid,
   busy,
   wallet,
+  at,
 }: {
   card: PeopleCard;
+  /** Where it is, for an app's card to be pressed. */
+  at?: { chat?: string; group?: string; message: string };
   /** Ours: a share we asked for (no Copy number). */
   mine?: boolean;
   onOpen?: () => void;
@@ -898,6 +897,7 @@ export function PeopleCardView({
 }) {
   // A saved thing shared (saved objects S1): its own card, with Copy and Save this.
   if (card.type === "saved" && card.saved) return <SavedCardView card={card.saved} mine={mine} />;
+  if (card.type === "app" && card.app) return <AppShareView card={card.app} at={at} />;
   const split = card.type === "split";
   const title = split ? splitTitle(card, naira) : card.title;
   if (card.type === "basket" && card.basket_id) {
@@ -912,7 +912,7 @@ export function PeopleCardView({
       ? `Pay to ${card.pay_to.account_name}, ${card.pay_to.bank} ${card.pay_to.account_number}`
       : ""
     : [card.business && card.business !== card.title ? card.business : "", card.price_kobo !== undefined ? naira(card.price_kobo) : "", card.reference ?? "", card.area ?? ""].filter(Boolean).join(" · ");
-  const icon = { product: "tag", business: "store", order: "orders", delivery: "package", split: "split", basket: "orders", saved: "note" }[card.type];
+  const icon = { product: "tag", business: "store", order: "orders", delivery: "package", split: "split", basket: "orders", saved: "note", app: "tag" }[card.type];
   return (
     <article className="tk-ref app-card" aria-label={`${cardKind(card)}: ${title}`} data-testid="people-card" data-type={card.type}>
       <span className="tk-ref-top">
@@ -1167,93 +1167,6 @@ export function PeopleReportSheet({
           <ErrorBox error={act.error} />
         </div>
       )}
-    </Sheet>
-  );
-}
-
-/** Forward one message to up to five chats with people and groups (one
- * for a message forwarded many times), from a people chat or a group
- * (POST /v1/me/forward). */
-export function ForwardSheet({ from, m, onClose }: { from: { chat_id: string } | { group_id: string }; m: Pick<PeopleMessage, "id" | "forwarded_many">; onClose: () => void }) {
-  const people = usePagedList<PeopleChatList, PeopleChat>("/v1/me/people", (r) => r.chats ?? [], (x) => x.id);
-  const groups = usePagedList<{ groups: Group[]; more?: boolean; next?: string }, Group>("/v1/me/groups", (r) => r.groups ?? [], (x) => x.id);
-  const [picked, setPicked] = useState<string[]>([]);
-  const [failed, setFailed] = useState<string[]>([]);
-  const act = useAction();
-  const cap = forwardCap(m);
-  const here = "chat_id" in from ? from.chat_id : from.group_id;
-  const targets = [
-    ...(people.rows ?? []).filter((x) => x.id !== here && canSendTo(x)).map((x) => ({ kind: "person" as const, id: x.id, name: x.name })),
-    ...(groups.rows ?? []).filter((g) => g.id !== here && g.can_post && !g.left).map((g) => ({ kind: "group" as const, id: g.id, name: g.name })),
-  ];
-  const nameOf = (id: string) => targets.find((x) => x.id === id)?.name ?? "A chat";
-  return (
-    <Sheet
-      title="Forward to"
-      onClose={onClose}
-      testid="people-forward-sheet"
-      sub={cap === 1 ? "This message was forwarded many times: one chat at a time." : `Up to ${cap} chats at once.`}
-      footer={
-        <button
-          type="button"
-          className="tk-cta"
-          disabled={picked.length === 0 || act.busy}
-          data-testid="people-forward-send"
-          onClick={() =>
-            void act.run(async () => {
-              const to = targets.filter((x) => picked.includes(x.id));
-              const r = await post<{ sent: unknown[]; failed: { kind: string; id: string; error: string }[] }>("/v1/me/forward", {
-                ...from,
-                message_id: m.id,
-                to_chats: to.filter((x) => x.kind === "person").map((x) => x.id),
-                to_groups: to.filter((x) => x.kind === "group").map((x) => x.id),
-              });
-              const said = forwardSaid(r.sent?.length ?? 0);
-              if (said) toast(said);
-              if (!r.failed?.length) return onClose();
-              // Only the chats it did not reach stay picked, to try again.
-              setFailed(r.failed.map((f) => `${nameOf(f.id)}: ${f.error}`));
-              setPicked(r.failed.map((f) => f.id).filter((id) => picked.includes(id)));
-            }, false)
-          }
-        >
-          Forward
-        </button>
-      }
-    >
-      {(!people.rows || !groups.rows) && !people.error && !groups.error && <Skeleton rows={2} label="Loading your chats…" />}
-      <ErrorBox error={people.error ?? groups.error ?? act.error} />
-      {failed.length > 0 && (
-        <ul className="error" role="alert">
-          {failed.map((f) => (
-            <li key={f}>{f}</li>
-          ))}
-        </ul>
-      )}
-      {people.rows && groups.rows && targets.length === 0 && !people.more && !groups.more && <p className="hint">No other chats with people or groups yet.</p>}
-      <fieldset className="pc-choice">
-        <legend className="sr-only">Chats</legend>
-        {targets.map((x) => {
-          const on = picked.includes(x.id);
-          return (
-            <label key={`${x.kind}:${x.id}`} className="switch-line">
-              <input
-                type="checkbox"
-                checked={on}
-                disabled={!on && picked.length >= cap}
-                onChange={(e) => setPicked((cur) => (e.target.checked ? [...cur, x.id] : cur.filter((y) => y !== x.id)))}
-                data-testid="people-forward-pick"
-              />{" "}
-              <span>
-                {x.name}
-                {x.kind === "group" && <span className="chat-kind"> · Group</span>}
-              </span>
-            </label>
-          );
-        })}
-      </fieldset>
-      <MoreRows more={people.more} busy={people.loadingMore} onMore={people.loadMore} count={people.rows?.length ?? 0} label="Show more chats" />
-      <MoreRows more={groups.more} busy={groups.loadingMore} onMore={groups.loadMore} count={groups.rows?.length ?? 0} label="Show more groups" />
     </Sheet>
   );
 }

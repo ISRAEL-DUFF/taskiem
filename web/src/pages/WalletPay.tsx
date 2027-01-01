@@ -15,6 +15,7 @@
 
 import { createContext, useContext, useState, type ReactNode } from "react";
 import { ApiError, get, post, postOnce } from "../api";
+import { Icon } from "../icons";
 import { naira } from "../lib/invoices";
 import { Sheet, useSheetHold } from "../kit";
 import type { Payment } from "../lib/payments";
@@ -28,6 +29,8 @@ interface Held {
   /** The business's own bank account as its invoice card shows it, for
    * the full number (the payment's is masked). */
   ownBank?: CardBankAccount | null;
+  /** The registered name of who is paid, as Taskiem checked it. */
+  to?: string;
   onPaid?: () => void;
   onChanged?: () => void;
 }
@@ -97,6 +100,15 @@ function WalletPayFlow({ held, inline = false, onClose }: { held: Held; inline?:
           <strong>{x.pays.title}</strong>
         </p>
       )}
+      {held.to && ![x.payee, x.account_name].some((n) => n?.toLowerCase() === held.to?.toLowerCase()) && (
+        <p className="wallet-pay-what" data-testid="wallet-pay-to">
+          <span className="tk-kicker">To</span>
+          <span className="ba-name">
+            {held.to} <Icon name="approvals" />
+            <span className="sr-only">, checked by Taskiem</span>
+          </span>
+        </p>
+      )}
       {x.pays?.own_bank && (
         <div className="wallet-pay-own-bank" data-testid="wallet-pay-own-bank">
           <p className="wallet-pay-what">
@@ -164,11 +176,17 @@ export function WalletPay({
   onPaid,
   onChanged,
   ownBank,
+  words = WALLET_PAY_WORDS,
+  to,
 }: {
   pays: WalletPays;
   /** An invoice whose card offers the business's own bank account: that
    * account, to name in full on the check. */
   ownBank?: CardBankAccount | null;
+  /** The button's words. */
+  words?: string;
+  /** The registered name of who is paid, to say on the check. */
+  to?: string;
   /** What the person sees due: the server refuses when it is not so now. */
   amountKobo?: number;
   /** For a screen reader: which order, invoice or share. */
@@ -203,7 +221,7 @@ export function WalletPay({
     try {
       const r = await postOnce<{ payment: Payment }>("/v1/me/payments", key, walletPayBody(pays, amount));
       setKey(walletPayKeyAfter(key));
-      const h: Held = { payment: r.payment, onPaid, onChanged, ownBank };
+      const h: Held = { payment: r.payment, onPaid, onChanged, ownBank, to };
       if (host && !inline) host(h);
       else setHeld(h);
     } catch (e) {
@@ -227,7 +245,7 @@ export function WalletPay({
     <>
       {!held && (
         <button type="button" className={className} disabled={preparing} onClick={() => void prepare(amountKobo)} data-testid="wallet-pay">
-          {preparing ? "One moment…" : WALLET_PAY_WORDS}
+          {preparing ? "One moment…" : words}
           {what && <span className="sr-only"> for {what}</span>}
         </button>
       )}

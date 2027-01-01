@@ -79,7 +79,7 @@ func CheckCallable(d *Definition, outputs []Output) []Problem {
 	d.Walk(func(st *Step) {
 		path := "step " + st.ID
 		switch {
-		case st.Origin != nil:
+		case st.Origin != nil || d.Expanded:
 			// A step expansion made from a template step: the rules on
 			// ids hold for the definition as written.
 		case len(st.ID) > MaxCalledStepID:
@@ -165,7 +165,9 @@ func CheckCallable(d *Definition, outputs []Output) []Problem {
 // than its body (the run inputs a template step gives), unless it tests
 // the field with has(): used as a step, the workflow reads the calling
 // workflow's trigger, which may not have it (a monthly template's month
-// comes from a schedule's fire time when there is one).
+// comes from a schedule's fire time when there is one). A customers' tool
+// also reads trigger.customer, who is asking (docs/spec/business-apps.md
+// §10.1): it is how it looks somebody up without asking who they are.
 func triggerReadsOnlyBody(d *Definition) *Problem {
 	var bad *Problem
 	d.Walk(func(st *Step) {
@@ -200,6 +202,8 @@ func triggerReadsOnlyBody(d *Definition) *Problem {
 			for _, p := range paths {
 				switch {
 				case len(p) >= 2 && p[1] == "body":
+				case len(p) >= 2 && p[1] == "customer" && d.Tool != nil && d.Tool.Audience() == ToolForCustomers:
+					// who is asking, filled in by Taskiem for a customers' tool
 				case len(p) >= 2 && regexp.MustCompile(`\bhas\(\s*trigger\.`+regexp.QuoteMeta(p[1])+`\s*\)`).MatchString(src):
 					// the calling workflow's trigger, read only where it is there
 				default:

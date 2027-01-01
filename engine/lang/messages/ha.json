@@ -4947,6 +4947,10 @@
       "reviewed": false,
       "context": "Draft, not reviewed: Typed \"undo that\": where to undo. Stock, Money, Customers and Undo are page and button names"
     },
+    "you.app.none": {
+      "text": "Babu app a Taskiem mai suna /{handle}. Duba yadda aka rubuta shi, ko tambayi kamfanin kalmarsa.",
+      "reviewed": false
+    },
     "wa.not_understood": {
       "text": "Yi haƙuri, ban fahimta ba.",
       "reviewed": false
@@ -12366,6 +12370,26 @@
       "text": "Lambar asusun wannan ta ƙare: ku sake farawa don biyan sa.",
       "reviewed": false
     },
+    "you.pays.app_gone": {
+      "text": "{app} ba ta neman wannan kuɗin yanzu. Ku sake tambayarta.",
+      "reviewed": false
+    },
+    "you.pays.app_over": {
+      "text": "Lokacin da {app} ta bayar don biyan wannan ya wuce. Ku sake tambayarta.",
+      "reviewed": false
+    },
+    "you.pays.app_off": {
+      "text": "{app} ba ta buɗe yanzu, don haka ba za a iya biyanta a nan ba.",
+      "reviewed": false
+    },
+    "you.pays.app_wallet": {
+      "text": "Ba za a iya biyan {app} daga walat ɗinku yanzu ba. Ba a aika komai ba.",
+      "reviewed": false
+    },
+    "you.pays.app_day": {
+      "text": "Kun bar a biya {app} har {limit} a rana, kuma ta karɓi {today} yau. Ba a aika komai ba. Kuna iya canza shi a shafin {app}.",
+      "reviewed": false
+    },
     "you.pays.changed_amount": {
       "text": "Yanzu {amount} ne, ba {was} ba: ba a aika komai ba. Ku sake farawa don biyan sa.",
       "reviewed": false
@@ -14425,6 +14449,482 @@
     },
     "access.on_web": {
       "text": "Don Allah ku amsa wannan a cikin Taskiem: {link}",
+      "reviewed": false
+    },
+    "tg.join.welcome": {
+      "text": "*Yi amfani da Taskiem ɗinka a nan ma*\nManhajojinka, walat ɗinka da odarka, a cikin Telegram.\n\nBa a haɗa wannan asusun Telegram da asusun Taskiem ba tukuna. Raba lambarka don mu san kai ne. Sannan za mu tambaye ka ka ce eh a cikin Taskiem.\n\nBabu lambar waya a asusunka? Shiga, buɗe {where}, ka zaɓi Link Telegram.",
+      "reviewed": false
+    },
+    "tg.join.share": {
+      "text": "Raba lambata",
+      "reviewed": false
+    },
+    "tg.join.own": {
+      "text": "Wannan ba lambarka ba ce. Matsa maɓallin da ke ƙasa don raba taka.",
+      "reviewed": false
+    },
+    "tg.join.too_many": {
+      "text": "An yi gwaji da yawa yanzu. Jira awa ɗaya, sannan ka sake gwadawa.",
+      "reviewed": false
+    },
+    "tg.join.none": {
+      "text": "Babu asusun Taskiem mai lambar {number}.",
+      "reviewed": false
+    },
+    "tg.join.none_ways": {
+      "text": "Kana da asusu da wata lamba, ko da imel ɗinka? Kana iya amfani da imel ɗinka a nan. Sabo ne kai a Taskiem? Fara a shafinmu, sannan ka dawo.",
+      "reviewed": false
+    },
+    "tg.join.email_button": {
+      "text": "Amfani da imel ɗina",
+      "reviewed": false
+    },
+    "tg.join.new_button": {
+      "text": "Fara da Taskiem",
+      "reviewed": false
+    },
+    "tg.join.has": {
+      "text": "Asusun Taskiem ɗinka yana haɗe da wani Telegram. Cire shi tukuna: shiga ka buɗe {where}.",
+      "reviewed": false
+    },
+    "tg.join.passkey": {
+      "text": "Ana buɗe asusunka da passkey ɗinka, don haka haɗa Telegram daga can: shiga, buɗe {where}, ka zaɓi Link Telegram.",
+      "reviewed": false
+    },
+    "tg.join.asked": {
+      "text": "Mun same ka. Buɗe Taskiem ka ce *Eh* a hirar Taskiem ɗinka a can. Sannan wannan hira ta shirya.",
+      "reviewed": false
+    },
+    "tg.join.or_code": {
+      "text": "Taskiem ba ya tare da kai yanzu? Za mu iya aika lambar sirri zuwa lambarka.",
+      "reviewed": false
+    },
+    "tg.join.code_button": {
+      "text": "Aiko min lamba",
+      "reviewed": false
+    },
+    "tg.join.code_sent": {
+      "text": "Mun aika lamba mai haruffa 6 zuwa {number}. Rubuta ta a nan. Tana aiki na minti 10.",
+      "reviewed": false
+    },
+    "tg.join.not_sent": {
+      "text": "Ba a iya aika lambar yanzu ba. Sake gwadawa nan da ɗan lokaci.",
+      "reviewed": false
+    },
+    "tg.join.code_wrong": {
+      "text": "Lambar ba daidai ba ce, ko lokacinta ya wuce. Duba ta ka sake rubutawa.",
+      "reviewed": false
+    },
+    "tg.join.owner": {
+      "text": "Wani yana son amfani da Taskiem ɗinka daga {chat}. Sun raba lambar wayarka a can.\n\nKai ne? Idan ka ce Eh, wannan hirar za ta iya yin abin da kake yi a Taskiem. Ka ce Eh kawai idan kai da kanka ka nema yanzu.",
+      "reviewed": false
+    },
+    "tg.join.owner_yes": {
+      "text": "Eh, ni ne",
+      "reviewed": false
+    },
+    "tg.join.owner_no": {
+      "text": "A'a, ba ni ba",
+      "reviewed": false
+    },
+    "tg.join.push_title": {
+      "text": "Wannan Telegram ɗinka ne?",
+      "reviewed": false
+    },
+    "tg.join.push": {
+      "text": "Wani yana son amfani da Taskiem ɗinka daga Telegram. Buɗe Taskiem ka ce eh ko a'a.",
+      "reviewed": false
+    },
+    "tg.join.owner_done": {
+      "text": "An gama: an haɗa wannan Telegram da Taskiem ɗinka. Kana iya cire shi a kowane lokaci a Account.",
+      "reviewed": false
+    },
+    "tg.join.owner_late": {
+      "text": "Lokacin ya wuce, ko an riga an amsa. Sake raba lambarka a Telegram.",
+      "reviewed": false
+    },
+    "tg.join.refused": {
+      "text": "Da kyau. Ba a haɗa komai ba. Idan wannan ya ci gaba, gaya mana daga Help.",
+      "reviewed": false
+    },
+    "tg.you.hello": {
+      "text": "Kai ne wannan, *{name}*.",
+      "reviewed": false
+    },
+    "tg.you.apps": {
+      "text": "Kana da manhajoji {count} a nan. Matsa ɗaya, ko ka rubuta abin da kake so.",
+      "reviewed": false
+    },
+    "tg.you.one_app": {
+      "text": "Kana da manhaja ɗaya a nan. Matsa ta, ko ka rubuta abin da kake so.",
+      "reviewed": false
+    },
+    "tg.you.no_apps": {
+      "text": "Ba ka da manhaja tukuna. Nemo ɗaya, ko ka rubuta abin da kake so: help yana nuna abin da za ka iya yi a nan.",
+      "reviewed": false
+    },
+    "tg.you.find": {
+      "text": "Nemo ƙarin manhajoji",
+      "reviewed": false
+    },
+    "tg.you.open": {
+      "text": "Buɗe",
+      "reviewed": false
+    },
+    "tg.you.words_only": {
+      "text": "Ina iya karanta kalmomi da saƙon murya a nan, ba fayiloli ko hotuna ba. Aika su daga Taskiem.",
+      "reviewed": false
+    },
+    "tg.pin_typed": {
+      "text": "Wannan ya yi kama da PIN, don haka na goge shi daga wannan hira. Ban yi amfani da shi ba, ban ajiye shi ba. Ba a rubuta PIN a nan: matsa maɓallin abin da kake yi, ka shigar da shi a shafin da ya buɗe.",
+      "reviewed": false
+    },
+    "tg.pin_typed_left": {
+      "text": "Wannan ya yi kama da PIN. Ban yi amfani da shi ba, ban ajiye shi ba, amma ban iya goge shi ba: don Allah goge saƙon da kanka. Ba a rubuta PIN a nan: matsa maɓallin abin da kake yi, ka shigar da shi a shafin da ya buɗe.",
+      "reviewed": false
+    },
+    "tg.app.checked": {
+      "text": "Taskiem ya duba",
+      "reviewed": false
+    },
+    "tg.app.show": {
+      "text": "Nuna shi",
+      "reviewed": false
+    },
+    "tg.app.message": {
+      "text": "*{name}* yana da saƙo gare ka.",
+      "reviewed": false
+    },
+    "tg.app.answered": {
+      "text": "*{name}* ya amsa maka.",
+      "reviewed": false
+    },
+    "tg.app.open": {
+      "text": "Buɗe {name}",
+      "reviewed": false
+    },
+    "tg.app.see": {
+      "text": "Duba shi duka",
+      "reviewed": false
+    },
+    "tg.app.form": {
+      "text": "Wannan yana buƙatar wasu bayanai. Cika su a shafin.",
+      "reviewed": false
+    },
+    "tg.app.fill": {
+      "text": "Cika shi",
+      "reviewed": false
+    },
+    "tg.app.add": {
+      "text": "{about}\n\nNa {company}, Taskiem ya duba. {name} ba ya cikin Taskiem ɗinka tukuna. Shafin yana nuna abin da zai iya gani kafin ka ƙara shi.",
+      "reviewed": false
+    },
+    "tg.app.add_button": {
+      "text": "Ƙara {name}",
+      "reviewed": false
+    },
+    "tg.app.remove": {
+      "text": "Cire {name} daga Taskiem kansa: buɗe Your apps a can.",
+      "reviewed": false
+    },
+    "tg.app.pin": {
+      "text": "{name} yana neman PIN ɗinka na {name}, wanda kake amfani da shi tare da su. Shigar da shi a shafin, ba a nan ba.",
+      "reviewed": false
+    },
+    "tg.app.pin_button": {
+      "text": "Shigar da PIN ɗina",
+      "reviewed": false
+    },
+    "tg.app.link": {
+      "text": "Kawo asusunka na {name} nan a shafin.",
+      "reviewed": false
+    },
+    "tg.app.link_button": {
+      "text": "Kawo asusuna",
+      "reviewed": false
+    },
+    "tg.app.code": {
+      "text": "{name} ya aiko maka lamba. Shigar da ita a shafin.",
+      "reviewed": false
+    },
+    "tg.app.code_button": {
+      "text": "Shigar da lambar",
+      "reviewed": false
+    },
+    "tg.app.pick": {
+      "text": "Me kake son yi da {name}?",
+      "reviewed": false
+    },
+    "tg.app.over": {
+      "text": "Wannan tambaya ta ƙare. Sake tambaya idan har yanzu kana so.",
+      "reviewed": false
+    },
+    "tg.app.asks_pay": {
+      "text": "{amount} don {for}, zuwa {name}.",
+      "reviewed": false
+    },
+    "tg.app.pay": {
+      "text": "Biya {amount}",
+      "reviewed": false
+    },
+    "tg.app.paid": {
+      "text": "An biya",
+      "reviewed": false
+    },
+    "tg.app.receipt": {
+      "text": "Rasit",
+      "reviewed": false
+    },
+    "tg.app.help": {
+      "text": "Rubuta abin da kake so daga {name}, ko buɗe shafinsa.",
+      "reviewed": false
+    },
+    "tg.app.yes": {
+      "text": "Eh",
+      "reviewed": false
+    },
+    "tg.app.no": {
+      "text": "A'a",
+      "reviewed": false
+    },
+    "tg.app.not_now": {
+      "text": "Ba yanzu ba",
+      "reviewed": false
+    },
+    "tg.app.again": {
+      "text": "Sake tambaya",
+      "reviewed": false
+    },
+    "tg.app.look": {
+      "text": "Sake dubawa",
+      "reviewed": false
+    },
+    "tg.app.answer": {
+      "text": "Amsa",
+      "reviewed": false
+    },
+    "tg.app.stopped": {
+      "text": "An tsaya. Ba a yi komai ba.",
+      "reviewed": false
+    },
+    "wa.pin_typed": {
+      "text": "Don Allah *goge wannan saƙon*: danna shi ka riƙe, sannan Delete for everyone.\n\nBa mu yi amfani da shi ba, ba mu ajiye shi ba. Ana rubuta PIN ne kawai a cikin fom.",
+      "reviewed": false
+    },
+    "wa.app.open_taskiem": {
+      "text": "Buɗe Taskiem",
+      "reviewed": false
+    },
+    "wa.app.open_form": {
+      "text": "Buɗe fom ɗin",
+      "reviewed": false
+    },
+    "wa.app.choose": {
+      "text": "Zaɓa",
+      "reviewed": false
+    },
+    "wa.app.more": {
+      "text": "Ƙari",
+      "reviewed": false
+    },
+    "wa.app.more_of": {
+      "text": "Ƙari daga {name}",
+      "reviewed": false
+    },
+    "wa.app.another": {
+      "text": "Wata manhaja",
+      "reviewed": false
+    },
+    "wa.app.see": {
+      "text": "Duba duka",
+      "reviewed": false
+    },
+    "wa.app.all": {
+      "text": "Dukansa daga {name} yana cikin hirar Taskiem ɗinka.",
+      "reviewed": false
+    },
+    "wa.app.page": {
+      "text": "Wannan yana buɗe shafin {name}, a wajen Taskiem.",
+      "reviewed": false
+    },
+    "wa.app.receipt": {
+      "text": "Rasit ɗinka: {amount} zuwa {name}.",
+      "reviewed": false
+    },
+    "wa.app.not_here": {
+      "text": "{name} ba ya amsawa a WhatsApp tukuna. Yi amfani da shi a Taskiem.",
+      "reviewed": false
+    },
+    "wa.app.elsewhere": {
+      "text": "Wannan ɓangaren na {name} ba ya WhatsApp. Yana cikin Taskiem.",
+      "reviewed": false
+    },
+    "wa.app.none": {
+      "text": "Ba ka da manhajar da ke amsawa a nan tukuna. Nemo su a Taskiem.",
+      "reviewed": false
+    },
+    "wa.app.one": {
+      "text": "Kana da manhaja ɗaya a nan.",
+      "reviewed": false
+    },
+    "wa.app.many": {
+      "text": "Kana da manhajoji {count} a nan.",
+      "reviewed": false
+    },
+    "wa.app.form": {
+      "text": "Wannan yana buƙatar wasu bayanai.",
+      "reviewed": false
+    },
+    "wa.app.add": {
+      "text": "{about}\n\nNa {company}, Taskiem ya duba. {name} ba ya cikin Taskiem ɗinka tukuna. Fara ƙara shi a can.",
+      "reviewed": false
+    },
+    "wa.app.pin": {
+      "text": "{name} yana neman PIN ɗinka na {name}, wanda kake amfani da shi tare da su. Shigar da shi a fom, ba a hira ba.",
+      "reviewed": false
+    },
+    "wa.app.link": {
+      "text": "Fara kawo asusunka na {name} zuwa Taskiem. A can ake yi.",
+      "reviewed": false
+    },
+    "wa.app.go_on": {
+      "text": "Ci gaba",
+      "reviewed": false
+    },
+    "wa.app.your_pin": {
+      "text": "PIN ɗinka na {name}",
+      "reviewed": false
+    },
+    "wa.app.a_pin": {
+      "text": "PIN ɗinka da su",
+      "reviewed": false
+    },
+    "wa.app.pin_help": {
+      "text": "Yana zuwa {name}. Taskiem ba ya ajiye shi. Ba ya cikin hira.",
+      "reviewed": false
+    },
+    "wa.app.pin_wrong": {
+      "text": "Wannan PIN ba daidai ba ne. Sake gwadawa.",
+      "reviewed": false
+    },
+    "wa.app.pin_wrong_left": {
+      "text": "Wannan PIN ba daidai ba ne. Sauran gwaji: {count}.",
+      "reviewed": false
+    },
+    "wa.app.taskiem_pin": {
+      "text": "PIN ɗinka na Taskiem",
+      "reviewed": false
+    },
+    "wa.app.taskiem_pin_help": {
+      "text": "Yana zuwa Taskiem kawai. Ba ya cikin hira.",
+      "reviewed": false
+    },
+    "wa.app.wallet": {
+      "text": "Walat ɗin Taskiem",
+      "reviewed": false
+    },
+    "wa.app.to": {
+      "text": "Zuwa",
+      "reviewed": false
+    },
+    "wa.app.for": {
+      "text": "Don",
+      "reviewed": false
+    },
+    "wa.app.from": {
+      "text": "Daga",
+      "reviewed": false
+    },
+    "wa.app.fee": {
+      "text": "Kuɗin aiki",
+      "reviewed": false
+    },
+    "wa.app.free": {
+      "text": "Kyauta",
+      "reviewed": false
+    },
+    "wa.app.pay_form": {
+      "text": "{amount} don {for}. Duba shi ka biya a fom.",
+      "reviewed": false
+    },
+    "wa.app.pay_there": {
+      "text": "Ana biyan {amount} zuwa {name} a Taskiem. {why}",
+      "reviewed": false
+    },
+    "wa.app.pay_held": {
+      "text": "Walat ɗinka ba zai iya biya yanzu ba. Buɗe Taskiem don ganin dalili.",
+      "reviewed": false
+    },
+    "wa.app.pay_bank": {
+      "text": "Kana iya biya ta banki a can.",
+      "reviewed": false
+    },
+    "wa.app.sent": {
+      "text": "An aika wa {name}",
+      "reviewed": false
+    },
+    "wa.app.sent_now": {
+      "text": "Abin da {name} ya ce yana cikin hira.",
+      "reviewed": false
+    },
+    "wa.app.sent_later": {
+      "text": "{name} yana ɗaukar lokaci. Amsarsa za ta zo a cikin hira.",
+      "reviewed": false
+    },
+    "wa.app.back": {
+      "text": "Koma hira",
+      "reviewed": false
+    },
+    "wa.app.wrong": {
+      "text": "Wani abu ya faru. Sake gwadawa.",
+      "reviewed": false
+    },
+    "wa.app.not_fit": {
+      "text": "Akwai abin da ya ɓace ko bai dace ba. Sake duba shi.",
+      "reviewed": false
+    },
+    "wa.app.slow": {
+      "text": "Ya ɗauki lokaci da yawa, ba a aika komai ba. Sake gwadawa.",
+      "reviewed": false
+    },
+    "wa.app.go_on_here": {
+      "text": "Ya shirya. Duba shi ka shigar da PIN ɗinka a fom.",
+      "reviewed": false
+    },
+    "wa.join.owner": {
+      "text": "Wani ya rubuta wa Taskiem a {chat}, daga lambar wayarka.\n\nKai ne? Idan ka ce Eh, wannan hirar za ta iya yin abin da kake iya yi a Taskiem. Ka ce Eh kawai idan kai da kanka ka rubuta yanzu.",
+      "reviewed": false
+    },
+    "wa.join.push_title": {
+      "text": "Wannan WhatsApp ɗinka ne?",
+      "reviewed": false
+    },
+    "wa.join.push": {
+      "text": "Wani yana son amfani da Taskiem ɗinka daga WhatsApp. Buɗe Taskiem ka ce eh ko a'a.",
+      "reviewed": false
+    },
+    "wa.join.owner_done": {
+      "text": "An gama: an haɗa wannan lambar WhatsApp da Taskiem ɗinka. Kana iya cire ta a kowane lokaci a Account.",
+      "reviewed": false
+    },
+    "wa.join.owner_late": {
+      "text": "Lokaci ya wuce, ko kuma an riga an amsa. Sake rubuta wa Taskiem a WhatsApp.",
+      "reviewed": false
+    },
+    "wa.join.has": {
+      "text": "Asusunka na Taskiem yana da wata lambar WhatsApp da aka haɗa. Fara cire ta: shiga ka buɗe {where}.",
+      "reviewed": false
+    },
+    "wa.join.passkey": {
+      "text": "Ana buɗe asusunka da passkey, don haka haɗa WhatsApp daga can: shiga, buɗe {where}, ka ƙara wannan lambar a WhatsApp.",
+      "reviewed": false
+    },
+    "wa.join.taken": {
+      "text": "An haɗa wannan lambar WhatsApp da wani asusun Taskiem. Fara cire ta a can.",
+      "reviewed": false
+    },
+    "you.pin_typed": {
+      "text": "Wannan ya yi kama da PIN. Ba mu yi amfani da shi ba, ba mu aika wa kowa ba, ba mu ajiye shi ba. Ba a rubuta PIN a hira: sai a shafin PIN da ke buɗewa idan ana buƙata.",
       "reviewed": false
     }
   }

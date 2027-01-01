@@ -348,7 +348,7 @@ void main() {
       _ => {'found': false, 'invite': {'words': 'Chat with me on Taskiem: https://taskiem.app/p/k7m2', 'link': 'https://taskiem.app/p/k7m2'}},
     };
     api.routes['GET /v1/people/links/old4kkkk'] = (_) => answer({'error': 'gone'}, 410);
-    await show(t, NewPeopleChatScreen(auth: api.auth(), openChat: (id, {started}) async {}, openGroup: (id, {focus}) async {}, contacts: FakeContacts(const [])));
+    await show(t, NewPeopleChatScreen(auth: api.auth(), now: () => at.add(const Duration(days: 14)), openChat: (id, {started}) async {}, openGroup: (id, {focus}) async {}, contacts: FakeContacts(const [])));
     for (final w in ['New group', 'From your contacts', 'Your contacts', 'Open their link', 'Scan their QR code', 'Your link and QR code']) {
       expect(find.text(w), findsOneWidget);
     }
@@ -380,7 +380,7 @@ void main() {
     final api = Api();
     final held = Completer<Object>();
     api.routes['GET /v1/people/links/k7m2q9x4pz'] = (_) => held.future;
-    await show(t, NewPeopleChatScreen(auth: api.auth(), openChat: (id, {started}) async {}, contacts: FakeContacts(const [])));
+    await show(t, NewPeopleChatScreen(auth: api.auth(), now: () => at.add(const Duration(days: 14)), openChat: (id, {started}) async {}, contacts: FakeContacts(const [])));
     await press(t, find.text('Open their link'));
     await typeIn(t, find.byKey(const ValueKey('find-link')), 'k7m2q9x4pz');
     await press(t, find.text('Open the link'));
@@ -401,7 +401,7 @@ void main() {
     var full = false;
     api.routes['GET /v1/group-links/k7m2'] = (_) => {'code': 'k7m2', 'link': 'https://taskiem.app/g/k7m2', 'name': 'Lekki Family', 'photo': null, 'members': 14, 'full': full};
     api.routes['POST /v1/me/group-links/k7m2/join'] = (_) => {'state': 'waiting'};
-    await show(t, PersonLinkScreen(auth: api.auth(), code: 'k7m2q9x4pz', openChat: (id, {started}) async {}));
+    await show(t, PersonLinkScreen(auth: api.auth(), now: () => at.add(const Duration(days: 14)), code: 'k7m2q9x4pz', openChat: (id, {started}) async {}));
     await looks(t, 'their-link');
     await show(t, PersonLinkScreen(key: const ValueKey('mine'), auth: api.auth(), code: 'minee', openChat: (id, {started}) async {}));
     expect(find.text('This is your own link. Share it so people can chat with you.'), findsOneWidget);

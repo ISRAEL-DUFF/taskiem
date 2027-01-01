@@ -6,8 +6,10 @@
 package telegramtest
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -24,6 +26,9 @@ type Call struct {
 	MessageID int64                     // the sent or edited message
 	Text      string                    // a message's text, or a photo's caption
 	Photo     string                    // sendPhoto: the photo's URL
+	Picture   []byte                    // sendPhoto: the photo itself, when its bytes were sent
+	Phone     string                    // sendContact: the number, its name in Text
+	Menu      telegram.InlineButton     // setChatMenuButton: the page's button (empty: the usual one)
 	Entities  []telegram.Entity         // formatting (bold), as sent
 	Keyboard  [][]telegram.InlineButton // the inline keyboard (empty when removed)
 	// AskContact: a reply keyboard with a "share my number" button.
@@ -147,6 +152,17 @@ func (b *Bot) Sent(chatID int64) []Call {
 	return out
 }
 
+// Said lists what a chat was sent, of every kind (all with 0).
+func (b *Bot) Said(chatID int64) []Call {
+	var out []Call
+	for _, c := range b.Calls("") {
+		if strings.HasPrefix(c.Method, "send") && (chatID == 0 || c.ChatID == chatID) {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
 // Last is the latest message sent to a chat; it fails the test if none.
 func (b *Bot) Last(t testing.TB, chatID int64) Call {
 	t.Helper()
@@ -232,15 +248,32 @@ func (b *Bot) serve(w http.ResponseWriter, r *http.Request) {
 		URL             string   `json:"url"`
 		SecretToken     string   `json:"secret_token"`
 		AllowedUpdates  []string `json:"allowed_updates"`
+		PhoneNumber     string   `json:"phone_number"`
+		FirstName       string   `json:"first_name"`
+		MenuButton      *struct {
+			Type   string `json:"type"`
+			Text   string `json:"text"`
+			WebApp struct {
+				URL string `json:"url"`
+			} `json:"web_app"`
+		} `json:"menu_button"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+	body, picture := io.Reader(r.Body), []byte(nil)
+	if strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/form-data") {
+		var err error
+		if body, picture, err = form(r); err != nil {
+			refuse(w, http.StatusBadRequest, "Bad Request: "+err.Error(), 0)
+			return
+		}
+	}
+	if err := json.NewDecoder(body).Decode(&in); err != nil {
 		refuse(w, http.StatusBadRequest, "Bad Request: "+err.Error(), 0)
 		return
 	}
 	c := Call{Method: method, ChatID: in.ChatID, MessageID: in.MessageID, Text: in.Text, Entities: in.Entities, CallbackID: in.CallbackQueryID,
 		URL: in.URL, Secret: in.SecretToken, AllowedUpdates: in.AllowedUpdates}
 	if method == "sendPhoto" {
-		c.Text, c.Entities, c.Photo = in.Caption, in.CaptionEnts, in.Photo
+		c.Text, c.Entities, c.Photo, c.Picture = in.Caption, in.CaptionEnts, in.Photo, picture
 	}
 	if in.ReplyMarkup != nil && len(in.ReplyMarkup.Keyboard) == 1 && len(in.ReplyMarkup.Keyboard[0]) == 1 && in.ReplyMarkup.Keyboard[0][0].RequestContact {
 		c.AskContact = true
@@ -312,7 +345,7 @@ func (b *Bot) serve(w http.ResponseWriter, r *http.Request) {
 		answer(w, map[string]any{"message_id": c.MessageID, "chat": map[string]any{"id": in.ChatID, "type": "private"}, "date": 1759800000, "text": in.Text})
 		return
 	case "sendPhoto":
-		if in.ChatID == 0 || !strings.HasPrefix(in.Photo, "https://") || len([]rune(in.Caption)) > 1024 {
+		if in.ChatID == 0 || (len(picture) == 0 && !strings.HasPrefix(in.Photo, "https://")) || len([]rune(in.Caption)) > 1024 {
 			refuse(w, http.StatusBadRequest, "Bad Request: wrong photo or caption", 0)
 			return
 		}
@@ -325,6 +358,39 @@ func (b *Bot) serve(w http.ResponseWriter, r *http.Request) {
 		b.calls = append(b.calls, c)
 		answer(w, map[string]any{"message_id": c.MessageID, "chat": map[string]any{"id": in.ChatID, "type": "private"}, "date": 1759800000,
 			"photo": []any{map[string]any{"file_id": "sent", "width": 320, "height": 320}}})
+		return
+	case "sendContact":
+		if in.ChatID == 0 || in.PhoneNumber == "" || in.FirstName == "" {
+			refuse(w, http.StatusBadRequest, "Bad Request: PHONE_NUMBER_INVALID", 0)
+			return
+		}
+		if b.blocked[in.ChatID] {
+			refuse(w, http.StatusForbidden, "Forbidden: bot was blocked by the user", 0)
+			return
+		}
+		b.nextID++
+		c.MessageID, c.Phone, c.Text = b.nextID, in.PhoneNumber, in.FirstName
+		b.calls = append(b.calls, c)
+		answer(w, map[string]any{"message_id": c.MessageID, "chat": map[string]any{"id": in.ChatID, "type": "private"}, "date": 1759800000})
+		return
+	case "deleteMessage":
+		if in.ChatID == 0 || in.MessageID == 0 {
+			refuse(w, http.StatusBadRequest, "Bad Request: message to delete not found", 0)
+			return
+		}
+		b.calls = append(b.calls, c)
+		answer(w, true)
+		return
+	case "setChatMenuButton":
+		if in.MenuButton == nil || in.MenuButton.Type == "web_app" && (in.MenuButton.Text == "" || !strings.HasPrefix(in.MenuButton.WebApp.URL, "https://")) {
+			refuse(w, http.StatusBadRequest, "Bad Request: BUTTON_URL_INVALID", 0)
+			return
+		}
+		if in.MenuButton.Type == "web_app" {
+			c.Menu = telegram.InlineButton{Text: in.MenuButton.Text, URL: in.MenuButton.WebApp.URL, WebApp: true}
+		}
+		b.calls = append(b.calls, c)
+		answer(w, true)
 		return
 	case "editMessageText", "editMessageCaption":
 		if fail, retry := b.failEdit, b.retry; fail != 0 {
@@ -381,6 +447,34 @@ func (b *Bot) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	refuse(w, http.StatusNotFound, "Not Found", 0)
+}
+
+// form reads a call sent as a form: its fields as the JSON they would be,
+// and its picture.
+func form(r *http.Request) (io.Reader, []byte, error) {
+	if err := r.ParseMultipartForm(12 << 20); err != nil { //nolint:gosec // a test's own calls
+		return nil, nil, err
+	}
+	out := map[string]json.RawMessage{}
+	for k, v := range r.MultipartForm.Value {
+		if k == "caption" {
+			b, _ := json.Marshal(v[0])
+			out[k] = b
+			continue
+		}
+		out[k] = json.RawMessage(v[0])
+	}
+	f, _, err := r.FormFile("photo")
+	if err != nil {
+		return nil, nil, err
+	}
+	defer func() { _ = f.Close() }()
+	picture, err := io.ReadAll(f)
+	if err != nil {
+		return nil, nil, err
+	}
+	raw, err := json.Marshal(out)
+	return bytes.NewReader(raw), picture, err
 }
 
 // Webhook is the latest setWebhook call (zero if none).

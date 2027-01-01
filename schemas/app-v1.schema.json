@@ -1,0 +1,134 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.taskiem.dev/app/v1.json",
+  "title": "Taskiem business app (app/v1)",
+  "description": "A business's own /name in people's Taskiem chat (docs/contracts/app-v1.md). Structural rules live here; what needs more than the document (a word that is taken or held back, a website proved, a workflow that may answer, words that ask for a secret) is checked by engine/bizapps.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["app", "handle", "name", "about", "commands", "help"],
+  "properties": {
+    "app": { "const": "app/v1" },
+    "handle": { "description": "The word people type after the slash. One owner on all of Taskiem.", "type": "string", "pattern": "^[a-z][a-z0-9]{2,19}$" },
+    "name": { "type": "string", "minLength": 1, "maxLength": 40, "pattern": "\\S" },
+    "about": { "type": "string", "minLength": 1, "maxLength": 120, "pattern": "\\S" },
+    "colour": { "enum": ["green", "teal", "blue", "purple", "pink", "red", "orange", "brown", "grey"] },
+    "sees": { "description": "What the app asks to see of a person. Each agrees before anything is sent.", "type": "array", "uniqueItems": true, "items": { "enum": ["name", "phone", "email", "wallet_account"] } },
+    "connection": {
+      "description": "Where the company's own system answers. Left out when every command is answered by a workflow.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["url"],
+      "properties": {
+        "url": { "$ref": "#/$defs/address" },
+        "test_url": { "$ref": "#/$defs/address" }
+      }
+    },
+    "home": {
+      "description": "The command that answers /name alone. It only reads and needs nothing filled in.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["command"],
+      "properties": { "command": { "$ref": "#/$defs/word" } }
+    },
+    "commands": { "type": "array", "minItems": 1, "maxItems": 24, "items": { "$ref": "#/$defs/command" } },
+    "pin": {
+      "description": "The company checks a PIN of its own. A phone locks what is typed with this key; only the company opens it.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["why", "digits", "key"],
+      "properties": {
+        "why": { "type": "string", "minLength": 1, "maxLength": 120, "pattern": "\\S" },
+        "digits": { "type": "integer", "minimum": 4, "maximum": 8 },
+        "key": {
+          "description": "The public half of a P-256 key, as a JWK.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kty", "crv", "x", "y"],
+          "properties": { "kty": { "const": "EC" }, "crv": { "const": "P-256" }, "x": { "$ref": "#/$defs/coordinate" }, "y": { "$ref": "#/$defs/coordinate" } }
+        },
+        "forgot": {
+          "description": "Where someone goes who forgot it: one of the commands, or a page of the company's.",
+          "type": "object",
+          "additionalProperties": false,
+          "minProperties": 1,
+          "maxProperties": 1,
+          "properties": { "command": { "$ref": "#/$defs/word" }, "link": { "$ref": "#/$defs/address" } }
+        }
+      }
+    },
+    "accounts": { "description": "People may have an account with the company already, and bring it.", "type": "boolean" },
+    "pays": { "description": "It may ask people to pay, into the company's own Taskiem wallet.", "type": "boolean" },
+    "on": {
+      "description": "What else the company's system wants to hear.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": { "added": { "type": "boolean" }, "removed": { "type": "boolean" } }
+    },
+    "help": {
+      "type": "object",
+      "additionalProperties": false,
+      "anyOf": [{ "required": ["phone"] }, { "required": ["email"] }],
+      "properties": {
+        "phone": { "type": "string", "minLength": 1 },
+        "email": { "type": "string", "pattern": "^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$" },
+        "hours": { "type": "string", "maxLength": 80 }
+      }
+    }
+  },
+  "$defs": {
+    "coordinate": { "type": "string", "pattern": "^[A-Za-z0-9_-]{43}$" },
+    "address": { "type": "string", "maxLength": 500, "pattern": "^https://" },
+    "word": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,23}$" },
+    "command": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "about"],
+      "properties": {
+        "name": { "allOf": [{ "$ref": "#/$defs/word" }, { "not": { "enum": ["help", "remove", "report", "settings"] } }] },
+        "title": { "type": "string", "maxLength": 40 },
+        "about": { "type": "string", "minLength": 1, "maxLength": 120, "pattern": "\\S" },
+        "says": { "type": "array", "maxItems": 8, "items": { "type": "string", "minLength": 1, "maxLength": 80 } },
+        "input": { "$ref": "#/$defs/form" },
+        "answers_at_once": { "description": "It only reads, so nobody is asked for a yes first.", "type": "boolean" },
+        "workflow": { "description": "A workflow of the business that is a tool for customers, in place of its own system.", "type": "string", "format": "uuid" }
+      },
+      "if": { "required": ["workflow"] },
+      "then": { "not": { "anyOf": [{ "required": ["input"] }, { "required": ["answers_at_once"], "properties": { "answers_at_once": { "const": true } } }] } }
+    },
+    "form": {
+      "description": "A form of plain fields. Never one called customer: Taskiem says who is asking.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "type": { "const": "object" },
+        "required": { "type": "array", "items": { "type": "string" } },
+        "properties": {
+          "type": "object",
+          "maxProperties": 10,
+          "propertyNames": { "pattern": "^[a-z][a-z0-9_]{0,39}$", "not": { "const": "customer" } },
+          "additionalProperties": { "$ref": "#/$defs/field" }
+        }
+      }
+    },
+    "field": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "title"],
+      "properties": {
+        "type": { "enum": ["string", "number", "integer", "boolean"] },
+        "title": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "description": { "type": "string", "maxLength": 120 },
+        "enum": { "type": "array", "minItems": 1, "maxItems": 40 },
+        "format": { "type": "string" },
+        "minimum": { "type": "number" },
+        "maximum": { "type": "number" },
+        "minLength": { "type": "integer" },
+        "maxLength": { "type": "integer" },
+        "x-field": {},
+        "choices": { "type": "string", "pattern": "^[a-z][a-z0-9_-]{0,39}$" },
+        "choices_after": { "type": "array", "minItems": 1, "items": { "type": "string" } },
+        "default": {}
+      }
+    }
+  }
+}

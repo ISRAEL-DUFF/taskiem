@@ -12,7 +12,7 @@ import { get } from "../api";
 import { useLoad } from "../ui";
 
 /** When the words below last changed, as the pages say it. */
-export const LEGAL_UPDATED = "28 December 2026";
+export const LEGAL_UPDATED = "31 December 2026";
 
 /** Where people write to Taskiem (TASKIEM_SUPPORT_EMAIL), when it is set. */
 function useSupportEmail(): string | undefined {
@@ -92,7 +92,8 @@ export function PrivacyPage() {
             form. We use them to answer and do not keep them.
           </li>
           <li>
-            <b>Where you are, only when you share it:</b> a place you send in a chat. We do not follow where you are.
+            <b>Where you are, only while you use the app:</b> a place you send in a chat, a location you give on a form or tool, and how far businesses are
+            from you in Discover. We do not follow where you are.
           </li>
           <li>
             <b>Your phones:</b> each phone's notification address and an identifier for it, so notifications reach you and your account stays safe. We
@@ -131,6 +132,12 @@ export function PrivacyPage() {
             <b>The people you chat with</b> see your name and photo, and your number only if you choose to show it.
           </li>
           <li>
+            <b>A company whose app you add in the Taskiem chat</b> (typing its name after a slash) gets only the details you agree to when you add it:
+            your name, phone number, email or wallet account number. It also gets what you ask of it, and a number we give it for you that no other company has. You can take a detail back or
+            remove the app at any time, under Settings, Your apps. What that company already holds stays with it, under its own rules. We keep what you
+            filled in and what it answered for 7 days.
+          </li>
+          <li>
             <b>Our own staff,</b> to help a business that writes to us and to keep Taskiem safe: they see how a business is doing (its plan, its
             totals and counts, what failed and when) and its owners' names, not its messages, its orders or its customers' names. If that is not enough to help, one of
             them can ask the business's owner to let them look at one part of it: its orders, its messages with customers, its invoices or its workflows, with the
@@ -143,7 +150,7 @@ export function PrivacyPage() {
           </li>
           <li>
             <b>Companies that run parts of Taskiem for us,</b> only for that work: our hosting and storage, Google's Firebase (to deliver
-            notifications), Meta when you use Taskiem on WhatsApp, the services that send sign-in codes by text message and email, AI model providers
+            notifications), Meta when you use Taskiem on WhatsApp, Telegram when you use it there, the services that send sign-in codes by text message and email, AI model providers
             (for the help described above), a speech-to-text service when a voice note is turned into words, and each business's own payment
             provider when you pay it.
           </li>

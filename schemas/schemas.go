@@ -21,3 +21,9 @@ var CapabilitiesV1 []byte
 //
 //go:embed page-v1.schema.json
 var PageV1 []byte
+
+// AppV1 is a business app's document (docs/contracts/app-v1.md): a
+// company's own /name in people's Taskiem chat.
+//
+//go:embed app-v1.schema.json
+var AppV1 []byte

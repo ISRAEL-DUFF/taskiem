@@ -232,7 +232,7 @@ func (s *Server) waPublicChoose(ctx context.Context, wa *whatsapp.Platform, numb
 	var fields []whatsapp.Field
 	data := pubData{Workflow: item.Workflow, Version: item.Version, Label: label, Tool: item.Command}
 	err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
-		_, d, err := s.customerDefinition(ctx, tx, tenant, item)
+		_, d, err := s.doorDefinition(ctx, tx, tenant, item)
 		if err != nil {
 			return err
 		}
@@ -265,7 +265,7 @@ func (s *Server) waPublicChoose(ctx context.Context, wa *whatsapp.Platform, numb
 		return nil
 	})
 	switch {
-	case errors.Is(err, errCustomerMoney), errors.Is(err, errCustomerRoles):
+	case errors.Is(err, errCustomerMoney), errors.Is(err, errCustomerRoles), errors.Is(err, errCustomerApp):
 		return say(tr(l, "wa.public.not_offered", "label", label))
 	case errors.Is(err, errCustomerForm), errors.Is(err, whatsapp.ErrInputsUnsupported):
 		return say(tr(l, "wa.public.not_here", "label", label))
@@ -411,7 +411,7 @@ func (s *Server) waPublicStart(ctx context.Context, wa *whatsapp.Platform, numbe
 		if !found || t.Version != data.Version {
 			return pgx.ErrNoRows
 		}
-		if def, _, err = s.customerDefinition(ctx, tx, tenant, t); err != nil {
+		if def, _, err = s.doorDefinition(ctx, tx, tenant, t); err != nil {
 			return err
 		}
 		input, err = pii.Open(ctx, s.Store.PII, tx, tenant, data.Inputs, pii.Taint{})
@@ -420,7 +420,7 @@ func (s *Server) waPublicStart(ctx context.Context, wa *whatsapp.Platform, numbe
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
 		return say(tr(l, "wa.public.changed", "label", data.Label))
-	case errors.Is(err, errCustomerMoney), errors.Is(err, errCustomerRoles):
+	case errors.Is(err, errCustomerMoney), errors.Is(err, errCustomerRoles), errors.Is(err, errCustomerApp):
 		return say(tr(l, "wa.public.not_offered", "label", data.Label))
 	case errors.Is(err, errCustomerForm):
 		return say(tr(l, "wa.public.not_here", "label", data.Label))
@@ -428,7 +428,7 @@ func (s *Server) waPublicStart(ctx context.Context, wa *whatsapp.Platform, numbe
 		return err
 	}
 	in, _ := input.(map[string]any)
-	run, created, err := s.startForCustomer(ctx, tenant, customerStart{tool: t, def: def, input: in, actor: customerWAActor(number),
+	run, created, err := s.startForCustomer(ctx, tenant, customerStart{tool: t, def: def, input: in, actor: customerWAActor(number), customer: map[string]any{"phone": number},
 		shown: customerWAActor(whatsapp.MaskNumber(number)), kind: "system", channel: "whatsapp_public", dedup: data.Nonce})
 	var bad toolInputError
 	if errors.As(err, &bad) {

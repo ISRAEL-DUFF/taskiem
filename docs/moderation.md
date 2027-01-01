@@ -32,6 +32,8 @@ Each answers **allowed**, **flagged** (a person looks) or **blocked** (refused),
 
 A page **waiting for review** (`in_review`) is not served. Photos are not judged by the model yet (the AI layer reads text only): a reviewer sees them, and approving a page approves its photos.
 
+**A business app's words** (its name, its lines, its commands: [business apps](spec/business-apps.md)) go through the same word list and model when it is published. Blocked: refused, with what and why. Flagged: the version waits for a person, and the one before goes on answering. Words already live are not judged again. What an app answers later comes from the company's system and is checked by its own rules ([app/v1](contracts/app-v1.md#the-answer)).
+
 ### What is not allowed
 
 Weapons and ammunition; illegal drugs, and prescription drugs sold without a pharmacy; counterfeit and replica branded goods; investment, "doubling", money-flipping, forex-signal and crypto schemes; loans, savings or payments that need a licence the business does not hold; adult and sexual services; asking for passwords, PINs, OTPs, BVN or card and bank details; pretending to be a bank, fintech, telco, government agency or well-known brand.
@@ -94,6 +96,7 @@ A decision can also reject single photos (`reject_photos`), and every new photo 
 | `GET /v1/ops/forms?q=`, `POST /v1/ops/forms/{id}/{suspend,restore}` | Hosted forms: found by address, id or business; stopped and restored |
 | `POST /v1/ops/tenants/{id}/verification/remove` | Take the Verified badge away |
 | `POST /v1/ops/discover/{tenant}/{remove,restore}` | A listing in Discover taken out or put back; `GET /v1/ops/discover/{tenant}` says why it is not shown |
+| `GET /v1/ops/apps`, `POST /v1/ops/apps/{tenant}/{approve,refuse,stop,resume}` | Business apps ([decision 0101](decisions/0101-business-apps.md)): the versions that wait for a person at Taskiem, and stopping an app that harms people. A report of an app is in Reports, of kind `app` |
 
 ## Plans
 

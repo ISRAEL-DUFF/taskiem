@@ -16,6 +16,7 @@ import (
 
 	"github.com/israel-duff/taskiem/engine/connector"
 	phonenum "github.com/israel-duff/taskiem/engine/phone"
+	"github.com/israel-duff/taskiem/engine/pii"
 	"github.com/israel-duff/taskiem/engine/runtime"
 	"github.com/israel-duff/taskiem/engine/wd"
 	"github.com/israel-duff/taskiem/engine/wdcheck"
@@ -104,10 +105,14 @@ var errCustomerForm = errors.New("this tool's details cannot be asked in a form 
 // it: a customer holds no roles, so it is never theirs.
 var errCustomerRoles = errors.New("this tool is for some of the business's own people only")
 
+// errCustomerApp is a customers' tool with steps of the business's app: they
+// work only when a command of the app starts it.
+var errCustomerApp = errors.New("this tool works only in the business's app")
+
 // notOffered reports whether err says a tool is not one a customer may
-// start (money, its form, its roles).
+// start (money, its form, its roles, the app's own steps).
 func notOffered(err error) bool {
-	return errors.Is(err, errCustomerMoney) || errors.Is(err, errCustomerForm) || errors.Is(err, errCustomerRoles)
+	return errors.Is(err, errCustomerMoney) || errors.Is(err, errCustomerForm) || errors.Is(err, errCustomerRoles) || errors.Is(err, errCustomerApp)
 }
 
 // customerFit is what a version's steps, inputs and roles say about it for
@@ -164,6 +169,26 @@ func (s *Server) customerDefinition(ctx context.Context, tx pgx.Tx, tenant uuid.
 	return def, d, nil
 }
 
+// doorDefinition is customerDefinition for a tool started outside the
+// business's app: in its chats and on its WhatsApp number. One a ready-made
+// app was made with is in neither before that app was live.
+func (s *Server) doorDefinition(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, t toolRow) ([]byte, *wd.Definition, error) {
+	def, d, err := s.customerDefinition(ctx, tx, tenant, t)
+	if err == nil && wdcheck.HasAppSteps(d) {
+		return nil, nil, errCustomerApp
+	}
+	if err == nil {
+		var draft bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM business_apps WHERE tenant_id = $1 AND live_version IS NULL AND $2 = ANY (started))`, tenant, t.Workflow).Scan(&draft); err != nil {
+			return nil, nil, err
+		}
+		if draft {
+			return nil, nil, errCustomerApp
+		}
+	}
+	return def, d, err
+}
+
 // customerVerdict works out whether a version is fit for customers: nil,
 // or why not (its roles, its steps moving money, its form).
 func (s *Server) customerVerdict(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, t toolRow, def []byte, d *wd.Definition) (error, error) { //nolint:revive // a verdict, then a failure
@@ -205,6 +230,18 @@ type customerStart struct {
 	kind    string // the audit's actor type: system (a number), person
 	channel string // whatsapp_public, customer_app
 	dedup   string
+	// customer is who is asking, as the business may know them, filled in by
+	// the server from who is signed in or wrote (trigger.customer): never
+	// from the form (docs/spec/business-apps.md §10).
+	customer map[string]any
+}
+
+// customerPII are the parts of trigger.customer kept sealed with the run.
+var customerPII = []pii.Path{
+	{Segments: []string{"customer", "name"}, Category: "name"},
+	{Segments: []string{"customer", "phone"}, Category: "phone"},
+	{Segments: []string{"customer", "email"}, Category: "email"},
+	{Segments: []string{"customer", "wallet_account", "number"}, Category: "account_number"},
 }
 
 // startForCustomer starts a customers' tool's run, once (dedup), checked
@@ -219,9 +256,12 @@ func (s *Server) startForCustomer(ctx context.Context, tenant uuid.UUID, c custo
 		return uuid.Nil, false, toolInputError(probs)
 	}
 	trigger := map[string]any{"type": "manual", "channel": c.channel, "body": c.input, "tool": c.tool.Command}
+	if c.customer != nil {
+		trigger["customer"] = c.customer
+	}
 	ref, created, err := s.Store.StartRun(ctx, runtime.StartRequest{
 		TenantID: tenant, WorkflowID: c.tool.Workflow, Version: c.tool.Version, Environment: "prod",
-		Trigger: trigger, StartedBy: c.actor, TriggerID: "customer_tool/" + c.tool.Workflow.String(), DedupKey: c.dedup,
+		Trigger: trigger, StartedBy: c.actor, TriggerID: "customer_tool/" + c.tool.Workflow.String(), DedupKey: c.dedup, TriggerPII: customerPII,
 	})
 	if err != nil {
 		return uuid.Nil, false, err

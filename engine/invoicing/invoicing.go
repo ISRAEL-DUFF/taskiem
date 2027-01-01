@@ -302,6 +302,9 @@ type Invoices struct {
 	// only checked, and matching counts the payment when the rail's event
 	// is heard.
 	LinkReceived func(ctx context.Context, tenant, link uuid.UUID, r Received) error
+	// AppReceived counts a payment the checker found into the account
+	// number of a payment the business's app asked for (IssueForApp).
+	AppReceived func(ctx context.Context, tenant, payment uuid.UUID, r Received) error
 	// MoneyLog records the payments the checker finds (T2); nil records
 	// none.
 	MoneyLog *moneylog.Log

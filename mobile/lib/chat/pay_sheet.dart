@@ -1107,13 +1107,16 @@ String labelWords(String w) {
 /// first. A payment not sent yet has Pay (the passkey) and Cancel. Closes
 /// with the payment once sent.
 class PaymentSheet extends StatelessWidget {
-  const PaymentSheet({super.key, required this.auth, required this.payment, this.fresh = false, this.onBack, this.said = '', this.saidIn = 'message', this.saveNumber, this.saveBank, this.onChanged});
+  const PaymentSheet({super.key, required this.auth, required this.payment, this.fresh = false, this.onBack, this.said = '', this.saidIn = 'message', this.saveNumber, this.saveBank, this.onChanged, this.to = ''});
   final Auth auth;
   final Payment payment;
 
   /// Prepared again to another account of its Smarto (Change): the new
   /// payment, which the sheet now confirms, and its card's words.
   final ValueChanged<PartChange>? onChanged;
+
+  /// Who is paid, as Taskiem checked it (a company's app).
+  final String to;
 
   /// An account typed or read for this payment: Save as a beneficiary is
   /// offered (on by default), saved once it is paid.
@@ -1474,7 +1477,7 @@ class _PaymentSheetState extends State<_PaymentSheet> {
           mark: ChatAvatar(name: name, size: 68),
           words: again ? 'You are sending again' : 'You are sending',
           amount: amount,
-          children: [TkReceiptWho(name: ownBank ? 'To $name' : name, where: where)],
+          children: [TkReceiptWho(name: ownBank ? 'To $name' : name, where: _page.to.isEmpty ? where : _page.to.toLowerCase() == name.toLowerCase() ? 'Checked by Taskiem' : '${_page.to}, checked by Taskiem')],
         ),
       );
       return PopScope(

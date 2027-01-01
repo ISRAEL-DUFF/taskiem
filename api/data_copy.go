@@ -480,6 +480,16 @@ func (c *dataCopier) all() {
 		}
 	}
 
+	const appsTitle = "Apps you added"
+	apps := c.list("/v1/me/apps", "apps", appsTitle, once)
+	for _, x := range apps {
+		a, _ := x.(map[string]any)
+		if sent := c.read("/v1/me/apps/"+url.PathEscape(copyText(a, "handle"))+"/sent", appsTitle); sent != nil {
+			a["known_there_as"], a["sent"] = sent["customer"], sent["sent"]
+		}
+	}
+	c.page("apps", appsTitle, map[string]any{"apps": apps})
+
 	const money = "Your Taskiem wallet"
 	wallet := map[string]any{"wallet": c.read("/v1/me/wallet", money), "limit": c.read("/v1/me/pay-limit", money),
 		"where_people_pay_you": c.read("/v1/me/payout-account", money)}

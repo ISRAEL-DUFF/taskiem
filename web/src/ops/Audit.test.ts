@@ -26,6 +26,7 @@ test("whatever goes on the platform's record, one of the searches finds", () => 
   ].map((m) => m[1] ?? "");
   expect(actions.length).toBeGreaterThan(40);
   for (const a of ["you.bank_account.change", "account.delete", "operator.sign_in", "money.alarm.close"]) expect(actions).toContain(a);
+  // One that ends in a dot is written with what was done put after it.
   const begins = KINDS.flatMap((k) => k.action.split(",")).filter(Boolean);
-  expect([...new Set(actions)].filter((a) => !begins.some((b) => a.startsWith(b)))).toEqual([]);
+  expect([...new Set(actions)].filter((a) => !begins.some((b) => a.startsWith(b) || (a.endsWith(".") && b.startsWith(a))))).toEqual([]);
 });

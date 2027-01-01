@@ -11,6 +11,7 @@
 // sends) confirms with the same parts.
 
 import { apiHref, pageLink, refusalTitle, youMoneyOn } from "../lib/youMoney";
+import { inTelegram, openOutside } from "../lib/miniapp";
 import { walletPayTitle } from "../lib/walletPay";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
@@ -18,7 +19,7 @@ import { ApiError, get, post } from "../api";
 import { useAuth } from "../auth";
 import { KitField, Sheet } from "../kit";
 import { passkeysSupported, stepUpAssert } from "../passkeys";
-import { ErrorBox } from "../ui";
+import { ErrorBox, useAction } from "../ui";
 import { NoVoice } from "../voice";
 import { PIN_DIGITS } from "../lib/pin";
 import { naira } from "../lib/invoices";
@@ -275,7 +276,7 @@ export function usePayConfirm(
             hint={
               (ask.pinLimit !== undefined
                 ? `Pays up to ${naira(ask.pinLimit)} now. `
-                : "") + "Taskiem never asks for your PIN in a message."
+                : "") + (inTelegram() ? "Telegram does not see it, and it is not in the chat." : "Taskiem never asks for your PIN in a message.")
             }
           >
             <input
@@ -402,9 +403,34 @@ export function Sent({ x: first, where, onStatus }: { x: Payment; where?: string
       {x.status !== "paid" && x.route !== "wallet" && x.fee_quote_kobo == null && (
         <p className="pay-foot-hint">The fee shows after paying.</p>
       )}
-      {x.status === "paid" && <ReceiptActions x={x} where={where} pdfOnly={bill} />}
-      <Link to={pageLink(`/payments/${encodeURIComponent(x.id)}`)}>See the payment</Link>
+      {inTelegram() ? (
+        x.status === "paid" && <TelegramReceipt payment={x.id} />
+      ) : (
+        <>
+          {x.status === "paid" && <ReceiptActions x={x} where={where} pdfOnly={bill} />}
+          <Link to={pageLink(`/payments/${encodeURIComponent(x.id)}`)}>See the payment</Link>
+        </>
+      )}
     </div>
+  );
+}
+
+/** On a page inside Telegram: the receipt's own link, in the browser. */
+export function TelegramReceipt({ payment }: { payment: string }) {
+  const act = useAction();
+  return (
+    <>
+      <button
+        type="button"
+        className="tk-slip-act quiet"
+        disabled={act.busy}
+        onClick={() => void act.run(async () => openOutside((await get<{ url: string }>(`/v1/payments/${encodeURIComponent(payment)}/receipt`)).url), false)}
+        data-testid="tg-receipt"
+      >
+        Receipt
+      </button>
+      <ErrorBox error={act.error} />
+    </>
   );
 }
 

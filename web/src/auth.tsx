@@ -16,6 +16,7 @@ import { setEditor } from "./lib/edits";
 import { disablePush, setPushScope } from "./lib/push";
 import { setAppBadge } from "./lib/badge";
 import { forgetViewed } from "./lib/explore";
+import { inTelegram } from "./lib/miniapp";
 import { setYouMoney } from "./lib/youMoney";
 
 interface Auth {
@@ -93,7 +94,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [],
   );
   useEffect(() => {
-    void refresh();
+    // A page inside Telegram has no session to read (lib/miniapp.ts).
+    if (!inTelegram()) void refresh();
     const onUnauthorised = () =>
       setMe((was) => {
         if (was)

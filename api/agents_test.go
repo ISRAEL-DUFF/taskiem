@@ -331,7 +331,8 @@ func TestFieldAgentsOnTelegram(t *testing.T) {
 	if got := contact("+2348031234567", 9999); len(got) != 1 || !strings.Contains(got[0].Text, "your own number") {
 		t.Fatalf("another's contact: %+v", got)
 	}
-	if got := contact("+2348031234567", owner); len(got) != 1 || !strings.Contains(got[0].Text, "No business is waiting") {
+	// With no code waiting it is a number shared to join (telegram_join.go).
+	if got := contact("+2348031234567", owner); len(got) != 2 || !strings.Contains(got[0].Text, "No Taskiem account") {
 		t.Fatalf("no code waiting: %+v", got)
 	}
 	// Their own number, but not the one the agent entered.

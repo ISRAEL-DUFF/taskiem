@@ -62,8 +62,9 @@ List<_Box> _longBoxes() {
 const _helpers = {
   // `pageField`: used only in stock_page's TkModalForms.
   'stock_page.dart': {'_StockPageState'},
-  // The made tool's fields, drawn inside _MadeToolSheet's TkFormSheet.
-  'made_tools.dart': {'_SchemaForm'},
+  // A form made of fields: drawn inside the TkFormSheets of a made tool
+  // (_MadeToolSheet) and of a business app's command (biz_apps.dart).
+  'made_tools.dart': {'SchemaForm'},
   // What money in was: drawn in the explain sheet's TkFormSheet
   // (money_in.dart), Close a leak's TkFormSheet (money_page.dart), and the
   // split forms' primary Match buttons (invoice_match.dart, _RestPart).

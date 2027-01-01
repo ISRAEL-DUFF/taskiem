@@ -36,6 +36,7 @@ import {
   type OpsVerification,
   type OpsVerified,
 } from "./client";
+import { AppAction } from "./Apps";
 
 function Tone({ label, tone }: { label: string; tone: string }) {
   return <span className={`badge sf-status ${tone}`}>{label}</span>;
@@ -594,7 +595,7 @@ export function Reports() {
                   <td className="primary">
                     {rep.business}
                     <div className="hint">
-                      {rep.kind === "form" ? "Hosted form" : rep.kind === "discover" ? "Discover listing" : "Page"}
+                      {rep.kind === "form" ? "Hosted form" : rep.kind === "discover" ? "Discover listing" : rep.kind === "app" ? "App" : "Page"}
                       {rep.slug && (
                         <>
                           {" "}
@@ -652,6 +653,10 @@ export function Reports() {
                         <>
                           Remove or restore<span className="sr-only"> {rep.business}'s listing in Discover</span>
                         </>
+                      ) : rep.kind === "app" ? (
+                        <>
+                          Stop or start<span className="sr-only"> {rep.business}'s app</span>
+                        </>
                       ) : rep.kind === "form" ? (
                         <>
                           Stop or restore<span className="sr-only"> {rep.business}'s form</span>
@@ -679,6 +684,8 @@ export function Reports() {
                     <td className="wide" colSpan={7}>
                       {rep.kind === "discover" ? (
                         <DiscoverAction tenant={rep.tenant_id} business={rep.business} onDone={(words) => (setDecided(words), setOpen(null), reload())} />
+                      ) : rep.kind === "app" ? (
+                        <AppAction tenant={rep.tenant_id} business={rep.business} />
                       ) : rep.kind === "form" ? (
                         <FormsFound q={rep.site_id} onDone={reload} />
                       ) : (

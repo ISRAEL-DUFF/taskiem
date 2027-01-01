@@ -19,7 +19,10 @@ import 'live.dart' show ChatLive;
 import 'taskiem.dart';
 
 class YouTaskiemScreen extends StatefulWidget {
-  const YouTaskiemScreen({super.key, required this.auth, this.prefs, this.follow = true, this.now});
+  const YouTaskiemScreen({super.key, required this.auth, this.prefs, this.follow = true, this.now, this.app});
+
+  /// A business app's word, from its link: shown to add, or opened.
+  final String? app;
 
   /// The person (the chat is on `auth.you`).
   final Auth auth;
@@ -56,5 +59,5 @@ class _YouTaskiemScreenState extends State<YouTaskiemScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => TaskiemScreen(data: _data);
+  Widget build(BuildContext context) => TaskiemScreen(data: _data, app: widget.app);
 }

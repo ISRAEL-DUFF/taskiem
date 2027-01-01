@@ -9,8 +9,8 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/israel-duff/taskiem/engine/db"
+	"github.com/israel-duff/taskiem/engine/invoicing"
 	"github.com/israel-duff/taskiem/engine/lang"
-
 	"github.com/israel-duff/taskiem/engine/ops"
 	"github.com/israel-duff/taskiem/engine/runtime"
 	"github.com/israel-duff/taskiem/engine/whatsapp"
@@ -151,3 +151,20 @@ func (s *Server) DeskBriefing(ctx context.Context, l lang.Tag, tenant, user uuid
 
 // OpsPermissions is a copy of what each console route needs, for tests.
 func OpsPermissions() map[string]ops.Permission { return maps.Clone(opsPermissions) }
+
+// AppReceived is appReceived, and AppMoneyIn appMoneyIn, for the tests
+// outside the package.
+func (s *Server) AppReceived(ctx context.Context, tenant, id uuid.UUID, r invoicing.Received) error {
+	return s.appReceived(ctx, tenant, id, r)
+}
+
+func (s *Server) AppMoneyIn(ctx context.Context, tenant, id, entry uuid.UUID, amount int64) error {
+	return s.appMoneyIn(ctx, tenant, id, entry, amount)
+}
+
+// SetWaAppWait is how long an app's form waits; it gives the way back.
+func SetWaAppWait(d time.Duration) func() {
+	had := waAppWait
+	waAppWait = d
+	return func() { waAppWait = had }
+}

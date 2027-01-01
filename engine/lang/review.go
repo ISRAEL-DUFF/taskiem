@@ -300,10 +300,14 @@ const (
 // Buttons are the messages under "button." and these: a whole id, or what the
 // ids of a group start with. TestEveryButtonIsKnown finds one left out.
 var (
-	buttonIDs = map[string]bool{"terms.button": true, "slack.link.button": true, "menu.choose": true, "menu.more": true, "menu.all": true, "connect.form_cta": true,
+	buttonIDs = map[string]bool{
+		"tg.join.code_button": true, "tg.join.email_button": true, "tg.join.new_button": true, "tg.join.owner_yes": true, "tg.join.owner_no": true, "tg.you.find": true,
+		"terms.button": true, "slack.link.button": true, "menu.choose": true, "menu.more": true, "menu.all": true, "connect.form_cta": true,
 		"payroll.staff.add_cta": true, "wa.explain.other": true, "wa.order_paid.cash": true, "wa.order_paid.transfer": true, "wa.own.cash": true, "wa.own.transfer": true,
 		"wa.own.send": true, "wa.own.change_to": true, "wa.office.end_yes": true, "wa.office.in_an_hour": true, "wa.office.this_evening": true,
-		"wa.office.tomorrow_morning": true, "wa.office.list_new": true, "wa.office.refund_yes": true}
+		"wa.office.tomorrow_morning": true, "wa.office.list_new": true, "wa.office.refund_yes": true,
+		"tg.app.show": true, "tg.app.yes": true, "tg.app.no": true, "tg.app.not_now": true, "tg.app.again": true, "tg.app.look": true, "tg.app.receipt": true,
+		"wa.app.open_taskiem": true, "wa.app.open_form": true, "wa.app.choose": true, "wa.app.more": true, "wa.app.see": true, "wa.app.go_on": true}
 	buttonGroups = []string{"button.", "bill.button_", "customer.order_button_", "door.button_", "invite.button_", "link.button_", "order.link.button_", "payroll.button.",
 		"rider.btn.", "signup.button_", "signup.tpl.", "supplier.btn.", "wa.explain.reason."}
 	// Slack's alone, which holds more.

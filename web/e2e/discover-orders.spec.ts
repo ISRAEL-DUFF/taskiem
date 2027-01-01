@@ -653,6 +653,7 @@ test("Discover with stand-ins: Near me sends the place in the body only, more re
   });
   await page.route("**/v1/me/announcement", (r) => r.fulfill({ status: 200, contentType: "application/json", body: "{}" }));
   await page.route("**/v1/me", (r) => r.fulfill(json(PERSON)));
+  await page.route("**/v1/discover/apps", (r) => r.fulfill(json({ shown: false, kinds: [], apps: [], more: false })));
   await page.route("**/v1/discover/categories", (r) => r.fulfill(json({ categories: [{ key: "food", name: "Food and drinks" }, { key: "beauty", name: "Hair and beauty" }] })));
   await page.route("**/v1/discover/search", (r) => {
     urls.push(r.request().url());

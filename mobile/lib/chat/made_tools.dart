@@ -9,6 +9,7 @@
 
 import 'dart:async';
 
+import 'package:flutter/material.dart' show showDatePicker;
 import 'package:flutter/widgets.dart';
 
 import '../api/api.g.dart';
@@ -45,6 +46,7 @@ import 'signature_pad.dart' show Signed, signOnScreen;
 import 'groups.dart' show pickOneOf;
 import 'over_box.dart' show OverBox, boxWordsAt, tkBubbleShadows;
 import 'saved_fill.dart';
+import 'saved_kinds.dart' show savedDateWords;
 import 'words.dart';
 
 // --- the tools ---
@@ -274,7 +276,8 @@ class SchemaField {
   final String label;
 
   /// text, long, number, money, yes_no, choice, choices, scan (a code
-  /// the phone reads, or typed: device fields D2), device, other.
+  /// the phone reads, or typed: device fields D2), device, live (chosen from
+  /// a list of an app's own system: business apps), other.
   final String kind;
   final bool required;
   final String? hint;
@@ -304,6 +307,8 @@ List<SchemaField> schemaFields(Map<String, dynamic>? schema) {
         ? 'yes_no'
         : type == 'array' && items?['enum'] is List
         ? 'choices'
+        : p['choices'] is String
+        ? 'live'
         : p['enum'] is List
         ? 'choice'
         : type == 'integer' || type == 'number'
@@ -419,14 +424,14 @@ String _typed(String kind, Object? v) => kind == 'money' ? groupNaira(_shown(v))
 
 /// The form's values, kept while the sheet is open: typed ones in boxes,
 /// chosen ones as they are.
-class _FormValues {
-  _FormValues(this.fields, Map<String, dynamic> initial) {
+class FormValues {
+  FormValues(this.fields, Map<String, dynamic> initial, {this.answers = false}) {
     for (final f in fields) {
       final v = initial[f.name];
       switch (f.kind) {
         case 'yes_no':
-          picked[f.name] = v == true;
-        case 'choice':
+          picked[f.name] = v is bool || !answers ? v == true : null;
+        case 'choice' || 'live':
           if (v != null) picked[f.name] = v;
         case 'choices':
           picked[f.name] = v is List ? [...v] : <Object?>[];
@@ -468,6 +473,10 @@ class _FormValues {
   }
 
   final List<SchemaField> fields;
+
+  /// A company's form: yes or no is an answer of the person's, not taken as
+  /// no until they turn it on.
+  final bool answers;
   final boxes = <String, TextEditingController>{};
   final picked = <String, Object?>{};
 
@@ -521,16 +530,34 @@ class _FormValues {
       if (n == null) return 'A number';
       if (f.prop['type'] == 'integer' && n != n.roundToDouble()) return 'A whole number';
     }
+    // The form's own limits, in the unit it is typed in.
+    if (f.kind == 'number' || f.kind == 'money') {
+      final n = f.kind == 'money' ? (nairaKobo(s) ?? 0) / 100 : num.parse(s.replaceAll(',', ''));
+      if (f.prop['minimum'] case final num m when n < m) return '${_figure(m)} or more';
+      if (f.prop['maximum'] case final num m when n > m) return '${_figure(m)} or less';
+    } else if (f.kind == 'text' || f.kind == 'long') {
+      final n = s.runes.length;
+      if (f.prop['minLength'] case final num m when n < m) return 'At least $m letters or numbers';
+      if (f.prop['maxLength'] case final num m when n > m) return 'At most $m letters or numbers';
+      if (f.prop['format'] == 'email' && !RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(s)) return 'An email address, like name@example.com';
+    }
     return null;
+  }
+
+  /// A limit as it is said: 1,000,000.
+  static String _figure(num m) {
+    final s = m == m.roundToDouble() ? m.toInt().toString() : m.toString();
+    return s.replaceFirstMapped(RegExp(r'\d+'), (x) => x[0]!.replaceAllMapped(RegExp(r'\B(?=(\d{3})+$)'), (_) => ','));
   }
 
   bool get ready => fields.every((f) {
     if (problem(f) != null) return false;
     if (!f.required) return true;
     return switch (f.kind) {
-      'yes_no' || 'other' => true,
+      'yes_no' => picked[f.name] != null,
+      'other' => true,
       'device' => answered(f),
-      'choice' => picked[f.name] != null,
+      'choice' || 'live' => picked[f.name] != null,
       'choices' => (picked[f.name] as List).isNotEmpty,
       _ => boxes[f.name]!.text.trim().isNotEmpty,
     };
@@ -543,8 +570,8 @@ class _FormValues {
     for (final f in fields) {
       switch (f.kind) {
         case 'yes_no':
-          out[f.name] = picked[f.name] == true;
-        case 'choice':
+          if (picked[f.name] != null) out[f.name] = picked[f.name];
+        case 'choice' || 'live':
           if (picked[f.name] != null) out[f.name] = picked[f.name];
         case 'choices':
           if ((picked[f.name] as List).isNotEmpty) out[f.name] = picked[f.name];
@@ -572,8 +599,11 @@ class _FormValues {
 }
 
 /// The tool's form: a field for each input, in a form group.
-class _SchemaForm extends StatelessWidget {
-  const _SchemaForm({required this.values, required this.onChanged, this.onSaved, this.onScan, this.onDevice, this.picking, this.busy = false, this.filled = const {}});
+class SchemaForm extends StatelessWidget {
+  const SchemaForm({super.key, required this.values, required this.onChanged, this.onSaved, this.onScan, this.onDevice, this.picking, this.busy = false, this.filled = const {}, this.live});
+
+  /// A field chosen from a list of an app's own system: read and drawn there.
+  final Widget Function(SchemaField f)? live;
 
   /// How many times words filled each field: its ground lights up then.
   final Map<String, int> filled;
@@ -584,7 +614,7 @@ class _SchemaForm extends StatelessWidget {
 
   /// A scan field's Scan pressed: the camera reads its code.
   final void Function(SchemaField f)? onScan;
-  final _FormValues values;
+  final FormValues values;
   final VoidCallback onChanged;
 
   /// A field's Saved button pressed: the sheet picks and fills it.
@@ -596,14 +626,14 @@ class _SchemaForm extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final fields = values.fields.where((f) => f.kind != 'other' && (f.kind != 'device' || onDevice != null)).toList();
+    final fields = values.fields.where((f) => f.kind != 'other' && (f.kind != 'device' || onDevice != null) && (f.kind != 'live' || live != null)).toList();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [for (final f in fields) Padding(padding: const EdgeInsets.only(top: 13), child: _JustFilled(times: filled[f.name] ?? 0, child: _field(context, f)))],
     );
   }
 
-  String _label(SchemaField f) => f.required || f.kind == 'yes_no' ? f.label : '${f.label} (optional)';
+  String _label(SchemaField f) => f.required || (f.kind == 'yes_no' && !values.answers) ? f.label : '${f.label} (optional)';
 
   /// A location, a photo or a signature (build-plan-gaps H3), asked as a
   /// form step's are: its why until it is answered, then what it holds;
@@ -659,6 +689,24 @@ class _SchemaForm extends StatelessWidget {
 
   Widget _field(BuildContext context, SchemaField f) {
     switch (f.kind) {
+      case 'live':
+        return live!(f);
+      case 'yes_no' when values.answers:
+        final on = values.picked[f.name];
+        return TkKitField(
+          label: _label(f),
+          hint: f.hint,
+          field: false,
+          child: TkSlipBoxes<bool>(
+            label: f.label,
+            choices: const [(true, 'Yes'), (false, 'No')],
+            on: (v) => v == on,
+            onPick: (v) {
+              values.picked[f.name] = v == on && !f.required ? null : v;
+              onChanged();
+            },
+          ),
+        );
       case 'yes_no':
         return TkYesNo(
           f.label,
@@ -736,6 +784,45 @@ class _SchemaForm extends StatelessWidget {
           ),
         );
     }
+    // A date is picked, where no saved one is offered for it.
+    if (onSaved == null && f.kind == 'text' && f.prop['format'] == 'date') {
+      final typed = values.boxes[f.name]!;
+      return TkKitField(
+        label: _label(f),
+        hint: f.hint,
+        field: false,
+        // One it can do without is taken back.
+        under: f.required || typed.text.isEmpty
+            ? null
+            : TkWordsLine(
+                TkInWords(
+                  label: 'Clear',
+                  semantics: 'Clear ${f.label}',
+                  size: 15.5,
+                  quiet: true,
+                  onTap: () {
+                    typed.clear();
+                    onChanged();
+                  },
+                ),
+              ),
+        child: TkPickBox(
+          label: f.label,
+          shown: typed.text.isEmpty ? 'Pick a date' : savedDateWords(typed.text),
+          empty: typed.text.isEmpty,
+          icon: 'b-calendar',
+          onTap: () async {
+            final now = DateTime.now();
+            final first = DateTime(now.year - 100), last = DateTime(now.year + 50);
+            final had = DateTime.tryParse(typed.text);
+            final d = await showDatePicker(context: context, initialDate: had == null || had.isBefore(first) || had.isAfter(last) ? now : had, firstDate: first, lastDate: last);
+            if (d == null) return;
+            typed.text = '${d.year}-${'${d.month}'.padLeft(2, '0')}-${'${d.day}'.padLeft(2, '0')}';
+            onChanged();
+          },
+        ),
+      );
+    }
     final saved = onSaved == null ? null : toolSavedKind(f);
     final box = TkTextBox(
       controller: values.boxes[f.name]!,
@@ -755,6 +842,7 @@ class _SchemaForm extends StatelessWidget {
       signed: f.kind == 'number',
       prefix: f.kind == 'money' ? '₦' : null,
       phone: f.prop['format'] == 'phone-ng',
+      email: f.prop['format'] == 'email',
       max: f.kind == 'long' ? 2000 : 300,
     );
     return TkKitField(label: _label(f), hint: f.hint, error: values.problem(f), child: box);
@@ -851,7 +939,7 @@ class MadeToolSheet extends StatefulWidget {
 }
 
 class _MadeToolSheetState extends State<MadeToolSheet> with TkSending {
-  late final _values = _FormValues(schemaFields(widget.tool.inputs), widget.initial);
+  late final _values = FormValues(schemaFields(widget.tool.inputs), widget.initial);
   late bool _alwaysAsk = widget.tool.alwaysAsk;
   bool _saving = false;
 
@@ -1162,7 +1250,7 @@ class _MadeToolSheetState extends State<MadeToolSheet> with TkSending {
           ),
         ],
         if (shown.isNotEmpty)
-          _SchemaForm(values: _values, onChanged: () => setState(() {}), onSaved: _fromSaved, onScan: _scanInto, onDevice: _askDevice, picking: _picking, busy: busy, filled: _filled)
+          SchemaForm(values: _values, onChanged: () => setState(() {}), onSaved: _fromSaved, onScan: _scanInto, onDevice: _askDevice, picking: _picking, busy: busy, filled: _filled)
         else
           Padding(
             padding: const EdgeInsets.only(top: 6),

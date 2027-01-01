@@ -66,11 +66,17 @@ export const NOT_ON_YOU = "That is for a business. Start something to have one."
 // --- the switch: the session is the person's own (You) ---
 
 let on = false;
+let held = false;
 
 /** Turned on while the signed-in session is the person's own (auth.tsx). */
 export function setYouMoney(v: boolean) {
-  on = v;
+  on = v || held;
   keys.clear();
+}
+
+/** A page inside Telegram is a person's own, whoever is signed in here. */
+export function holdYouMoney() {
+  held = on = true;
 }
 
 /** Whether business money calls go to the person's /v1/me/ addresses. */

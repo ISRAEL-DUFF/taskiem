@@ -94,9 +94,12 @@ func TestInviteeSession(t *testing.T) {
 	if me["invitations_only"] != true || me["personal"] != true || me["tenant_id"] != nil || len(me["permissions"].([]any)) != 0 || me["user"].(map[string]any)["email"] != "bob@acme.test" {
 		t.Fatalf("me: %v", me)
 	}
+	// Their own link to WhatsApp is a person's (business apps §6.7), not a
+	// business's.
+	inv.must(200, "GET", "/v1/me/whatsapp", nil)
 	// No tenant data, no settings, nothing else of the API.
 	for _, path := range []string{"/v1/workflows", "/v1/runs", "/v1/members", "/v1/secrets", "/v1/audit", "/v1/limits", "/v1/governance",
-		"/v1/approvals", "/v1/me/passkeys", "/v1/me/whatsapp", "/v1/templates", "/v1/connectors", "/v1/permissions", "/v1/invitations"} {
+		"/v1/approvals", "/v1/me/passkeys", "/v1/templates", "/v1/connectors", "/v1/permissions", "/v1/invitations"} {
 		if st, body := inv.do("GET", path, nil); st != 403 || body["personal_only"] != true {
 			t.Errorf("GET %s: %d %v", path, st, body)
 		}

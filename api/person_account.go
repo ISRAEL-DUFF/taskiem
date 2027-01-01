@@ -402,6 +402,7 @@ func deletedEmail(person uuid.UUID) string {
 // file's comment) and answers how many businesses were told.
 func (s *Server) deletePerson(ctx context.Context, person uuid.UUID, how, ip string) (int, error) {
 	told := 0
+	leaving := s.leavingApps(ctx, person)
 	err := db.InPersonTx(ctx, s.Store.Pool, person, func(tx pgx.Tx) error {
 		var status string
 		if err := tx.QueryRow(ctx, `SELECT status FROM users WHERE id = $1 FOR UPDATE`, person).Scan(&status); err != nil {
@@ -414,6 +415,11 @@ func (s *Server) deletePerson(ctx context.Context, person uuid.UUID, how, ip str
 		told, err = s.deletePersonTx(ctx, tx, person, how, ip)
 		return err
 	})
+	if err == nil {
+		for _, tell := range leaving {
+			tell(ctx)
+		}
+	}
 	return told, err
 }
 
@@ -567,6 +573,9 @@ func (s *Server) deletePersonTx(ctx context.Context, tx pgx.Tx, person uuid.UUID
 			`DELETE FROM person_files WHERE person_id = $1`,
 			`DELETE FROM person_messages WHERE person_id = $1`,
 			`DELETE FROM person_conversations WHERE person_id = $1`,
+			// The business apps they added (person_apps.go): no company is
+			// asked anything for them again.
+			`SELECT taskiem_person_apps_forget($1)`,
 			// Their saved things (saved objects; their log goes with them).
 			`DELETE FROM saved_object_events WHERE person_id = $1`,
 			`DELETE FROM saved_objects WHERE person_id = $1`,

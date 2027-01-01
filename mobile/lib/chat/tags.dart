@@ -14,7 +14,10 @@ import 'words.dart';
 
 /// mentions.ts Suggestion: a thing or a business to tag.
 class TagSuggestion {
-  const TagSuggestion({required this.kind, required this.id, required this.name, this.sub, this.category, this.words, this.mention, this.badge, this.explore, this.savedKind, this.body, this.savedOwner, this.savedSensitive = false, this.fileName, this.fileType, this.parts, this.partOf, this.partLabel, this.amount, this.state});
+  const TagSuggestion({required this.kind, required this.id, required this.name, this.sub, this.category, this.words, this.mention, this.badge, this.explore, this.savedKind, this.body, this.savedOwner, this.savedSensitive = false, this.fileName, this.fileType, this.parts, this.partOf, this.partLabel, this.amount, this.state, this.colour});
+
+  /// A business app's: the colour of its mark (biz_apps.dart).
+  final String? colour;
 
   /// A record's figure and its state, at the row's end ("₦1,000", "Sent").
   final String? amount;

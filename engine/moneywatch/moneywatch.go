@@ -40,6 +40,9 @@ const (
 	// RecordsDiffer: a day of Taskiem's records does not agree with
 	// iswallet's or Paystack's, looked at twice.
 	RecordsDiffer = "records_differ"
+	// AppUntold: a person paid in a company's app, and the company did not
+	// answer for a day that it has the payment.
+	AppUntold = "app_untold"
 )
 
 // Kinds are the kinds, each with what it is in words, one and many.
@@ -48,6 +51,7 @@ var Kinds = []struct{ Kind, One, Many string }{
 	{NoOwner, "money came in for a wallet with no owner", "payments came in for wallets with no owner"},
 	{ClosedWallet, "a closed account may still hold money", "closed accounts may still hold money"},
 	{RecordsDiffer, "a day of records does not agree with the payment company's", "days of records do not agree with the payment company's"},
+	{AppUntold, "a payment in an app its company never answered about", "payments in apps their companies never answered about"},
 }
 
 // Alarm is one thing for a person to deal with.
