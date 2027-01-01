@@ -393,10 +393,10 @@ class _DiscoverAppPageState extends State<DiscoverAppPage> {
       onRefresh: _load,
       menu: [
         if (a != null && a.added) ('Your settings for $n', () async {
-          await tkPush<void>(context, AppPage(auth: widget.auth, handle: a.handle, name: a.name, colour: a.colour));
+          await tkPush<void>(context, AppPage(auth: widget.auth.you, handle: a.handle, name: a.name, colour: a.colour));
           unawaited(_load());
         }),
-        if (a != null) ('Report this app', () => unawaited(reportApp(context, widget.auth, a.handle, a.name))),
+        if (a != null) ('Report this app', () => unawaited(reportApp(context, widget.auth.you, a.handle, a.name))),
       ],
       action: a == null ? null : TkHeadButton(icon: 'b-share', label: 'Share $n', onTap: () => _share(a)),
       foot: a == null
@@ -412,7 +412,7 @@ class _DiscoverAppPageState extends State<DiscoverAppPage> {
         if (a != null) ...[
           _top(context, a, got!.line),
           if (stands.isNotEmpty) TkQuiet(stands),
-          if (got.examples.isNotEmpty) TkWide(child: _Examples(auth: widget.auth, app: a, answers: got.examples)),
+          if (got.examples.isNotEmpty) TkWide(child: _Examples(auth: widget.auth.you, app: a, answers: got.examples)),
           TkSection(
             title: 'What you can ask',
             children: [for (final c in a.commands) TkListRow(title: c.title, titleLines: 2, sub: c.about, subLines: 3, icon: 'b-chat', chevron: false)],

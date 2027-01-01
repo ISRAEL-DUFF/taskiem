@@ -132,7 +132,7 @@ func (s *Server) noticeRepeat(ctx context.Context, g *agreementRow, d *repeatRow
 		pay = day
 	}
 	var has *int64
-	if space, err := s.moneySpaceOf(ctx, *g.Person); err == nil && space != uuid.Nil {
+	if space, _, err := s.appSpaceOf(ctx, g.Tenant, *g.Person); err == nil && space != uuid.Nil {
 		if n, ok, err := s.walletHas(ctx, space); err == nil && ok {
 			has = &n
 		}
@@ -221,18 +221,23 @@ func repeatPaymentTx(ctx context.Context, tx pgx.Tx, a *personApp, g *agreementR
 // is in the wallet. Why says that it did not go.
 func (s *Server) sendRepeat(ctx context.Context, a *personApp, g *agreementRow, d *repeatRow) (why string, err error) {
 	person := *g.Person
-	space, err := s.moneySpaceOf(ctx, person)
+	space, inside, err := s.appSpaceOf(ctx, g.Tenant, person)
 	if err != nil {
 		return "", err
 	}
 	if space == uuid.Nil {
 		return repeatNoWallet, nil
 	}
-	p, err := s.chatAppPrincipal(ctx, person, "agreement")
+	var p *Principal
+	if inside {
+		p, err = s.agreementPayer(ctx, g)
+	} else {
+		p, err = s.chatAppPrincipal(ctx, person, "agreement")
+	}
 	if err != nil {
 		return "", err
 	}
-	if p.youHeld != "" {
+	if p == nil || p.youHeld != "" {
 		return repeatNoWallet, nil
 	}
 	switch has, known, err := s.walletHas(ctx, space); {
@@ -328,7 +333,7 @@ func (s *Server) repeatFailed(ctx context.Context, g *agreementRow, d *repeatRow
 	d.State, d.Why = "unpaid", &why
 	var has *int64
 	if why == repeatNoMoney {
-		if space, err := s.moneySpaceOf(ctx, *g.Person); err == nil && space != uuid.Nil {
+		if space, _, err := s.appSpaceOf(ctx, g.Tenant, *g.Person); err == nil && space != uuid.Nil {
 			if n, ok, err := s.walletHas(ctx, space); err == nil && ok {
 				has = &n
 			}
@@ -544,7 +549,7 @@ func (s *Server) repeatCard(ctx context.Context, g *agreementRow, d *repeatRow, 
 	if a == nil {
 		return nil // they removed it: nothing more is said of it
 	}
-	space, err := s.moneySpaceOf(ctx, *g.Person)
+	space, inside, err := s.appSpaceOf(ctx, g.Tenant, *g.Person)
 	if err != nil || space == uuid.Nil {
 		return err
 	}
@@ -557,7 +562,12 @@ func (s *Server) repeatCard(ctx context.Context, g *agreementRow, d *repeatRow, 
 	if err := s.fillAgreements(ctx, *g.Person, []*appCard{&card}); err != nil {
 		return err
 	}
-	m, err := s.keepAppCard(ctx, who, card)
+	var m TaskiemMessage
+	if inside {
+		m, err = s.cardToOwners(ctx, space, card)
+	} else {
+		m, err = s.keepAppCard(ctx, who, card)
+	}
 	if err == nil && !m.kept {
 		err = errors.New("the chat did not keep it")
 	}
@@ -580,6 +590,9 @@ func (s *Server) repeatCard(ctx context.Context, g *agreementRow, d *repeatRow, 
 		}
 	case "ended":
 		title, body = "Your payments to "+a.Doc.Name+" have ended", "Nothing more will be taken. Open Taskiem to read it."
+	}
+	if inside {
+		return s.noticeOwners(ctx, space, title, body, "app-repeat:"+g.ID.String())
 	}
 	s.background(ctx, "app repeat", func(ctx context.Context) {
 		s.tellYou(ctx, who.person, title, body, "/you/taskiem", "app-repeat:"+g.ID.String())

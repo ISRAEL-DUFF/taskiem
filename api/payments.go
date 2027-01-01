@@ -60,6 +60,12 @@ const (
 	// youPayShape is a person's money space's (on You): as payShape, with
 	// no bank after a wallet to wallet payment that failed (youNoBankAfter).
 	youPayShape = 4
+	// appPayShape is a business's that has paid what an app asked for: as
+	// payShape, and a payment that says so (no_bank) is not paid by bank
+	// after its wallet to wallet payment failed (shopNoBankAfter). Only
+	// those who pay an app get it: a new version may wait for a second
+	// person to approve it.
+	appPayShape = 5
 )
 
 // paymentPurposes are what a payment may be for, as the money log keeps it.
@@ -80,7 +86,7 @@ func (s *Server) paymentRoutes(r chi.Router) {
 	r.With(pay).Get("/payments/{id}/receipt/pdf", s.getPaymentReceiptPDF)
 	r.With(pay, s.tenantWide).Post("/payments/{id}/share", s.sharePaymentReceipt)
 	// Try again: a failed (or sent back) payment prepared again, to confirm.
-	r.With(pay, s.tenantWide).Post("/payments/{id}/again", s.payAgain)
+	r.With(pay, s.tenantWide).Post("/payments/{id}/again", s.youPaysAgain(s.payAgain))
 	r.With(pay, s.tenantWide).Post("/payments/name-check", s.payNameCheck) // owners only, checked inside
 	r.With(pay).Post("/payments/read", s.readPayment)
 	r.With(pay, s.tenantWide).Post("/payments", s.createPayment)
@@ -1276,9 +1282,10 @@ func confirmCheckTx(ctx context.Context, tx pgx.Tx, p *Principal, owner bool, id
 	if x.Personal && !owner {
 		return x, "", refusePay(http.StatusForbidden, "not_yours", "An owner's own payment is theirs to confirm.")
 	}
-	if !owner && x.SavedID == nil && x.RiderID == nil && x.Kind != "bill" {
+	if !owner && x.SavedID == nil && x.RiderID == nil && x.Kind != "bill" && x.Pays == nil {
 		// Staff pay the business's saved accounts (and its riders) only;
-		// they buy bills for the business (its own, never personal).
+		// they buy bills for the business (its own, never personal), and pay
+		// what its apps ask for, to the company's wallet and nowhere else.
 		return x, "", refusePay(http.StatusForbidden, "saved_only", "Staff pay the business's saved accounts: an owner confirms this one.")
 	}
 	if x.Status != "prepared" {
@@ -1334,10 +1341,11 @@ func confirmCheckTx(ctx context.Context, tx pgx.Tx, p *Principal, owner bool, id
 		if err := youPayFitsTx(ctx, tx, p.TenantID, x); err != nil {
 			return x, "", err
 		}
-		// And the most they let one app be paid in a day.
-		if err := youAppFitsTx(ctx, tx, x); err != nil {
-			return x, "", err
-		}
+	}
+	// And the most they let one app be paid in a day; a business's too,
+	// whoever of it pays.
+	if err := youAppFitsTx(ctx, tx, x); err != nil {
+		return x, "", err
 	}
 	need := strings.Join(needs, ",")
 	if claim {
@@ -1419,7 +1427,7 @@ func (s *Server) sendPayment(r *http.Request, x payment, needs string, p *Princi
 	var number string
 	err = s.tx(r, func(tx pgx.Tx) error {
 		var err error
-		if wf, err = s.payWorkflowTx(r, tx, *rl); err != nil {
+		if wf, err = s.payWorkflowTx(r, tx, *rl, x.Pays != nil && !p.you); err != nil {
 			return err
 		}
 		version, err = deployedVersion(ctx, tx, wf, "prod")
@@ -1451,7 +1459,7 @@ func (s *Server) sendPayment(r *http.Request, x payment, needs string, p *Princi
 	ref, _, err := s.Store.StartRun(ctx, runtime.StartRequest{TenantID: p.TenantID, WorkflowID: wf, Version: version, Environment: "prod",
 		Trigger: map[string]any{"type": "manual", "body": map[string]any{"payment_id": x.ID.String(), "payee": x.Payee, "bank_code": x.bankCode,
 			"account_number": number, "amount_kobo": x.AmountKobo, "narration": narration, "purpose": x.Purpose, "needs_ok": needs != "",
-			"needs": needs, "account": x.Account, "account_name": deref(x.AccountName), "route": x.Route, "wallet_id": deref(x.toWallet)}},
+			"needs": needs, "account": x.Account, "account_name": deref(x.AccountName), "route": x.Route, "wallet_id": deref(x.toWallet), "no_bank": x.Pays != nil && !p.you}},
 		StartedBy: p.Actor(), TriggerID: "payments/pay", Pays: true, DedupKey: "payment:" + x.ID.String()})
 	if err != nil {
 		return uuid.Nil, payHeld(err)
@@ -1493,10 +1501,34 @@ func youNoBankAfter(step map[string]any) {
 	}}}
 }
 
+// shopNoBankAfter keeps what an app asked a business to pay from being paid
+// by bank when its wallet to wallet payment failed: money that came into
+// the company's wallet by bank is not known to be for that payment, so the
+// company would never be told. It ends failed, to try again. Every other
+// payment goes on to the bank as before.
+func shopNoBankAfter(step map[string]any) {
+	rescue, _ := step["on_error"].(map[string]any)
+	steps, _ := rescue["steps"].([]any)
+	const app = "trigger.body.?no_bank.orValue(false)"
+	for _, st := range steps {
+		m, _ := st.(map[string]any)
+		when := "=!" + app
+		if was, ok := m["when"].(string); ok {
+			when += " && (" + strings.TrimPrefix(was, "=") + ")"
+		}
+		m["when"] = when
+	}
+	stop := map[string]any{}
+	youNoBankAfter(stop)
+	last, _ := stop["on_error"].(map[string]any)["steps"].([]any)
+	last[0].(map[string]any)["when"] = "=" + app
+	rescue["steps"] = append(steps, last...)
+}
+
 // payWorkflowTx is the business's pay-person workflow on rl, made (or a
 // new version for another account) with its approval under the
 // taskiem_payments policy.
-func (s *Server) payWorkflowTx(r *http.Request, tx pgx.Tx, rl invoicing.Rail) (uuid.UUID, error) {
+func (s *Server) payWorkflowTx(r *http.Request, tx pgx.Tx, rl invoicing.Rail, app bool) (uuid.UUID, error) {
 	ctx := r.Context()
 	p := principalFrom(ctx)
 	var have *uuid.UUID
@@ -1516,6 +1548,8 @@ func (s *Server) payWorkflowTx(r *http.Request, tx pgx.Tx, rl invoicing.Rail) (u
 	wantShape := payShape
 	if p.you {
 		wantShape = youPayShape
+	} else if app || shape == appPayShape {
+		wantShape = appPayShape
 	}
 	if have != nil && conn == want && funding == wallet && shape == wantShape {
 		return *have, nil
@@ -1548,6 +1582,9 @@ func (s *Server) payWorkflowTx(r *http.Request, tx pgx.Tx, rl invoicing.Rail) (u
 		}
 		if p.you && m["id"] == "pay_wallet" {
 			youNoBankAfter(m)
+		}
+		if wantShape == appPayShape && m["id"] == "pay_wallet" {
+			shopNoBankAfter(m)
 		}
 		kept = append(kept, st)
 	}
@@ -1863,6 +1900,9 @@ func (o *payOps) Prepare(ctx context.Context, tenant, run uuid.UUID, in payconn.
 // policy was changed.
 func (o *payOps) Check(ctx context.Context, tenant, run, id uuid.UUID, in payconn.CheckIn) (map[string]any, error) {
 	refused := func(why string) error { return fmt.Errorf("%w: %s", payconn.ErrRefused, why) }
+	if err := o.s.appPayLate(ctx, tenant, id); err != nil {
+		return nil, err
+	}
 	var out map[string]any
 	err := db.InTenantTx(ctx, o.s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
 		x, err := scanPayment(tx.QueryRow(ctx, `SELECT `+paymentCols+` FROM payments WHERE id = $1 AND run_id = $2 FOR UPDATE`, id, run))

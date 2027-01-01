@@ -62609,6 +62609,1386 @@ paths:
                 $ref: '#/components/schemas/AppListing'
         default:
           $ref: '#/components/responses/Error'
+  /v1/business/apps:
+    get:
+      operationId: listMyAppsInBusiness
+      tags:
+      - Account
+      summary: 'Your apps'
+      description: 'The companies'' apps this person added to their own Taskiem chat, the last used first. In a business: its own Taskiem chat and its own customer account with the company.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      responses:
+        '200':
+          description: 'The apps'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  apps:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/PersonApp'
+                additionalProperties: false
+                required:
+                - apps
+        default:
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: addMyAppInBusiness
+      tags:
+      - Account
+      summary: 'Add an app'
+      description: '`sees` is what the person agreed the company sees, of what the app asks for. Its home card comes back, kept in the chat. In a business: its own Taskiem chat and its own customer account with the company. An owner only.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                handle:
+                  type: string
+                sees:
+                  type: array
+                  items:
+                    type: string
+                reminders:
+                  type: boolean
+                people:
+                  type: array
+                  description: 'Who of the business uses it, beside its owners.'
+                  items:
+                    $ref: '#/components/schemas/AppPersonChosen'
+              additionalProperties: false
+              required:
+              - handle
+              - sees
+      responses:
+        '200':
+          description: 'The messages'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskiemChat'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/business/apps/find:
+    get:
+      operationId: findAppInBusiness
+      tags:
+      - Account
+      summary: 'Find an app'
+      description: 'By its whole word only; never look-alikes, never a list. In a business: its own Taskiem chat and its own customer account with the company.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      parameters:
+      - name: handle
+        in: query
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 'The app'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  app:
+                    $ref: '#/components/schemas/PersonApp'
+                additionalProperties: false
+                required:
+                - app
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/business/apps/{handle}:
+    get:
+      operationId: getMyAppInBusiness
+      tags:
+      - Account
+      summary: 'One of your apps'
+      description: '409 when it is not added. In a business: its own Taskiem chat and its own customer account with the company.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      parameters:
+      - name: handle
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 'The app'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  app:
+                    $ref: '#/components/schemas/PersonApp'
+                additionalProperties: false
+                required:
+                - app
+        default:
+          $ref: '#/components/responses/Error'
+    patch:
+      operationId: patchMyAppInBusiness
+      tags:
+      - Account
+      summary: 'What an app may see, and its reminders'
+      description: 'In a business: its own Taskiem chat and its own customer account with the company. An owner only.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      parameters:
+      - name: handle
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                sees:
+                  type: array
+                  items:
+                    type: string
+                reminders:
+                  type: boolean
+                offers:
+                  type: boolean
+                day_limit_kobo:
+                  type: integer
+                  minimum: 0
+                  description: 'The most it may be paid in a day.'
+              additionalProperties: false
+      responses:
+        '200':
+          description: 'The app'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  app:
+                    $ref: '#/components/schemas/PersonApp'
+                additionalProperties: false
+                required:
+                - app
+        default:
+          $ref: '#/components/responses/Error'
+    delete:
+      operationId: removeMyAppInBusiness
+      tags:
+      - Account
+      summary: 'Remove an app'
+      description: 'Nothing more is sent to it. What the person has at the company stays the company''s. In a business: its own Taskiem chat and its own customer account with the company. An owner only.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      parameters:
+      - name: handle
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '204':
+          description: 'Removed'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/business/apps/{handle}/people:
+    get:
+      operationId: appPeople
+      tags:
+      - Account
+      summary: 'Who uses an app'
+      description: 'For an owner. Before the app is added too, to choose from.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      parameters:
+      - name: handle
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 'The people of the business'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AppPeople'
+        default:
+          $ref: '#/components/responses/Error'
+    put:
+      operationId: putAppPeople
+      tags:
+      - Account
+      summary: 'Choose who uses an app'
+      description: 'These people and nobody else, beside the owners, who always may. `pin` is whether they may use what needs the company''s own PIN.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      parameters:
+      - name: handle
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [people]
+              properties:
+                people:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/AppPersonChosen'
+      responses:
+        '200':
+          description: 'The people of the business'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AppPeople'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/business/apps/{handle}/ask-owner:
+    post:
+      operationId: askAppOwner
+      tags:
+      - Account
+      summary: 'Ask the owner for an app'
+      description: 'To let this person use it, or to add it.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      parameters:
+      - name: handle
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '204':
+          description: 'Asked'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/business/apps/{handle}/report:
+    post:
+      operationId: reportMyAppInBusiness
+      tags:
+      - Account
+      summary: 'Report an app'
+      description: 'A report on an app, added or not, to Taskiem''s moderators, beside the reports on pages (GET /v1/ops/reports,
+        kind `app`). Three a day from one person for one app, twelve reports in two hours (429).'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      parameters:
+      - name: handle
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason:
+                  type: string
+                  enum: [scam, impersonation, prohibited, offensive, other]
+                note:
+                  type: string
+                  maxLength: 500
+      responses:
+        '202':
+          description: 'Taken'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [reported, words]
+                properties:
+                  reported:
+                    type: boolean
+                  words:
+                    type: string
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/business/apps/{handle}/home:
+    get:
+      operationId: homeOfMyAppInBusiness
+      tags:
+      - Account
+      summary: 'An app''s home card'
+      description: 'Read from the company now; not kept in the chat. In a business: its own Taskiem chat and its own customer account with the company.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      parameters:
+      - name: handle
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 'The card'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  card:
+                    $ref: '#/components/schemas/AppCard'
+                additionalProperties: false
+                required:
+                - card
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/business/apps/{handle}/open:
+    post:
+      operationId: openAppInBusiness
+      tags:
+      - Account
+      summary: 'Show what an app does'
+      description: 'Puts what the app does in the Taskiem chat of whoever asks, to choose from: for an app whose word opens a tool or page of the business.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      parameters:
+      - name: handle
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 'The card'
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [messages]
+                properties:
+                  messages:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/TaskiemMessage'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/business/apps/{handle}/sent:
+    get:
+      operationId: sentToMyAppInBusiness
+      tags:
+      - Account
+      summary: 'What was sent to an app'
+      description: 'Who the company is told is asking, and the last 50 things asked, with what was filled in while it is kept (7 days). In a business: its own Taskiem chat and its own customer account with the company.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      parameters:
+      - name: handle
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 'What was sent'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  customer:
+                    type: object
+                    additionalProperties: true
+                  sent:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id:
+                          type: string
+                          format: uuid
+                        command:
+                          type: string
+                        title:
+                          type: string
+                        state:
+                          type: string
+                        trouble:
+                          type: string
+                          description: 'Of `trouble`: `down`, `slow`, `refused`, `nonsense` or `unfinished`.'
+                        at:
+                          type: string
+                          format: date-time
+                        by:
+                          type: string
+                          description: 'Of a business: who of it asked.'
+                        amount_kobo:
+                          type: integer
+                          description: 'What was paid for it.'
+                        approved_by:
+                          type: string
+                          description: 'The owner who approved that payment, when it needed one.'
+                        values:
+                          type: array
+                          items:
+                            $ref: '#/components/schemas/AppPair'
+                      additionalProperties: false
+                      required:
+                      - id
+                      - command
+                      - title
+                      - state
+                      - at
+                additionalProperties: false
+                required:
+                - customer
+                - sent
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/business/apps/{handle}/link:
+    post:
+      operationId: linkMyAppInBusiness
+      tags:
+      - Account
+      summary: 'Bring the account you have with a company'
+      description: 'The company''s system finds the account and sends a code of its own; the answer is a card of view `code`. `request` is the one it did not know the person for (a card of view `link`), asked again once the account is here. Four codes, then one every ten minutes (429). In a business: its own Taskiem chat and its own customer account with the company.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      parameters:
+      - name: handle
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                request:
+                  type: string
+                  format: uuid
+                  description: 'The request it did not know them for'
+      responses:
+        '200':
+          description: 'The messages'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskiemChat'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/business/apps/{handle}/commands/{command}:
+    post:
+      operationId: askMyAppInBusiness
+      tags:
+      - Account
+      summary: 'Ask an app'
+      description: 'The answer as a card kept in the Taskiem chat: at once when the command only reads, else what will happen, to say yes to; its form when something is missing. In a business: its own Taskiem chat and its own customer account with the company.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      parameters:
+      - name: handle
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: command
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                input:
+                  type: object
+                  additionalProperties: true
+                labels:
+                  type: object
+                  additionalProperties:
+                    type: string
+                  description: 'By field, the words of what was chosen from the company''s own list, for the person to read again.'
+                form:
+                  type: boolean
+                  description: 'It was filled in on a form still open: what does not fit is said with 422, not as another card.'
+              additionalProperties: false
+      responses:
+        '200':
+          description: 'The messages'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskiemChat'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/business/apps/{handle}/commands/{command}/choices/{field}:
+    post:
+      operationId: appFieldChoicesInBusiness
+      tags:
+      - Account
+      summary: 'What a field of an app''s form may be chosen from'
+      description: 'Asked of the company''s own system, with what is filled in so far (input). 503 when it does not answer: try again. In a business: its own Taskiem chat and its own customer account with the company.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      parameters:
+      - name: handle
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: command
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: field
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                input:
+                  type: object
+                  additionalProperties: true
+              additionalProperties: false
+      responses:
+        '200':
+          description: 'The choices; when there are none, empty says so'
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [choices]
+                properties:
+                  choices:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [value, label]
+                      properties:
+                        value:
+                          type: string
+                        label:
+                          type: string
+                        sub:
+                          type: string
+                        note:
+                          type: string
+                  empty:
+                    type: string
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/business/app-requests/{id}/confirm:
+    post:
+      operationId: confirmAppRequestInBusiness
+      tags:
+      - Account
+      summary: 'Yes to an app'
+      description: 'Done once, however often it is sent; for a request nobody knows the end of (`unknown`), asks about that same request again. In a business: its own Taskiem chat and its own customer account with the company.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '200':
+          description: 'The messages'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskiemChat'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/business/app-requests/{id}/open:
+    post:
+      operationId: openMyAppRequestInBusiness
+      tags:
+      - Tools
+      summary: 'Open the longer answer'
+      description: 'For an answer whose card says open: the same command asked again for its longer answer, up to ten sections. It is not kept in the chat; what went wrong is a card too. In a business: its own Taskiem chat and its own customer account with the company.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: 'The card'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  card:
+                    type: object
+                    description: 'A card as one kept in the chat is (view full: its longer answer under full)'
+                    additionalProperties: true
+                additionalProperties: false
+                required:
+                - card
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/business/app-requests/{id}/cancel:
+    post:
+      operationId: cancelAppRequestInBusiness
+      tags:
+      - Account
+      summary: 'No to an app'
+      description: 'To its "yes?", its question, or a payment it asked for (Not now: the company is told; 409 while the payment is on its way). In a business: its own Taskiem chat and its own customer account with the company.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '204':
+          description: 'Let go'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/business/app-requests/{id}/answer:
+    post:
+      operationId: answerAppRequestInBusiness
+      tags:
+      - Account
+      summary: 'Answer what an app asked'
+      description: 'A card of view `ask`: one more thing the company''s system needs, one of its choices or something typed. The same command goes to it again, as its next turn. In a business: its own Taskiem chat and its own customer account with the company.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [value]
+              properties:
+                value:
+                  description: 'One of the choices'' values, or what was typed'
+      responses:
+        '200':
+          description: 'The messages'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskiemChat'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/business/app-requests/{id}/pin:
+    post:
+      operationId: pinAppRequestInBusiness
+      tags:
+      - Account
+      summary: 'The company''s own PIN, locked'
+      description: 'A card of view `pin`: the person''s PIN with that company, never their Taskiem PIN. The phone locks it with the company''s key for this one turn (JWE, ECDH-ES with A256GCM, `apv` the `request` on the card, `kid` its `key_id`). Taskiem cannot open it, passes it on and keeps it nowhere. One not locked for this turn is refused (422). In a business: its own Taskiem chat and its own customer account with the company.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [pin]
+              properties:
+                pin:
+                  type: string
+                  description: 'The JWE, in its compact form'
+      responses:
+        '200':
+          description: 'The messages'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskiemChat'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/business/app-requests/{id}/code:
+    post:
+      operationId: codeAppRequestInBusiness
+      tags:
+      - Account
+      summary: 'The code a company sent, to bring an account'
+      description: 'A card of view `code`: the code the company sent to where it reaches its customer. Passed on, kept nowhere. The right one brings the account, and what was first asked is asked again. In a business: its own Taskiem chat and its own customer account with the company.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [code]
+              properties:
+                code:
+                  type: string
+                  description: '4 to 8 digits'
+      responses:
+        '200':
+          description: 'The messages'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskiemChat'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/business/app-requests/{id}/say:
+    post:
+      operationId: sayAppRequestInBusiness
+      tags:
+      - Account
+      summary: 'Yes or no to what an app asked'
+      description: 'A card of view `told` whose kind is `ask`: the answer goes to the company, once. When it did not answer, the card''s state is asking still, or unknown when the answer may have arrived: then only the same one can be sent again. In a business: its own Taskiem chat and its own customer account with the company.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: ['yes']
+              properties:
+                'yes':
+                  type: boolean
+      responses:
+        '200':
+          description: 'The messages'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskiemChat'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/business/app-payments/{id}/pay:
+    post:
+      operationId: prepareAppPaymentInside
+      tags:
+      - Account
+      summary: 'Make ready what an app asked the business to pay'
+      description: 'From the business''s Taskiem wallet only. Confirmed as any payment of the business: POST /v1/payments/{id}/confirm; over the person''s limit, or the first to this company, an owner approves it first.'
+      x-taskiem-permission: money.pay
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '201':
+          description: 'The payment, ready'
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [payment]
+                properties:
+                  payment:
+                    $ref: '#/components/schemas/Payment'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/business/app-payments/{id}/ask-owner:
+    post:
+      operationId: askOwnerToPayApp
+      tags:
+      - Account
+      summary: 'Ask the owner to pay an app'
+      description: 'For one who may not pay: the owners get a card of it in their own Taskiem chat.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '204':
+          description: 'Asked'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/business/app-agreements:
+    get:
+      operationId: myAppAgreementsInBusiness
+      tags:
+      - Account
+      summary: 'Your repeated payments'
+      description: 'What the person agreed to pay an app again and again, those that still go first. In a business: its own Taskiem chat and its own customer account with the company.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      responses:
+        '200':
+          description: 'The repeated payments'
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [agreements]
+                properties:
+                  agreements:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AppAgreement'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/business/app-agreements/{id}:
+    get:
+      operationId: myAppAgreementInBusiness
+      tags:
+      - Account
+      summary: 'One repeated payment'
+      description: 'As it stands now, with each payment of it, the newest first. In a business: its own Taskiem chat and its own customer account with the company.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 'The repeated payment'
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [agreement]
+                properties:
+                  agreement:
+                    $ref: '#/components/schemas/AppAgreement'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/business/app-agreements/{id}/agree:
+    post:
+      operationId: agreeAppAgreementInBusiness
+      tags:
+      - Account
+      summary: 'Agree to a repeated payment'
+      description: 'The person''s yes, with their PIN, their fingerprint (…/fingerprint first) or a passkey asked for `money.pay` on `agreement:{id}`; with neither, 403 `step_up` says how. It starts today and its first payment goes now. The most one payment may be is held to the PIN''s limits. 409 when it is over, the app is not receiving payments, one payment is more than the person lets the app be paid in a day (`app_day_limit`), or the wallet has too little for the first (`short`). In a business: its own Taskiem chat and its own customer account with the company. An owner only.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                passkey:
+                  type: object
+                fingerprint:
+                  type: object
+                  additionalProperties: false
+                  required: [key_id, challenge, signature]
+                  properties:
+                    key_id:
+                      type: string
+                      format: uuid
+                    challenge:
+                      type: string
+                    signature:
+                      type: string
+                totp:
+                  type: string
+                pin:
+                  type: string
+                  description: 'The person''s Taskiem PIN, typed in the app''s own pad'
+                again:
+                  type: boolean
+                tell_payee:
+                  type: boolean
+                send_receipt:
+                  type: boolean
+      responses:
+        '200':
+          description: 'The repeated payment'
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [agreement]
+                properties:
+                  agreement:
+                    $ref: '#/components/schemas/AppAgreement'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/business/app-agreements/{id}/decline:
+    post:
+      operationId: declineAppAgreementInBusiness
+      tags:
+      - Account
+      summary: 'Do not agree to a repeated payment'
+      description: 'Nothing starts. In a business: its own Taskiem chat and its own customer account with the company.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 'The repeated payment'
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [agreement]
+                properties:
+                  agreement:
+                    $ref: '#/components/schemas/AppAgreement'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/business/app-agreements/{id}/stop:
+    post:
+      operationId: stopAppAgreementInBusiness
+      tags:
+      - Account
+      summary: 'Stop a repeated payment'
+      description: 'Nothing more is taken, and the company is told. One on its way already is not called back. In a business: its own Taskiem chat and its own customer account with the company. An owner only.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 'The repeated payment'
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [agreement]
+                properties:
+                  agreement:
+                    $ref: '#/components/schemas/AppAgreement'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/business/app-agreements/{id}/price:
+    post:
+      operationId: priceAppAgreementInBusiness
+      tags:
+      - Account
+      summary: 'Answer a new price'
+      description: '`amount_kobo` is the new price the person was shown (409 `changed` when it is another now). Agreeing takes their PIN, their fingerprint or a passkey asked for `money.pay` on `agreement:{id}:price:{amount_kobo}`. Not agreeing ends the payments the day before the new price starts. In a business: its own Taskiem chat and its own customer account with the company. An owner only.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [agree, amount_kobo]
+              properties:
+                passkey:
+                  type: object
+                fingerprint:
+                  type: object
+                  additionalProperties: false
+                  required: [key_id, challenge, signature]
+                  properties:
+                    key_id:
+                      type: string
+                      format: uuid
+                    challenge:
+                      type: string
+                    signature:
+                      type: string
+                totp:
+                  type: string
+                pin:
+                  type: string
+                  description: 'The person''s Taskiem PIN, typed in the app''s own pad'
+                again:
+                  type: boolean
+                tell_payee:
+                  type: boolean
+                send_receipt:
+                  type: boolean
+                agree:
+                  type: boolean
+                amount_kobo:
+                  type: integer
+      responses:
+        '200':
+          description: 'The repeated payment'
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [agreement]
+                properties:
+                  agreement:
+                    $ref: '#/components/schemas/AppAgreement'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/business/app-agreements/{id}/fingerprint:
+    post:
+      operationId: appAgreementFingerprintInBusiness
+      tags:
+      - Account
+      summary: 'A fingerprint challenge for one yes'
+      description: 'The words for that phone''s key to sign, to agree to the repeated payment or, with `price_kobo`, to its new price: good once, for two minutes, and for nothing else. 403 `fingerprint_limit` over what the fingerprint may confirm, `no_fingerprint` for a key that is not the person''s. In a business: its own Taskiem chat and its own customer account with the company. An owner only.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [key_id]
+              properties:
+                key_id:
+                  type: string
+                  format: uuid
+                price_kobo:
+                  type: integer
+                  format: int64
+      responses:
+        '200':
+          description: The words to sign
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [challenge, expires_in, limit_kobo]
+                properties:
+                  challenge:
+                    type: string
+                  expires_in:
+                    type: integer
+                  limit_kobo:
+                    type: integer
+                    format: int64
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/business/app-agreements/{id}/ask-owner:
+    post:
+      operationId: askOwnerToAgree
+      tags:
+      - Account
+      summary: 'Ask the owner to agree to a repeated payment'
+      description: 'The owners get a card of it in their own Taskiem chat.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '204':
+          description: 'Asked'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/business/app-agreement-payments/{id}/skip:
+    post:
+      operationId: skipAppAgreementPaymentInBusiness
+      tags:
+      - Account
+      summary: 'Skip one payment'
+      description: 'That one is not taken, and the company is told. In a business: its own Taskiem chat and its own customer account with the company. An owner only.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 'The repeated payment'
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [agreement]
+                properties:
+                  agreement:
+                    $ref: '#/components/schemas/AppAgreement'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/business/app-agreement-payments/{id}/unskip:
+    post:
+      operationId: unskipAppAgreementPaymentInBusiness
+      tags:
+      - Account
+      summary: 'Put a skipped payment back'
+      description: 'Until the hour it was to be paid. In a business: its own Taskiem chat and its own customer account with the company. An owner only.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 'The repeated payment'
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [agreement]
+                properties:
+                  agreement:
+                    $ref: '#/components/schemas/AppAgreement'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/business/app-buttons/{token}:
+    post:
+      operationId: pressAppButtonInBusiness
+      tags:
+      - Account
+      summary: 'Press a button of an app''s answer'
+      description: '`token` is the button''s; what the company put on it is read here. 404 once the answer is gone (7 days), or for another person''s. In a business: its own Taskiem chat and its own customer account with the company.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      parameters:
+      - name: token
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '200':
+          description: 'The messages'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskiemChat'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/business/app-photos/{token}:
+    get:
+      operationId: getMyAppPhotoInBusiness
+      tags:
+      - Tools
+      summary: 'A photo of an app’s answer'
+      description: 'Fetched from the company’s website by Taskiem, checked and made anew. The token is the one on the card’s photo. 404 once the answer is let go (7 days) or the photo cannot be shown. In a business: its own Taskiem chat and its own customer account with the company.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      parameters:
+      - name: token
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 'The photo'
+          content:
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+            image/png:
+              schema:
+                type: string
+                format: binary
+        default:
+          $ref: '#/components/responses/Error'
   /v1/me/apps:
     get:
       operationId: listMyApps
@@ -62941,6 +64321,15 @@ paths:
                         at:
                           type: string
                           format: date-time
+                        by:
+                          type: string
+                          description: 'Of a business: who of it asked.'
+                        amount_kobo:
+                          type: integer
+                          description: 'What was paid for it.'
+                        approved_by:
+                          type: string
+                          description: 'The owner who approved that payment, when it needed one.'
                         values:
                           type: array
                           items:
@@ -67015,6 +68404,12 @@ components:
         colour:
           type: string
           description: 'Its mark''s, while the person still has the app'
+        shop:
+          type: boolean
+          description: 'It is a business''s.'
+        may_agree:
+          type: boolean
+          description: 'Of a business''s: who reads it is an owner, who alone agrees, stops and skips.'
         for:
           type: string
         to:
@@ -67299,6 +68694,96 @@ components:
         created_at:
           type: string
           format: date-time
+    AppCardPay:
+      description: 'Of view pay: what the company asks to be paid. `state` of the card is asked, paying, approval (a business''s: an owner''s OK is waited for), telling, checking, paid, declined, expired or cancelled.'
+      type: object
+      additionalProperties: false
+      required: [id, amount_kobo, for, to, until]
+      properties:
+        id:
+          type: string
+          format: uuid
+        amount_kobo:
+          type: integer
+        for:
+          type: string
+        to:
+          type: string
+        until:
+          type: string
+          format: date-time
+        from_wallet:
+          type: boolean
+        paid_at:
+          type: string
+          format: date-time
+        how:
+          type: string
+          enum: [wallet, transfer]
+        payment:
+          type: string
+          format: uuid
+        late:
+          type: boolean
+        back_kobo:
+          type: integer
+        shop:
+          type: boolean
+          description: 'It is a business''s, paid from its Taskiem wallet: POST /v1/business/app-payments/{id}/pay, or ask-owner without `may_pay`.'
+        may_pay:
+          type: boolean
+        asked_by:
+          type: string
+        paid_by:
+          type: string
+        waits_for:
+          type: array
+          description: 'The owners whose OK it waits for.'
+          items:
+            type: string
+        approved_by:
+          type: string
+    AppPersonChosen:
+      type: object
+      additionalProperties: false
+      required: [id]
+      properties:
+        id:
+          type: string
+          format: uuid
+        pin:
+          type: boolean
+          description: 'They may use what needs the company''s own PIN too.'
+    AppPeople:
+      description: 'Who of a business may use an app added to it.'
+      type: object
+      additionalProperties: false
+      required: [people, asks_pin]
+      properties:
+        asks_pin:
+          type: boolean
+          description: 'Some of it needs the company''s own PIN.'
+        people:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, name, role, owner, uses, pin]
+            properties:
+              id:
+                type: string
+                format: uuid
+              name:
+                type: string
+              role:
+                type: string
+              owner:
+                type: boolean
+                description: 'An owner always may.'
+              uses:
+                type: boolean
+              pin:
+                type: boolean
     PersonApp:
       type: object
       properties:
@@ -67380,6 +68865,28 @@ components:
         last_used_at:
           type: string
           format: date-time
+        for:
+          type: array
+          description: 'Who may add it: people, businesses or both.'
+          items:
+            type: string
+            enum: [people, businesses]
+        barred:
+          type: boolean
+          description: 'Of a business''s: who asks may not use it, until an owner chooses them.'
+        own_word:
+          type: boolean
+          description: 'The business has a tool or page of its own by this name, which /name opens. The app is opened with POST /v1/business/apps/{handle}/open.'
+        known_as:
+          type: object
+          description: 'What the company is told the business is, before it is added.'
+          additionalProperties: false
+          required: [name]
+          properties:
+            name:
+              type: string
+            phone:
+              type: string
         waits:
           type: integer
           description: 'How many of its requests wait for this person: a yes, a question, a PIN, a payment. In the list of their apps only.'
@@ -67437,7 +68944,7 @@ components:
           type: integer
         view:
           type: string
-          description: 'answer, sorry, form, confirm, waiting, unknown, trouble, pick, add, remove, help, ask, pin, link, code, told, agree or repeat; more may come, for which `words` says the same.'
+          description: 'answer, sorry, form, confirm, waiting, unknown, trouble, pick, add, remove, help, ask, pin, link, code, told, agree, repeat or not_yours (of an app not for this side, or that an owner has not let this person use: `trouble` is staff, owner, pin, people or businesses); more may come, for which `words` says the same.'
         handle:
           type: string
         name:
@@ -67607,6 +69114,8 @@ components:
               type: boolean
             tries_left:
               type: integer
+        pay:
+          $ref: '#/components/schemas/AppCardPay'
         agree:
           $ref: '#/components/schemas/AppAgreement'
         repeat:

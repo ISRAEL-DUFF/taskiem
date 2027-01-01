@@ -241,6 +241,9 @@ AppRoute routeOf(String path) {
   }
   final whole = _wholePages[p];
   if (whole != null) return (tab: whole, screen: RouteScreen.page, id: p);
+  // Someone asks the owner to use another company's app the business added
+  // (business-apps §14.6): that app's page.
+  if (RegExp(r'^/apps(/repeated-payments)?(/[A-Za-z0-9-]{1,40})?$').hasMatch(p)) return (tab: tabChats, screen: RouteScreen.page, id: p);
   // Money (its figures, invoices and bills) is pushed over the Wallet tab.
   if (p.startsWith('/bills') || p.startsWith('/invoices') || p.startsWith('/money')) return (tab: tabWallet, screen: RouteScreen.money, id: '');
   return (tab: tabToday, screen: RouteScreen.none, id: '');

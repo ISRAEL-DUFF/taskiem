@@ -340,7 +340,7 @@ fieldset.tk-form-body { border: 0; margin: 0; min-width: 0; }
 .tk-photo-add { width: 72px; height: 72px; padding: 0; border-radius: 14px; border: 1.5px dashed var(--border-strong); background: none; box-shadow: none; font-size: 26px; color: var(--muted); }
 
 /* The switch of the designs: a pill with a sliding knob. */
-.tk-switch { flex: none; position: relative; width: 52px; height: 32px; padding: 0; border: 0; border-radius: 999px; background: var(--border-strong); box-shadow: none; transition: background-color var(--t-quick); }
+.tk-switch { flex: none; position: relative; width: 52px; height: 32px; min-height: 32px; max-height: 32px; padding: 0; border: 0; border-radius: 999px; background: var(--border-strong); box-shadow: none; transition: background-color var(--t-quick); }
 .tk-switch[aria-checked="true"] { background: var(--brand); }
 :root[data-theme="dark"] .tk-switch[aria-checked="true"] { background: var(--brand-dark); }
 .tk-switch span { position: absolute; top: 3px; left: 3px; width: 26px; height: 26px; border-radius: 50%; background: #ffffff; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25); transition: left 0.25s var(--spring); }
@@ -1472,7 +1472,12 @@ body:has(.tg-page) { background: var(--panel); }
 .tg-said { display: grid; gap: 10px; padding-top: 18vh; text-align: center; }
 .tg-said h1 { margin: 0; font-size: 22px; }
 .tg-said p { margin: 0; color: var(--muted); line-height: 1.45; }
-.ba-sheet { display: grid; gap: 16px; padding: 4px 16px 16px; }
+/* What is long scrolls, and the button under it stays in reach. */
+.ba-sheet { display: grid; gap: 16px; min-height: 0; padding: 4px 16px 16px; overflow-y: auto; }
+.ba-who { margin: 0; padding: 0; border: 0; }
+.ba-who-one { border-bottom: 1px solid var(--border); }
+.ba-who-one label { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 52px; margin: 0; padding: 8px 0; font-weight: 400; cursor: pointer; }
+.ba-who-one .ba-who-pin { min-height: 44px; padding: 0 0 8px 16px; }
 .ba-sheet > .link { justify-self: center; min-height: 44px; border: 0; box-shadow: none; }
 .ba-about > li { display: flex; align-items: center; gap: 14px; padding: 12px 0; }
 .ba-about > li + li { border-top: 1px solid var(--border); }
@@ -1530,6 +1535,14 @@ body:has(.tg-page) { background: var(--panel); }
 .am-field textarea { grid-column: 1 / -1; }
 .am-field .link { justify-self: end; min-height: 40px; }
 .am-part { margin-top: 32px; max-width: 560px; }
+.am-for { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 48px; margin: 0; padding: 12px 0; border-bottom: 1px solid var(--border); font-weight: 400; }
+.am-for b { display: block; font-size: 15.5px; font-weight: 600; }
+.am-changes h2 { margin: 8px 0 4px; font-size: 18px; }
+.am-changes dl { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 4fr); margin: 0; }
+.am-changes dt, .am-changes dd { margin: 0; padding: 12px 12px 12px 0; border-bottom: 1px solid var(--border); line-height: 1.45; }
+.am-changes dt { font-weight: 600; }
+.am-changes dd { color: var(--muted); }
+.am-changes .am-note { margin-top: 16px; }
 .am-key { margin: 0 0 14px; padding: 14px 16px; border-radius: 14px; background: color-mix(in srgb, var(--ok) 14%, var(--panel)); color: color-mix(in srgb, var(--ok) 70%, var(--text)); }
 .am-key p { margin: 0 0 10px; }
 .am-key code { min-width: 0; overflow-wrap: anywhere; }

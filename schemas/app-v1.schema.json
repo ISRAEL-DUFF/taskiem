@@ -13,6 +13,7 @@
     "about": { "type": "string", "minLength": 1, "maxLength": 120, "pattern": "\\S" },
     "colour": { "enum": ["green", "teal", "blue", "purple", "pink", "red", "orange", "brown", "grey"] },
     "sees": { "description": "What the app asks to see of a person. Each agrees before anything is sent.", "type": "array", "uniqueItems": true, "items": { "enum": ["name", "phone", "email", "wallet_account"] } },
+    "for": { "description": "Who may add it. Left out: people only.", "type": "array", "minItems": 1, "uniqueItems": true, "items": { "enum": ["people", "businesses"] } },
     "connection": {
       "description": "Where the company's own system answers. Left out when every command is answered by a workflow.",
       "type": "object",

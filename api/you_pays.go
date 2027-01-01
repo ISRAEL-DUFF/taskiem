@@ -1,6 +1,7 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -666,13 +667,34 @@ func youPaysBusyTx(ctx context.Context, tx pgx.Tx, key string) (string, error) {
 	return deref(state), err
 }
 
+// youPaysPayer is whose the thing paid is: the person's, on You; what an
+// app inside a business asked the business to pay, the business's, with who
+// of it pays on the context (business_apps_inside.go). A business pays
+// nothing else here.
+func (s *Server) youPaysPayer(ctx context.Context, p *Principal, req youPaysReq) (context.Context, uuid.UUID, error) {
+	switch {
+	case p.you:
+		return ctx, p.UserID, nil
+	case req.App == nil || req.given() != 1:
+		return ctx, uuid.Nil, errPaysNotFound
+	case p.UserID == uuid.Nil && req.App.agreed:
+		return ctx, p.TenantID, nil // the round's (person_apps_repeat_round.go)
+	}
+	ctx, err := s.insideApps(ctx, p)
+	return ctx, p.TenantID, err
+}
+
 // youPaysPrepare prepares a payment from the person's wallet (p, as the
 // owner of their money space) of what req pays: exactly what is due,
 // refused when asked (amount, when given) is not that; where it goes as
 // youPaysResolve says, by bank when the other side's wallet cannot be paid
 // wallet to wallet from here.
 func (s *Server) youPaysPrepare(ctx context.Context, p *Principal, req youPaysReq, asked int64, from, where string) (payment, error) {
-	t, err := s.youPaysResolve(ctx, p.UserID, req, true, false)
+	ctx, payer, err := s.youPaysPayer(ctx, p, req)
+	if err != nil {
+		return payment{}, err
+	}
+	t, err := s.youPaysResolve(ctx, payer, req, true, false)
 	if err != nil {
 		return payment{}, err
 	}
@@ -704,7 +726,10 @@ func (s *Server) youPaysPrepare(ctx context.Context, p *Principal, req youPaysRe
 		if e := s.youPaysDrop(ctx, p.TenantID, x.ID, "Their Taskiem wallet cannot be paid from yours: paid by bank instead."); e != nil {
 			return payment{}, e
 		}
-		if t, err = s.youPaysResolve(ctx, p.UserID, req, true, true); err != nil {
+		if !p.you {
+			return payment{}, errShopWallet
+		}
+		if t, err = s.youPaysResolve(ctx, payer, req, true, true); err != nil {
 			return payment{}, err
 		}
 		pi.AccountNumber, pi.BankName = t.number, t.bank
@@ -713,13 +738,17 @@ func (s *Server) youPaysPrepare(ctx context.Context, p *Principal, req youPaysRe
 		// Their wallet's number could not be prepared (the bank did not
 		// name it, the bank failed): paid by bank as if they had none,
 		// where there is a way; else what their wallet's said.
-		bt, e := s.youPaysResolve(ctx, p.UserID, req, true, true)
-		if e != nil {
-			return payment{}, err
+		bt, e := s.youPaysResolve(ctx, payer, req, true, true)
+		if e != nil || !p.you {
+			return payment{}, err // a business pays an app wallet to wallet, or not at all
 		}
 		t = bt
 		pi.AccountNumber, pi.BankName = t.number, t.bank
 		x, err = s.preparePayment(ctx, p.TenantID, p.UserID, true, pi, p.Actor())
+	}
+	var no payRefused
+	if errors.As(err, &no) && no.code == "no_provider" && !p.you {
+		err = errShopWallet
 	}
 	if err != nil {
 		return payment{}, err
@@ -728,7 +757,7 @@ func (s *Server) youPaysPrepare(ctx context.Context, p *Principal, req youPaysRe
 	err = s.tenantTx(ctx, p.TenantID, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, `INSERT INTO you_pays (payment_id, tenant_id, person_id, kind, target, business_id, reference, chat_id, group_id, friend_id, to_wallet, title, amount_kobo, to_own_bank, day_limit_kobo)
 			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)`,
-			x.ID, p.TenantID, p.UserID, t.kind, t.key, t.business, t.reference, t.chat, t.group, t.friend, x.Route == "wallet", t.title, t.amount,
+			x.ID, p.TenantID, cmp.Or(p.UserID, payer), t.kind, t.key, t.business, t.reference, t.chat, t.group, t.friend, x.Route == "wallet", t.title, t.amount,
 			t.ownBank && x.Route != "wallet", nullZero(t.dayLimit, t.kind == "app")); err != nil {
 			return err
 		}
@@ -868,7 +897,11 @@ func (s *Server) youPaysFresh(r *http.Request, id uuid.UUID) error {
 	}); err != nil || y == nil || x.Status != "prepared" {
 		return err
 	}
-	t, err := s.youPaysResolve(ctx, p.UserID, y.req(), false, !y.toWallet)
+	ctx, payer, err := s.youPaysPayer(ctx, p, y.req())
+	if err != nil {
+		return err
+	}
+	t, err := s.youPaysResolve(ctx, payer, y.req(), false, !y.toWallet)
 	var pr payRefused
 	switch {
 	case errors.As(err, &pr) && pr.code == "not_found":
@@ -1045,6 +1078,11 @@ func (s *Server) youPaysAgain(h http.HandlerFunc) http.HandlerFunc {
 		}
 		if y == nil {
 			h(w, r)
+			return
+		}
+		if !isOwnerOf(p) && x.PreparedBy != p.Actor() {
+			// A business's, of an app (business-apps.md §14.6).
+			s.payFail(w, r, refusePay(http.StatusForbidden, "not_yours", "Only who prepared this payment, or an owner, tries it again."))
 			return
 		}
 		if x.Status != "failed" && x.Status != "reversed" {

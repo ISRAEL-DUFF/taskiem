@@ -11,6 +11,8 @@ import {
   appTellLine,
   appInside,
   appPath,
+  appsAt,
+  appsPage,
   appSeesWords,
   appsNamed,
   appOld,
@@ -39,10 +41,11 @@ import { inTelegram } from "../lib/miniapp";
 import type { SuggestionGroup } from "../lib/mentions";
 import type { TaskiemMessage } from "../lib/taskiemchat";
 import { toast } from "../toast";
-import { pageLink } from "../lib/youMoney";
+import { pageLink, youMoneyOn } from "../lib/youMoney";
 import { ErrorBox, errorText, useAction } from "../ui";
 import { VoiceTextarea } from "../voiceType";
 import { AppFormSheet } from "./BizAppForm";
+import { AddShopAppSheet, NotYours, useAppOwner } from "./BizAppInside";
 import { AppPayCard } from "./BizAppPay";
 import { AddMoneySheet, AgreeSheet, AppAgreeCard, type AgreeAsk } from "./BizAppRepeat";
 import { AppAskSheet, AppCodeSheet, AppPinSheet, appCardOf, bringAccount, requestPath } from "./BizAppTurns";
@@ -98,7 +101,7 @@ export interface AppActs {
 /** A photo of an answer: fetched by Taskiem, and left out when it cannot be. */
 function AppPhoto({ p }: { p?: AppPhotoOf }) {
   const [gone, setGone] = useState(false);
-  const path = p?.token ? `/v1/me/app-photos/${encodeURIComponent(p.token)}` : "";
+  const path = p?.token ? appsAt("app-photos", p.token) : "";
   // Inside Telegram a picture's own request cannot say who asks.
   const [read, setRead] = useState("");
   useEffect(() => {
@@ -325,6 +328,7 @@ function AppCardOf({ card: c, onSaid, onChanged, onSheet, onLook }: { card: AppC
   // An account number was shown for its payment: the money may come.
   const [number, setNumber] = useState(false);
   const moving = c.view === "waiting" && c.state === "working";
+  const owner = useAppOwner();
   const pace = appPace(c, number);
   const box = useRef<HTMLElement>(null);
   useLookAgain(box, pace, !!onLook || (!pace && !(c.view === "pay" && c.state === "asked")), onChanged);
@@ -349,7 +353,7 @@ function AppCardOf({ card: c, onSaid, onChanged, onSheet, onLook }: { card: AppC
   const press = (b: AppButton) =>
     b.token && b.share
       ? onSheet({ k: "share", name: c.name, token: b.token })
-      : b.token && void run(() => post<{ messages: TaskiemMessage[] }>(`/v1/me/app-buttons/${encodeURIComponent(b.token ?? "")}`).then(said));
+      : b.token && void run(() => post<{ messages: TaskiemMessage[] }>(appsAt("app-buttons", b.token ?? "")).then(said));
   const yes = async () => {
     if (await run(() => post<{ messages: TaskiemMessage[] }>(requestPath(c, "confirm")).then(said))) setChose("yes");
     onChanged();
@@ -395,7 +399,7 @@ function AppCardOf({ card: c, onSaid, onChanged, onSheet, onLook }: { card: AppC
       return [];
     });
   const open = (label = "Open") => !inTelegram() && (
-    <Link className="tk-slip-act" to={`/you/apps/${encodeURIComponent(c.handle)}`}>
+    <Link className="tk-slip-act" to={appsPage(c.handle)}>
       {label}
       <span className="sr-only"> {c.name}</span>
     </Link>
@@ -516,7 +520,7 @@ function AppCardOf({ card: c, onSaid, onChanged, onSheet, onLook }: { card: AppC
             </div>
           )}
           <AppButtons all={(a.buttons ?? []).filter((b) => !b.token || !appOld(c))} onButton={press} busy={busy} />
-          {!inTelegram() && <p className="ba-sub ba-from">
+          {!inTelegram() && owner && <p className="ba-sub ba-from">
             <span role="status">{muted ? `${c.name} is muted` : `${c.name} sent you this`}</span>
             <SlipAct quiet disabled={busy} what={c.name} onClick={() => mute(!muted)} testid="app-mute">
               {muted ? "Undo" : "Mute"}
@@ -787,7 +791,7 @@ function AppCardOf({ card: c, onSaid, onChanged, onSheet, onLook }: { card: AppC
       return frame(
         <>
           <AppHead c={c} big line={c.app?.about} />
-          <p className="ba-sub">You have not added {c.name}. Look at what it sees first.</p>
+          <p className="ba-sub">{youMoneyOn() ? `You have not added ${c.name}.` : `${c.name} is not added to ${c.app?.known_as?.name || "your business"} yet.`} Look at what it sees first.</p>
           <div className="tk-slip-acts ba-one">
             <SlipAct disabled={busy} onClick={add}>
               Add {c.name}
@@ -795,11 +799,13 @@ function AppCardOf({ card: c, onSaid, onChanged, onSheet, onLook }: { card: AppC
           </div>
         </>,
       );
+    case "not_yours":
+      return frame(<NotYours c={c} />);
     case "remove":
       return frame(
         <>
           <AppHead c={c} big />
-          {removeAsk()}
+          {owner ? removeAsk() : <p className="ba-sub">Only an owner of the business can remove it.</p>}
         </>,
       );
     case "closing":
@@ -816,10 +822,12 @@ function AppCardOf({ card: c, onSaid, onChanged, onSheet, onLook }: { card: AppC
               <p className="ba-sub">
                 You can use it until then. What you have with {c.name} stays with {c.name}.
               </p>
-              <div className={`tk-slip-acts${h.phone || h.email ? "" : " ba-one"}`}>
-                <SlipAct quiet disabled={busy} what={`: ${c.name}`} onClick={() => setLeaving(true)}>
-                  Remove it
-                </SlipAct>
+              <div className={`tk-slip-acts${owner && (h.phone || h.email) ? "" : " ba-one"}`}>
+                {owner && (
+                  <SlipAct quiet disabled={busy} what={`: ${c.name}`} onClick={() => setLeaving(true)}>
+                    Remove it
+                  </SlipAct>
+                )}
                 {call(false, `Talk to ${c.name}`)}
               </div>
             </>
@@ -888,8 +896,9 @@ export function AppSheets({ sheet, onSheet, onSaid, onChanged }: { sheet: AppShe
     );
   if (sheet.k === "full") return <AppFullSheet card={sheet.card} onClose={close} onSheet={onSheet} onSaid={onSaid} />;
   if (sheet.k !== "add") return <AppFormSheet card={sheet.card} onClose={close} onSaid={onSaid} />;
+  const Add = youMoneyOn() ? AddAppSheet : AddShopAppSheet;
   return (
-    <AddAppSheet
+    <Add
       app={sheet.app}
       onClose={close}
       onReport={() => onSheet({ k: "report", app: sheet.app })}
@@ -911,7 +920,7 @@ function AppFullSheet({ card: c, onClose, onSheet, onSaid }: { card: AppCard; on
     if (b.token && b.share) return onSheet({ k: "share", name: c.name, token: b.token });
     if (b.token)
       void act.run(async () => {
-        const got = await post<{ messages: TaskiemMessage[] }>(`/v1/me/app-buttons/${encodeURIComponent(b.token ?? "")}`).then(said);
+        const got = await post<{ messages: TaskiemMessage[] }>(appsAt("app-buttons", b.token ?? "")).then(said);
         onSaid(got);
         const next = appCardOf(got);
         if (next?.view === "pin" || next?.view === "code") onSheet({ k: next.view, card: next });
@@ -974,7 +983,7 @@ export function AppAbout({ app: a, reminders, onReminders }: { app: PersonApp; r
   );
 }
 
-export const addApp = (a: PersonApp, reminders: boolean) => post<{ messages: TaskiemMessage[] }>("/v1/me/apps", { handle: a.handle, sees: a.asks ?? [], reminders }).then(said);
+export const addApp = (a: PersonApp, reminders: boolean) => post<{ messages: TaskiemMessage[] }>(appsAt("apps"), { handle: a.handle, sees: a.asks ?? [], reminders }).then(said);
 
 export function AddAppSheet({ app: a, onClose, onReport, onAdded }: { app: PersonApp; onClose: () => void; onReport: () => void; onAdded: (m: TaskiemMessage[]) => void }) {
   const [reminders, setReminders] = useState(true);

@@ -45,6 +45,7 @@ class WalletPays {
       share = null,
       what = what ?? 'Order $reference',
       app = null,
+      shop = false,
       to = '';
 
   /// An invoice the business sent, in the person's chat with it.
@@ -54,6 +55,7 @@ class WalletPays {
       share = null,
       what = what ?? 'An invoice',
       app = null,
+      shop = false,
       to = '';
 
   /// A share card in a people chat ([chat]: the person's copy) or a group.
@@ -64,17 +66,20 @@ class WalletPays {
       share = YouCreatePaymentRequestShare(chatId: chat, groupId: group, messageId: message),
       what = what ?? 'Your share',
       app = null,
+      shop = false,
       to = '';
 
   /// What a company's app asked for ([payment]); [to] is its registered
   /// name, as Taskiem checked it.
-  WalletPays.app({required String payment, required this.what, required this.to})
+  /// [shop]: paid from the business's own wallet, by its rules.
+  WalletPays.app({required String payment, required this.what, required this.to, this.shop = false})
     : order = null,
       invoice = null,
       share = null,
       app = YouCreatePaymentRequestApp(paymentId: payment);
 
   final YouCreatePaymentRequestApp? app;
+  final bool shop;
 
   /// Who is paid, checked by Taskiem; empty when nothing says so.
   final String to;
@@ -148,7 +153,7 @@ Future<Payment?> payFromWallet(BuildContext context, Auth auth, WalletPays what,
   if (walletPayOpen) return null;
   walletPayOpen = true;
   try {
-    return await openPay<Payment>(context, (_) => WalletPayPage(auth: auth.you, what: what, amountKobo: amountKobo));
+    return await openPay<Payment>(context, (_) => WalletPayPage(auth: what.shop ? auth : auth.you, what: what, amountKobo: amountKobo));
   } finally {
     walletPayOpen = false;
   }
@@ -162,7 +167,7 @@ bool walletPayOpen = false;
 class WalletPayPage extends StatefulWidget {
   const WalletPayPage({super.key, required this.auth, required this.what, this.amountKobo});
 
-  /// The person's own money (`auth.you`).
+  /// The person's own money (`auth.you`), or the business's ([WalletPays.shop]).
   final Auth auth;
   final WalletPays what;
   final int? amountKobo;
@@ -202,7 +207,9 @@ class _WalletPayPageState extends State<WalletPayPage> {
     setState(() => (_busy = true, _error = null, _title = null, _changedTo = null));
     final b = widget.what.body(_amount).toJson();
     try {
-      final p = (await widget.auth.api.youCreatePayment(body: YouCreatePaymentRequest.fromJson(b), idempotencyKey: _key.of(b))).payment;
+      final p = widget.what.shop
+          ? Payment.fromJson((((await widget.auth.transport.send('POST', '/v1/business/app-payments/${Uri.encodeComponent(widget.what.app!.paymentId)}/pay'))! as Map)['payment'] as Map).cast<String, dynamic>())
+          : (await widget.auth.api.youCreatePayment(body: YouCreatePaymentRequest.fromJson(b), idempotencyKey: _key.of(b))).payment;
       _key.done();
       if (mounted) {
         setState(() => _payment = p);
@@ -247,7 +254,7 @@ class _WalletPayPageState extends State<WalletPayPage> {
     final changedTo = _changedTo;
     void back() => Navigator.of(context).pop();
     return TkPageScreen(
-      title: payFromWalletWords,
+      title: widget.what.shop ? 'Pay from the business wallet' : payFromWalletWords,
       backLabel: 'Back',
       foot: _error == null
           ? null
@@ -288,7 +295,7 @@ class _WalletPayPageState extends State<WalletPayPage> {
           ),
         Semantics(
           container: true,
-          label: 'You are paying ${amount == null ? '' : '${naira(amount)} for '}${widget.what.what} from your wallet',
+          label: 'You are paying ${amount == null ? '' : '${naira(amount)} for '}${widget.what.what} from ${widget.what.shop ? 'the business' : 'your'} wallet',
           excludeSemantics: true,
           child: Padding(
             padding: EdgeInsets.fromLTRB(4, _error == null ? 44 : 6, 4, 0),
@@ -302,7 +309,7 @@ class _WalletPayPageState extends State<WalletPayPage> {
                 ],
                 Text(_error != null && amount != null && changedTo == null ? '${widget.what.what} · ${naira(amount)}' : widget.what.what, textAlign: TextAlign.center, style: tkText(size: 16, weight: 550, lineHeight: 1.4, color: t.text)),
                 const SizedBox(height: 2),
-                Text('From your Taskiem wallet', textAlign: TextAlign.center, style: tkText(size: 15, lineHeight: 1.4, color: t.muted)),
+                Text(widget.what.shop ? 'From the business wallet' : 'From your Taskiem wallet', textAlign: TextAlign.center, style: tkText(size: 15, lineHeight: 1.4, color: t.muted)),
               ],
             ),
           ),

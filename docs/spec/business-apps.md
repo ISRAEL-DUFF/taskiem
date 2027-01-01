@@ -1,6 +1,6 @@
 # Business apps: a company's own /name in the chat
 
-Status: **phase A1 built** ([§18](#18-phases); the contract for developers is [app/v1](../contracts/app-v1.md)). **A2 is built**: one more question, the company's own PIN, later answers, bringing an account, messages an app starts with their limits, choices from the company's system, `people`, `progress` and `terms`, and a card shared in a chat. **A3 is built**: paying a company from the Taskiem wallet or by bank transfer, telling it until it answers, and sending money back. **A4 is built**: ready-made starts and Describe it, versions to some people first and back with one press, a closing day, the app's steps in a workflow, `app.json` in Git, the page for developers with a helper and a sample service, a photo on a card, a card opened full, and the QR code, the link's page, **Add** in a chat and the tiles. **Of A5, Discover, Telegram and WhatsApp are built** ([§6.7](#67-on-whatsapp-and-telegram), [§6.10](#610-how-people-find-an-app)). **Holding payments off** for a company that does not answer for them is built ([§14.2](#142-telling-the-company)). **Repeated payments**, agreed to once, are built ([§14.5](#145-paying-again-and-again)). Not built yet: loans on WhatsApp (they wait for Meta), and apps inside a business.
+Status: **phase A1 built** ([§18](#18-phases); the contract for developers is [app/v1](../contracts/app-v1.md)). **A2 is built**: one more question, the company's own PIN, later answers, bringing an account, messages an app starts with their limits, choices from the company's system, `people`, `progress` and `terms`, and a card shared in a chat. **A3 is built**: paying a company from the Taskiem wallet or by bank transfer, telling it until it answers, and sending money back. **A4 is built**: ready-made starts and Describe it, versions to some people first and back with one press, a closing day, the app's steps in a workflow, `app.json` in Git, the page for developers with a helper and a sample service, a photo on a card, a card opened full, and the QR code, the link's page, **Add** in a chat and the tiles. **Of A5, Discover, Telegram and WhatsApp are built** ([§6.7](#67-on-whatsapp-and-telegram), [§6.10](#610-how-people-find-an-app)). **Holding payments off** for a company that does not answer for them is built ([§14.2](#142-telling-the-company)). **Repeated payments**, agreed to once, are built ([§14.5](#145-paying-again-and-again)). **Apps inside a business** are built ([§14.6](#146-inside-a-business)). Not built yet: loans on WhatsApp (they wait for Meta).
 
 The founder's idea, in the founder's words: workflow builders should be able to "add UIs to their workflow" and "connect their workflow to the mobile app's chat tools so they work with their own tools directly from the chat", as "a namespace in the chat, similar to how we have taskiem: let's say the fintech name is gorro, then when a user types '/gorro' we should have stuffs work similar to how smarto works today."
 
@@ -593,7 +593,7 @@ If it is satisfied, it answers with `account`, and Taskiem sends that with every
 3. Words that promise or frighten: `freemoney`, `loan`, `bvn`, `efcc`, `police`, `support`, `security`, `verify`.
 4. What [moderation](../moderation.md) blocks.
 
-Handles answer on **You**, a person's own side. A business's own tools (`/expense`) answer inside that business. They never meet on one screen, so nothing a business has today changes.
+Handles answer on **You**, a person's own side, and inside a business once its owner adds the app ([§14.6](#146-inside-a-business)). There, **the business's own words come first**: when a tool of its own has the same name as an app, the tool opens. The app stays in the business's list of apps, under its company's name, so nothing a business has today changes.
 
 ### 11.3 Being checked
 
@@ -733,6 +733,47 @@ The limits of [§14.3](#143-limits) count these too. Only the Taskiem wallet pay
 
 **Before this is turned on for everyone**, the wallet's provider and a lawyer confirm that a later payment may go without the PIN.
 
+### 14.6 Inside a business
+
+Mama Bee Foods sends parcels with SwiftGo. Its owner adds SwiftGo to **the business's** Taskiem chat, and picks the staff who can use it.
+
+| | How it works |
+| --- | --- |
+| Who adds and removes an app | An owner |
+| Who uses it | The owners, and the staff they pick. Others see "You can't use SwiftGo here yet" and **Ask the owner** |
+| What the company sees | The business: its name, its phone number, and its wallet number if agreed. Which of its people asked, **by name only**. Never anyone's own phone, email or account |
+| The company's customer | One: the business. An owner who uses SwiftGo on their own side is another customer there |
+| The company's own PIN | The business has one account there, so one PIN. Only the owners, and the staff they pick for it, are asked for it |
+| A card | In the chat of who asked. Messages the company starts reach everyone who uses the app |
+| Someone leaves the business | They use its apps no more, and not again by coming back. The business's account stays |
+| On which screens | The phone and the web. Telegram and WhatsApp later |
+
+![Adding an app to a business, choosing who uses it, and asking it](business-apps/25-business-add-light.webp)
+
+*In dark: [25-business-add-dark.webp](business-apps/25-business-add-dark.webp).*
+
+**Paying.** An app is paid from the business's own Taskiem wallet, **wallet to wallet or not at all**, by the rules the business already has for its payments:
+
+| Who pays | What happens |
+| --- | --- |
+| An owner | Their Taskiem PIN, and it is paid |
+| Staff who may pay | Within their limit, paid at once. Over it, or the first payment to that company, an owner approves it first. Until then the one who sent it can take it back |
+| Staff who may not pay | **Ask the owner**, who gets the same card in their own chat |
+
+An approval that comes after the company's time to be paid is refused, and nothing leaves the wallet. The card says who asked, who paid and who approved.
+
+**Repeated payments** ([§14.5](#145-paying-again-and-again)) are agreed to by an owner, whose yes counts for each later payment. They belong to the business: if that owner leaves they go on, and any owner can stop one.
+
+![Waiting for the owner, paid, and the app's page in the business](business-apps/26-business-manage-light.webp)
+
+*In dark: [26-business-manage-dark.webp](business-apps/26-business-manage-dark.webp).*
+
+**The company chooses** whether businesses can add its app: **Your app → Who and trust → Businesses can use this too**. It is off until turned on, because its system then meets a new kind of customer. The page shows what changes before it is saved. An app for businesses only can turn people off; those who have it keep it.
+
+![Your app: who can add it, and what changes for the system](business-apps/27-business-builder-light.webp)
+
+*In dark: [27-business-builder-dark.webp](business-apps/27-business-builder-dark.webp).*
+
 ## 15. When things go wrong
 
 | What | What the person sees | What happens |
@@ -871,7 +912,7 @@ Taskiem's own part of an answer should take under 0.3 seconds for exact commands
 | **A2. A two-way line** (built) | Bringing an account; `ask` in the middle; live choices in forms; `wait` and later answers; `tell` and its limits; sharing a card to a group; `people`, `progress`, `terms`; **the company's own PIN** | SwiftGo finds a rider and says so; an old customer brings their account in under a minute; a PIN is checked by the company and is nowhere on Taskiem's side | M |
 | **A3. Paying** (built) | `pay`, `paid`, refunds, every state of [§14.2](#142-telling-the-company) | A server stopped between *paid* and *told* loses nothing; the company hears once | M |
 | **A4. Easier to make** (built) | Ready-made starts, Describe it, the SDK helper and sample service, Git, giving a version to some people first | A business with no developer has a booking app in an afternoon; a developer connects a system in one | M |
-| **A5. Further** | Apps in Discover (built: §6.10); Telegram with its own buttons, pictures and pages (built: §6.7); the same on WhatsApp, without loans (built: §6.7); yes in advance for repeated payments (built: [§14.5](#145-paying-again-and-again)); apps inside a business | | M |
+| **A5. Further** | Apps in Discover (built: §6.10); Telegram with its own buttons, pictures and pages (built: §6.7); the same on WhatsApp, without loans (built: §6.7); yes in advance for repeated payments (built: [§14.5](#145-paying-again-and-again)); apps inside a business (built: [§14.6](#146-inside-a-business)) | | M |
 
 **What A1 to A4 leave for later:**
 

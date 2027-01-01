@@ -1444,7 +1444,7 @@ class _PaymentSheetState extends State<_PaymentSheet> {
     final warnings = <Widget>[
       if (differs) _warn('b-alert', look.orangeInk, 'The ${_page.saidIn} says ${_page.said.trim()}; the bank says ${(p.accountName as String).trim()}. Check with them before you pay.'),
       if (p.changedAccount == true) _warn('b-warn', t.danger, 'The account changed since they were last paid. Check the new number with them by phone first: the owner’s OK is asked before it goes.'),
-      if (p.firstPayment == true) _warn('b-alert', look.orangeInk, 'First payment to this account. Check the account number and name with them before you pay.'),
+      if (p.firstPayment == true) _warn('b-alert', look.orangeInk, _page.to.isNotEmpty ? 'First payment to ${_page.to}.' : 'First payment to this account. Check the account number and name with them before you pay.'),
       if (guess.isNotEmpty && prepared) _warn('b-alert', look.orangeInk, 'The number looks like a $guess number; this buys ${p.bill!.biller}. Check the network before you pay.'),
       if (again && prepared) _warn('b-refund', look.orangeInk, '${_c.againWords ?? 'You paid them $amount in the last day'}. Pay again only if this is a second payment.'),
       if (ownBank && prepared) _warn('b-bank', t.muted, 'A bank transfer: the invoice is marked paid and you get a receipt as soon as it goes through.'),

@@ -55,7 +55,8 @@ import 'invoice_match.dart' show InvoiceMatchPage, showMatchSheet;
 import 'bills_page.dart' show BillsPage, openBill;
 import 'biz_app_card.dart';
 import 'biz_apps.dart';
-import 'biz_apps_page.dart' show AppsPage;
+import 'biz_app_repeat.dart' show AgreementPage, AgreementsPage;
+import 'biz_apps_page.dart' show AppPage, AppsPage;
 import 'my_chat.dart' show sayFailure;
 import 'bills.dart' show buyBills;
 import 'menu_card.dart';
@@ -640,7 +641,7 @@ typedef ToolToOpen = ({String command, Map<String, dynamic> initial});
 class TaskiemScreen extends StatefulWidget {
   const TaskiemScreen({super.key, required this.data, this.onBack, this.pickers = const Pickers(), this.recorder, this.onOpenCustomer, this.onOpenLink, this.openTool, this.onOpenOrders, this.app});
 
-  /// On You: a business app's word, from its link. One not added yet shows
+  /// A business app's word, from its link. One not added yet shows
   /// what it is and sees; one added is in the box, with what it does.
   final String? app;
 
@@ -735,9 +736,10 @@ class _TaskiemScreenState extends State<TaskiemScreen> with Polling {
     ),
     // "/smarto": a row picked is said; New Smarto opens its sheet at once.
     onSmarto: (words) => words == '/smarto new' ? unawaited(_newSmarto()) : unawaited(widget.data.say(text: words)),
-    // Business apps, "/gorro" (biz_apps.dart): the person's own, on You.
-    apps: widget.data.chats.auth.isYou ? AppPicks(auth: widget.data.chats.auth, onChange: _appsCame) : null,
-    onApp: (add, words) => add == null ? unawaited(widget.data.say(text: words)) : unawaited(_addApp(add)),
+    // Business apps, "/gorro" (biz_apps.dart): the person's own on You, else
+    // the business's.
+    apps: AppPicks(auth: widget.data.chats.auth, onChange: _appsCame),
+    onApp: (app, words) => app != null && app.ownWord ? unawaited(_openApp(app)) : app != null && !app.added ? unawaited(_addApp(app)) : unawaited(widget.data.say(text: words)),
     onSaveNamed: (name) => unawaited(saveNamed(context, widget.data.chats.auth, name, business: true)),
     onAttachSaved: (s) => unawaited(attachSavedFile(context, widget.data.chats.auth, s, (f) => _composer.currentState?.choose(f))),
   );
@@ -762,9 +764,21 @@ class _TaskiemScreenState extends State<TaskiemScreen> with Polling {
       final app = await AppsApi(widget.data.chats.auth).find(handle);
       if (!mounted) return;
       if (!app.added) return await _addApp(app);
+      if (app.ownWord) return await _openApp(app);
+      if (app.barred) return unawaited(widget.data.say(text: '/$handle'));
       if (_text.text.isEmpty) _text.value = TextEditingValue(text: '/$handle ', selection: TextSelection.collapsed(offset: handle.length + 2));
     } on Object catch (e) {
       if (mounted) showTkToast(context, e is ApiError && e.status == 404 ? 'No app answers to /$handle now.' : sayFailure(e), error: true);
+    }
+  }
+
+  /// One whose word opens something of the business's own: what it does, as
+  /// its card.
+  Future<void> _openApp(PersonApp app) async {
+    try {
+      widget.data.merge(await AppsApi(widget.data.chats.auth).open(app.handle));
+    } on Object catch (e) {
+      if (mounted) showTkToast(context, sayFailure(e), error: true);
     }
   }
 
@@ -1304,7 +1318,7 @@ class _TaskiemScreenState extends State<TaskiemScreen> with Polling {
     apps: _appTiles(d),
   );
 
-  /// The person's apps, on You: one pressed is asked as "/gorro" is.
+  /// The person's apps on You, else the business's: one pressed is asked as "/gorro" is.
   List<TrayItem> _appTiles(TaskiemData d) {
     final mine = _tags.apps?.mine ?? const <PersonApp>[];
     void open(void Function() f) {
@@ -1313,7 +1327,7 @@ class _TaskiemScreenState extends State<TaskiemScreen> with Polling {
     }
     return [
       if (mine.isNotEmpty) ...[
-        for (final a in mine.take(7)) TrayItem(key: 'app:${a.handle}', title: a.name, icon: 'b-store', colour: (l) => l.yours, said: a.about, mark: (side) => AppMark(name: a.name, colour: a.colour, size: side), onTap: () => open(() => unawaited(d.say(text: '/${a.handle}')))),
+        for (final a in mine.take(7)) TrayItem(key: 'app:${a.handle}', title: a.name, icon: 'b-store', colour: (l) => l.yours, said: a.about, mark: (side) => AppMark(name: a.name, colour: a.colour, size: side), onTap: () => open(() => unawaited(a.ownWord ? _openApp(a) : d.say(text: '/${a.handle}')))),
         TrayItem(key: 'app:all', title: 'All apps', icon: 'grid', colour: (l) => l.yours, said: '${mine.length} added', onTap: () => open(() => unawaited(tkPush<void>(context, AppsPage(auth: d.chats.auth))))),
       ],
     ];
@@ -2455,6 +2469,8 @@ Widget? appPageOf(Auth auth, String path, {String backLabel = 'Back', ChatLive? 
   '/payments' => SentPaymentsPage(auth: auth, backLabel: backLabel),
   '/pages' => PagesPage(auth: auth, backLabel: backLabel),
   '/settings/saved' => SavedAccountsPage(auth: auth, mine: false),
+  '/apps' => AppsPage(auth: auth, backLabel: backLabel),
+  '/apps/repeated-payments' => AgreementsPage(auth: auth),
   '/tasks' => TasksPage(auth: auth, backLabel: backLabel),
   '/staff' => StaffPage(auth: auth),
   '/tables' => TablesPage(auth: auth),
@@ -2469,6 +2485,9 @@ Widget? appPageOf(Auth auth, String path, {String backLabel = 'Back', ChatLive? 
   '/storefront/riders' => RidersPage(auth: auth),
   '/storefront/deliveries' => DeliveriesPage(auth: auth),
   '/settings/voice' => VoiceSettingsPage(auth: auth),
+  // One app of the business's, or one of its repeated payments.
+  _ when path.startsWith('/apps/repeated-payments/') => AgreementPage(auth: auth, id: path.substring(24), name: ''),
+  _ when path.startsWith('/apps/') => AppPage(auth: auth, handle: path.substring(6), name: '', colour: ''),
   // Payroll's pages (Payroll, Team, Account changes, a run, My pay…).
   _ => payrollPageOf(auth, path, backLabel: backLabel, live: live),
 };

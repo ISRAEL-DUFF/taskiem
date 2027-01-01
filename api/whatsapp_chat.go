@@ -1378,6 +1378,12 @@ func (s *Server) waCommand(ctx context.Context, c *chat) (err error) {
 			c.unread = true // not a command of Taskiem's (chat_typed.go)
 			return err
 		}
+		// Another company's app the business added, after its own words
+		// (business_apps_inside.go).
+		if done, err := s.waAppsInside(ctx, c, text); done || err != nil {
+			c.unread = true // not a command of Taskiem's (chat_typed.go)
+			return err
+		}
 	}
 	// "tools", "/products": links to the tools on the web (chat_tool_requests.go).
 	// "/invoices", "my invoices": the invoices not paid, in the chat

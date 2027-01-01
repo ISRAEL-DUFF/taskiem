@@ -219,7 +219,7 @@ func (s *Server) resumeApp(ctx context.Context, who appWho, id string, give func
 	if !s.appUseAllowed(who, a) {
 		return card, errAppBusy
 	}
-	account, err := s.appWalletAccount(ctx, who, a)
+	account, err := s.appOwnOf(ctx, who, a)
 	if err != nil {
 		return card, err
 	}
@@ -349,6 +349,9 @@ func (s *Server) pinAppRequest(w http.ResponseWriter, r *http.Request) {
 // here, as it comes.
 func (s *Server) pinApp(ctx context.Context, who appWho, id string, lock func(key bizapps.PinKey, number string) (string, error)) (appCard, error) {
 	return s.resumeApp(ctx, who, id, func(a *personApp, j *appJob, n appNeeds) error {
+		if err := pinTheirs(ctx, a); err != nil {
+			return err
+		}
 		if n.Pin == nil || a.Doc.Pin == nil {
 			return customerSendErr{http.StatusConflict, "It does not ask for a PIN now."}
 		}
@@ -427,12 +430,14 @@ func (s *Server) startAppLink(ctx context.Context, who appWho, a *personApp, the
 	switch {
 	case a.Status != "live":
 		return s.offApp(ctx, who.person, a, card), nil
+	case pinTheirs(ctx, a) != nil:
+		return card, pinTheirs(ctx, a)
 	case !a.Doc.Accounts:
 		return card, customerSendErr{http.StatusConflict, a.Doc.Name + " has no accounts to bring here."}
 	case !s.limiter("app-link:"+who.person.String()+"/"+a.Tenant.String(), appLinkEvery, 4).Allow():
 		return card, customerSendErr{http.StatusTooManyRequests, "Too many codes just now. Wait a few minutes."}
 	}
-	account, err := s.appWalletAccount(ctx, who, a)
+	account, err := s.appOwnOf(ctx, who, a)
 	if err != nil {
 		return card, err
 	}
@@ -450,8 +455,8 @@ func (s *Server) startAppLink(ctx context.Context, who appWho, a *personApp, the
 		if j.conn, err = loadAppConn(ctx, tx, a.Tenant); err != nil {
 			return err
 		}
-		_, err = tx.Exec(ctx, `INSERT INTO app_requests (id, tenant_id, person_id, customer_id, version, kind, command, state, reads) VALUES ($1, $2, $3, $4, $5, 'link', $6, 'working', true)`,
-			j.id, a.Tenant, who.person, j.cust.ID, a.Version, j.cmd.Name)
+		_, err = tx.Exec(ctx, `INSERT INTO app_requests (id, tenant_id, person_id, customer_id, version, kind, command, state, reads, asked_by) VALUES ($1, $2, $3, $4, $5, 'link', $6, 'working', true, $7)`,
+			j.id, a.Tenant, who.person, j.cust.ID, a.Version, j.cmd.Name, uuidOrNil(who.by))
 		return err
 	})
 	if err != nil {
@@ -585,12 +590,14 @@ func (s *Server) codeApp(ctx context.Context, who appWho, id, code string) (appC
 	switch {
 	case a.Status != "live":
 		return s.offApp(ctx, who.person, a, card), nil
+	case pinTheirs(ctx, a) != nil:
+		return card, pinTheirs(ctx, a)
 	case !bizapps.GoodCode(code):
 		return card, customerSendErr{http.StatusUnprocessableEntity, "Type the code " + a.Doc.Name + " sent you."}
 	case !s.appUseAllowed(who, a):
 		return card, errAppBusy
 	}
-	account, err := s.appWalletAccount(ctx, who, a)
+	account, err := s.appOwnOf(ctx, who, a)
 	if err != nil {
 		return card, err
 	}
@@ -713,6 +720,7 @@ func (s *Server) answerAppLater(w http.ResponseWriter, r *http.Request) {
 	}
 	var a personApp
 	var person, space *uuid.UUID
+	var who appWho
 	card, fresh, paid, soon := appCard{}, false, false, false
 	err = s.tx(r, func(tx pgx.Tx) error {
 		var whose string
@@ -791,7 +799,11 @@ func (s *Server) answerAppLater(w http.ResponseWriter, r *http.Request) {
 		card.Command, card.Title, card.Request, card.Reads = command, c.Label(), &id, reads
 		card.reply(reply)
 		fresh = true
-		return tx.QueryRow(ctx, `SELECT taskiem_app_request_space($1, $2)`, tenant, id).Scan(&space)
+		if err := tx.QueryRow(ctx, `SELECT taskiem_app_request_space($1, $2)`, tenant, id).Scan(&space); err != nil || space == nil {
+			return err
+		}
+		who, err = s.appWhoAsked(ctx, tx, tenant, id, *person, *space)
+		return err
 	})
 	var said customerSendErr
 	switch {
@@ -813,7 +825,6 @@ func (s *Server) answerAppLater(w http.ResponseWriter, r *http.Request) {
 		s.background(ctx, "app answered for a payment", func(ctx context.Context) { s.appHeard(ctx, tenant) })
 	}
 	if fresh && space != nil {
-		who := appWho{person: *person, space: *space}
 		var m TaskiemMessage
 		if !paid {
 			var ok bool
@@ -824,7 +835,10 @@ func (s *Server) answerAppLater(w http.ResponseWriter, r *http.Request) {
 		}
 		// Other people see phones: never what it is about.
 		s.background(ctx, "app answered", func(ctx context.Context) {
-			s.tellYou(ctx, who.person, a.Doc.Name+" answered you", "Open Taskiem to read it.", "/you/taskiem", "app:"+a.Handle)
+			s.tellAppReaders(ctx, tenant, who, a.Doc.Name+" answered you", a.Handle)
+			if who.inside() {
+				return // its people read it on Taskiem
+			}
 			if paid {
 				s.chatRequestLater(ctx, who.person, tenant, id, "tg.app.answered")
 			} else {

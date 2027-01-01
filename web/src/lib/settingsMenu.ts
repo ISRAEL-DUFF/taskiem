@@ -42,6 +42,7 @@ export function settingsGroups(me: Me, can: (permission: string) => boolean): Se
       label: "Every day",
       items: [
         { to: "/settings/notifications", label: "Notifications", icon: "bell", show: !!me.user },
+        { to: "/apps", label: "Apps", icon: "storefront", show: !!me.user },
         { to: "/settings/voice", label: "Voice", icon: "mic", show: true },
         { to: "/settings/saved", label: "Saved accounts", icon: "bank", show: true },
       ],

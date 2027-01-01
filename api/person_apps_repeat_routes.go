@@ -28,7 +28,7 @@ import (
 // myAgreements is GET /v1/me/app-agreements: what they agreed to, those
 // that still go first.
 func (s *Server) myAgreements(w http.ResponseWriter, r *http.Request) {
-	_, list, err := s.agreementsOf(r.Context(), principalFrom(r.Context()).UserID, false, `g.state IN ('active', 'ended')`)
+	_, list, err := s.agreementsOf(r.Context(), appInsideOr(r.Context()), false, `g.state IN ('active', 'ended')`)
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -56,7 +56,7 @@ func (s *Server) oneAgreement(w http.ResponseWriter, r *http.Request) {
 
 // sayAgreement answers with an agreement as it stands now.
 func (s *Server) sayAgreement(w http.ResponseWriter, r *http.Request, id uuid.UUID) {
-	_, list, err := s.agreementsOf(r.Context(), principalFrom(r.Context()).UserID, true, `g.id = $2`, id)
+	_, list, err := s.agreementsOf(r.Context(), appInsideOr(r.Context()), true, `g.id = $2`, id)
 	if err == nil && len(list) == 0 {
 		err = errAgreementGone
 	}
@@ -127,7 +127,7 @@ func (s *Server) agreeAgreement(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if err := s.agreeTo(ctx, p.UserID, a, g.ID, method); err != nil {
+	if err := s.agreeTo(ctx, appInsideOr(ctx), a, g.ID, method); err != nil {
 		s.repeatFail(w, r, err)
 		return
 	}
@@ -139,7 +139,7 @@ func (s *Server) agreeAgreement(w http.ResponseWriter, r *http.Request) {
 // be given now: to it, or to its new price when there is one. done: it was
 // given already.
 func (s *Server) agreeReady(ctx context.Context, p *Principal, id string, price int64) (g agreementRow, a *personApp, done bool, err error) {
-	g, a, err = s.myAgreement(ctx, p.UserID, id)
+	g, a, err = s.myAgreement(ctx, appInsideOr(ctx), id)
 	switch {
 	case err != nil:
 	case price > 0 && (g.State != "active" || g.Price == nil):
@@ -163,7 +163,7 @@ func (s *Server) agreeReady(ctx context.Context, p *Principal, id string, price 
 // declineAgreement is POST /v1/me/app-agreements/{id}/decline: not now.
 func (s *Server) declineAgreement(w http.ResponseWriter, r *http.Request) {
 	ctx, id := r.Context(), chi.URLParam(r, "id")
-	if err := s.declineOf(ctx, principalFrom(ctx).UserID, id); err != nil {
+	if err := s.declineOf(ctx, appInsideOr(ctx), id); err != nil {
 		s.repeatFail(w, r, err)
 		return
 	}
@@ -172,6 +172,9 @@ func (s *Server) declineAgreement(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) declineOf(ctx context.Context, person uuid.UUID, id string) error {
 	g, _, err := s.myAgreement(ctx, person, id)
+	if err == nil {
+		err = s.askedByMe(ctx, &g)
+	}
 	if err != nil {
 		return err
 	}
@@ -187,7 +190,7 @@ func (s *Server) declineOf(ctx context.Context, person uuid.UUID, id string) err
 // stopAgreement is POST /v1/me/app-agreements/{id}/stop: nothing more is
 // taken, from now. One already on its way is not called back.
 func (s *Server) stopAgreement(w http.ResponseWriter, r *http.Request) {
-	ctx, person := r.Context(), principalFrom(r.Context()).UserID
+	ctx, person := r.Context(), appInsideOr(r.Context())
 	g, _, err := s.myAgreement(ctx, person, chi.URLParam(r, "id"))
 	if err == nil && g.State != "active" && g.State != "ended" {
 		err = errAgreementGone
@@ -229,7 +232,7 @@ func (s *Server) priceAgreement(w http.ResponseWriter, r *http.Request) {
 	if in.Agree {
 		g, _, done, err = s.agreeReady(ctx, p, chi.URLParam(r, "id"), in.AmountKobo)
 	} else {
-		g, _, err = s.myAgreement(ctx, p.UserID, chi.URLParam(r, "id"))
+		g, _, err = s.myAgreement(ctx, appInsideOr(ctx), chi.URLParam(r, "id"))
 	}
 	if err != nil {
 		s.repeatFail(w, r, err)
@@ -241,7 +244,7 @@ func (s *Server) priceAgreement(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if !done {
-		if err := s.answerPrice(ctx, p.UserID, &g, in.AmountKobo, in.Agree); err != nil {
+		if err := s.answerPrice(ctx, appInsideOr(ctx), &g, in.AmountKobo, in.Agree); err != nil {
 			s.repeatFail(w, r, err)
 			return
 		}
@@ -315,7 +318,7 @@ func (s *Server) agreementChallenge(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	g, _, err := s.myAgreement(ctx, p.UserID, chi.URLParam(r, "id"))
+	g, _, err := s.myAgreement(ctx, appInsideOr(ctx), chi.URLParam(r, "id"))
 	target, amount := "", int64(0)
 	switch {
 	case err != nil:
@@ -367,7 +370,7 @@ func (s *Server) skipOrNot(w http.ResponseWriter, r *http.Request, skip bool) {
 		s.personFail(w, r, errAgreementGone)
 		return
 	}
-	g, err := s.skipPayment(r.Context(), principalFrom(r.Context()).UserID, id, skip)
+	g, err := s.skipPayment(r.Context(), appInsideOr(r.Context()), id, skip)
 	if err != nil {
 		s.repeatFail(w, r, err)
 		return

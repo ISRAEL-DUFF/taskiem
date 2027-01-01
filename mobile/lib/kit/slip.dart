@@ -1964,8 +1964,11 @@ class TkCalendarPage extends StatelessWidget {
 /// A small icon and what it says: how long an offer or a number is good
 /// for, that a number has expired.
 class TkSlipSays extends StatelessWidget {
-  const TkSlipSays(this.icon, this.words, {super.key, this.ink, this.iconInk, this.bold = false, this.live = false, this.size = 14.5});
+  const TkSlipSays(this.icon, this.words, {super.key, this.ink, this.iconInk, this.bold = false, this.live = false, this.size = 14.5, this.rest = ''});
   final String icon, words;
+
+  /// After [words] when they are [bold]: the plain rest.
+  final String rest;
 
   /// Quiet, unless given (or [bold]: the words' own).
   final Color? ink, iconInk;
@@ -1987,7 +1990,7 @@ class TkSlipSays extends StatelessWidget {
         children: [
           SizedBox(width: 17, height: MediaQuery.textScalerOf(context).scale(line), child: Center(child: TkIcon(icon, size: 16, stroke: 1.9, color: iconInk ?? c))),
           const SizedBox(width: 7),
-          Expanded(child: Text(words, style: tkText(size: size, weight: bold || ink != null ? 580 : 400, lineHeight: 1.38, color: c).copyWith(fontFeatures: const [FontFeature.tabularFigures()]))),
+          Expanded(child: Text.rich(TextSpan(text: words, children: [if (rest.isNotEmpty) TextSpan(text: ' $rest', style: tkText(size: size, lineHeight: 1.38, color: c))]), style: tkText(size: size, weight: bold || ink != null ? 580 : 400, lineHeight: 1.38, color: c).copyWith(fontFeatures: const [FontFeature.tabularFigures()]))),
         ],
       ),
     );

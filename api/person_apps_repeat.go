@@ -172,9 +172,12 @@ func (g *agreementRow) most() int64 { return max(g.AmountKobo, g.FirstKobo) }
 
 // appAgreeOut is a repeated payment on its card and its page.
 type appAgreeOut struct {
-	ID     uuid.UUID `json:"id"`
-	Handle string    `json:"handle"`
-	App    string    `json:"app"`
+	// Inside a business: its owners alone agree, stop and skip (MayAgree).
+	Shop     bool      `json:"shop,omitempty"`
+	MayAgree bool      `json:"may_agree,omitempty"`
+	ID       uuid.UUID `json:"id"`
+	Handle   string    `json:"handle"`
+	App      string    `json:"app"`
 	// Colour is its mark's, while they still have the app.
 	Colour string `json:"colour,omitempty"`
 	For    string `json:"for"`
@@ -396,6 +399,10 @@ func (s *Server) agreementsOf(ctx context.Context, person uuid.UUID, all bool, c
 	if err != nil {
 		return nil, nil, err
 	}
+	in := appInsideOf(ctx)
+	if in != nil {
+		list = slices.DeleteFunc(list, func(g agreementRow) bool { return !in.uses(g.Tenant) })
+	}
 	off := map[uuid.UUID]bool{} // not receiving, or answering nobody
 	colour := map[uuid.UUID]string{}
 	for i := range apps {
@@ -415,6 +422,12 @@ func (s *Server) agreementsOf(ctx context.Context, person uuid.UUID, all bool, c
 			o.State = "held"
 		case o.State == "agreed":
 			o.Waiting = is
+		}
+		if in != nil {
+			o.Shop, o.MayAgree = true, in.owner
+			if !in.owner {
+				o.mayNot()
+			}
 		}
 		out = append(out, o)
 	}
@@ -571,6 +584,13 @@ func (s *Server) agreeable(ctx context.Context, p *Principal, a *personApp, app 
 	} else if !ok {
 		return refusePays(http.StatusConflict, "no_account", "you.pays.app_wallet", "app", a.Doc.Name)
 	}
+	if !p.you {
+		if _, _, ok, err := s.youPaysWalletOf(ctx, p.TenantID); err != nil {
+			return err
+		} else if !ok {
+			return errShopWallet
+		}
+	}
 	if has, known, err := s.walletHas(ctx, p.TenantID); err != nil {
 		return err
 	} else if known && has < first {
@@ -693,7 +713,7 @@ func (s *Server) agreeTo(ctx context.Context, person uuid.UUID, a *personApp, id
 		}
 		joined := dayOf(now)
 		g.Joined, g.State = &joined, "active"
-		if _, err := tx.Exec(ctx, `UPDATE app_agreements SET state = 'active', agreed_at = $2, agreed_with = $3, joined_on = $4, ends_on = $5 WHERE id = $1`, id, now, method, joined, g.Ends(joined)); err != nil {
+		if _, err := tx.Exec(ctx, `UPDATE app_agreements SET state = 'active', agreed_at = $2, agreed_with = $3, joined_on = $4, ends_on = $5, agreed_by = $6 WHERE id = $1`, id, now, method, joined, g.Ends(joined), appInsideUser(ctx)); err != nil {
 			return err
 		}
 		if err := setAgreementLook(ctx, tx, &g); err != nil {

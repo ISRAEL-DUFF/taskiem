@@ -215,7 +215,7 @@ func (s *Server) lookAppHold(ctx context.Context, tenant uuid.UUID) error {
 			if x.Person == nil {
 				continue
 			}
-			s.tellYou(ctx, *x.Person, name+" has still not confirmed your payment", "We stopped its app. It has your money: open Taskiem for your receipt, and talk to "+name+".", "/you/taskiem", "app-pay:"+x.Request.String())
+			s.tellPayer(ctx, tenant, *x.Person, x.Request, name+" has still not confirmed your payment", "We stopped its app. It has your money: open Taskiem for your receipt, and talk to "+name+".", "app-pay:"+x.Request.String())
 			s.chatRequestLater(ctx, *x.Person, tenant, x.Request, "")
 		}
 		if err := moneywatch.Raise(ctx, s.Store.Pool, moneywatch.Alarm{Kind: moneywatch.AppUntold, Ref: "stopped:" + tenant.String() + ":" + stopAt.Format(time.DateOnly), Tenant: &tenant, AmountKobo: &sum,

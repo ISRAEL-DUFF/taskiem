@@ -27,21 +27,23 @@ import {
   type AppPrice,
   type AppRepeat,
   type AppRepeatMoment,
+  agreementPayPath,
 } from "../lib/apprepeat";
-import { appDay, type AppCard } from "../lib/bizapps";
+import { appDay, appsAt, type AppCard } from "../lib/bizapps";
 import { lagosDay } from "../lib/bookings";
 import { naira } from "../lib/invoices";
 import { clock } from "../lib/linkchat";
 import { useLookAgain } from "../lib/lookagain";
 import { inTelegram } from "../lib/miniapp";
 import { PIN_DIGITS } from "../lib/pin";
-import { pageLink, type YouWalletView } from "../lib/youMoney";
+import { pageLink, youMoneyOn, type YouWalletView } from "../lib/youMoney";
 import { passkeysSupported, stepUpAssert } from "../passkeys";
 import { toast } from "../toast";
 import { EmptyState, ErrorBox, errorText, PageHeader, Row, Skeleton, useAction, useLoad } from "../ui";
 import { NoVoice } from "../voice";
 import { AppHead, AppMark, AppName, Pairs, type AppSheetOf } from "./BizAppCard";
 import { SlipAct } from "./ChatBuySlip";
+import { AskOwner } from "./BizAppInside";
 import { useConfirm } from "./ConfirmSheet";
 import { TelegramReceipt } from "./PaySheet";
 import { AddMoney } from "./Wallet";
@@ -54,7 +56,11 @@ import { AddMoney } from "./Wallet";
 // app's biz_app_repeat.dart says the same.
 
 const today = () => lagosDay(new Date().toISOString());
-export const agreementPage = (id: string) => `${inTelegram() ? "/tg/plan" : "/you/repeated-payments"}/${encodeURIComponent(id)}`;
+export const agreementPage = (id: string) => `${inTelegram() ? "/tg/plan" : repeatsPage()}/${encodeURIComponent(id)}`;
+/** Repeated payments: a person's on You, or the business's. */
+export const repeatsPage = () => (youMoneyOn() ? "/you/repeated-payments" : "/apps/repeated-payments");
+/** A business's is agreed to, skipped and stopped by its owners alone. */
+const mayAgree = (g: AppAgreement) => !g.shop || !!g.may_agree;
 
 // --- the yes ---
 
@@ -163,7 +169,11 @@ function Hold({ busy }: { busy: boolean }) {
 
 /** Their wallet's own number, to send money to from any bank. */
 export function AddMoneySheet({ onClose }: { onClose: () => void }) {
-  const w = useLoad(() => get<YouWalletView>("/v1/me/wallet").then((v) => v.wallet), []);
+  const you = youMoneyOn();
+  const w = useLoad<{ account_number: string | null; bank_name: string; account_name: string } | null>(
+    () => (you ? get<YouWalletView>("/v1/me/wallet").then((v) => v.wallet) : get<{ add_money?: { account_number: string; bank_name: string; account_name: string } }>("/v1/payments/balance").then((b) => b.add_money ?? null)),
+    [you],
+  );
   return (
     <Sheet title="Add money" onClose={onClose} testid="app-add-money">
       <div className="ba-sheet">
@@ -250,7 +260,7 @@ export function AppAgreeCard({ c, g, r, onChanged, onSheet }: { c: AppCard; g: A
     ));
   const skip = (d: AppRepeat) =>
     d.can_skip && (
-      <SlipAct quiet disabled={busy} what={`: ${appDay(d.on)}, ${g.app}`} onClick={() => run(() => post(`/v1/me/app-agreement-payments/${encodeURIComponent(d.id ?? "")}/skip`))} testid="app-skip">
+      <SlipAct quiet disabled={busy} what={`: ${appDay(d.on)}, ${g.app}`} onClick={() => run(() => post(agreementPayPath(d.id ?? "", "skip")))} testid="app-skip">
         Skip this one
       </SlipAct>
     );
@@ -279,9 +289,13 @@ export function AppAgreeCard({ c, g, r, onChanged, onSheet }: { c: AppCard; g: A
               <SlipAct quiet disabled={busy} what={`: ${g.for}, ${g.app}`} onClick={() => run(() => post(agreementPath(g.id, "decline")))}>
                 Not now
               </SlipAct>,
-              <SlipAct disabled={busy} what={`to pay ${g.app}`} onClick={agree} testid="app-agree-open">
-                {busy ? "One moment…" : "Agree"}
-              </SlipAct>,
+              mayAgree(g) ? (
+                <SlipAct disabled={busy} what={`to pay ${g.app}`} onClick={agree} testid="app-agree-open">
+                  {busy ? "One moment…" : "Agree"}
+                </SlipAct>
+              ) : (
+                <AskOwner path={agreementPath(g.id, "ask-owner")} what={`to agree to pay ${g.app}`} />
+              ),
             )}
           </>,
         );
@@ -346,7 +360,7 @@ export function AppAgreeCard({ c, g, r, onChanged, onSheet }: { c: AppCard; g: A
         {head()}
         {figure}
         <p className="ba-sub">
-          {{ declined: "You said not now. Nothing was paid.", cancelled: `${g.app} is not asking for this any more. Nothing was paid.` }[g.state] ?? "The time to agree to this is over. Ask again if you still want it."}
+          {{ declined: `${g.shop ? "Not now was said to this." : "You said not now."} Nothing was paid.`, cancelled: `${g.app} is not asking for this any more. Nothing was paid.` }[g.state] ?? "The time to agree to this is over. Ask again if you still want it."}
         </p>
       </>,
     );
@@ -380,10 +394,10 @@ export function AppAgreeCard({ c, g, r, onChanged, onSheet }: { c: AppCard; g: A
           </span>
         </div>
         <Figure of={[amount, `To ${g.app} ${soon(d.on, today())}, for your ${low(d.for || g.for)}`]} />
-        {has !== undefined && <Pairs pairs={[{ label: "Your wallet has", value: naira(has) }, ...(short ? [] : [{ label: "After this", value: naira(has - d.amount_kobo) }])]} />}
+        {has !== undefined && <Pairs pairs={[{ label: g.shop ? "The business wallet has" : "Your wallet has", value: naira(has) }, ...(short ? [] : [{ label: "After this", value: naira(has - d.amount_kobo) }])]} />}
         {short && (
           <Says icon="warn" bold={`You need ${naira(d.amount_kobo - has)} more`}>
-            in your wallet by then.
+            in {g.shop ? "the business wallet" : "your wallet"} by then.
           </Says>
         )}
         {g.waiting && (
@@ -425,13 +439,13 @@ export function AppAgreeCard({ c, g, r, onChanged, onSheet }: { c: AppCard; g: A
         "skipped",
         <>
           {head()}
-          <Says icon="check" good bold={`You skipped ${appDay(d.on)}.`}>
+          <Says icon="check" good bold={g.shop ? `${appDay(d.on)} was skipped.` : `You skipped ${appDay(d.on)}.`}>
             Nothing will be taken. We have told {g.app}.
           </Says>
           {next}
           {acts(
             d.can_undo && (
-              <SlipAct quiet disabled={busy} what={`skipping ${appDay(d.on)}, ${g.app}`} onClick={() => run(() => post(`/v1/me/app-agreement-payments/${encodeURIComponent(d.id ?? "")}/unskip`))}>
+              <SlipAct quiet disabled={busy} what={`skipping ${appDay(d.on)}, ${g.app}`} onClick={() => run(() => post(agreementPayPath(d.id ?? "", "unskip")))}>
                 Undo
               </SlipAct>
             ),
@@ -482,7 +496,7 @@ export function AppAgreeCard({ c, g, r, onChanged, onSheet }: { c: AppCard; g: A
 
 function PriceSays({ g, p, head, acts, agree, plan, busy, onNo }: { g: AppAgreement; p: AppPrice; head: (line: string) => ReactNode; acts: (...all: ReactNode[]) => ReactNode; agree: () => void; plan: ReactNode; busy: boolean; onNo: () => void }) {
   const n = naira(p.amount_kobo), less = p.amount_kobo <= g.amount_kobo;
-  const open = priceWaits(g);
+  const open = priceWaits(g) && mayAgree(g);
   return (
     <>
       {head("New price")}
@@ -497,7 +511,9 @@ function PriceSays({ g, p, head, acts, agree, plan, busy, onNo }: { g: AppAgreem
               ? "You agreed to this."
               : g.state === "ended"
                 ? "Your payments have ended. Nothing more is taken."
-                : `You did not agree. Your payments end after ${appDay(p.before)}.`}
+                : p.agreed === undefined
+                  ? `An owner answers this. If nobody agrees, the payments end after ${appDay(p.before)}.`
+                  : `${g.shop ? "No owner agreed." : "You did not agree."} Your payments end after ${appDay(p.before)}.`}
       </p>
       {acts(
         open && (
@@ -505,7 +521,7 @@ function PriceSays({ g, p, head, acts, agree, plan, busy, onNo }: { g: AppAgreem
             Don’t agree
           </SlipAct>
         ),
-        open || (p.agreed === false && g.state === "agreed") ? (
+        open || (p.agreed === false && g.state === "agreed" && mayAgree(g)) ? (
           <SlipAct disabled={busy} onClick={agree} testid="app-agree-open">
             {busy ? "One moment…" : `Agree to ${n}`}
           </SlipAct>
@@ -521,7 +537,7 @@ function PriceSays({ g, p, head, acts, agree, plan, busy, onNo }: { g: AppAgreem
 
 /** Repeated payments: what they agreed to, and what has ended. */
 export function AgreementsPage() {
-  const got = useLoad(() => get<{ agreements: AppAgreement[] }>("/v1/me/app-agreements").then((r) => r.agreements ?? []), []);
+  const got = useLoad(() => get<{ agreements: AppAgreement[] }>(appsAt("app-agreements")).then((r) => r.agreements ?? []), []);
   const all = got.data ?? [];
   const list = (label: string, gs: AppAgreement[]) =>
     gs.length > 0 && (
@@ -550,12 +566,12 @@ export function AgreementsPage() {
   return (
     <>
       <p className="crumbs">
-        <Link to="/you/settings">Back to Settings</Link>
+        {youMoneyOn() ? <Link to="/you/settings">Back to Settings</Link> : <Link to="/apps">Back to Apps</Link>}
       </p>
-      <PageHeader title="Repeated payments" description="What you agreed to pay companies’ apps, paid from your wallet." />
+      <PageHeader title="Repeated payments" description={youMoneyOn() ? "What you agreed to pay companies’ apps, paid from your wallet." : "What the business agreed to pay companies’ apps, paid from its wallet."} />
       <ErrorBox error={got.error} />
       {!got.data && !got.error && <Skeleton rows={3} />}
-      {got.data && all.length === 0 && <EmptyState icon="calendar">No repeated payments. When you agree to pay an app every month, it shows here, and here you stop it.</EmptyState>}
+      {got.data && all.length === 0 && <EmptyState icon="calendar">No repeated payments. When {youMoneyOn() ? "you agree" : "an owner agrees"} to pay an app every month, it shows here, and here {youMoneyOn() ? "you stop" : "they stop"} it.</EmptyState>}
       {list("What you agreed to", all.filter((g) => g.state !== "ended"))}
       {over.length > 0 && <h2>Ended</h2>}
       {list("Ended", over)}
@@ -575,7 +591,7 @@ export function AgreementPage() {
   const g = got.data;
   const back = (
     <p className="crumbs">
-      <Link to={inTelegram() ? "/tg/apps" : "/you/repeated-payments"}>{inTelegram() ? "Back to Your apps" : "Back to Repeated payments"}</Link>
+      <Link to={inTelegram() ? "/tg/apps" : repeatsPage()}>{inTelegram() ? "Back to Your apps" : "Back to Repeated payments"}</Link>
     </p>
   );
   if (!g)
@@ -591,12 +607,12 @@ export function AgreementPage() {
       got.reload();
     }, done);
   const on = g.state === "agreed", p = g.price;
-  const turn = (d: AppRepeat, way: "skip" | "unskip") => () => run(() => post(`/v1/me/app-agreement-payments/${encodeURIComponent(d.id ?? "")}/${way}`));
+  const turn = (d: AppRepeat, way: "skip" | "unskip") => () => run(() => post(agreementPayPath(d.id ?? "", way)));
   const near = [g.now, g.next].filter((d): d is AppRepeat => !!d);
   const undo = near.find((d) => d.can_undo), skip = near.find((d) => d.can_skip);
   const answer = on && p && p.agreed !== true && p.amount_kobo > g.amount_kobo;
   const stop = async () => {
-    const yes = await sure.confirm({ title: `Stop paying ${g.app}?`, body: `Nothing more is taken from your wallet. Your plan at ${g.app} may end too. Ask them.`, ok: "Stop these payments", cancel: "Keep them", danger: true });
+    const yes = await sure.confirm({ title: `Stop paying ${g.app}?`, body: `Nothing more is taken from ${g.shop ? "the business wallet" : "your wallet"}. Your plan at ${g.app} may end too. Ask them.`, ok: "Stop these payments", cancel: "Keep them", danger: true });
     if (yes) run(() => post(agreementPath(g.id, "stop")), "Stopped");
   };
   const made = (g.payments ?? []).filter((d) => d.state !== "planned");
@@ -625,10 +641,10 @@ export function AgreementPage() {
         {on && p && (
           <p className="ba-sub" data-testid="agreement-price">
             {naira(p.amount_kobo)} a {g.every} from {appDay(p.from)}.{p.why ? ` ${g.app} says: ${p.why}.` : ""}
-            {answer ? (p.agreed === undefined ? ` If you don’t agree, your payments end after ${appDay(p.before)}.` : ` You did not agree, so your payments end after ${appDay(p.before)}.`) : ""}
+            {answer ? (p.agreed === undefined ? ` If ${g.shop ? "no owner agrees" : "you don’t agree"}, your payments end after ${appDay(p.before)}.` : ` ${g.shop ? "No owner agreed" : "You did not agree"}, so your payments end after ${appDay(p.before)}.`) : ""}
           </p>
         )}
-        {answer && (
+        {answer && mayAgree(g) && (
           <div className="row-actions">
             <button type="button" className="primary" disabled={act.busy} onClick={() => void act.run(async () => setAsk(await startAgree(g)), false)}>
               Agree to {naira(p.amount_kobo)}
@@ -648,7 +664,7 @@ export function AgreementPage() {
                 side={<strong>{naira(d.amount_kobo)}</strong>}
                 sub={
                   <div className="sub">
-                    {repeatStands(d, g.app)}
+                    {repeatStands(d, g.app, g.shop)}
                     {d.payment && !inTelegram() && (
                       <>
                         {" · "}
@@ -664,7 +680,8 @@ export function AgreementPage() {
           </ul>
         )}
         <ErrorBox error={act.error} />
-        {on && (
+        {on && !mayAgree(g) && <p className="hint">An owner of the business can skip one or stop these payments.</p>}
+        {on && mayAgree(g) && (
           <>
             <div className="row-actions">
               {undo ? (

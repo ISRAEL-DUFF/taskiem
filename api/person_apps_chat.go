@@ -285,6 +285,8 @@ func (c *appCard) inWords() string {
 		out = append(out, c.Ask.inWords()...)
 	case "pin":
 		out = append(out, "It asks for your "+c.Name+" PIN. Update Taskiem to enter it, and never write it in a chat.")
+	case "not_yours":
+		out = append(out, c.notYoursWords()...)
 	case "link", "code":
 		out = append(out, "Update Taskiem to bring your "+c.Name+" account here.")
 	default:
@@ -299,19 +301,52 @@ func (c *appCard) inWords() string {
 // keepAppCard keeps a card in the person's Taskiem chat, and gives it as
 // the message it is.
 func (s *Server) keepAppCard(ctx context.Context, who appWho, card appCard) (TaskiemMessage, error) {
+	if !who.inside() {
+		return s.keepAppCardFor(ctx, who, card)
+	}
+	// Of a business: in the chat of who asked, else of all who use the app.
+	readers := []uuid.UUID{who.by}
+	if appInsideOf(ctx) == nil {
+		tenant, err := s.appTenantOf(ctx, who.person, card.Handle)
+		if err != nil {
+			return TaskiemMessage{}, err
+		}
+		if readers, err = s.appReaders(ctx, tenant, who); err != nil {
+			return TaskiemMessage{}, err
+		}
+	}
+	var first TaskiemMessage
+	for i, by := range readers {
+		one, to := card, who
+		to.by = by
+		if err := s.pinNotTheirs(ctx, to, &one); err != nil {
+			return first, err
+		}
+		m, err := s.keepAppCardFor(ctx, to, one)
+		if err != nil {
+			return first, err
+		}
+		if i == 0 || !first.kept {
+			first = m
+		}
+	}
+	return first, nil
+}
+
+func (s *Server) keepAppCardFor(ctx context.Context, who appWho, card appCard) (TaskiemMessage, error) {
 	card.shown()
 	card.Words = card.inWords()
 	raw, err := json.Marshal(card)
 	if err != nil {
 		return TaskiemMessage{}, err
 	}
-	id := s.keepHistory(ctx, who.space, who.person, "web", false, "app", string(raw), nil)
+	id := s.keepHistory(ctx, who.space, who.reader(), "web", false, "app", string(raw), nil)
 	kept := id != uuid.Nil
 	if !kept {
 		id = uuid.Must(uuid.NewV7())
 	}
 	m := TaskiemMessage{ID: id, Channel: "web", Kind: "app", Text: string(raw), CreatedAt: time.Now().UTC(), kept: kept}
-	if live := liveOf(ctx); live != nil && live.user == who.person {
+	if live := liveOf(ctx); live != nil && live.user == who.reader() {
 		live.add(m)
 	}
 	return m, nil
@@ -320,7 +355,7 @@ func (s *Server) keepAppCard(ctx context.Context, who appWho, card appCard) (Tas
 // fillAppDays has the cards of an app say the day it closes as it is now:
 // one set since, moved, or let go; and a home card, that payments are
 // received again.
-func (s *Server) fillAppDays(ctx context.Context, p *Principal, msgs []TaskiemMessage) error {
+func (s *Server) fillAppDays(ctx context.Context, person uuid.UUID, msgs []TaskiemMessage) error {
 	var days map[string]string
 	var held map[string]bool
 	for i := range msgs {
@@ -330,7 +365,7 @@ func (s *Server) fillAppDays(ctx context.Context, p *Principal, msgs []TaskiemMe
 			continue
 		}
 		if days == nil {
-			apps, err := s.personApps(ctx, p.UserID)
+			apps, err := s.personApps(ctx, person)
 			if err != nil {
 				return err
 			}
@@ -364,10 +399,14 @@ func (s *Server) fillAppDays(ctx context.Context, p *Principal, msgs []TaskiemMe
 // yes that was given, a "yes?" that waited too long, a workflow that
 // answered since. Everything else is as it was answered.
 func (s *Server) fillApps(ctx context.Context, p *Principal, msgs []TaskiemMessage) error {
-	if p == nil || !p.you || p.UserID == uuid.Nil {
+	if p == nil || p.UserID == uuid.Nil || !slices.ContainsFunc(msgs, func(m TaskiemMessage) bool { return m.Kind == "app" }) {
 		return nil
 	}
-	if err := s.fillAppDays(ctx, p, msgs); err != nil {
+	ctx, person, err := s.customerOfChat(ctx, p)
+	if err != nil {
+		return err
+	}
+	if err := s.fillAppDays(ctx, person, msgs); err != nil {
 		return err
 	}
 	type held struct {
@@ -408,7 +447,7 @@ func (s *Server) fillApps(ctx context.Context, p *Principal, msgs []TaskiemMessa
 	for i := range agrees {
 		repeats[i] = &agrees[i].card
 	}
-	if err := s.fillAgreements(ctx, p.UserID, repeats); err != nil {
+	if err := s.fillAgreements(ctx, person, repeats); err != nil {
 		return err
 	}
 	for i, c := range repeats {
@@ -458,8 +497,8 @@ func (s *Server) fillApps(ctx context.Context, p *Principal, msgs []TaskiemMessa
 		said  *bool
 	}
 	now := map[uuid.UUID]stands{}
-	if err := db.InPersonTx(ctx, s.Store.Pool, p.UserID, func(tx pgx.Tx) error {
-		rows, err := tx.Query(ctx, `SELECT id, tenant_id, state, tries, run_id, CASE WHEN state = 'asking' THEN COALESCE(needs_at, created_at) ELSE COALESCE(ended_at, created_at) END, customer_id, reads, `+appStateNow+`, turn, said FROM app_requests WHERE id = ANY ($1) AND person_id = $2`, ids, p.UserID)
+	if err := db.InPersonTx(ctx, s.Store.Pool, person, func(tx pgx.Tx) error {
+		rows, err := tx.Query(ctx, `SELECT id, tenant_id, state, tries, run_id, CASE WHEN state = 'asking' THEN COALESCE(needs_at, created_at) ELSE COALESCE(ended_at, created_at) END, customer_id, reads, `+appStateNow+`, turn, said FROM app_requests WHERE id = ANY ($1) AND person_id = $2`, ids, person)
 		if err != nil {
 			return err
 		}
@@ -556,7 +595,11 @@ func (s *Server) fillAppRun(ctx context.Context, p *Principal, tenant, run uuid.
 			return nil
 		}
 		// It asks the person something on the way.
-		apps, err := s.personApps(ctx, p.UserID)
+		_, person, err := s.customerOfChat(ctx, p)
+		if err != nil {
+			return err
+		}
+		apps, err := s.personApps(ctx, person)
 		if err != nil {
 			return err
 		}
@@ -597,6 +640,9 @@ func (s *Server) fillAppRun(ctx context.Context, p *Principal, tenant, run uuid.
 // --- words ---
 
 func (c *chat) appWho() appWho {
+	if !c.p.you {
+		return appWho{person: c.tenant.ID, space: c.tenant.ID, by: c.p.UserID, lang: c.lang.Tag}
+	}
 	return appWho{person: c.p.UserID, space: c.tenant.ID, lang: c.lang.Tag}
 }
 
@@ -659,29 +705,38 @@ func (s *Server) waApps(ctx context.Context, c *chat, text string) (bool, error)
 		if a.Status != "live" {
 			return true, s.sayApp(ctx, c, s.offApp(ctx, c.p.UserID, a, card), nil)
 		}
+		if no, isNo := a.insideCard(ctx); isNo {
+			return true, s.sayApp(ctx, c, no, nil)
+		}
 		o := a.out()
 		card.View, card.App = "add", &o
 		return true, s.sayApp(ctx, c, card, nil)
 	}
+	return true, s.waAppOpen(ctx, c, a, rest)
+}
+
+// waAppOpen answers what came after an added app's word.
+func (s *Server) waAppOpen(ctx context.Context, c *chat, a *personApp, rest string) error {
+	card := newAppCard(a)
 	word, more, _ := strings.Cut(rest, " ")
 	word = strings.ToLower(strings.TrimRight(word, ".,!?:;"))
 	switch {
 	case rest == "":
 		card, err := s.openApp(ctx, c.appWho(), a)
-		return true, s.sayApp(ctx, c, card, err)
+		return s.sayApp(ctx, c, card, err)
 	case word == "remove" && more == "":
 		card.View = "remove"
-		return true, s.sayApp(ctx, c, card, nil)
+		return s.sayApp(ctx, c, card, nil)
 	case (word == "help" || word == "settings" || word == "report") && more == "":
 		o := a.out()
 		card.View, card.App, card.Help = "help", &o, &a.Doc.Help
-		return true, s.sayApp(ctx, c, card, nil)
+		return s.sayApp(ctx, c, card, nil)
 	}
 	if a.Status != "live" {
-		return true, s.sayApp(ctx, c, s.offApp(ctx, c.p.UserID, a, card), nil)
+		return s.sayApp(ctx, c, s.offApp(ctx, c.appWho().person, a, card), nil)
 	}
 	if cm, ok := a.Doc.Command(word); ok {
-		return true, s.waAppWords(ctx, c, a, cm, more)
+		return s.waAppWords(ctx, c, a, cm, more)
 	}
 	// The rest in their own words: the model chooses among this app's
 	// commands, and nothing else.
@@ -689,18 +744,18 @@ func (s *Server) waApps(ctx context.Context, c *chat, text string) (bool, error)
 	defer func() { c.onlyApp = nil }()
 	got, err := s.askModel(ctx, c, rest)
 	if err != nil {
-		return true, err
+		return err
 	}
 	if got != nil && got.res.Kind == understand.Tool && got.outcome != "refused" {
-		return true, s.waAppProposed(ctx, c, got.res)
+		return s.waAppProposed(ctx, c, got.res)
 	}
-	return true, s.sayApp(ctx, c, card.pick(a, nil), nil)
+	return s.sayApp(ctx, c, card.pick(a, nil), nil)
 }
 
 // waAppWords starts an app's command named exactly, the words after it read
 // into its form: straight in when it has one field, else by the model.
 func (s *Server) waAppWords(ctx context.Context, c *chat, a *personApp, cm bizapps.Command, words string) error {
-	fields, err := s.appFieldsOf(ctx, c.p.UserID, a, cm)
+	fields, err := s.appFieldsOf(ctx, c.appWho().person, a, cm)
 	if err != nil {
 		return s.sayApp(ctx, c, appCard{}, err)
 	}
@@ -779,7 +834,7 @@ func (s *Server) chatApps(ctx context.Context, c *chat) []personApp {
 	if c.onlyApp != nil {
 		return []personApp{*c.onlyApp}
 	}
-	all, err := s.personApps(ctx, c.p.UserID)
+	all, err := s.personApps(ctx, c.appWho().person)
 	if err != nil {
 		s.Logger.Warn("apps: naming the apps for the model", "err", err)
 		return nil
@@ -805,7 +860,7 @@ func (s *Server) appModelTools(ctx context.Context, c *chat) []understand.ToolIn
 	var out []understand.ToolInfo
 	for _, a := range s.chatApps(ctx, c) {
 		for _, cm := range a.Doc.Commands {
-			fields, err := s.appFieldsOf(ctx, c.p.UserID, &a, cm)
+			fields, err := s.appFieldsOf(ctx, c.appWho().person, &a, cm)
 			if err != nil {
 				continue
 			}
@@ -840,7 +895,7 @@ func (s *Server) waAppProposed(ctx context.Context, c *chat, res understand.Resu
 	if !ok {
 		return c.say(ctx, s, notUnderstood(c))
 	}
-	fields, err := s.appFieldsOf(ctx, c.p.UserID, a, cm)
+	fields, err := s.appFieldsOf(ctx, c.appWho().person, a, cm)
 	if err != nil {
 		return s.sayApp(ctx, c, appCard{}, err)
 	}

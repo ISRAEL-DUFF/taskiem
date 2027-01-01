@@ -1,5 +1,5 @@
-// Your apps (docs/spec/business-apps.md §8.4, §12): the business apps a
-// person added, and one of them: who runs it, what it sees, its messages,
+// Your apps (docs/spec/business-apps.md §8.4, §12, §14.6): the business apps
+// a person added, or a business, and one of them: who runs it, what it sees, its messages,
 // what went to it, and the ways out.
 
 import 'dart:async';
@@ -13,10 +13,11 @@ import '../app/links.dart' show callPhone, mailTo;
 import '../kit/forms.dart' show TkSwitch;
 import '../kit/kit.dart' show TkErrorBox;
 import '../kit/list.dart' show TkEmpty, TkLoading;
+import '../kit/look.dart' show TkFace;
 import '../kit/mobile.dart';
 import '../kit/modal.dart' show openOrSay;
 import '../kit/notice.dart' show showTkToast;
-import '../kit/open.dart' show TkOpen;
+import '../kit/open.dart' show TkInWords, TkOpen;
 import '../kit/open_money.dart' show TkQuiet, showTkOpenSheet;
 import '../kit/open_settings.dart' show TkNotLoaded;
 import '../kit/page.dart';
@@ -24,6 +25,7 @@ import '../theme/theme.dart';
 import 'biz_app_turns.dart';
 import 'biz_app_pay.dart' show AppDaySheet;
 import 'biz_app_repeat.dart' show AgreementsPage;
+import 'biz_app_inside.dart';
 import 'biz_apps.dart';
 import 'groups.dart' show askSure;
 import 'my_chat.dart' show sayFailure;
@@ -31,7 +33,8 @@ import 'words.dart' show calendarDayLabel, naira, whenWords;
 
 /// Your apps: each with what it is and the word it answers to.
 class AppsPage extends StatefulWidget {
-  const AppsPage({super.key, required this.auth, this.now = DateTime.now});
+  const AppsPage({super.key, required this.auth, this.now = DateTime.now, this.backLabel = 'Back to Settings'});
+  final String backLabel;
   final Auth auth;
   final DateTime Function() now;
 
@@ -63,15 +66,16 @@ class _AppsPageState extends State<AppsPage> {
 
   Widget _page(BuildContext context) {
     final apps = _apps;
+    final inside = appsInside(widget.auth);
     return TkPageScreen(
-      title: 'Your apps',
-      backLabel: 'Back to Settings',
+      title: inside ? 'Apps' : 'Your apps',
+      backLabel: widget.backLabel,
       onRefresh: _load,
       children: [
-        if (_error != null) apps == null ? TkNotLoaded('Couldn’t load your apps', why: _error!, onTry: _load) : TkErrorBox(_error!),
+        if (_error != null) apps == null ? TkNotLoaded('Couldn’t load the apps', why: _error!, onTry: _load) : TkErrorBox(_error!),
         if (apps == null && _error == null) const TkLoading(label: 'Loading…'),
         if (apps != null && apps.isEmpty)
-          const TkEmpty(mark: 'b-store', ring: true, title: 'No apps yet', line: 'When a company gives you its word for Taskiem, type it after / in your Taskiem chat, like /gorro.'),
+          TkEmpty(mark: 'b-store', ring: true, title: 'No apps yet', line: 'When a company gives you its word for Taskiem, type it after / in your ${inside ? 'business’s ' : ''}Taskiem chat, like /gorro.'),
         if (apps != null && apps.isNotEmpty) ...[
           TkSection(
             inset: 66,
@@ -79,7 +83,7 @@ class _AppsPageState extends State<AppsPage> {
               for (final a in apps)
                 TkListRow(
                   title: a.name,
-                  sub: [appStands(a), appWaits(a), '${a.about} · /${a.handle}'].firstWhere((s) => s.isNotEmpty),
+                  sub: [if (a.barred) 'The owner has not chosen you to use it', appStands(a), appWaits(a), '${a.about} · /${a.handle}'].firstWhere((s) => s.isNotEmpty),
                   subLines: 2,
                   leading: AppMark(name: a.name, colour: a.colour, size: 40),
                   chevron: false,
@@ -90,7 +94,7 @@ class _AppsPageState extends State<AppsPage> {
                 ),
             ],
           ),
-          const TkQuiet('Use one in your Taskiem chat: type / and its name.'),
+          TkQuiet('Use one in your ${inside ? 'business’s ' : ''}Taskiem chat: type / and its name.'),
         ],
       ],
     );
@@ -105,7 +109,13 @@ const _seen = {
   'wallet_account': ('Your wallet’s account number', 'b-bank'),
 };
 
-/// One app a person has.
+/// The same of a business.
+const _seenShop = {
+  'name': ('Your business’s name', 'b-store'),
+  'phone': ('Your business’s phone number', 'b-phone'),
+};
+
+/// One app a person has, or a business.
 class AppPage extends StatefulWidget {
   const AppPage({super.key, required this.auth, required this.handle, required this.name, required this.colour, this.now = DateTime.now, this.onSaid});
   final Auth auth;
@@ -124,6 +134,11 @@ class _AppPageState extends State<AppPage> {
   PersonApp? _app;
   String? _error;
   bool _busy = false;
+  late final bool _inside = appsInside(widget.auth), _owner = appOwner(widget.auth);
+
+  /// In a business: who uses it, for its owners, and what it was used for.
+  AppStaff? _people;
+  List<AppSent>? _used;
 
   @override
   void initState() {
@@ -131,12 +146,31 @@ class _AppPageState extends State<AppPage> {
     _load();
   }
 
+  Future<void> _more() async {
+    try {
+      final (people, used) = await (_owner ? _api.people(widget.handle) : Future<AppStaff?>.value(), _api.sent(widget.handle)).wait;
+      if (mounted) setState(() => (_people = people, _used = used.sent));
+    } on Object catch (_) {
+      // The rest of the page stands; pulled down, it is read again.
+    }
+  }
+
+  Future<void> _who(PersonApp a) async {
+    final had = _people;
+    if (had == null) return;
+    final got = await changeAppPeople(context, widget.auth, a, had);
+    if (got == null || !mounted) return;
+    setState(() => _people = got);
+    showTkToast(context, 'Saved');
+  }
+
   Future<void> _load() async {
+    if (_inside) unawaited(_more());
     try {
       final got = await _api.get(widget.handle);
       if (mounted) setState(() => (_app = got, _error = null));
     } on ApiError catch (e) {
-      if (mounted) setState(() => _error = e.status == 404 || e.status == 409 ? 'You have not added ${widget.name}, or it was removed.' : e.message);
+      if (mounted) setState(() => _error = e.status == 404 || e.status == 409 ? '${_inside ? 'Your business has' : 'You have'} not added ${widget.name.isEmpty ? 'this app' : widget.name}, or it was removed.' : e.message);
     } on Object catch (e) {
       if (mounted) setState(() => _error = sayFailure(e));
     }
@@ -220,17 +254,48 @@ class _AppPageState extends State<AppPage> {
     }
   }
 
+  /// A row with Change at its end, for an owner.
+  Widget _change(String title, String sub, String icon, String what, VoidCallback? go, {bool shown = true}) => TkListRow(
+    title: title,
+    titleLines: 2,
+    sub: sub,
+    subLines: 3,
+    icon: icon,
+    chevron: false,
+    merge: false,
+    trailing: shown ? TkInWords(label: 'Change', semantics: 'Change $what', size: 15.5, onTap: go) : null,
+    alsoTaps: go,
+  );
+
+  /// One thing asked: who, when, what was paid and who approved it.
+  Widget _usedFor(AppSent x) {
+    final now = widget.now();
+    return TkListRow(
+      title: x.title,
+      titleLines: 2,
+      sub: [
+        [if (x.by.isNotEmpty) x.by, if (x.approvedBy.isNotEmpty) '${x.approvedBy} approved', if (x.at != null) whenWords(x.at!, now), if (x.state != 'done') _AppSentPageState._state(x)].join(' · '),
+        for (final (label, value) in x.values) '$label: $value',
+      ].join('\n'),
+      subLines: 14,
+      amountKobo: x.amountKobo > 0 ? x.amountKobo : null,
+      leading: x.by.isEmpty ? null : TkFace(tkInitials(x.by), name: x.by, size: 40),
+      icon: x.by.isEmpty ? 'b-store' : null,
+      chevron: false,
+    );
+  }
+
   @override
   Widget build(BuildContext context) => TkOpen(child: Builder(builder: _page));
 
   Widget _page(BuildContext context) {
-    final a = _app, n = widget.name;
+    final a = _app, n = a?.name ?? widget.name;
     final t = TkTheme.tokens(context);
     return TkPageScreen(
       title: n,
       onRefresh: _load,
       children: [
-        if (_error != null) a == null ? TkNotLoaded('Couldn’t open $n', why: _error!, onTry: _load) : TkErrorBox(_error!),
+        if (_error != null) a == null ? TkNotLoaded('Couldn’t open ${n.isEmpty ? 'this app' : n}', why: _error!, onTry: _load) : TkErrorBox(_error!),
         if (a == null && _error == null) const TkLoading(label: 'Loading…'),
         if (a != null) ...[
           Padding(
@@ -256,11 +321,38 @@ class _AppPageState extends State<AppPage> {
           ),
           if (a.note.isNotEmpty) TkQuiet(a.note),
           if (a.closesOn case final day? when appStands(a).isEmpty) TkQuiet('Closes on ${appDay(day)}. You can use it until then.'),
+          if (_inside && (_owner || a.pays))
+            TkSection(
+              inset: 56,
+              children: [
+                if (_owner) _change('Who can use it', _people?.words(widget.auth.me?.user?.id ?? '') ?? '…', 'b-person', 'who can use ${a.name}', _busy || _people == null ? null : () => unawaited(_who(a))),
+                if (a.pays) _change('The most in a day', '${naira(a.dayLimitKobo)} for the business', 'b-wallet', 'the most to pay ${a.name} in a day', _busy || !_owner ? null : () => unawaited(_day(a)), shown: _owner),
+                if (a.pays)
+                  TkListRow(
+                    title: 'Repeated payments',
+                    sub: 'What the business agreed to pay again and again',
+                    subLines: 2,
+                    icon: 'b-calendar',
+                    onTap: () => tkPush<void>(context, AgreementsPage(auth: widget.auth, now: widget.now)),
+                  ),
+              ],
+            ),
+          if (_used case final used? when _inside) ...[
+            TkSection(
+              title: 'What it was used for',
+              children: [
+                if (used.isEmpty) const TkListRow(title: 'Nothing yet', icon: 'b-clock', chevron: false),
+                for (final x in used) _usedFor(x),
+              ],
+            ),
+            TkQuiet(_owner ? 'What was typed is kept here for 7 days.' : 'What you asked for yourself. An owner sees everyone’s.'),
+          ],
           TkSection(
+            title: _inside ? 'What ${a.name} sees' : null,
             children: [
               if (a.asks.isEmpty) const TkListRow(title: 'What it sees', sub: 'None of your details', icon: 'b-person', chevron: false),
               for (final k in a.asks)
-                if (_seen[k] case final x?)
+                if ((_inside ? _seenShop : _seen)[k] case final x?)
                   TkListRow(
                     title: x.$1,
                     titleLines: 2,
@@ -269,16 +361,16 @@ class _AppPageState extends State<AppPage> {
                     icon: x.$2,
                     chevron: false,
                     merge: false,
-                    trailing: TkSwitch(label: '${a.name} sees: ${x.$1}', on: a.sees.contains(k), onChanged: _busy ? null : (on) => _sees(a, k, on)),
+                    trailing: TkSwitch(label: '${a.name} sees: ${x.$1}', on: a.sees.contains(k), onChanged: _busy || !_owner ? null : (on) => _sees(a, k, on)),
                   ),
               TkListRow(
                 title: 'Messages',
-                sub: a.reminders ? 'Reminders and news of what you have there' : 'Muted: ${a.name} cannot write to you',
+                sub: a.reminders ? 'Reminders and news of what you have there' : 'Muted: ${a.name} cannot write to ${_inside ? 'the business' : 'you'}',
                 subLines: 2,
                 icon: 'b-bell',
                 chevron: false,
                 merge: false,
-                trailing: TkSwitch(label: 'Messages from ${a.name}', on: a.reminders, onChanged: _busy ? null : _reminders),
+                trailing: TkSwitch(label: 'Messages from ${a.name}', on: a.reminders, onChanged: _busy || !_owner ? null : _reminders),
               ),
               if (a.reminders)
                 TkListRow(
@@ -287,9 +379,9 @@ class _AppPageState extends State<AppPage> {
                   icon: 'b-tag',
                   chevron: false,
                   merge: false,
-                  trailing: TkSwitch(label: 'Offers from ${a.name}', on: a.offers, onChanged: _busy ? null : _offers),
+                  trailing: TkSwitch(label: 'Offers from ${a.name}', on: a.offers, onChanged: _busy || !_owner ? null : _offers),
                 ),
-              if (a.pays)
+              if (a.pays && !_inside)
                 TkListRow(
                   title: 'Most you can pay it in a day',
                   titleLines: 2,
@@ -297,7 +389,7 @@ class _AppPageState extends State<AppPage> {
                   icon: 'b-wallet',
                   onTap: _busy ? null : () => unawaited(_day(a)),
                 ),
-              if (a.pays)
+              if (a.pays && !_inside)
                 TkListRow(
                   title: 'Repeated payments',
                   sub: 'What you agreed to pay again and again',
@@ -305,7 +397,8 @@ class _AppPageState extends State<AppPage> {
                   icon: 'b-calendar',
                   onTap: () => tkPush<void>(context, AgreementsPage(auth: widget.auth, now: widget.now)),
                 ),
-              TkListRow(
+              if (!_inside)
+                TkListRow(
                 title: 'What went to ${a.name}',
                 titleLines: 2,
                 sub: 'The last things asked, and when',
@@ -313,11 +406,11 @@ class _AppPageState extends State<AppPage> {
                 chevron: false,
                 onTap: () => tkPush<void>(context, AppSentPage(auth: widget.auth, handle: a.handle, name: a.name, now: widget.now)),
               ),
-              if (a.accounts)
+              if (a.accounts && _owner)
                 TkListRow(
                   title: 'Your ${a.name} account',
                   titleLines: 2,
-                  sub: a.linkedAt == null ? 'If you had one before Taskiem, bring it here' : 'Brought in ${calendarDayLabel(a.linkedAt!.toLocal()).split(' ').skip(1).join(' ')}. Bring another',
+                  sub: a.linkedAt == null ? 'If ${_inside ? 'the business' : 'you'} had one before Taskiem, bring it here' : 'Brought in ${calendarDayLabel(a.linkedAt!.toLocal()).split(' ').skip(1).join(' ')}. Bring another',
                   subLines: 2,
                   icon: 'b-person',
                   chevron: false,
@@ -340,7 +433,7 @@ class _AppPageState extends State<AppPage> {
               TkListRow(title: 'Report ${a.name}', titleLines: 2, sub: 'Something is wrong', icon: 'b-alert', chevron: false, onTap: () => unawaited(reportApp(context, widget.auth, a.handle, a.name))),
             ],
           ),
-          TkSection(
+          if (_owner) TkSection(
             children: [
               TkListRow(
                 title: 'Remove ${a.name}',

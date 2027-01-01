@@ -63,6 +63,16 @@ const (
 // Sees are they, in the order they are shown.
 var Sees = []string{SeesName, SeesPhone, SeesEmail, SeesAccount}
 
+// SeesOfBusiness are those a business has for an app to see: its own name,
+// phone number and wallet, never one of its people's.
+var SeesOfBusiness = []string{SeesName, SeesPhone, SeesAccount}
+
+// Who may add an app.
+const (
+	ForPeople     = "people"
+	ForBusinesses = "businesses"
+)
+
 // Colours an app's mark may have, drawn by Taskiem in light and dark.
 var Colours = []string{"green", "teal", "blue", "purple", "pink", "red", "orange", "brown", "grey"}
 
@@ -71,12 +81,15 @@ var OwnCommands = []string{"help", "remove", "report", "settings"}
 
 // Document is an app as its company writes it: app/v1.
 type Document struct {
-	App        string      `json:"app"`
-	Handle     string      `json:"handle"`
-	Name       string      `json:"name"`
-	About      string      `json:"about"`
-	Colour     string      `json:"colour,omitempty"`
-	Sees       []string    `json:"sees,omitempty"`
+	App    string   `json:"app"`
+	Handle string   `json:"handle"`
+	Name   string   `json:"name"`
+	About  string   `json:"about"`
+	Colour string   `json:"colour,omitempty"`
+	Sees   []string `json:"sees,omitempty"`
+	// For is who may add it: people, businesses, or both. None said is
+	// people alone.
+	For        []string    `json:"for,omitempty"`
 	Connection *Connection `json:"connection,omitempty"`
 	Home       *Home       `json:"home,omitempty"`
 	Commands   []Command   `json:"commands"`
@@ -188,6 +201,22 @@ func (d *Document) Command(name string) (Command, bool) {
 	return Command{}, false
 }
 
+// IsFor reports whether people, or businesses, may add the app.
+func (d *Document) IsFor(whom string) bool {
+	if len(d.For) == 0 {
+		return whom == ForPeople
+	}
+	return slices.Contains(d.For, whom)
+}
+
+// SeenOf is what the app asks to see of a person, or of a business.
+func (d *Document) SeenOf(business bool) []string {
+	if !business {
+		return d.Sees
+	}
+	return slices.DeleteFunc(slices.Clone(d.Sees), func(x string) bool { return !slices.Contains(SeesOfBusiness, x) })
+}
+
 // HomeCommand is the command "/name" alone runs.
 func (d *Document) HomeCommand() (Command, bool) {
 	if d.Home == nil {
@@ -263,6 +292,11 @@ func (d *Document) Problems() []Problem {
 	for i, s := range d.Sees {
 		if !slices.Contains(Sees, s) || slices.Index(d.Sees, s) != i {
 			bad(fmt.Sprintf("/sees/%d", i), "An app may ask to see a person's %s, each once, and nothing else.", strings.ReplaceAll(strings.Join(Sees, ", "), "_", " "))
+		}
+	}
+	for i, s := range d.For {
+		if s != ForPeople && s != ForBusinesses || slices.Index(d.For, s) != i {
+			bad(fmt.Sprintf("/for/%d", i), "An app is for people, for businesses, or for both, each said once.")
 		}
 	}
 	d.connectionProblems(bad)

@@ -143,7 +143,14 @@ func (s *Server) appRunRequest(ctx context.Context, c app.Call) (*appRunFor, err
 	if person == nil || space == nil {
 		return left(gone)
 	}
-	f.who = appWho{person: *person, space: *space, lang: s.chooseLang(ctx, *space, webAddr(*person), "").Tag}
+	if err := s.tenantTx(ctx, c.Tenant, func(tx pgx.Tx) error {
+		var err error
+		f.who, err = s.appWhoAsked(ctx, tx, c.Tenant, f.req, *person, *space)
+		return err
+	}); err != nil {
+		return nil, err
+	}
+	f.who.lang = s.chooseLang(ctx, *space, webAddr(f.who.reader()), "").Tag
 	apps, err := s.personApps(ctx, *person)
 	if err != nil {
 		return nil, err
@@ -185,11 +192,11 @@ func (s *Server) appStepCall(ctx context.Context, c app.Call, f *appRunFor) (map
 		}
 		j.id = id
 	}
-	var account *bizapps.Account
+	var account *appOwn
 	in := func(fn func(pgx.Tx) error) error { return s.tenantTx(ctx, c.Tenant, fn) }
 	if !f.left {
 		var err error
-		if account, err = s.appWalletAccount(ctx, f.who, f.a); err != nil {
+		if account, err = s.appOwnOf(ctx, f.who, f.a); err != nil {
 			return nil, err
 		}
 		in = func(fn func(pgx.Tx) error) error {

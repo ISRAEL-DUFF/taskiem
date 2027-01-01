@@ -8,6 +8,7 @@ import '../chat/ratings_page.dart' show RatingsPage;
 import '../chat/chat_link_page.dart' show ChatLinkPage;
 import '../chat/discover_settings.dart' show DiscoverSettingsPage;
 import '../chat/saved_accounts.dart' show SavedAccountsPage;
+import '../chat/biz_apps_page.dart' show AppsPage;
 import '../chat/order_notices.dart' show OrderNoticesSection, readOrderNotices;
 import 'dart:async';
 
@@ -341,6 +342,8 @@ class _SignedInScreenState extends State<SignedInScreen> {
                 trailing: const TkGoes(),
                 onTap: () => _open(SavedAccountsPage(auth: widget.auth, mine: false)),
               ),
+              // Other companies' apps the business uses (business-apps.md §14.6).
+              TkListRow(title: 'Apps', sub: 'Companies your business uses in its Taskiem chat', subLines: 2, icon: 'b-store', trailing: const TkGoes(), onTap: () => _open(AppsPage(auth: widget.auth))),
             ],
           ),
         // Customers chatting in the app (taskiem-for-everyone §8.2): the chat

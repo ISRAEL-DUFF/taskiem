@@ -77,8 +77,10 @@ type Request struct {
 	// Full: the person opened the command's longer answer.
 	Full     bool     `json:"full,omitempty"`
 	Customer Customer `json:"customer"`
-	Channel  string   `json:"channel"`
-	Mode     string   `json:"mode"`
+	// AskedBy is who of a business asked, when the customer is one.
+	AskedBy *AskedBy `json:"asked_by,omitempty"`
+	Channel string   `json:"channel"`
+	Mode    string   `json:"mode"`
 	// Turn is 2 and on when the same command comes again with one more
 	// thing the system asked for; First is then the number of its first
 	// turn. Each turn has a number of its own.
@@ -102,8 +104,11 @@ type Request struct {
 // Customer is who is asking, filled in by Taskiem's server from the person
 // signed in: never from a form, a message or the model.
 type Customer struct {
-	// ID is this person at this company, and another at every other.
+	// ID is this person, or business, at this company, and another at every
+	// other.
 	ID string `json:"id"`
+	// Type is person or business.
+	Type string `json:"type,omitempty"`
 	// Name, Phone, Email and WalletAccount only when the person agreed.
 	Name            string     `json:"name,omitempty"`
 	Phone           string     `json:"phone,omitempty"`
@@ -114,6 +119,22 @@ type Customer struct {
 	// account they had.
 	Account  string `json:"account,omitempty"`
 	Language string `json:"language"`
+	// By is who of the business is asking; sent beside the customer, as
+	// asked_by.
+	By *AskedBy `json:"-"`
+}
+
+// Types of customer.
+const (
+	CustomerPerson   = "person"
+	CustomerBusiness = "business"
+)
+
+// AskedBy is one of a business's people, as the company may know them: an
+// id of their own there, and their name. Nothing else of them is sent.
+type AskedBy struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
 }
 
 // Account is the bank account number of a person's Taskiem wallet, so a

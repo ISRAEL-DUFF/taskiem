@@ -29,6 +29,7 @@ import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'biz_apps.dart';
 import 'biz_app_full.dart';
+import 'biz_app_inside.dart';
 import 'biz_app_pay.dart';
 import 'biz_app_repeat.dart';
 import 'biz_app_share.dart';
@@ -39,6 +40,7 @@ import 'pay_from_wallet.dart' show WalletPays, payFromWallet;
 import 'payments_page.dart' show SentPaymentsPage, openPayment;
 import 'people_cards.dart' show shareWithPeople;
 import 'words.dart' show clock, dayInWords;
+import 'you_taskiem.dart' show YouTaskiemScreen;
 
 typedef AppJson = Map<String, dynamic>;
 String _s(Object? v) => v is String ? v : '';
@@ -360,14 +362,15 @@ class _AppChatCardState extends State<AppChatCard> {
     if (mounted) setState(() => _triedAt = widget.now());
   }());
 
-  bool get _toPay => c.view == 'pay' && c.state == 'asked';
+  /// Waiting for a payment from elsewhere, or for an owner's OK.
+  bool get _toPay => c.view == 'pay' && (c.state == 'asked' || c.state == 'approval');
 
   /// What may move on by itself is looked at again while it is seen: quickly
   /// while something is on its way, slowly while a transfer to the number
   /// shown may come, rarer the longer it takes; and once when the app comes
   /// back to the front.
   void _watch() {
-    final pace = c.moving ? 'quick' : _toPay && _bank != null ? 'slow' : '';
+    final pace = c.moving ? 'quick' : _toPay && (_bank != null || c.state == 'approval') ? 'slow' : '';
     if (pace != _pace) {
       _look?.cancel();
       _look = null;
@@ -547,6 +550,38 @@ class _AppChatCardState extends State<AppChatCard> {
 
   VoidCallback? _tap(VoidCallback f) => _busy ? null : f;
 
+  /// In a business: only its owners change and remove its apps.
+  late final bool _owner = appOwner(widget.auth);
+
+  /// Asks the owners for what only they can give: pressed once.
+  bool _asked = false;
+  TkSlipAnswers? _askOwner(Future<void> Function() ask, {String said = '', TkSlipAnswer? before}) => _asked
+      ? null
+      : TkSlipAnswers([
+          ?before,
+          slipAnswer(_busy ? 'Asking…' : 'Ask the owner', _tap(() => unawaited(_do(() async {
+            await ask();
+            if (mounted) setState(() => _asked = true);
+            return const [];
+          }))), said: said.isEmpty ? null : 'Ask the owner $said'),
+        ]);
+  Widget _wasAsked() => Semantics(liveRegion: true, child: _overLine('The owner has been asked'));
+
+  /// One of the business's people who cannot use it there, or an app that is
+  /// not for this side, and what to do.
+  Widget _notYours() {
+    final w = appNotYours(c.name, c.trouble);
+    return _slip(
+      [..._head(big: true, line: c.title), const SizedBox(height: 9), TkSlipSays(w.icon, w.bold, rest: w.says, bold: true, size: 15), if (_asked) _wasAsked()],
+      const [],
+      foot: w.ask
+          ? _askOwner(() => _api.askOwner(c.handle), said: 'about ${c.name}')
+          : c.trouble == 'people'
+          ? TkSlipAnswers([slipAnswer('Go to You', _tap(() => unawaited(tkPush<void>(context, YouTaskiemScreen(auth: widget.auth, app: c.handle)))), said: 'Use ${c.name} on You')])
+          : null,
+    );
+  }
+
   /// One part of a longer answer (AppFullPage): no paper round it.
   Widget _section(AppAnswer a) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -587,8 +622,10 @@ class _AppChatCardState extends State<AppChatCard> {
       'add' => _slip([
         ..._head(big: true, line: c.app?.about ?? ''),
         const SizedBox(height: 8),
-        TkSlipSmall('You have not added ${c.name}. Look at what it sees first.', size: 14.5),
+        TkSlipSmall('${appsInside(widget.auth) ? '${c.name} is not added to ${appShop(widget.auth, c.app?.knownAs.name ?? '')} yet.' : 'You have not added ${c.name}.'} Look at what it sees first.', size: 14.5),
       ], const [], foot: TkSlipAnswers([slipAnswer('Add ${c.name}', _tap(() => unawaited(_add())))])),
+      'not_yours' => _notYours(),
+      'remove' when !_owner => _slip([..._head(), _says('Only an owner of the business can remove it.')], const []),
       'remove' => _removes(),
       'closing' => _leaving ? _removes() : _closing(),
       'staying' => _slip([..._head(), _says('${c.name} is not closing its app after all.')], const []),
@@ -614,7 +651,7 @@ class _AppChatCardState extends State<AppChatCard> {
       Text('${c.name} closes its app on ${c.closeDay}', style: _title),
       TkSlipSmall('You can use it until then. What you have with ${c.name} stays with ${c.name}.', size: 14.5),
     ], const [], foot: TkSlipAnswers([
-      slipAnswer('Remove it', _tap(() => setState(() => _leaving = true)), quiet: true, said: 'Remove ${c.name}'),
+      if (_owner) slipAnswer('Remove it', _tap(() => setState(() => _leaving = true)), quiet: true, said: 'Remove ${c.name}'),
       if (h.phone.isNotEmpty) slipAnswer('Talk to ${c.name}', _call(h.phone)) else if (h.email.isNotEmpty) slipAnswer('Talk to ${c.name}', _email(h.email)),
     ]));
   }
@@ -973,8 +1010,8 @@ class _AppChatCardState extends State<AppChatCard> {
           child: Row(
             children: [
               Expanded(child: TkSlipSmall(_muted ? '$n is muted' : '$n sent you this')),
-              const SizedBox(width: 10),
-              TkSlipWord(slipAnswer(_muted ? 'Undo' : 'Mute', _tap(() => unawaited(_mute(!_muted))), quiet: true, said: _muted ? 'Undo muting $n' : 'Mute $n'), size: 14.5),
+              if (_owner) const SizedBox(width: 10),
+              if (_owner) TkSlipWord(slipAnswer(_muted ? 'Undo' : 'Mute', _tap(() => unawaited(_mute(!_muted))), quiet: true, said: _muted ? 'Undo muting $n' : 'Mute $n'), size: 14.5),
             ],
           ),
         ),
@@ -992,7 +1029,7 @@ class _AppChatCardState extends State<AppChatCard> {
   AppPayAccount? _bank;
 
   Future<void> _pay(AppPay p) async {
-    await payFromWallet(context, widget.auth, WalletPays.app(payment: p.id, what: p.what, to: p.to), amountKobo: p.amountKobo);
+    await payFromWallet(context, widget.auth, WalletPays.app(payment: p.id, what: p.what, to: p.to, shop: p.shop), amountKobo: p.amountKobo);
     await widget.onChanged();
   }
 
@@ -1012,7 +1049,7 @@ class _AppChatCardState extends State<AppChatCard> {
     // One stamp: the company's own word, when its answer has one.
     final word = state == 'paid' && (c.answer?.state?.text ?? '').isNotEmpty ? null : AppPay.stamp(state);
     final head = _head(line: c.title, end: word == null ? null : TkStamp(word.$1, tone: _tone(word.$2), small: true));
-    final receipt = p.payment.isEmpty ? null : slipAnswer('Receipt', _tap(() => unawaited(openPayment(context, widget.auth.you, p.payment))), quiet: true, said: 'Receipt for ${p.amount}');
+    final receipt = p.payment.isEmpty ? null : slipAnswer('Receipt', _tap(() => unawaited(openPayment(context, p.shop ? widget.auth : widget.auth.you, p.payment))), quiet: true, said: 'Receipt for ${p.amount}');
     final figure = Padding(
       padding: const EdgeInsets.only(top: 7),
       child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(p.amount, maxLines: 1, style: tkText(size: 26, weight: 680, lineHeight: 1.25, letterSpacing: -0.6, color: t.text))),
@@ -1026,6 +1063,7 @@ class _AppChatCardState extends State<AppChatCard> {
           if (c.answer != null) ..._body(c.answer!) else figure,
           _pairs(p.facts(said: c.answer != null)),
           if (c.note.isNotEmpty) _overLine(c.note),
+          if (_asked) _wasAsked(),
           if (bank != null) ...[
             const SizedBox(height: 10),
             Container(height: 1, color: TkPaperLook.of(context).rule),
@@ -1033,16 +1071,31 @@ class _AppChatCardState extends State<AppChatCard> {
             TkSlipSmall('Send exactly ${p.amount} from your bank. This number is for this payment only.', size: 14.5),
             TkSlipCopy(label: '${bank.bank} · ${bank.name}', words: bank.number, copy: 'Copy the account number', big: true, spoken: bank.number.split('').join(' '), onCopy: () => _copy(bank.number)),
             const TkSlipSmall('This card says when the money comes.', size: 14.5),
-          ] else if (p.fromWallet) ...[
+          ] else if (p.fromWallet && !p.shop) ...[
             const SizedBox(height: 6),
             Align(alignment: Alignment.centerLeft, child: TkSlipWord(other, size: 14.5)),
           ],
         ],
         const [],
-        foot: TkSlipAnswers([
+        foot: p.shop && !p.mayPay ? _askOwner(() => _api.askOwnerToPay(p.id), said: 'to pay ${p.amount} to $n', before: slipAnswer('Not now', _tap(() => unawaited(_leave())), quiet: true, said: 'Not now: ${p.amount} to $n')) : TkSlipAnswers([
           slipAnswer('Not now', _tap(() => unawaited(_leave())), quiet: true, said: 'Not now: ${p.amount} to $n'),
-          if (p.fromWallet) slipAnswer('Pay ${p.amount}', _tap(() => unawaited(_pay(p)))) else if (bank == null) other,
+          if (p.fromWallet || p.shop) slipAnswer('Pay ${p.amount}', _tap(() => unawaited(_pay(p)))) else if (bank == null) other,
         ]),
+      );
+    }
+    // A business's, sent by someone whose payments an owner approves.
+    if (state == 'approval') {
+      return _slip(
+        [
+          ...head,
+          figure,
+          TkSlipSmall('For ${p.what}', size: 14.5),
+          const SizedBox(height: 9),
+          TkSlipSays('b-clock', 'We have asked ${p.owners} to approve this. Nothing is paid yet.', iconInk: TkPaperLook.of(context).warn, size: 15),
+          if (p.people.isNotEmpty) _pairs(p.people),
+        ],
+        const [],
+        foot: TkSlipAnswers([slipAnswer('Cancel it', _tap(() => unawaited(_leave())), quiet: true, said: 'Cancel it: ${p.amount} to $n')]),
       );
     }
     if (state == 'held') {
@@ -1052,8 +1105,8 @@ class _AppChatCardState extends State<AppChatCard> {
           ...head,
           const SizedBox(height: 9),
           TkSlipSays('b-clock', '$n isn’t receiving payments right now.', iconInk: warn, bold: true, size: 15),
-          const TkSlipSmall('You have not been charged.', size: 14.5),
-          _pairs([('You wanted to pay', p.amount), ('For', p.what)]),
+          TkSlipSmall(p.shop ? 'Nothing has been paid.' : 'You have not been charged.', size: 14.5),
+          _pairs([(p.shop ? 'To pay' : 'You wanted to pay', p.amount), ('For', p.what)]),
           if (_triedAt case final at?) _overLine('Still not receiving payments at ${clock(at)}.'),
         ],
         const [],
@@ -1071,6 +1124,7 @@ class _AppChatCardState extends State<AppChatCard> {
           ...head,
           if (c.answer != null) ..._body(c.answer!) else if (c.sorry.isNotEmpty) _says(c.sorry),
           _overLine(says),
+          if (p.shop && p.people.isNotEmpty) _pairs(p.people),
           // Two at the foot; with more of the company's own, it stands here.
           if (receipt != null && all.length > 1) Align(alignment: Alignment.centerLeft, child: TkSlipWord(receipt, size: 14.5)),
         ],
@@ -1090,10 +1144,11 @@ class _AppChatCardState extends State<AppChatCard> {
       [
         ...head,
         figure,
-        TkSlipSmall(state == 'checking' ? 'You paid, for ${p.what}' : 'For ${p.what}', size: 14.5),
+        TkSlipSmall(state == 'checking' ? '${p.shop ? 'Paid' : 'You paid'}, for ${p.what}' : 'For ${p.what}', size: 14.5),
         if (state == 'checking') TkSlipSays('b-clock', '$n has your money and has not confirmed it yet. We keep asking. You will not pay twice.', iconInk: TkPaperLook.of(context).warn, size: 15),
         if (steps.isNotEmpty) ..._steps(steps),
         if (says.isNotEmpty) _overLine(says),
+        if (p.shop && p.people.isNotEmpty) _pairs(p.people),
         if (state == 'expired' && c.note.isNotEmpty) _overLine(c.note),
       ],
       const [],
@@ -1300,7 +1355,7 @@ class AppPhoto extends StatelessWidget {
     child: LayoutBuilder(
       builder: (context, box) => ApiImage(
         transport: auth.transport,
-        path: '/v1/me/app-photos/${Uri.encodeComponent(photo.token)}',
+        path: AppsApi(auth).photo(photo.token),
         width: box.maxWidth,
         height: box.maxWidth / 2,
         placeholder: const SizedBox(width: double.infinity),

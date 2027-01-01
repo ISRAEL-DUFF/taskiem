@@ -117,7 +117,9 @@ func TestWhatsAppAppRepeat(t *testing.T) {
 		}
 		drawn(t, got[0])
 		cards := appCards(t, tolu.must(200, "GET", "/v1/me/taskiem-chat", nil))
-		return got[0], agreeID(cards[slices.IndexFunc(cards, func(c map[string]any) bool { return c["view"] == "agree" && c["agree"].(map[string]any)["state"] == "asked" })])
+		return got[0], agreeID(cards[slices.IndexFunc(cards, func(c map[string]any) bool {
+			return c["view"] == "agree" && c["agree"].(map[string]any)["state"] == "asked"
+		})])
 	}
 	card, no := asks()
 	if !strings.Contains(card.Text, "We tell you a day before each one") || len(card.Buttons) != 2 {

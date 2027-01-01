@@ -1,4 +1,4 @@
-import { appDay } from "./bizapps";
+import { appDay, appsAt } from "./bizapps";
 import { lagosDay } from "./bookings";
 import { naira } from "./invoices";
 
@@ -66,6 +66,9 @@ export interface AppAgreement {
   ended_at?: string;
   ended_why?: string;
   price?: AppPrice;
+  /** A business's: its owners alone agree, skip and stop (may_agree). */
+  shop?: boolean;
+  may_agree?: boolean;
   /** The latest first; on its own page only. */
   payments?: AppRepeat[];
 }
@@ -111,12 +114,12 @@ export function agreeFacts(g: AppAgreement, today: string): Pair[] {
   if (asksEach(g)) out.push({ label: "After that", value: `What ${g.app} asks for` });
   if (g.next) out.push({ label: "Next", value: partFirst(g) || g.next.amount_kobo !== g.amount_kobo ? `${naira(g.next.amount_kobo)} on ${appDay(g.next.on)}` : appDay(g.next.on) });
   if (!asksEach(g)) out.push({ label: "Last", value: lastDay(g) });
-  out.push({ label: "From", value: "Taskiem wallet" });
+  out.push({ label: "From", value: g.shop ? "Business wallet" : "Taskiem wallet" });
   return out;
 }
 
 export const agreePromise = (g: AppAgreement) =>
-  asksEach(g) ? `${g.app} asks for each payment. We refuse more than ${naira(g.amount_kobo)}, or a second one in a ${g.every}.` : "We tell you a day before each one. You can skip one, or stop at any time.";
+  asksEach(g) ? `${g.app} asks for each payment. We refuse more than ${naira(g.amount_kobo)}, or a second one in a ${g.every}.` : `We tell ${g.shop ? "the owners" : "you"} a day before each one. ${g.shop ? "An owner" : "You"} can skip one, or stop at any time.`;
 
 /** What the PIN's sheet says: how much, and until when. */
 export function agreeSheet(g: AppAgreement): { title: string; pairs: Pair[] } {
@@ -137,8 +140,8 @@ export function agreeSheet(g: AppAgreement): { title: string; pairs: Pair[] } {
 }
 
 /** Why it ended. */
-export const endedWords = (g: Pick<AppAgreement, "app" | "ended_why">) =>
-  ({ stopped: "You stopped it", removed: `You removed ${g.app}`, new_price: "You did not agree to the new price", company: `${g.app} ended it`, closed: `${g.app} closed its app` })[g.ended_why ?? ""] ?? "It came to its end";
+export const endedWords = (g: Pick<AppAgreement, "app" | "ended_why" | "shop">) =>
+  ({ stopped: g.shop ? "An owner stopped it" : "You stopped it", removed: g.shop ? `${g.app} was removed` : `You removed ${g.app}`, new_price: g.shop ? "No owner agreed to the new price" : "You did not agree to the new price", company: `${g.app} ended it`, closed: `${g.app} closed its app` })[g.ended_why ?? ""] ?? "It came to its end";
 
 /** Why one was not made, in a sentence. */
 export function repeatReason(d: Pick<AppRepeat, "why">, app: string, wallet?: number): string {
@@ -162,14 +165,14 @@ export function soon(day: string, today: string): string {
 }
 
 /** How a payment stands, in the list of them. */
-export function repeatStands(d: AppRepeat, app: string): string {
+export function repeatStands(d: AppRepeat, app: string, shop = false): string {
   switch (d.state) {
     case "paid":
       return "Paid";
     case "paying":
       return "On its way";
     case "skipped":
-      return "You skipped it";
+      return shop ? "Skipped" : "You skipped it";
     case "missed":
       return `Not paid: ${low(repeatReason(d, app))}`;
     case "unpaid":
@@ -199,13 +202,14 @@ export function agreementFacts(g: AppAgreement, today: string): Pair[] {
   return [
     ...(g.state === "agreed" && next && s ? [{ label: "Next", value: s.startsWith("on ") ? appDay(next.on) : `${cap(s)}, ${appDay(next.on)}` }] : []),
     { label: asksEach(g) ? "Until" : "Last", value: lastDay(g) },
-    ...(g.agreed_at ? [{ label: "Agreed", value: `${appDay(lagosDay(g.agreed_at))}, with your ${!g.agreed_with || g.agreed_with === "pin" ? "PIN" : g.agreed_with}` }] : []),
+    ...(g.agreed_at ? [{ label: "Agreed", value: `${appDay(lagosDay(g.agreed_at))}, with ${g.shop ? "a" : "your"} ${!g.agreed_with || g.agreed_with === "pin" ? "PIN" : g.agreed_with}` }] : []),
     { label: "Paid so far", value: naira(g.paid_kobo ?? 0) },
     ...(g.state === "ended" && g.ended_at ? [{ label: "Ended", value: appDay(lagosDay(g.ended_at)) }] : []),
   ];
 }
 
-export const agreementPath = (id: string, ...rest: string[]) => `/v1/me/app-agreements/${[id, ...rest].map(encodeURIComponent).join("/")}`;
+export const agreementPath = (id: string, ...rest: string[]) => appsAt("app-agreements", id, ...rest);
+export const agreementPayPath = (id: string, way: "skip" | "unskip") => appsAt("app-agreement-payments", id, way);
 
 // --- the terms a company offers, and their dates ---
 

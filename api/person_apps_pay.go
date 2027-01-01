@@ -56,6 +56,16 @@ type appPayOut struct {
 	Late bool `json:"late,omitempty"`
 	// BackKobo is what was sent back of it.
 	BackKobo int64 `json:"back_kobo,omitempty"`
+	// Inside a business (business_apps_inside_pay.go): MayPay is whether who
+	// reads the card may pay from its wallet, AskedBy who asked the app,
+	// PaidBy who sent the payment, WaitsFor the owners it waits for, and
+	// ApprovedBy the one who approved it.
+	Shop       bool     `json:"shop,omitempty"`
+	MayPay     bool     `json:"may_pay,omitempty"`
+	AskedBy    string   `json:"asked_by,omitempty"`
+	PaidBy     string   `json:"paid_by,omitempty"`
+	WaitsFor   []string `json:"waits_for,omitempty"`
+	ApprovedBy string   `json:"approved_by,omitempty"`
 }
 
 // askToPay draws a payment a company's system asked for, and keeps it.
@@ -178,15 +188,25 @@ func (s *Server) youPaysAppOf(ctx context.Context, person uuid.UUID, in youPaysA
 	var until time.Time
 	var run *uuid.UUID
 	var agreed bool
+	var by *uuid.UUID
 	if err := db.InPersonTx(ctx, s.Store.Pool, person, func(tx pgx.Tx) error {
-		return tx.QueryRow(ctx, `SELECT y.tenant_id, y.state, y.what_for, y.until, y.run_id, y.amount_kobo, p.day_limit_kobo, y.agreement_id IS NOT NULL FROM app_payments y
+		return tx.QueryRow(ctx, `SELECT y.tenant_id, y.state, y.what_for, y.until, y.run_id, y.amount_kobo, p.day_limit_kobo, y.agreement_id IS NOT NULL, (SELECT r.asked_by FROM app_requests r WHERE r.id = y.request_id) FROM app_payments y
 			JOIN person_apps p ON p.person_id = y.person_id AND p.tenant_id = y.tenant_id WHERE y.id = $1 AND y.person_id = $2`, in.PaymentID, person).
-			Scan(&tenant, &state, &what, &until, &run, &t.amount, &t.dayLimit, &agreed)
+			Scan(&tenant, &state, &what, &until, &run, &t.amount, &t.dayLimit, &agreed, &by)
 	}); err != nil {
 		return t, err // none of theirs, or its app removed: not found
 	}
 	if agreed != in.agreed {
 		return t, errPaysNotFound
+	}
+	if at := appInsideOf(ctx); at != nil && !at.owner {
+		// Of a business: who asked for it pays it, or an owner.
+		if !at.uses(tenant) {
+			return t, errAppNotYours
+		}
+		if by != nil && *by != at.user {
+			return t, errPaysNotFound
+		}
 	}
 	over := time.Now().After(until)
 	if run != nil && state == "asked" && !over {
@@ -602,7 +622,7 @@ func (s *Server) appPaidTold(ctx context.Context, y appPayRow, a *personApp, res
 	// They were told it was being checked, or paid by transfer from another
 	// app and went away: told now.
 	if y.Person != nil && y.Agreement == nil && (deref(y.How) == "transfer" || time.Since(*y.PaidAt) > bizapps.PayChecking) {
-		s.tellYou(ctx, *y.Person, a.Doc.Name+" answered you", "Open Taskiem to read it.", "/you/taskiem", "app:"+a.Handle)
+		s.tellPayer(ctx, y.Tenant, *y.Person, y.Request, a.Doc.Name+" answered you", "Open Taskiem to read it.", "app:"+a.Handle)
 	}
 	if y.Person != nil {
 		s.chatRequestLater(ctx, *y.Person, y.Tenant, y.Request, "")
@@ -674,7 +694,7 @@ func (s *Server) appPaidUntold(ctx context.Context, y appPayRow, a *personApp, t
 		}
 	}
 	if late && y.Person != nil {
-		s.tellYou(ctx, *y.Person, name+" has not confirmed your payment", "It has your money, and we keep asking it. Open Taskiem for your receipt, or talk to "+name+".", "/you/taskiem", "app-pay:"+y.ID.String())
+		s.tellPayer(ctx, y.Tenant, *y.Person, y.Request, name+" has not confirmed your payment", "It has your money, and we keep asking it. Open Taskiem for your receipt, or talk to "+name+".", "app-pay:"+y.ID.String())
 		s.chatRequestLater(ctx, *y.Person, y.Tenant, y.Request, "")
 	}
 	return nil
@@ -687,6 +707,14 @@ func (s *Server) declineApp(ctx context.Context, who appWho, a *personApp, req u
 	busy, err := s.appPayBusy(ctx, who, req)
 	if err != nil {
 		return err
+	}
+	if busy {
+		// Inside a business it may only wait for an owner's OK: taken back.
+		if back, err := s.withdrawAppPay(ctx, who, req); err != nil {
+			return err
+		} else if back {
+			busy = false
+		}
 	}
 	if busy {
 		return customerSendErr{http.StatusConflict, "Your payment is on its way."}
@@ -821,10 +849,19 @@ func (s *Server) fillAppPays(ctx context.Context, p *Principal, cards []*appCard
 		appPayRow
 		req  string
 		wait *time.Time
+		by   *uuid.UUID
+	}
+	ctx, person, err := s.customerOfChat(ctx, p)
+	if err != nil {
+		return ended, err
+	}
+	names, err := s.insideNames(ctx, appWho{person: person, space: p.TenantID})
+	if err != nil {
+		return ended, err
 	}
 	now := map[uuid.UUID]stands{}
-	if err := db.InPersonTx(ctx, s.Store.Pool, p.UserID, func(tx pgx.Tx) error {
-		rows, err := tx.Query(ctx, `SELECT `+appPayCols+` FROM app_payments WHERE id = ANY ($1) AND person_id = $2`, ids, p.UserID)
+	if err := db.InPersonTx(ctx, s.Store.Pool, person, func(tx pgx.Tx) error {
+		rows, err := tx.Query(ctx, `SELECT `+appPayCols+` FROM app_payments WHERE id = ANY ($1) AND person_id = $2`, ids, person)
 		if err != nil {
 			return err
 		}
@@ -834,7 +871,7 @@ func (s *Server) fillAppPays(ctx context.Context, p *Principal, cards []*appCard
 		}
 		for _, y := range list {
 			x := stands{appPayRow: y}
-			if err := tx.QueryRow(ctx, `SELECT state, wait_until FROM app_requests WHERE id = $1`, y.Request).Scan(&x.req, &x.wait); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			if err := tx.QueryRow(ctx, `SELECT state, wait_until, asked_by FROM app_requests WHERE id = $1`, y.Request).Scan(&x.req, &x.wait, &x.by); err != nil && !errors.Is(err, pgx.ErrNoRows) {
 				return err
 			}
 			now[y.ID] = x
@@ -877,6 +914,14 @@ func (s *Server) fillAppPays(ctx context.Context, p *Principal, cards []*appCard
 			c.Pay.Payment = &m.payment
 		}
 		c.Pay.FromWallet = false
+		if !p.you {
+			if err := s.fillAppPayInside(ctx, p, c, m.payment); err != nil {
+				return ended, err
+			}
+			if x.by != nil {
+				c.Pay.AskedBy = names[*x.by]
+			}
+		}
 		back := ok && x.State != "paid" && s.appPayBack(ctx, x.appPayRow, c)
 		switch {
 		case !ok:
@@ -889,14 +934,16 @@ func (s *Server) fillAppPays(ctx context.Context, p *Principal, cards []*appCard
 			// Out of their wallet, and not yet written down at the company's.
 			c.State, c.Pay.PaidAt, c.Pay.How = "telling", &m.at, "wallet"
 		case m.state == "live":
-			c.State = "paying"
+			if c.State = "paying"; len(c.Pay.WaitsFor) > 0 {
+				c.State = "approval"
+			}
 		case x.State != "asked":
 			c.State = x.State
 		case time.Now().After(x.Until), x.Run != nil && s.appPayRunOver(ctx, x.appPayRow):
 			c.State = "expired"
 		default:
 			if held == nil {
-				apps, err := s.personApps(ctx, p.UserID)
+				apps, err := s.personApps(ctx, person)
 				if err != nil {
 					return ended, err
 				}
@@ -910,9 +957,13 @@ func (s *Server) fillAppPays(ctx context.Context, p *Principal, cards []*appCard
 				continue
 			}
 			if c.State = "asked"; !looked {
-				wallet, looked = s.youWalletReady(ctx, p.UserID), true
+				if looked = true; p.you {
+					wallet = s.youWalletReady(ctx, person)
+				} else if _, _, wallet, err = s.youPaysWalletOf(ctx, p.TenantID); err != nil {
+					return ended, err
+				}
 			}
-			c.Pay.FromWallet = wallet
+			c.Pay.FromWallet = wallet && (p.you || c.Pay.MayPay)
 		}
 	}
 	return ended, nil
@@ -1031,6 +1082,8 @@ func (c *appCard) appPayWords() []string {
 		return append(out, "Update Taskiem to pay it.")
 	case "held":
 		return []string{c.Name + " isn’t receiving payments right now. You have not been charged.", "You wanted to pay " + amount + " for " + c.Pay.For + "."}
+	case "approval":
+		return []string{"We have asked " + strings.Join(c.Pay.WaitsFor, " or ") + " to approve " + amount + " for " + c.Pay.For + ".", "Nothing is paid yet."}
 	case "paying":
 		return []string{"Your payment of " + amount + " is on its way."}
 	case "checking":

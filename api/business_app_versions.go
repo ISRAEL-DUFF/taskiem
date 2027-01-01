@@ -608,7 +608,9 @@ func (s *Server) tellAppClosing(ctx context.Context, d appClosingDue) (bool, err
 			return err
 		}))
 	}
-	s.tellYou(ctx, d.Person, title, "Open Taskiem to read it.", "/you/taskiem", "app:"+a.Handle)
-	s.chatLater(ctx, who, d.Tenant, m, "")
+	s.tellAppReaders(ctx, d.Tenant, who, title, a.Handle)
+	if !who.inside() {
+		s.chatLater(ctx, who, d.Tenant, m, "")
+	}
 	return true, nil
 }

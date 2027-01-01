@@ -51,7 +51,10 @@ import { DeleteAccountPage, PrivacyPage } from "./pages/Legal";
 import { HelpCase, HelpPage } from "./pages/Help";
 import { SupportAccess } from "./pages/SupportAccess";
 import { PeopleOnYou, PersonLinkPage } from "./pages/People";
-import { AppsOnYou } from "./pages/YourApps";
+import { AppsOnYou, YourAppPage, YourAppsPage } from "./pages/YourApps";
+import { AppLinkInside } from "./pages/BizAppInside";
+import { AgreementPage, AgreementsPage } from "./pages/BizAppRepeat";
+import { WalletPayHost } from "./pages/WalletPay";
 import { GroupLinkPage } from "./pages/Groups";
 import { ChatLinkPage } from "./pages/ChatLinkPage";
 import { CustomerChatSettings } from "./pages/CustomerChatSettings";
@@ -1014,7 +1017,11 @@ function SignedIn() {
                     <Route path="/you/taskiem" element={<MoneyOnYou />} />
                     <Route path="/you/apps/*" element={<AppsOnYou />} />
                     <Route path="/you/repeated-payments/*" element={<AppsOnYou />} />
-                    <Route path="/a/:handle" element={<AppsOnYou />} />
+                    <Route path="/a/:handle" element={<AppLinkInside />} />
+                    <Route path="/apps" element={<YourAppsPage />} />
+                    <Route path="/apps/repeated-payments" element={<AgreementsPage />} />
+                    <Route path="/apps/repeated-payments/:id" element={<AgreementPage />} />
+                    <Route path="/apps/:handle" element={<YourAppPage />} />
                     <Route path="/support-access" element={<SupportAccess />} />
                     <Route path="/you/help" element={<HelpPage />} />
                     <Route path="/you/settings/secure" element={<SecurePage />} />
@@ -1099,7 +1106,7 @@ function SignedIn() {
                       path="/storefront/stock"
                       element={<StorefrontStock />}
                     />
-                    <Route path="/chat" element={<ChatPage />} />
+                    <Route path="/chat" element={<WalletPayHost><ChatPage /></WalletPayHost>} />
                     <Route path="/chat/link/:link/sales" element={<SalesListPage />} />
                     <Route path="/chat/link/:link/sales/:sale" element={<SaleDetailPage />} />
                     <Route path="/chat/customer/:id/sales" element={<SalesListPage />} />

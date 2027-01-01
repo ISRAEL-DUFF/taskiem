@@ -23,7 +23,7 @@ Taskiem-Request: req_0193f0c27a5b7c3e9d1f2a4b6c8d0e1f
 Taskiem-Signature: t=1799229720,v1=<64 hex digits>
 
 {"v":1,"request":"req_0193f0c27a5b7c3e9d1f2a4b6c8d0e1f","kind":"command","command":"balance","input":{},"preview":false,
- "customer":{"id":"cus_8f2k6m1qzt4w7hbn3xpd","name":"Tolu Ade","phone":"+2348031234567","language":"en"},
+ "customer":{"id":"cus_8f2k6m1qzt4w7hbn3xpd","name":"Tolu Ade","phone":"+2348031234567","language":"en","type":"person"},
  "channel":"app","mode":"live"}
 ```
 
@@ -34,6 +34,8 @@ Taskiem-Signature: t=1799229720,v1=<64 hex digits>
 | `command`, `input` | Which command, and its form's values, already checked against the form |
 | `preview` | `true`: say what would happen and **change nothing**. The person has not said yes |
 | `customer.id` | `cus_` and 20 letters and digits: this person at your company, always the same, and different at every other company. Use it as the key |
+| `customer.type` | `person`, or `business` when [a business added your app](#businesses-as-customers) |
+| `asked_by` | Of a business only: who of it asked, as `id` (`mem_…`) and `name` |
 | `customer.id` in `removed` | The same id, with `language` and nothing else about them |
 | `customer.name`, `phone`, `phone_verified_at`, `email`, `wallet_account` | Only what you asked to see and the person agreed to. They can take each one back, and may not have it at all, so any of them can be missing: say so with `sorry`. `wallet_account` is an object: `number`, `bank`, `name` |
 | `customer.account` | Your own number for them, once they [brought an account](#an-account-they-already-have) |
@@ -427,6 +429,25 @@ POST /v1/app/collect
 - `POST /v1/app/agreements/{agreement}/end` ends one; the person is told.
 - `GET /v1/app/agreements` lists them, 50 at a time (`status`, `before`), and `GET /v1/app/agreements/{agreement}` is one with its payments. They are also under **Your app → Repeated payments**.
 
+## Businesses as customers
+
+Put `"for": ["people", "businesses"]` in the document (**Your app → Who and trust → Businesses can use this too**), and a business can add your app to its own Taskiem chat. `["businesses"]` alone closes it to people; those who have it already keep it. Without `for` it is for people only, and your system sees nothing new.
+
+```text
+{"v":1,"kind":"command","command":"send","input":{"to":"Yaba"},"preview":false,
+ "customer":{"id":"cus_4m7q2x9vbt6k3hwn8zrc","type":"business","name":"Mama Bee Foods","phone":"+2348020000000","language":"en"},
+ "asked_by":{"id":"mem_6t2h9w4kqz7x3nbv8mrc","name":"Chika Obi"},
+ "channel":"app","mode":"live"}
+```
+
+- **The business is the customer**, whoever of it asks: one `customer.id`, one account, one balance. `name` and `phone` are the business's. An email is never sent.
+- **`asked_by` is for your records**: "Sent by Chika". The id is the same each time, and only yours. It is not there when nobody asked, such as a payment on its date.
+- **A PIN of yours is the business's one PIN.** Only its owners, and the staff they pick for it, are asked for it.
+- **Messages you start** go to everyone the owner lets use your app. A later answer goes to who asked.
+- **Payments come from the business's own Taskiem wallet**, in `paid` as from anyone. Staff may need an owner to approve first, so give a business longer to pay: `"wait": "24h"`. One approved after that time is refused, and nobody is charged. There is no bank transfer number for a business.
+- **Repeated payments** are agreed to by an owner. The business can change owners; the agreement goes on until it is stopped.
+- **The same person** may be your customer on their own side too. That is another `customer.id`. Do not join the two.
+
 ## Messages you start
 
 `POST https://app.taskiem.ng/v1/app/tell`, with the same key as later answers, writes to one person who added your app. It comes as your card in their Taskiem chat, and their phone says "Gorro has a message for you", never what it is about.
@@ -536,11 +557,12 @@ No answer, or a `5xx`, is tried again under the same number. Once the person pai
 | --- | --- |
 | `handle` | 3 to 20 small letters and digits, starting with a letter. Look-alikes count as the same word (`g0rro` is `gorro`). It can change once a year |
 | `sees` | Any of `name`, `phone`, `email`, `wallet_account` |
+| `for` | Who may add it: `people`, `businesses`, or both. Left out: `people` ([businesses as customers](#businesses-as-customers)) |
 | `home` | A command that answers at once and needs nothing filled in |
 | `commands` | 1 to 24. `help`, `remove`, `report` and `settings` are Taskiem's in every app |
 | `commands[].input` | Up to 10 fields: `string`, `number`, `integer` or `boolean`, each with a `title`; `enum`, `format`, limits, or `choices` from [your system](#choices-from-your-system). No PIN, password, code, BVN, NIN or card, and no field called `customer` |
 | `commands[].answers_at_once` | It only reads. Say it only when it is true: nobody is asked first |
-| `commands[].workflow` | The id of a workflow of yours that is a tool for customers, in place of your system. Take `input` and `answers_at_once` out: the workflow says them. Inside it, `trigger.customer` is who is asking |
+| `commands[].workflow` | The id of a workflow of yours that is a tool for customers, in place of your system. Take `input` and `answers_at_once` out: the workflow says them. Inside it, `trigger.customer` is who is asking, with `trigger.customer.asked_by` when it is a business |
 | `pin` | Only if your system checks a PIN of its own: `why`, `digits` (4 to 8), `key` (public, never the private half), and `forgot`: one of your commands, or an `https` page |
 | `accounts` | People may have an account with you already, and bring it |
 | `pays` | It may ask people to [pay](#being-paid), into the business's own Taskiem wallet |

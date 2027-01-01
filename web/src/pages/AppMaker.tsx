@@ -905,6 +905,7 @@ function TrustTab({ a, d, save, busy, onNow, onTouched }: { a: BizApp; d: AppDoc
             </label>
           ))}
         </fieldset>
+        <WhoFor d={f} set={(who) => setF({ ...f, for: who })} />
         <fieldset className="am-fields">
           <legend>What it sees of a person</legend>
           <p className="hint">People agree to each when they add your app, and can take any back later, so your system must do without one it is not sent. Ask only for what your service needs. Your system always gets an id of its own for each person.</p>
@@ -1300,6 +1301,84 @@ function Asked({ id }: { id: string }) {
       )}
     </div>
   );
+}
+
+/** Who can add it: people, each with their own account, and businesses, one
+ * account for the whole shop (docs/spec/business-apps.md §14.6). Turning
+ * businesses on says what changes for the company's system. */
+function WhoFor({ d, set }: { d: AppDoc; set: (who: string[]) => void }) {
+  const who = d.for?.length ? d.for : ["people"];
+  const shops = who.includes("businesses");
+  const row = (id: string, title: string, sub: string) => (
+    <div className="am-for">
+      <span id={`app-for-${id}`}>
+        <b>{title}</b>
+        <span className="ba-row-sub">{sub}</span>
+      </span>
+      <button
+        type="button"
+        role="switch"
+        className="tk-switch"
+        aria-checked={who.includes(id)}
+        aria-labelledby={`app-for-${id}`}
+        // At least one of the two stays on.
+        disabled={who.length === 1 && who[0] === id}
+        onClick={() => set(["people", "businesses"].filter((x) => who.includes(x) !== (x === id)))}
+        data-testid={`app-for-${id}`}
+      >
+        <span aria-hidden="true" />
+      </button>
+    </div>
+  );
+  return (
+    <>
+      <fieldset className="am-fields">
+        <legend>Who can add your app?</legend>
+        {row("people", "People", "On their own side, each with their own account.")}
+        {row("businesses", "Businesses can use this too", "A shop adds it for its staff, with one account for the shop.")}
+      </fieldset>
+      {shops && (
+        <section className="am-changes" aria-labelledby="am-changes-h" data-testid="app-for-changes">
+          <h2 id="am-changes-h">What changes for your system</h2>
+          <dl>
+            <dt>The customer is the shop</dt>
+            <dd>One number for it, whoever asks. Its name and phone, if you ask for them.</dd>
+            <dt>You are told who asked</dt>
+            <dd>The name of the staff member, and nothing else of theirs.</dd>
+            {d.pays && (
+              <>
+                <dt>Payments may take longer</dt>
+                <dd>Some wait for an owner to approve. You hear only once it is paid.</dd>
+              </>
+            )}
+            {d.pin && (
+              <>
+                <dt>Your own PIN</dt>
+                <dd>The same for everyone at the shop.</dd>
+              </>
+            )}
+          </dl>
+          <Raw label="What your system gets when a shop asks" value={shopAsks(d)} />
+          {who.includes("people") && (
+            <div className="am-note">
+              <p>Nothing changes for people who have your app already.</p>
+            </div>
+          )}
+        </section>
+      )}
+    </>
+  );
+}
+
+/** An example of what comes when a shop asks, as the contract has it. */
+function shopAsks(d: AppDoc) {
+  const sees = d.sees ?? [];
+  return {
+    kind: "command",
+    command: d.commands[0]?.name ?? "send",
+    customer: { id: "cus_4mz8…", type: "business", ...(sees.includes("name") && { name: "Mama Bee Foods" }), ...(sees.includes("phone") && { phone: "+2348031234567" }) },
+    asked_by: { id: "mem_7kq2…", name: "Tunde Bello" },
+  };
 }
 
 /** What came back and could not be shown, kept as it came. */

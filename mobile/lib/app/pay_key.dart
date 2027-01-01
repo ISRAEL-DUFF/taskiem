@@ -272,7 +272,7 @@ Future<Map<String, dynamic>> agreementFingerprintProof(Auth auth, String agreeme
   final user = _userOf(auth);
   final id = await payKeyHere(auth);
   if (user == null || id == null) throw ApiError(403, {'code': 'no_fingerprint', 'error': 'Your fingerprint is not on for this phone.'});
-  final c = (await auth.transport.send('POST', '/v1/me/app-agreements/${Uri.encodeComponent(agreement)}/fingerprint', body: {'key_id': id, 'price_kobo': ?priceKobo}))! as Map;
+  final c = (await auth.transport.send('POST', '${!auth.isYou && !auth.personal ? '/v1/business' : '/v1/me'}/app-agreements/${Uri.encodeComponent(agreement)}/fingerprint', body: {'key_id': id, 'price_kobo': ?priceKobo}))! as Map;
   final String sig;
   try {
     sig = await payKeys.sign(payKeyAlias(user), c['challenge'] as String, prompt: prompt);

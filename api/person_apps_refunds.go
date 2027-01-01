@@ -328,7 +328,7 @@ func (s *Server) sendAppRefund(ctx context.Context, tenant, id uuid.UUID) error 
 	}
 	space := uuid.Nil
 	if x.Person != nil {
-		if space, err = s.moneySpaceOf(ctx, *x.Person); err != nil {
+		if space, _, err = s.appSpaceOf(ctx, tenant, *x.Person); err != nil {
 			return err
 		}
 	}

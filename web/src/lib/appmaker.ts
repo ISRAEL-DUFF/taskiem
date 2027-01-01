@@ -28,6 +28,8 @@ export interface AppDoc {
   about: string;
   colour?: string;
   sees?: string[];
+  /** Who can add it: "people", "businesses"; neither named, people. */
+  for?: string[];
   connection?: { url: string; test_url?: string };
   home?: { command: string };
   commands: AppDocCommand[];
