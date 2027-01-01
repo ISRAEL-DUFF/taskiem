@@ -70,14 +70,19 @@ String kindWords(String kind) => switch (kind) {
   _ => kind.replaceAll('_', ' '),
 };
 
-/// invoices.ts channelWords: "paystack/main" is "Paystack (main)".
+/// invoices.ts channelWords: "paystack/main" is "Paystack (main)";
+/// "opay_business/main" is "OPay terminals (main)".
 String channelWords(String channel) {
   if (channel == 'upload') return 'Uploaded statement';
   if (channel == 'cash') return 'Cash';
   final i = channel.indexOf('/');
   final rail = i < 0 ? channel : channel.substring(0, i);
   final name = i < 0 ? '' : channel.substring(i + 1);
-  final r = rail.isNotEmpty ? rail[0].toUpperCase() + rail.substring(1) : channel;
+  final r = switch (rail) {
+    'opay_business' => 'OPay terminals',
+    'moniepoint_pos' => 'Moniepoint terminals',
+    _ => rail.isNotEmpty ? rail[0].toUpperCase() + rail.substring(1) : channel,
+  };
   return name.isNotEmpty ? '$r ($name)' : r;
 }
 

@@ -22,7 +22,7 @@ import '../chat/attachments.dart' show handOffFile;
 import '../chat/groups.dart' show askSure;
 import '../chat/sell_sheet.dart' show showHandoverSheet;
 import '../chat/taskiem.dart' show appPageOf, openAppPage;
-import '../chat/words.dart' show whenWords;
+import '../chat/words.dart' show whenWords, wordsNow;
 import '../kit/filters.dart' show TkAnswers;
 import '../kit/forms.dart' show errorWords;
 import '../kit/mobile.dart';
@@ -128,7 +128,7 @@ extension on VoiceCommand {
 const voiceTaskiemChatPath = '/chat?with=taskiem';
 
 class VoiceCommandPage extends StatefulWidget {
-  const VoiceCommandPage({super.key, required this.auth, required this.command, this.onOpenPath, this.now = DateTime.now, this.recorder});
+  const VoiceCommandPage({super.key, required this.auth, required this.command, this.onOpenPath, this.now = wordsNow, this.recorder});
   final Auth auth;
   final VoiceCommand command;
 

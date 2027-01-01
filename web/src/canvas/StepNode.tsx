@@ -1,6 +1,7 @@
 import { Handle, Position, type NodeProps, type Node } from "@xyflow/react";
 import type { Step, Trigger } from "@sdk/wd";
 import { Icon } from "../icons";
+import { isYesNo } from "../lib/flow";
 import type { GraphNode } from "../lib/graph";
 import { triggerWords } from "../lib/home";
 
@@ -121,7 +122,8 @@ export function summary(s: Step): string {
     case "foreach":
       return `each of ${s.config.items} · ${s.config.steps.length} steps`;
     case "branch":
-      return `${s.config.paths.length} paths${s.config.default ? " + default" : ""}`;
+      if (isYesNo(s)) return "Yes or No";
+      return `${s.config.paths.length} ${s.config.paths.length === 1 ? "path" : "paths"}${s.config.default ? " + default" : ""}`;
     case "parallel":
       return `${s.config.branches.length} branches · join ${s.config.join ?? "all"}`;
     default:

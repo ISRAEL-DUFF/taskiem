@@ -110,10 +110,18 @@ export interface FieldsEditorProps {
   members?: boolean;
   /** Problems at paths relative to the schema: /properties/<name>/... */
   problems: Problem[];
+  /** A workflow started by hand: only the kinds of answer its form takes
+   * everywhere (web, app, chat), and none of a public form's settings. */
+  simple?: boolean;
 }
 
+/** What a workflow started by hand can ask for with a pick. */
+const SIMPLE_TYPES = new Set<FieldType>(["text", "number", "money", "choice", "yes_no", "date", "phone", "email"]);
+
 /** The questions: add, remove, reorder and edit each. */
-export function FieldsEditor({ fields, onChange, pages, linkPrefill, members, problems }: FieldsEditorProps) {
+export function FieldsEditor({ fields, onChange, pages, linkPrefill, members, problems, simple = false }: FieldsEditorProps) {
+  const advanced = useAdvanced();
+  const technical = !simple || advanced;
   const [open, setOpen] = useState<number | null>(null);
   // Names made from labels follow the label until changed by hand.
   const auto = useRef(new Set<string>());
@@ -131,6 +139,8 @@ export function FieldsEditor({ fields, onChange, pages, linkPrefill, members, pr
     const name = nameFromLabel("field", names);
     auto.current.add(name);
     const f = newField(name, "text");
+    // Read by every form of a run started by hand.
+    if (simple) f.helpInDescription = true;
     if (pages?.length) f.page = pages.length - 1;
     onChange([...fields, f]);
     setOpen(fields.length);
@@ -140,7 +150,7 @@ export function FieldsEditor({ fields, onChange, pages, linkPrefill, members, pr
       {fields.length === 0 && <p className="hint">No questions yet.</p>}
       {fields.map((f, i) => {
         const mine = problems.filter((p) => p.path === `/properties/${f.name}` || p.path.startsWith(`/properties/${f.name}/`));
-        const typeName = FIELD_TYPES.find(([t]) => t === f.type)?.[1] ?? f.type;
+        const typeName = f.kept ? "Set up in detail" : (FIELD_TYPES.find(([t]) => t === f.type)?.[1] ?? f.type);
         const isOpen = open === i;
         const suggested = suggestPii(f.name, f.type);
         const others = names.filter((n) => n !== f.name);
@@ -179,7 +189,19 @@ export function FieldsEditor({ fields, onChange, pages, linkPrefill, members, pr
               </button>
             </div>
             {!isOpen && <ProblemList problems={mine} />}
-            {isOpen && (
+            {isOpen && f.kept && (
+              <div className="fe-body">
+                <Field label="Question">
+                  <input value={f.label} placeholder="What to ask" onChange={(e) => set(i, { label: e.target.value })} />
+                </Field>
+                <label className="inline fe-check">
+                  <input type="checkbox" checked={f.required} onChange={(e) => set(i, { required: e.target.checked })} /> Required
+                </label>
+                <p className="hint">What it takes was set up in detail, so it stays as it is here. Remove it and add a question to ask for something else.</p>
+                <ProblemList problems={mine} />
+              </div>
+            )}
+            {isOpen && !f.kept && (
               <div className="fe-body">
                 <div className="row">
                   <Field label="Question">
@@ -197,17 +219,19 @@ export function FieldsEditor({ fields, onChange, pages, linkPrefill, members, pr
                       }}
                     />
                   </Field>
-                  <NameInput
-                    name={f.name}
-                    taken={others}
-                    onRename={(name) => {
-                      auto.current.delete(f.name);
-                      set(i, { name, pii: f.pii || suggestPii(name, f.type) });
-                    }}
-                  />
+                  {technical && (
+                    <NameInput
+                      name={f.name}
+                      taken={others}
+                      onRename={(name) => {
+                        auto.current.delete(f.name);
+                        set(i, { name, pii: f.pii || suggestPii(name, f.type) });
+                      }}
+                    />
+                  )}
                 </div>
                 <div className="row">
-                  <Field label="Type">
+                  <Field label={simple ? "What kind of answer" : "Type"}>
                     <select
                       value={f.type}
                       onChange={(e) => {
@@ -221,7 +245,7 @@ export function FieldsEditor({ fields, onChange, pages, linkPrefill, members, pr
                         set(i, patch);
                       }}
                     >
-                      {FIELD_TYPES.map(([t, l]) => (
+                      {FIELD_TYPES.filter(([t]) => !simple || SIMPLE_TYPES.has(t) || t === f.type).map(([t, l]) => (
                         <option key={t} value={t}>
                           {l}
                         </option>
@@ -239,7 +263,7 @@ export function FieldsEditor({ fields, onChange, pages, linkPrefill, members, pr
                     <input value={f.help} onChange={(e) => set(i, { help: e.target.value })} />
                   </Field>
                 )}
-                {TEXTLIKE.has(f.type) && (
+                {!simple && TEXTLIKE.has(f.type) && (
                   <Field label="Placeholder">
                     <input value={f.placeholder} onChange={(e) => set(i, { placeholder: e.target.value })} />
                   </Field>
@@ -550,6 +574,21 @@ export function FormTriggerEditor({ def, onChange, problems }: { def: Def; onCha
         <p className="hint">As people see it{access === "members" ? " in the app" : ""}. Conditions on pages are tried here when they are simple; the server decides.</p>
         <FormView key={Object.keys(memberValues).join(",")} title={cfg.title} description={cfg.description} schema={preview.schema} pages={preview.pages} preview locked={Object.keys(memberValues)} initial={memberValues} />
       </div>
+    </section>
+  );
+}
+
+/** What a workflow started by hand asks whoever starts it: the same
+ * questions on the web, in the app and in the chat (its inputs). */
+export function StartAsksEditor({ def, onChange, problems }: { def: Def; onChange: (d: Def) => void; problems: Problem[] }) {
+  const schema = (typeof def.inputs?.schema === "object" ? def.inputs.schema : undefined) as FormSchema | undefined;
+  const { fields } = useMemo(() => loadFields(schema), [schema]);
+  const mine = problems.filter((p) => p.path.startsWith("/inputs/schema/properties/")).map((p) => ({ ...p, path: p.path.slice("/inputs/schema".length) }));
+  return (
+    <section aria-labelledby="start-asks-h" data-testid="start-asks">
+      <h3 id="start-asks-h">What it asks for</h3>
+      <p className="hint">Whoever starts it answers these first, such as What for and Amount. The steps can then use the answers. With no questions it starts at once.</p>
+      <FieldsEditor simple fields={fields} problems={mine} onChange={(fs) => onChange({ ...def, inputs: { ...def.inputs, schema: saveFields(fs, schema, undefined, true).schema } } as Def)} />
     </section>
   );
 }

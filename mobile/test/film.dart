@@ -156,7 +156,7 @@ class Film {
 
   /// The phone's keyboard slides up ([show]) or away: the app's layout moves
   /// with it as on a real phone, and compose.py draws the keys. [kind] is
-  /// 'number' or 'text'. With [swap], the keyboard stays up and changes kind
+  /// 'number', 'text' or 'symbols' (its numbers and signs). With [swap], the keyboard stays up and changes kind
   /// at once (a person taps ?123).
   Future<void> keyboard(bool show, {String kind = 'number', double height = 290, bool swap = false}) async {
     if (!show && !_kbUp) return; // already down (it drops by itself after typing)
@@ -226,6 +226,20 @@ class Film {
       _kbLastKey = _n;
       await play(perKey);
     }
+  }
+
+  /// Which keyboard stands ('text', 'number' or 'symbols').
+  String get keyboardKind => _kbKind;
+
+  /// One key, [value] what stands in [field] after it (typed in the middle
+  /// of the words: [type] only adds at their end).
+  Future<void> key(String c, TextEditingValue value, Finder field) async {
+    await t.showKeyboard(field);
+    _cues.add({'kind': 'key', 't': now, 'key': c});
+    t.testTextInput.updateEditingValue(value);
+    await t.idle();
+    _kbTyped = true;
+    _kbLastKey = _n;
   }
 
   /// The phone's own dialog over the app (a fingerprint check): drawn by

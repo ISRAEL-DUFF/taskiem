@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/israel-duff/taskiem/connectors/payrolla/payrollatest"
 	"github.com/israel-duff/taskiem/engine/webauthn"
@@ -193,5 +194,34 @@ func TestPayrollSettingsAndSchedules(t *testing.T) {
 		if strings.Contains(logs.String(), secret) {
 			t.Fatalf("a PIN or PFA logged: %s", logs.String())
 		}
+	}
+}
+
+// A month named without a year is last year's where this year's has not
+// come ("november" asked in January), and all its schedules count.
+func TestPayrollScheduleLastYearsInChat(t *testing.T) {
+	w := newPayrollaWorld(t)
+	f := w.fake
+	f.ServeReports()
+	payrollWorkers(f)
+	f.Reports().Pension[zainabE] = payrollatest.PensionAccount{PFA: "STANBIC_IBTC", PIN: "PEN100012345678"}
+	f.Reports().Pension[musaE] = payrollatest.PensionAccount{PFA: "STANBIC_IBTC", PIN: "PEN100087654321"}
+	f.Reports().Pension[adaE] = payrollatest.PensionAccount{PFA: "ARM_PENSIONS", PIN: "PEN200011112222"}
+	owner := w.tenant(t, "Amara Foods", "ngozi@amara.test")
+	if back, _ := w.connect(t, owner, map[string]any{"mode": "test"}); back.Get("linked") == "" {
+		t.Fatalf("connect: %v", back)
+	}
+	num := "+2348031119102"
+	w.bind(t, owner, num)
+	now := time.Now().In(time.FixedZone("WAT", 3600))
+	then := time.Date(now.Year()-1, now.Month()+2, 1, 0, 0, 0, 0, time.UTC)
+	f.AddLockedRun(then.Format("2006-01"), "")
+	w.send(t, num, whatsapptest.Text("pension schedule for "+strings.ToLower(then.Format("January"))))
+	if s := lastSent(t, w.graph.Sent(num)); !strings.Contains(s.Text, "Your pension schedule for "+then.Format("January 2006")+": ₦") || !strings.Contains(s.Text, "3 people") {
+		t.Fatalf("last year's pension schedule: %q", s.Text)
+	}
+	w.send(t, num, whatsapptest.Text("nhis schedule for "+strings.ToLower(then.Format("January"))))
+	if s := lastSent(t, w.graph.Sent(num)); !strings.Contains(s.Text, "There's no NHIS schedule for "+then.Format("January 2006")+" yet") {
+		t.Fatalf("no NHIS last year: %q", s.Text)
 	}
 }

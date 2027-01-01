@@ -117,7 +117,7 @@ mixin _AddsFound<T extends StatefulWidget> on State<T> {
   /// The name you know them by; and that they are yours already, or when
   /// they were last here.
   static String shown(PersonCard p) => p.contactName is String && (p.contactName as String).isNotEmpty ? p.contactName as String : p.name;
-  String standing(PersonCard p) => p.inContacts || added ? 'In your contacts' : (lastSeenWords(p, DateTime.now()) ?? 'On Taskiem');
+  String standing(PersonCard p) => p.inContacts || added ? 'In your contacts' : (lastSeenWords(p, wordsNow()) ?? 'On Taskiem');
 }
 
 /// A person found by their number, under it: their face and name, Chat, and

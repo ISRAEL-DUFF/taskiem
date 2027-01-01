@@ -222,6 +222,10 @@ export interface FieldDraft {
   /** Whether the label is x-form.label (else title), and the help description (else x-form.help). */
   labelInHint: boolean;
   helpInDescription: boolean;
+  /** A property the editor has no type for (a list of rows, a photo, a
+   * $ref): written back as it was, only its question and whether it is
+   * required changed. */
+  kept?: FieldSchema;
 }
 
 const MANAGED = new Set([
@@ -296,7 +300,7 @@ export function fieldOf(
   }
   const xrest: Json = {};
   for (const [k, v] of Object.entries(h)) if (!MANAGED_X.has(k)) xrest[k] = v;
-  return {
+  const f: FieldDraft = {
     name,
     label: h.label ?? p.title ?? "",
     type,
@@ -317,10 +321,26 @@ export function fieldOf(
     labelInHint: h.label !== undefined,
     helpInDescription: h.help === undefined && p.description !== undefined,
   };
+  return losesType(p, propertyOf(f)) ? { ...f, kept: p } : f;
+}
+
+/** Whether what the editor would write is another kind of value than was
+ * read. A property that says no type at all becomes text, as before. */
+function losesType(was: FieldSchema, is: FieldSchema): boolean {
+  const same = (k: string) => JSON.stringify(was[k]) === JSON.stringify(is[k]);
+  if (was.type === undefined && was.format === undefined && was.enum === undefined) return was.$ref !== undefined;
+  return !same("type") || !same("format") || !same("items");
 }
 
 /** The schema property a field draft writes (x-form.order aside). */
 export function propertyOf(f: FieldDraft): FieldSchema {
+  if (f.kept) {
+    const out = { ...f.kept };
+    if (!f.label) return out;
+    if (f.labelInHint) out["x-form"] = { ...out["x-form"], label: f.label };
+    else out.title = f.label;
+    return out;
+  }
   const keep = f.type === f.restType ? f.rest : {};
   const p: FieldSchema = {};
   const x: XForm = { ...(f.type === f.restType ? f.xrest : {}) };
@@ -452,11 +472,14 @@ export function loadFields(
   };
 }
 
-/** The schema (and pages) the editor's fields write; base keeps the schema's other keys. */
+/** The schema (and pages) the editor's fields write; base keeps the schema's
+ * other keys. With numbered, each says its place (x-form.order) whenever
+ * there are two or more, so every form that reads them agrees. */
 export function saveFields(
   fields: FieldDraft[],
   base?: FormSchema,
   pageDrafts?: PageDraft[],
+  numbered = false,
 ): { schema: FormSchema; pages?: FormPage[] } {
   const rest: Json = { ...(base ?? {}) };
   delete rest.properties;
@@ -492,7 +515,10 @@ export function saveFields(
   // (pages, when they hold every field, set the order themselves).
   if (!(pages && pagesOnly(pages, fields))) {
     const names = fields.map((f) => f.name);
-    if (schemaOrder(schema).join("\0") !== names.join("\0")) {
+    if (
+      (numbered && names.length > 1) ||
+      schemaOrder(schema).join("\0") !== names.join("\0")
+    ) {
       fields.forEach((f, i) => {
         const p = properties[f.name] as FieldSchema;
         p["x-form"] = { ...(p["x-form"] ?? {}), order: i + 1 };

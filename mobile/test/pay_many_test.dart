@@ -32,7 +32,7 @@ import 'guidelines.dart';
 import 'looks.dart';
 import 'passkey_test.dart' show FakePasskeys;
 import 'pay_test.dart' show payment;
-import 'support.dart' show loadFonts, snap;
+import 'support.dart' show holdWords, loadFonts, snap;
 
 const _json = {'content-type': 'application/json; charset=utf-8'};
 
@@ -139,6 +139,7 @@ class _HostState extends State<_Host> {
 
 void main() {
   setUpAll(loadFonts);
+  holdWords();
   setUp(() => TkField.debugHideCaret = true);
 
   Future<void> settle(WidgetTester t) async {

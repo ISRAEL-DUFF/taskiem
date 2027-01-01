@@ -20,6 +20,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/invoicing"
 	"github.com/israel-duff/taskiem/engine/lang"
 	"github.com/israel-duff/taskiem/engine/payouts"
+	"github.com/israel-duff/taskiem/engine/storefront"
 )
 
 // This month's run in Taskiem (P4b-3 of docs/spec/chat-pay-people.md;
@@ -208,13 +209,17 @@ func periodWords(start, end string) string {
 	return a.Format("2 Jan") + " to " + b.Format("2 Jan 2006")
 }
 
+// payrollYear is this year in Lagos: a pay day in it is said without it.
+// The tests, whose payrolls are of 2026, hold it there.
+var payrollYear = func() int { return time.Now().In(storefront.Lagos).Year() }
+
 // dayWords is "28 Nov" (with the year when it is not this one's).
 func dayWords(d string) string {
 	t, err := time.Parse("2006-01-02", strings.TrimSpace(d))
 	if err != nil {
 		return d
 	}
-	if t.Year() != time.Now().Year() {
+	if t.Year() != payrollYear() {
 		return t.Format("2 Jan 2006")
 	}
 	return t.Format("2 Jan")

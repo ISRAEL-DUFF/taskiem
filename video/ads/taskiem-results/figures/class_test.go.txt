@@ -1,0 +1,180 @@
+// JSS 2A of Bright Hill Academy, for "Results night": forty invented
+// children, their scores worked out by the app's own sums (work), and Tobi's
+// report card drawn by the app's own card (renderCards).
+//
+//	cp class_test.go.txt ../../../../engine/schools/zz_film_test.go
+//	FILM_OUT=$W/fig go test ./engine/schools -run TestFilmClass
+//	rm ../../../../engine/schools/zz_film_test.go
+package schools
+
+import (
+	"encoding/json"
+	"image"
+	"image/png"
+	"math/rand"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+)
+
+var filmNames = []string{"Aisha Bello", "Amaka Nwosu", "Bala Musa", "Bisi Alade", "Chidi Okafor", "Daniel Etim", "Esther John", "Fatima Sani", "Femi Ojo", "Funke Adebayo",
+	"Gabriel Udo", "Grace Effiong", "Halima Garba", "Hassan Lawal", "Ibrahim Abubakar", "Ifeoma Eze", "Ikenna Obi", "Jadesola Ajayi", "Joy Okon", "Kelechi Umeh",
+	"Kunle Salami", "Lami Danladi", "Mariam Yakubu", "Michael Bassey", "Musa Aliyu", "Ngozi Udeh", "Nkechi Anyanwu", "Obinna Agu", "Ola Fasasi", "Peace Akpan",
+	"Quadri Oseni", "Rukayat Balogun", "Sade Ogunleye", "Samuel Ekong", "Seun Nnamdi", "Simi Coker", "Taiwo Olaniyan", "Tari Briggs", "Tobi Adeyemi", "Zainab Yusuf"}
+
+var filmSubjects = []string{"Agricultural Science", "Basic Science", "Basic Technology", "Civic Education", "Computer Studies", "English Language", "Home Economics", "Mathematics", "Social Studies"}
+
+// What she reads aloud, of 70.
+var filmExam = map[string]int{"Aisha Bello": 61, "Amaka Nwosu": 55, "Bala Musa": 49, "Bisi Alade": 63, "Chidi Okafor": 47, "Daniel Etim": 38, "Esther John": 52, "Tobi Adeyemi": 58, "Zainab Yusuf": 60}
+
+// Those whose results are told in the film: each subject's total, in order.
+var filmTotals = map[string][]int{
+	"Tobi Adeyemi": {72, 81, 74, 80, 83, 76, 77, 84, 79},
+	"Zainab Yusuf": {82, 86, 79, 88, 85, 90, 84, 87, 86},
+	"Bisi Alade":   {78, 80, 77, 81, 79, 84, 82, 90, 80},
+	"Aisha Bello":  {74, 76, 70, 79, 77, 80, 75, 88, 78},
+}
+
+func filmID(kind byte, n int) uuid.UUID {
+	var b [16]byte
+	b[0], b[15], b[14] = kind, byte(n), byte(n>>8)
+	b[6], b[8] = 0x40, 0x80
+	return uuid.UUID(b)
+}
+
+func filmClass() (classTerm, []enrolledStudent, termScores) {
+	setup := DefaultResultsSetup()
+	r := rand.New(rand.NewSource(7))
+	var subjects []ClassSubject
+	for i, n := range filmSubjects {
+		subjects = append(subjects, ClassSubject{SubjectID: filmID(2, i+1), Name: n})
+	}
+	hard := map[string]float64{"Basic Technology": -23, "Mathematics": -3, "English Language": 2, "Civic Education": 6}
+	var students []enrolledStudent
+	scores := termScores{}
+	for i, n := range filmNames {
+		st := enrolledStudent{ID: filmID(1, i+1), Name: n, Admission: "BHA/25/" + string([]byte{'0', byte('0' + ((i*7+3)%40+1)/10), byte('0' + ((i*7+3)%40+1)%10)})}
+		students = append(students, st)
+		scores[st.ID] = map[uuid.UUID][]*int64{}
+		able := 57 + r.NormFloat64()*9
+		able = min(able, 72)
+		if x, ok := filmExam[n]; ok {
+			able = min(72, float64(x)*1.32)
+		}
+		for k, s := range subjects {
+			total := int(able + hard[s.Name] + r.NormFloat64()*6)
+			if t, ok := filmTotals[n]; ok {
+				total = t[k]
+			}
+			total = max(24, min(94, total))
+			exam := total * 69 / 100
+			if x, ok := filmExam[n]; ok && s.Name == "Mathematics" {
+				exam = x
+				if _, told := filmTotals[n]; !told {
+					total = x + 15 + x/6
+				}
+			}
+			ca := min(30, total-exam)
+			a := (ca+1)/3 - r.Intn(2)
+			a = max(0, min(10, a))
+			b := min(10, (ca-a+1)/2)
+			c := ca - a - b
+			if c > 10 {
+				b, c = 10, 10
+				a = ca - 20
+			}
+			if n == "Tobi Adeyemi" && s.Name == "Mathematics" {
+				a, b, c = 8, 9, 9
+			}
+			row := []*int64{}
+			for _, v := range []int{a, b, c, total - ca} {
+				h := int64(v) * 100
+				row = append(row, &h)
+			}
+			if n == "Ngozi Udeh" && s.Name == "Civic Education" {
+				row[3] = nil
+			}
+			scores[st.ID][s.SubjectID] = row
+		}
+	}
+	c := classTerm{setup: setup, students: students, cs: ClassSubjects{Subjects: subjects}, who: teaching{subjects: map[uuid.UUID]bool{filmID(2, 8): true}}}
+	c.work = work(setup, subjects, students, scores)
+	return c, students, scores
+}
+
+func TestFilmClass(t *testing.T) {
+	out := os.Getenv("FILM_OUT")
+	if out == "" {
+		t.Skip("FILM_OUT not set")
+	}
+	write := func(name string, v any) {
+		raw, err := json.Marshal(v)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(out, name), raw, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	c, students, scores := filmClass()
+	_, whole := c.scores(Viewer{Approve: true})
+	write("class.json", whole)
+	_, hers := c.scores(Viewer{})
+	write("maths-after.json", hers)
+	// Before she reads: her exam is not in.
+	maths := filmID(2, 8)
+	for _, st := range students {
+		row := append([]*int64{}, scores[st.ID][maths]...)
+		row[3] = nil
+		scores[st.ID][maths] = row
+	}
+	b := c
+	b.work = work(c.setup, c.cs.Subjects, students, scores)
+	_, before := b.scores(Viewer{})
+	write("maths-before.json", before)
+
+	// Tobi's card, as cardOf makes it.
+	var tobi StudentResult
+	for _, st := range c.work.students {
+		if st.Name == "Tobi Adeyemi" {
+			tobi = st
+		}
+	}
+	sum := map[string]SubjectSummary{}
+	for _, s := range c.work.subjects {
+		sum[s.Name] = s
+	}
+	present, open := 61, 62
+	d := CardData{Admission: tobi.Admission, Class: "JSS 2A", Term: "First term", Session: "2026/2027", Assessments: c.setup.Assessments, Average: tobi.Average,
+		Position: tobi.Position, Tied: tobi.Tied, Of: c.work.ranked, Passed: tobi.Passed, Counted: tobi.Counted, Positions: true, DaysPresent: &present, DaysOpen: &open,
+		Teacher: "Tobi works hard and asks good questions.", Head: "Well done, Tobi. Your Mathematics is a joy to see.",
+		HeadName: "Mrs F. Fashola", HeadTitle: "Principal", NextTerm: "Monday 11 January 2027", Scale: c.setup.Scale, PassMark: c.setup.PassMark, MissedExam: c.setup.MissedExam,
+		Ratings: []Rating{{"Punctuality", 5}, {"Neatness", 4}, {"Honesty", 5}, {"Teamwork", 5}}}
+	for _, s := range tobi.Subjects {
+		x := sum[s.Name]
+		d.Subjects = append(d.Subjects, CardSubject{Name: s.Name, Scores: s.Scores, Total: s.Total, Grade: s.Grade, Word: s.Word, Counted: s.Counted,
+			Average: x.Average, Highest: x.Highest, Lowest: x.Lowest, Position: s.Position})
+	}
+	write("tobi.json", d)
+	look := cardLook{name: "Bright Hill Academy", color: "#1f4e8c", address: "14 Orchard Road, Ibadan"}
+	pic := func(name string) image.Image {
+		f, err := os.Open(filepath.Join(out, name))
+		if err != nil {
+			return nil
+		}
+		defer f.Close()
+		im, _ := png.Decode(f)
+		return im
+	}
+	look.logo, look.signature = pic("logo.png"), pic("signature.png")
+	pdf, err := renderCards("Report card", look, []drawnCard{{data: d, name: "Tobi Adeyemi", code: "K7M4Q2XP", made: time.Date(2026, 12, 11, 14, 5, 0, 0, time.UTC)}}, "https://forms.taskiem.ng")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(out, "card.pdf"), pdf, 0o644); err != nil {
+		t.Fatal(err)
+	}
+}

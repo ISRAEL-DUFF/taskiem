@@ -18,11 +18,13 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
+	"github.com/israel-duff/taskiem/engine/connector"
 	"github.com/israel-duff/taskiem/engine/forms"
 	"github.com/israel-duff/taskiem/engine/invoicing"
 	"github.com/israel-duff/taskiem/engine/runtime"
 	"github.com/israel-duff/taskiem/engine/wd"
 	"github.com/israel-duff/taskiem/engine/wdcheck"
+	"github.com/israel-duff/taskiem/engine/wdtext"
 	"github.com/israel-duff/taskiem/engine/whatsapp"
 )
 
@@ -187,6 +189,11 @@ func (s *Server) listTools(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	reg, err := s.Registry.For(connector.ManifestsOnly(r.Context()), p.TenantID.String())
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
 	out := []toolRow{}
 	err = s.tx(r, func(tx pgx.Tx) error {
 		rows, err := tx.Query(r.Context(), `SELECT `+toolCols+` FROM workflow_tools WHERE environment = $1 AND audience = 'members' ORDER BY name`, env)
@@ -208,6 +215,10 @@ func (s *Server) listTools(w http.ResponseWriter, r *http.Request) {
 			if d, err := s.definitionFor(t.Workflow, t.Version, def); err == nil {
 				if schema, _ := d.InputsSchema(); schema != nil {
 					t.Inputs, _ = schema.(map[string]any)
+				}
+				// Why it asks, for a person: the steps by name, not by id.
+				if len(t.Care.Because) > 0 {
+					t.Care.Because = wdtext.StepNames(d, reg, t.Care.Because)
 				}
 			}
 			out = append(out, t)

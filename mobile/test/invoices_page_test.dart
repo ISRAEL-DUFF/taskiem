@@ -63,6 +63,7 @@ Map<String, dynamic> _saved(String id, String owner, String kind, String name, S
 
 void main() {
   setUpAll(loadFonts);
+  holdWords();
 
   test('the hero, sent, notes, amendments and payments in words', () {
     expect(invoiceHero(_invoice()).label, 'Still due');

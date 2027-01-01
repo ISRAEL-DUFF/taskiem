@@ -5,7 +5,7 @@ import { ApiError, get, post, put, type CapabilityInfo, type ConnectorInfo, type
 import { useAdvanced, useAuth } from "../auth";
 import { Icon } from "../icons";
 import { SchedulePicker } from "../canvas/PlainPickers";
-import { FormTriggerEditor } from "../canvas/FormEditor";
+import { FormTriggerEditor, StartAsksEditor } from "../canvas/FormEditor";
 import { StartRolesPicker } from "../forms/RolePicker";
 import { UseFromChat } from "./UseFromChat";
 import { sourcesFor, type Source } from "../lib/plaincanvas";
@@ -929,6 +929,7 @@ function SettingsTab({
           {![...TRIGGER_CHOICES.map((c) => c.type), "invoice", "link", "connector_event"].includes(t.type) && <option value={t.type}>{triggerWords(t)}</option>}
         </select>
       </Field>
+      {t.type === "manual" && <StartAsksEditor def={def} onChange={onChange} problems={problems} />}
       {t.type === "link" && (
         <Field label="When">
           <select value={String(cfg.event ?? "order.received")} onChange={(e) => setCfg({ event: e.target.value })}>

@@ -679,7 +679,7 @@ String availabilityWord(Map<String, dynamic> a, [DateTime? now]) {
       // time.ts shortWhen: the clock today; the day too when it is not
       // (busy late at night runs past midnight).
       if (until != null) {
-        final n = now ?? DateTime.now();
+        final n = now ?? wordsNow();
         return 'Busy till ${dayWords(until, n) == 'Today' ? '${until.hour.toString().padLeft(2, '0')}:${until.minute.toString().padLeft(2, '0')}' : whenWords(until, n)}';
       }
       final open = _int(a['open']) ?? 0;

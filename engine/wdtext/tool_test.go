@@ -52,3 +52,20 @@ func TestDescribeReadsTheToolBack(t *testing.T) {
 		t.Errorf("no tool, yet:\n%s", text)
 	}
 }
+
+// Why a tool asks is shown to a person: its steps by name, or in words
+// what one without a name does, never by id.
+func TestStepNames(t *testing.T) {
+	def, err := wd.Load([]byte(`{"schema":"wd/v1","id":"wf_x","version":1,"name":"Expense","trigger":{"type":"manual"},"steps":[
+		{"id":"big","type":"branch","config":{"paths":[{"name":"yes","when":"=true","steps":[
+			{"id":"ask","type":"approval","name":"Ask the owner","config":{"role":"owner"}}]}]}},
+		{"id":"tell_her","type":"approval","config":{"role":"finance_manager"}},
+		{"id":"pay","type":"template","name":"Pay the_supplier","template":"pay-one"}]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := StepNames(def, nil, []string{"ask", "tell_her", "pay__send", "pay__check", "gone"})
+	if len(got) != 3 || got[0] != "Ask the owner" || !strings.Contains(got[1], "finance manager") || strings.Contains(got[1], "tell_her") || got[2] != "Pay the supplier" {
+		t.Errorf("%q", got)
+	}
+}

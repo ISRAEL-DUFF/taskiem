@@ -1,0 +1,583 @@
+{
+ "fps": 30,
+ "dur": 166.5333,
+ "parts": [
+  "day",
+  "gone"
+ ],
+ "voice": {
+  "ask": {
+   "in": 0.04,
+   "out": 4.85
+  },
+  "close": {
+   "in": 6.18,
+   "out": 10.01
+  },
+  "much": {
+   "in": 10.45,
+   "out": 12.01
+  },
+  "opay": {
+   "in": 13.05,
+   "out": 15.28
+  },
+  "monie": {
+   "in": 15.68,
+   "out": 17.92
+  },
+  "alerts": {
+   "in": 18.42,
+   "out": 20.27
+  },
+  "drawer": {
+   "in": 20.67,
+   "out": 22.18
+  },
+  "book": {
+   "in": 22.49,
+   "out": 24.06
+  },
+  "adds": {
+   "in": 24.82,
+   "out": 25.93
+  },
+  "again": {
+   "in": 26.4,
+   "out": 27.83
+  },
+  "agree": {
+   "in": 28.27,
+   "out": 29.57
+  },
+  "every": {
+   "in": 30.37,
+   "out": 32.63
+  },
+  "nobody": {
+   "in": 32.82,
+   "out": 34.75
+  },
+  "connects": {
+   "in": 35.39,
+   "out": 37.96
+  },
+  "c1": {
+   "in": 38.25,
+   "out": 39.68
+  },
+  "c2": {
+   "in": 39.86,
+   "out": 41.38
+  },
+  "c3": {
+   "in": 41.51,
+   "out": 43.13
+  },
+  "cash": {
+   "in": 43.59,
+   "out": 44.66
+  },
+  "types": {
+   "in": 44.92,
+   "out": 46.38
+  },
+  "page": {
+   "in": 47.0,
+   "out": 49.04
+  },
+  "each": {
+   "in": 49.18,
+   "out": 52.63
+  },
+  "total": {
+   "in": 53.18,
+   "out": 56.09
+  },
+  "from": {
+   "in": 56.27,
+   "out": 57.74
+  },
+  "knows": {
+   "in": 58.42,
+   "out": 60.56
+  },
+  "draws": {
+   "in": 61.17,
+   "out": 63.79
+  },
+  "income": {
+   "in": 63.99,
+   "out": 65.22
+  },
+  "sends": {
+   "in": 65.76,
+   "out": 68.54
+  },
+  "new": {
+   "in": 68.76,
+   "out": 70.06
+  },
+  "same": {
+   "in": 70.22,
+   "out": 72.45
+  },
+  "then": {
+   "in": 73.0,
+   "out": 74.89
+  },
+  "for": {
+   "in": 75.01,
+   "out": 76.78
+  },
+  "own": {
+   "in": 77.39,
+   "out": 80.81
+  },
+  "matched": {
+   "in": 80.89,
+   "out": 81.74
+  },
+  "unsure": {
+   "in": 82.32,
+   "out": 84.86
+  },
+  "asks": {
+   "in": 84.98,
+   "out": 86.11
+  },
+  "is": {
+   "in": 86.36,
+   "out": 87.5
+  },
+  "yes": {
+   "in": 87.77,
+   "out": 88.53
+  },
+  "paid": {
+   "in": 88.63,
+   "out": 90.28
+  },
+  "this": {
+   "in": 90.92,
+   "out": 91.94
+  },
+  "ten": {
+   "in": 91.97,
+   "out": 94.52
+  },
+  "approved": {
+   "in": 94.66,
+   "out": 96.39
+  },
+  "never": {
+   "in": 96.6,
+   "out": 98.42
+  },
+  "taps": {
+   "in": 98.97,
+   "out": 101.22
+  },
+  "ready": {
+   "in": 101.39,
+   "out": 103.61
+  },
+  "term": {
+   "in": 104.19,
+   "out": 105.2
+  },
+  "time": {
+   "in": 105.25,
+   "out": 106.22
+  },
+  "ref": {
+   "in": 106.22,
+   "out": 107.23
+  },
+  "send": {
+   "in": 107.31,
+   "out": 108.64
+  },
+  "late": {
+   "in": 109.31,
+   "out": 111.09
+  },
+  "charge": {
+   "in": 111.24,
+   "out": 113.27
+  },
+  "watches": {
+   "in": 113.43,
+   "out": 115.44
+  },
+  "tonight": {
+   "in": 116.05,
+   "out": 119.95
+  },
+  "count": {
+   "in": 120.37,
+   "out": 122.14
+  },
+  "looks": {
+   "in": 122.36,
+   "out": 123.3
+  },
+  "locks": {
+   "in": 123.97,
+   "out": 125.35
+  },
+  "goes": {
+   "in": 125.45,
+   "out": 126.48
+  },
+  "start": {
+   "in": 127.14,
+   "out": 128.63
+  }
+ },
+ "words": {
+  "ask": "All day, in every shop, somebody asks… did the money enter?",
+  "close": "Now it's closing time. And Halima has a bigger question.",
+  "much": "How much did we make today?",
+  "opay": "The OPay machine says one thing.",
+  "monie": "The Moniepoint machine says another.",
+  "alerts": "There are alerts on her phone.",
+  "drawer": "There's cash in the drawer.",
+  "book": "And there's the notebook.",
+  "adds": "She adds it up.",
+  "again": "She adds it up again.",
+  "agree": "It doesn't agree.",
+  "every": "The money came in from everywhere.",
+  "nobody": "Nobody put it in one place.",
+  "connects": "So, she connects them to Taskiem.",
+  "c1": "Her OPay terminal.",
+  "c2": "Her Moniepoint terminal.",
+  "c3": "Her online payments.",
+  "cash": "And the cash?",
+  "types": "She just types it.",
+  "page": "Now, it's one page.",
+  "each": "Every machine, every transfer, and the cash.",
+  "total": "Four hundred and thirty-three thousand naira.",
+  "from": "And where it came from.",
+  "knows": "It knows what is not a sale, too.",
+  "draws": "A customer withdraws cash at her counter.",
+  "income": "That's not income.",
+  "sends": "Paystack sends yesterday's sales to her bank.",
+  "new": "That's not new money.",
+  "same": "It's the same money… arriving.",
+  "then": "Then, the harder question.",
+  "for": "What was each payment for?",
+  "own": "This one was paid into its invoice's own account number.",
+  "matched": "Matched.",
+  "unsure": "This one, Taskiem isn't sure about.",
+  "asks": "So it asks.",
+  "is": "Is it for this?",
+  "yes": "Yes.",
+  "paid": "And the invoice is paid.",
+  "this": "And this one.",
+  "ten": "Ten thousand naira, at ten past two.",
+  "approved": "The machine said approved.",
+  "never": "It never reached her account.",
+  "taps": "She taps, I didn't get this.",
+  "ready": "And the message to OPay is ready.",
+  "term": "The terminal.",
+  "time": "The time.",
+  "ref": "The reference.",
+  "send": "She just sends it.",
+  "late": "A payout that is late.",
+  "charge": "A charge higher than you agreed.",
+  "watches": "Taskiem watches for those too.",
+  "tonight": "So tonight, when somebody asks, did the money enter?",
+  "count": "Halima doesn't count again.",
+  "looks": "She looks.",
+  "locks": "Then she locks the shop…",
+  "goes": "and goes home.",
+  "start": "Start with Taskiem."
+ },
+ "scenes": [
+  {
+   "id": "shop",
+   "at": 0.0,
+   "dur": 36.2667,
+   "v": {
+    "ask": [
+     1.5,
+     6.03
+    ],
+    "close": [
+     7.73,
+     11.28
+    ],
+    "much": [
+     12.08,
+     13.36
+    ],
+    "opay": [
+     14.86,
+     16.81
+    ],
+    "monie": [
+     18.11,
+     20.07
+    ],
+    "alerts": [
+     21.47,
+     23.04
+    ],
+    "drawer": [
+     24.24,
+     25.47
+    ],
+    "book": [
+     26.67,
+     27.96
+    ],
+    "adds": [
+     29.06,
+     29.89
+    ],
+    "again": [
+     31.19,
+     32.34
+    ],
+    "agree": [
+     33.44,
+     34.46
+    ]
+   }
+  },
+  {
+   "id": "one",
+   "at": 36.2667,
+   "dur": 22.6333,
+   "v": {
+    "every": [
+     0.7,
+     2.68
+    ],
+    "nobody": [
+     3.28,
+     4.93
+    ],
+    "connects": [
+     6.23,
+     8.52
+    ],
+    "c1": [
+     9.32,
+     10.47
+    ],
+    "c2": [
+     11.17,
+     12.41
+    ],
+    "c3": [
+     13.11,
+     14.45
+    ],
+    "cash": [
+     15.55,
+     16.34
+    ],
+    "types": [
+     16.84,
+     18.02
+    ]
+   }
+  },
+  {
+   "id": "day",
+   "at": 58.9,
+   "dur": 14.6333,
+   "v": {
+    "page": [
+     0.6,
+     2.36
+    ],
+    "each": [
+     2.96,
+     6.13
+    ],
+    "total": [
+     7.23,
+     9.86
+    ],
+    "from": [
+     10.86,
+     12.05
+    ]
+   }
+  },
+  {
+   "id": "not",
+   "at": 73.5333,
+   "dur": 18.4333,
+   "v": {
+    "knows": [
+     0.5,
+     2.36
+    ],
+    "draws": [
+     3.56,
+     5.9
+    ],
+    "income": [
+     7.0,
+     7.95
+    ],
+    "sends": [
+     9.65,
+     12.15
+    ],
+    "new": [
+     13.15,
+     14.17
+    ],
+    "same": [
+     14.77,
+     16.72
+    ]
+   }
+  },
+  {
+   "id": "what",
+   "at": 91.9667,
+   "dur": 21.3333,
+   "v": {
+    "then": [
+     0.5,
+     2.11
+    ],
+    "for": [
+     2.51,
+     4.0
+    ],
+    "own": [
+     5.2,
+     8.34
+    ],
+    "matched": [
+     8.84,
+     9.41
+    ],
+    "unsure": [
+     10.91,
+     13.17
+    ],
+    "asks": [
+     13.67,
+     14.52
+    ],
+    "is": [
+     15.22,
+     16.08
+    ],
+    "yes": [
+     16.88,
+     17.36
+    ],
+    "paid": [
+     17.96,
+     19.33
+    ]
+   }
+  },
+  {
+   "id": "gone",
+   "at": 113.3,
+   "dur": 31.0,
+   "v": {
+    "this": [
+     0.6,
+     1.34
+    ],
+    "ten": [
+     1.74,
+     4.01
+    ],
+    "approved": [
+     4.71,
+     6.16
+    ],
+    "never": [
+     6.86,
+     8.4
+    ],
+    "taps": [
+     9.7,
+     11.67
+    ],
+    "ready": [
+     13.17,
+     15.11
+    ],
+    "term": [
+     16.11,
+     16.84
+    ],
+    "time": [
+     17.34,
+     18.03
+    ],
+    "ref": [
+     18.53,
+     19.26
+    ],
+    "send": [
+     20.06,
+     21.11
+    ],
+    "late": [
+     22.91,
+     24.41
+    ],
+    "charge": [
+     25.11,
+     26.86
+    ],
+    "watches": [
+     27.56,
+     29.29
+    ]
+   }
+  },
+  {
+   "id": "home",
+   "at": 144.3,
+   "dur": 14.7333,
+   "v": {
+    "tonight": [
+     0.9,
+     4.52
+    ],
+    "count": [
+     5.42,
+     6.91
+    ],
+    "looks": [
+     7.61,
+     8.27
+    ],
+    "locks": [
+     9.97,
+     11.07
+    ],
+    "goes": [
+     12.07,
+     12.82
+    ]
+   }
+  },
+  {
+   "id": "end",
+   "at": 159.0333,
+   "dur": 7.5,
+   "v": {
+    "start": [
+     1.7,
+     2.91
+    ]
+   }
+  }
+ ]
+}

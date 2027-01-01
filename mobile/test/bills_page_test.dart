@@ -45,6 +45,7 @@ Map<String, dynamic> _bill({String status = 'open', bool disputed = false}) => {
 
 void main() {
   setUpAll(loadFonts);
+  holdWords();
 
   test('when bills fall due: in days, in words, the week ahead', () {
     // Saturday 14 November 2026, 10:00 in Lagos.

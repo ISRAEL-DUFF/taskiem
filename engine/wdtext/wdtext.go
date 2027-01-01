@@ -60,6 +60,35 @@ func DescribeWith(def *wd.Definition, reg connector.Lookup, t lang.Tag, find exp
 	return append(out, d.tool(def)...)
 }
 
+// StepNames are the steps of def named by ids, as a person knows them:
+// each step's own name, or in words what it does. An id of a step a
+// template step became ("pay__read_list") is read as that template step;
+// one def does not have is left out, and a step is named once.
+func StepNames(def *wd.Definition, reg connector.Lookup, ids []string) []string {
+	d := describer{reg: reg, lang: lang.EN, find: expansion.Library(templates.Default())}
+	steps := map[string]*wd.Step{}
+	def.Walk(func(st *wd.Step) { steps[st.ID] = st })
+	var out []string
+	seen := map[*wd.Step]bool{}
+	for _, id := range ids {
+		st := steps[id]
+		if st == nil {
+			top, _, _ := strings.Cut(id, "__")
+			st = steps[top]
+		}
+		if st == nil || seen[st] {
+			continue
+		}
+		seen[st] = true
+		if st.Name != "" {
+			out = append(out, plain(st.Name))
+		} else {
+			out = append(out, d.what(st))
+		}
+	}
+	return out
+}
+
 // tool reads a workflow's tool aloud after its steps (made tools §13,
 // Describe it): the command it is called by, who may use it, what it asks
 // and what it says back. Nothing for a workflow that is not a tool.

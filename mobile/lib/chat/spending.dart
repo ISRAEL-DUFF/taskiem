@@ -17,7 +17,7 @@ import '../kit/open_money.dart' show TkMoneyTop, TkPineKinds, TkWrong;
 import '../kit/open_settings.dart' show TkNotLoaded;
 import '../kit/page.dart' show TkPageScreen;
 import '../theme/look.dart' show tkLookOpenPine;
-import 'words.dart' show naira;
+import 'words.dart' show naira, wordsNow;
 
 String _why(Object e) => e is ApiError ? e.message : 'You’re offline. This shows when you’re back online.';
 
@@ -154,7 +154,7 @@ class SpendingPage extends StatefulWidget {
 
 class _SpendingPageState extends State<SpendingPage> {
   late final List<(String, String)> _choices = () {
-    final now = (widget.now ?? DateTime.now)().toUtc().add(const Duration(hours: 1));
+    final now = (widget.now ?? wordsNow)().toUtc().add(const Duration(hours: 1));
     return [
       for (var i = 0; i < 6; i++)
         () {

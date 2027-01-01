@@ -29,7 +29,7 @@ import 'groups.dart' show askSure;
 import 'order_pay_words.dart';
 import 'pay_transfer.dart' show BillTransferSource, showTransferSheet;
 import 'wallet_page.dart' show readWallet, showAddMoney;
-import 'words.dart' show naira, whenWords;
+import 'words.dart' show naira, whenWords, wordsNow;
 
 /// How will you pay? on an order's review: Pay now, or Pay later where the
 /// seller gives it ([later]); with Pay now alone nothing is asked, only
@@ -476,7 +476,7 @@ class _OrderPaySheetState extends State<OrderPaySheet> {
 /// money going back, and, on the buyer's side, its bill, kept in Bills. On
 /// the seller's, what a refund waits for: Add money, Mark it sent.
 class OrderPayRows extends StatefulWidget {
-  const OrderPayRows({super.key, required this.auth, required this.order, required this.seller, this.now = DateTime.now, this.onDone});
+  const OrderPayRows({super.key, required this.auth, required this.order, required this.seller, this.now = wordsNow, this.onDone});
   final Auth auth;
 
   /// A purchase, or a trade order when [seller].

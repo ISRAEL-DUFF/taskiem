@@ -55,6 +55,8 @@ describe("values from earlier steps", () => {
     expect(earlierSteps(def.steps, "pay").map((s) => s.id)).toEqual(["read", "approve"]);
     const labels = sourcesFor(def, "pay", connectors).map((s) => s.label);
     expect(labels).toEqual(["What was filled in: Supplier", "What was filled in: amount", "From “Read the sheet”: The rows", "From “approve”: the decision (approved or rejected)"]);
+    const placed = { ...def, inputs: { schema: { type: "object", properties: { amount: { type: "integer", title: "Amount", "x-form": { order: 2 } }, what: { type: "string", title: "What for", "x-form": { order: 1 } } } } } };
+    expect(sourcesFor(placed, "pay", connectors).slice(0, 2).map((s) => s.label)).toEqual(["What was filled in: What for", "What was filled in: Amount"]);
     expect(sourcesFor(def, "pay", connectors)[1]).toMatchObject({ expr: "=trigger.body.amount", number: true });
   });
 });

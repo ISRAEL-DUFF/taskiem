@@ -14,7 +14,7 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 
 import '../chat/groups.dart' show askSure;
-import '../chat/words.dart' show clock, dayLabel, whenWords;
+import '../chat/words.dart' show clock, dayLabel, whenWords, wordsNow;
 import '../kit/filters.dart' show TkAnswers, TkChoiceChips;
 import '../kit/forms.dart' show errorWords;
 import '../kit/kit.dart';
@@ -59,7 +59,7 @@ String voiceStateWords(VoiceCommand c) => switch (c.state) {
 };
 
 class VoiceListPage extends StatefulWidget {
-  const VoiceListPage({super.key, required this.queue, this.tab = VoiceTab.toSort, this.onOpenPath, this.now = DateTime.now, this.limit = 100});
+  const VoiceListPage({super.key, required this.queue, this.tab = VoiceTab.toSort, this.onOpenPath, this.now = wordsNow, this.limit = 100});
   final VoiceQueue queue;
   final VoiceTab tab;
   final DateTime Function() now;

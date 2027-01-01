@@ -21,6 +21,13 @@ describe("a step's look", () => {
   it("says a choice is an If with Yes or No, and hides the technical steps' words", () => {
     const choice = { id: "c", type: "branch", config: { paths: [{ name: "yes", when: "=true", steps: [] }], default: { steps: [] } } } as Step;
     expect(lookOf(choice).line).toBe("If · Yes or No");
+    // Saved, a No with nothing in it is left out: still an If.
+    const saved = { id: "c", type: "branch", config: { paths: [{ name: "yes", when: "=true", steps: [] }] } } as Step;
+    expect(lookOf(saved).line).toBe("If · Yes or No");
+    const one = { id: "c", type: "branch", config: { paths: [{ name: "big", when: "=true", steps: [] }] } } as Step;
+    expect(lookOf(one).line).toBe("Choose · 1 path");
+    const three = { id: "c", type: "branch", config: { paths: [{ name: "a", when: "=true", steps: [] }, { name: "b", when: "=true", steps: [] }], default: { steps: [] } } } as Step;
+    expect(lookOf(three).line).toBe("Choose · 3 paths");
     expect(lookOf({ id: "x", type: "transform", config: { output: {} } } as Step).line).toBe("Advanced · change the data");
   });
 

@@ -21,6 +21,7 @@ import 'support.dart';
 
 void main() {
   setUpAll(loadFonts);
+  holdWords();
 
   Future<void> settle(WidgetTester t) async {
     for (var i = 0; i < 6; i++) {

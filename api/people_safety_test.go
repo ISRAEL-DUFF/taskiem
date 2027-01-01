@@ -692,7 +692,7 @@ func TestLawfulRequests(t *testing.T) {
 	}
 	now := time.Now().UTC()
 	body := map[string]any{"authority": "Nigeria Police Force, Lagos command", "reference": "NPF/LAG/2026/0042", "legal_basis": "Cybercrimes Act 2015, s. 38; court order of 10 Nov 2026",
-		"person_id": adaID, "from": now.Add(-30 * 24 * time.Hour), "to": now.Add(time.Hour), "with_person_id": bolaID, "files": false, "received_at": now.Add(-time.Hour)}
+		"person_id": adaID, "from": now.Add(-30 * 24 * time.Hour), "to": now.Add(time.Hour), "with_person_id": bolaID, "files": false, "received_at": now.Add(-time.Second)}
 	first.must(403, "POST", "/v1/ops/lawful-requests", body)
 	first.write(422, "ops.lawful.record", adaID.String(), "/v1/ops/lawful-requests", map[string]any{"person_id": adaID})
 	rec := first.write(201, "ops.lawful.record", adaID.String(), "/v1/ops/lawful-requests", body)["request"].(map[string]any)

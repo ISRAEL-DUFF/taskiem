@@ -38,10 +38,27 @@ export default tseslint.config(
   // The Berrybowl film, the ad's renderer and the characters' assembler: as above, with a server of
   // its own standing in for others (video/berrybowl/fakes-bb.mjs).
   {
-    files: ["video/berrybowl/*.mjs", "video/ads/*/*.mjs", "video/characters/*.mjs"],
+    files: ["video/berrybowl/*.mjs", "video/ads/*/*.mjs", "video/ads/*/kit/*/*.mjs", "video/characters/*.mjs"],
     languageOptions: {
-      globals: { process: "readonly", console: "readonly", window: "readonly", document: "readonly", fetch: "readonly", URL: "readonly", Buffer: "readonly", setTimeout: "readonly" },
+      globals: { process: "readonly", console: "readonly", window: "readonly", document: "readonly", fetch: "readonly", URL: "readonly", Buffer: "readonly", setTimeout: "readonly", structuredClone: "readonly" },
     },
+  },
+  // The 3D films (video/ads/taskiem-story/README.md): each film's scenes and
+  // their shared parts are modules bundled for Chromium; the scripts that take
+  // pictures of the real web pages run on Node, their callbacks in Chromium.
+  // Their timelines read as conditions on a moment: t > 3 && show(x).
+  {
+    files: ["video/ads/*/film.js", "video/ads/*/kit.js"],
+    languageOptions: { globals: { window: "readonly", document: "readonly", Image: "readonly", Path2D: "readonly", setTimeout: "readonly", console: "readonly" } },
+    rules: { "@typescript-eslint/no-unused-expressions": ["error", { allowShortCircuit: true, allowTernary: true }] },
+  },
+  {
+    files: ["video/ads/*/*/*.cjs"],
+    languageOptions: {
+      sourceType: "commonjs",
+      globals: { require: "readonly", __dirname: "readonly", process: "readonly", console: "readonly", setTimeout: "readonly", document: "readonly", getComputedStyle: "readonly", DOMMatrix: "readonly" },
+    },
+    rules: { "@typescript-eslint/no-require-imports": "off" },
   },
   {
     files: ["video/kit/kit.js"],

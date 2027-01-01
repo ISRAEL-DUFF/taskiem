@@ -602,7 +602,8 @@ func TestReceiptsBackfill(t *testing.T) {
 	if err := tx.Commit(ctx); err != nil {
 		t.Fatal(err)
 	}
-	w.exec(t, `INSERT INTO receipt_backfill_due (tenant_id, before) VALUES ($1, now())`, w.biz)
+	// The past payments are up to 6 January's, which may not have come yet.
+	w.exec(t, `INSERT INTO receipt_backfill_due (tenant_id, before) VALUES ($1, GREATEST(now(), make_timestamptz($2, 1, 7, 10, 0, 0, 'Africa/Lagos')))`, w.biz, year)
 	if n := w.count(t, `SELECT count(*) FROM taskiem_receipt_backfill_due(10)`); n != 1 {
 		t.Fatalf("due: %d", n)
 	}
@@ -665,7 +666,7 @@ func TestReceiptsBackfill(t *testing.T) {
 	if n := w.count(t, `SELECT count(*) FROM receipt_backfill_due`); n != 0 {
 		t.Fatalf("still due: %d", n)
 	}
-	w.exec(t, `INSERT INTO receipt_backfill_due (tenant_id, before) VALUES ($1, now())`, w.biz)
+	w.exec(t, `INSERT INTO receipt_backfill_due (tenant_id, before) VALUES ($1, GREATEST(now(), make_timestamptz($2, 1, 7, 10, 0, 0, 'Africa/Lagos')))`, w.biz, year)
 	if did, err := w.srv.BackfillReceipts(ctx); err != nil || did.Issued != 0 {
 		t.Fatalf("again: %+v %v", did, err)
 	}

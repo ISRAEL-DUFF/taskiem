@@ -11,7 +11,7 @@ import { FieldText } from "./FieldText";
 import { SavedFill } from "../pages/SavedFill";
 import { placeAddressFit } from "../lib/saved";
 import { toolSavedKind } from "../lib/toolsaved";
-import { deviceKindOf, type FieldSchema } from "../lib/forms";
+import { deviceKindOf, schemaOrder, type FieldSchema, type FormSchema } from "../lib/forms";
 import { DeviceField } from "./DeviceField";
 
 interface Props {
@@ -26,6 +26,17 @@ interface Props {
   saved?: boolean;
 }
 
+/** A form's fields in order: what a person is asked, as the platform asks it
+ * everywhere (the builder's "What it asks for" sets it); a step's settings,
+ * as its schema lists them. */
+function inOrder(schema: JSONSchema, asked: boolean): [string, JSONSchema][] {
+  const props = schema.properties ?? {};
+  return asked ? schemaOrder(schema as FormSchema).map((k) => [k, props[k] as JSONSchema]) : Object.entries(props);
+}
+
+/** A day the browser's date box can show: none yet, or 2026-03-31. */
+const dayFits = (v: unknown) => v === undefined || v === "" || (typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v));
+
 export function SchemaForm({ schema, value, onChange, expressions = true, sources, saved = false }: Props) {
   const props = schema?.properties;
   if (!props) {
@@ -38,7 +49,7 @@ export function SchemaForm({ schema, value, onChange, expressions = true, source
   };
   return (
     <div>
-      {Object.entries(props).map(([k, s]) => {
+      {inOrder(schema, !expressions && !sources).map(([k, s]) => {
         // A tool's location, photo, signature or code (build-plan-gaps
         // H3): asked of the browser at the tap, as a form step's are.
         const device = saved && !expressions ? deviceKindOf(s as FieldSchema) : undefined;
@@ -133,7 +144,7 @@ function SchemaField({ name, schema, required, value, onChange, expressions, sou
   } else {
     input = (
       <input
-        type={kind === "string" ? "text" : "number"}
+        type={kind !== "string" ? "number" : !expressions && schema.format === "date" && dayFits(value) ? "date" : "text"}
         aria-label={String(title)}
         value={value === undefined ? "" : String(value)}
         onChange={(e) => onChange(coerce(kind, e.target.value))}
