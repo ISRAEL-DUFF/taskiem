@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -223,6 +224,11 @@ func TestBusinessAppInsidePIN(t *testing.T) {
 // later, for the one who asked.
 func TestBusinessAppInsideTold(t *testing.T) {
 	w := newAppWorld(t)
+	// Noon, whenever the test runs: messages wait from 9 at night to 7.
+	lagos, _ := time.LoadLocation("Africa/Lagos")
+	d := time.Now().In(lagos)
+	noon := time.Date(d.Year(), d.Month(), d.Day(), 12, 0, 0, 0, lagos)
+	w.srv.AppNow = func() time.Time { return noon }
 	b := w.shop(t, w.gorro.Document(), "+2348031119303")
 	w.gorro.Save(b.phone, 10_000)
 	b.owner.must(200, "POST", "/v1/business/apps", map[string]any{"handle": "gorro", "sees": allSees, "people": []any{map[string]any{"id": b.staffID}}})
