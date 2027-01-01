@@ -5,7 +5,7 @@ import { Icon } from "../icons";
 import { appPath, appsPage, appSentWords, appDay, appStands, appTroubleWords, appWaits, readApps, type AppCard, type PersonApp } from "../lib/bizapps";
 import { ErrorBox, fmtTime, Item, Items, PageHeader, Row, Skeleton, useAction, useLoad } from "../ui";
 import { AppMark, AppName, AppReportSheet } from "./BizAppCard";
-import { useAppOwner, useAppPeople } from "./BizAppInside";
+import { AskOwner, useAppOwner, useAppPeople } from "./BizAppInside";
 import { AppDaySheet } from "./BizAppPay";
 import { repeatsPage } from "./BizAppRepeat";
 import { youMoneyOn } from "../lib/youMoney";
@@ -134,6 +134,12 @@ export function YourAppPage() {
             </div>
           </header>
           {a.note && <p className="notice">{a.note}</p>}
+          {a.barred && (
+            <div className="notice" data-testid="app-barred">
+              <p>The owner has not chosen you to use {a.name} here.</p>
+              <AskOwner path={appPath(a.handle, "ask-owner")} />
+            </div>
+          )}
           <section className="card" data-testid="app-page">
             <ul className="items" aria-label={a.name}>
               {people.row}
@@ -259,7 +265,7 @@ export function YourAppPage() {
               )}
             </div>
           </section>
-          {shop && <UsedFor app={a} owner={owner} />}
+          {shop && !a.barred && <UsedFor app={a} owner={owner} />}
           {code?.view === "code" ? (
             <AppCodeSheet card={code} onClose={() => setCode((x) => (x?.view === "code" ? undefined : x))} onSaid={(m) => setCode(appCardOf(m) ?? undefined)} onChanged={() => app.reload()} />
           ) : (
@@ -305,7 +311,7 @@ function UsedFor({ app: a, owner }: { app: PersonApp; owner: boolean }) {
             side={x.amount_kobo ? <strong>{naira(x.amount_kobo)}</strong> : undefined}
             sub={
               <>
-                <div className="sub">{[x.by, x.approved_by && `${x.approved_by} approved`, fmtTime(x.at), x.state !== "done" && appSentWords(x.state, x.trouble)].filter(Boolean).join(" · ")}</div>
+                <div className="sub">{[x.by, x.approved_by && `${x.approved_by} approved`, fmtTime(x.at), x.state !== "done" && appSentWords(x.state, x.trouble, true)].filter(Boolean).join(" · ")}</div>
                 {x.values?.map((v) => (
                   <div key={v.label} className="sub">
                     {v.label}: {v.value}

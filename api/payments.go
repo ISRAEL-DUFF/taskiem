@@ -1437,6 +1437,18 @@ func (s *Server) sendPayment(r *http.Request, x payment, needs string, p *Princi
 		if err != nil {
 			return err
 		}
+		if x.Pays != nil && !p.you {
+			// An app is paid wallet to wallet or not at all: never by the
+			// workflow from before that, while the new one waits for a second
+			// person, which would go on to the bank.
+			var fits bool
+			if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM workflow_versions WHERE workflow_id = $1 AND version = $2 AND definition::text LIKE '%no_bank%')`, wf, version).Scan(&fits); err != nil {
+				return err
+			}
+			if !fits {
+				return refusePay(http.StatusConflict, "waiting_publish", "Paying apps waits for a second person to approve publishing it.")
+			}
+		}
 		v, err := s.Store.PII.OpenTx(ctx, tx, p.TenantID, x.sealed)
 		number = fmt.Sprint(v)
 		return err

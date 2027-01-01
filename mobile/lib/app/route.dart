@@ -6,7 +6,7 @@
 enum RouteScreen { none, conversation, customer, taskiem, invoice, bill, purchase, tradeOrder, storefrontOrder, ordersSettings, you, youPage, payments, paymentBatch, payroll, payrollPage, pages, money, page, supportAccess }
 
 /// A page of You (taskiem-for-everyone §7) a link opens.
-enum YouPage { chats, chat, newChat, wallet, orders, order, discover, business, person, requests, request, standing, group, groupInvites, help, taskiem, payment, secure }
+enum YouPage { chats, chat, newChat, wallet, orders, order, discover, business, person, requests, request, standing, group, groupInvites, help, taskiem, payment, secure, apps, app, repeats, repeat }
 
 /// A page of You: [id] is the chat (a business's, or a person's, a
 /// request's: people-chatting §7), the business (an order's, a profile's,
@@ -87,6 +87,16 @@ YouRoute? _youRouteOf(String path) {
       if (parts.length == 2) return r(YouPage.help);
       if (parts.length != 3) return null;
       return r(YouPage.help, int.tryParse(parts[2]) == null ? '' : parts[2]);
+    // Their business apps and one of them, and what they agreed to pay again
+    // and again (a WhatsApp answer's Open Taskiem: business-apps.md §6.7).
+    case 'apps':
+      if (parts.length == 2) return r(YouPage.apps);
+      final app = parts.length == 3 ? part(2) : null;
+      return app == null ? null : r(YouPage.app, app);
+    case 'repeated-payments':
+      if (parts.length == 2) return r(YouPage.repeats);
+      final one = parts.length == 3 ? part(2) : null;
+      return one == null ? null : r(YouPage.repeat, one);
     // Their Taskiem chat (a push that a business app answered or asks:
     // business-apps.md §8.3).
     case 'taskiem':

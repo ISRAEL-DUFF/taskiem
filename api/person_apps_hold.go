@@ -165,10 +165,12 @@ func (s *Server) lookAppHold(ctx context.Context, tenant uuid.UUID) error {
 			return audit(holds)
 		case held == nil:
 			return nil
-		case stopped:
+		}
+		stopAt = appStopsAt(*held, heard)
+		if stopped && told != nil {
 			return set(`pay_look_at = $2`, now.Add(6*time.Hour))
 		}
-		if stopAt = appStopsAt(*held, heard); !now.Before(stopAt) {
+		if stopped || !now.Before(stopAt) {
 			rows, err := tx.Query(ctx, `SELECT person_id, request_id FROM app_payments WHERE `+appUnanswered+` ORDER BY paid_at LIMIT 200`, tenant)
 			if err != nil {
 				return err
@@ -176,13 +178,19 @@ func (s *Server) lookAppHold(ctx context.Context, tenant uuid.UUID) error {
 			if whose, err = pgx.CollectRows(rows, pgx.RowToStructByPos[owed]); err != nil {
 				return err
 			}
+			// pay_told_at is empty until everyone was told that it stopped, so a
+			// server that stops in between tells them when it is back.
+			if stopped {
+				did = stops
+				return set(`pay_look_at = $2`, now.Add(repeatHold))
+			}
 			var over bool
 			if err := tx.QueryRow(ctx, `SELECT taskiem_app_unheard_stop($1)`, tenant).Scan(&over); err != nil {
 				return err
 			}
 			if over {
 				did = stops
-				if err := set(`pay_look_at = $2`, now.Add(6*time.Hour)); err != nil {
+				if err := set(`pay_told_at = NULL, pay_look_at = $2`, now.Add(repeatHold)); err != nil {
 					return err
 				}
 				return audit(stops)
@@ -210,6 +218,10 @@ func (s *Server) lookAppHold(ctx context.Context, tenant uuid.UUID) error {
 	case opens:
 		s.tellOwnersGood(ctx, tenant, "Your app is receiving payments again", "Your system has confirmed all that was paid.", at)
 	case stops:
+		if err := moneywatch.Raise(ctx, s.Store.Pool, moneywatch.Alarm{Kind: moneywatch.AppUntold, Ref: "stopped:" + tenant.String() + ":" + stopAt.Format(time.DateOnly), Tenant: &tenant, AmountKobo: &sum,
+			Detail: map[string]string{"app": name, "why": "its app was stopped: it has confirmed none of " + waits + " for a week"}}); err != nil {
+			return err
+		}
 		s.tellOwnersAt(ctx, tenant, "Your app has stopped", fmt.Sprintf("Your system has not confirmed %s for a week, so we stopped your app. We will contact you. Confirm them, or send the money back, and we can open it again.", waits), at)
 		for _, x := range whose {
 			if x.Person == nil {
@@ -218,10 +230,10 @@ func (s *Server) lookAppHold(ctx context.Context, tenant uuid.UUID) error {
 			s.tellPayer(ctx, tenant, *x.Person, x.Request, name+" has still not confirmed your payment", "We stopped its app. It has your money: open Taskiem for your receipt, and talk to "+name+".", "app-pay:"+x.Request.String())
 			s.chatRequestLater(ctx, *x.Person, tenant, x.Request, "")
 		}
-		if err := moneywatch.Raise(ctx, s.Store.Pool, moneywatch.Alarm{Kind: moneywatch.AppUntold, Ref: "stopped:" + tenant.String() + ":" + stopAt.Format(time.DateOnly), Tenant: &tenant, AmountKobo: &sum,
-			Detail: map[string]string{"app": name, "why": "its app was stopped: it has confirmed none of " + waits + " for a week"}}); err != nil {
+		return s.tenantTx(ctx, tenant, func(tx pgx.Tx) error {
+			_, err := tx.Exec(ctx, `UPDATE business_apps SET pay_told_at = now(), pay_look_at = now() + interval '6 hours' WHERE tenant_id = $1 AND pay_told_at IS NULL AND pay_held_at IS NOT NULL`, tenant)
 			return err
-		}
+		})
 	}
 	return nil
 }

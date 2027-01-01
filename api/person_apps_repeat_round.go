@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"slices"
+	"strconv"
 	"time"
 
 	"github.com/google/uuid"
@@ -101,7 +102,30 @@ func (s *Server) repeatWaits(ctx context.Context, g *agreementRow, d *repeatRow)
 		// They agreed to it just now: tried as any that could not be paid.
 		return s.setRepeat(ctx, d, `state = 'unpaid', why = $3, next_at = now() + interval '15 minutes'`, repeatHeld)
 	}
-	return s.setRepeat(ctx, d, `state = 'planned', next_at = now() + interval '30 minutes'`)
+	// Told of again, it has a new time to be paid by, and maybe a new price:
+	// what was tried before is let go, and it is made anew.
+	return s.tenantTx(ctx, g.Tenant, func(tx pgx.Tx) error {
+		if err := lockAgreementTx(ctx, tx, g); err != nil {
+			return err
+		}
+		tag, err := tx.Exec(ctx, `UPDATE app_agreement_payments SET state = 'planned', why = NULL, payment_id = NULL, next_at = now() + interval '30 minutes' WHERE id = $1 AND state = $2`, d.ID, d.State)
+		if err != nil || tag.RowsAffected() == 0 || d.Payment == nil {
+			return err
+		}
+		_, err = letAppPayGo(ctx, tx, `id = $1`, *d.Payment)
+		return err
+	})
+}
+
+// lockAgreementTx reads an agreement again, to change it and its payments:
+// it is locked before any of them, everywhere, so that no two wait for each
+// other.
+func lockAgreementTx(ctx context.Context, tx pgx.Tx, g *agreementRow) error {
+	now, err := scanAgreement(tx.QueryRow(ctx, `SELECT `+agreementCols+` FROM app_agreements g WHERE g.id = $1 FOR UPDATE`, g.ID))
+	if err == nil {
+		*g = now
+	}
+	return err
 }
 
 // noticeRepeat tells the person of a payment, the day before it. It is not
@@ -113,19 +137,43 @@ func (s *Server) noticeRepeat(ctx context.Context, g *agreementRow, d *repeatRow
 	}
 	if g.priced(d.On) {
 		if g.PriceOK == nil || !*g.PriceOK {
+			// They may still agree to it, until it starts.
+			if start := g.priceStarts(); now.Before(start) {
+				return s.setRepeat(ctx, d, `next_at = now() + $3::interval`, start.Sub(now).String())
+			}
 			return s.endAgreement(ctx, g, bizapps.EndedPrice, true)
 		}
-		if err := s.tenantTx(ctx, g.Tenant, func(tx pgx.Tx) error { return s.newPriceTx(ctx, tx, g) }); err != nil {
-			return err
-		}
-	}
-	if g.By == bizapps.ByDate {
-		if n := g.on(d.On); n != d.Amount { // a price agreed to since it was made ready
-			d.Amount = n
-			if err := s.setRepeat(ctx, d, `amount_kobo = $3`, n); err != nil {
+		yes := false
+		if err := s.tenantTx(ctx, g.Tenant, func(tx pgx.Tx) error {
+			if err := lockAgreementTx(ctx, tx, g); err != nil {
 				return err
 			}
+			if yes = g.State == "active" && g.priced(d.On) && g.PriceOK != nil && *g.PriceOK; !yes {
+				return nil
+			}
+			return s.newPriceTx(ctx, tx, g)
+		}); err != nil {
+			return err
 		}
+		if !yes { // another was asked for in this moment: looked at again
+			return s.setRepeat(ctx, d, `next_at = now()`)
+		}
+	}
+	switch n := g.on(d.On); {
+	case g.By == bizapps.ByDate && n != d.Amount: // a price agreed to since it was made ready
+		d.Amount = n
+		if err := s.setRepeat(ctx, d, `amount_kobo = $3`, n); err != nil {
+			return err
+		}
+	case g.By == bizapps.ByAsk && d.Amount > n:
+		// Asked for before the most of one came down: it does not go, and the
+		// company is told, to ask for one that fits.
+		return s.tenantTx(ctx, g.Tenant, func(tx pgx.Tx) error {
+			if err := s.closeRepeatTx(ctx, tx, d.ID, "cancelled", ""); err != nil {
+				return err
+			}
+			return sayAgreementTx(ctx, tx, g, bizapps.AgreedUnpaid, repeatNot, d)
+		})
 	}
 	pay := dayAt(d.On, repeatHour)
 	if day := now.Add(bizapps.RepeatNotice); day.After(pay) {
@@ -144,12 +192,14 @@ func (s *Server) noticeRepeat(ctx context.Context, g *agreementRow, d *repeatRow
 	return s.setRepeat(ctx, d, `state = 'told', amount_kobo = $3, told_at = $4, pay_at = $5, try_until = $6, next_at = now() + $7::interval`, d.Amount, now, pay, pay.Add(bizapps.RepeatTries), pay.Sub(now).String())
 }
 
-// newPriceTx makes the new price the one they pay, from its day.
+// newPriceTx makes the new price, one they agreed to, the one they pay from
+// its day. g is locked.
 func (s *Server) newPriceTx(ctx context.Context, tx pgx.Tx, g *agreementRow) error {
-	if _, err := tx.Exec(ctx, `UPDATE app_agreements SET amount_kobo = price_kobo, price_kobo = NULL, price_from = NULL, price_why = NULL, price_ok = NULL, price_told_at = NULL WHERE id = $1 AND price_ok`, g.ID); err != nil {
+	if _, err := tx.Exec(ctx, `UPDATE app_agreements SET price_was_kobo = amount_kobo, price_since = price_from, amount_kobo = price_kobo, price_kobo = NULL, price_from = NULL, price_why = NULL, price_ok = NULL, price_told_at = NULL WHERE id = $1 AND price_ok`, g.ID); err != nil {
 		return err
 	}
-	g.AmountKobo = *g.Price
+	was := g.AmountKobo
+	g.PriceWas, g.Since, g.AmountKobo = &was, g.PriceFrom, *g.Price
 	g.Price, g.PriceFrom, g.PriceWhy, g.PriceOK, g.PriceTold = nil, nil, nil, nil, nil
 	return setAgreementLook(ctx, tx, g)
 }
@@ -158,6 +208,19 @@ func (s *Server) newPriceTx(ctx context.Context, tx pgx.Tx, g *agreementRow) err
 func (s *Server) payRepeat(ctx context.Context, a *personApp, g *agreementRow, d *repeatRow) error {
 	if d.State == "unpaid" && !s.appNow().Before(*d.TryUntil) {
 		return s.missRepeat(ctx, g, d, deref(d.Why))
+	}
+	if d.Ref != nil {
+		// Its number was paid another way since the company asked for it: money
+		// sent for it would only come back.
+		var paid bool
+		if err := s.tenantTx(ctx, g.Tenant, func(tx pgx.Tx) error {
+			return tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM app_payments WHERE tenant_id = $1 AND customer_id = $2 AND ref = $3 AND state = 'paid')`, g.Tenant, g.Customer, *d.Ref).Scan(&paid)
+		}); err != nil {
+			return err
+		}
+		if paid {
+			return s.missRepeat(ctx, g, d, repeatNot)
+		}
 	}
 	// Claimed before any money moves: stopped or skipped in this moment, it
 	// does not go; once claimed, it is on its way.
@@ -200,7 +263,20 @@ func repeatPaymentTx(ctx context.Context, tx pgx.Tx, a *personApp, g *agreementR
 	req, id := uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())
 	ref := deref(d.Ref)
 	if ref == "" {
+		// Stopped, and agreed to again the same day under the company's same
+		// number: that day's was paid, or may be on its way. This is another.
 		ref = bizapps.DayRef(g.Ref, d.On)
+		if err := lockAppPayRef(ctx, tx, g.Tenant, g.Customer, ref); err != nil {
+			return err
+		}
+		var before int
+		if err := tx.QueryRow(ctx, `SELECT count(DISTINCT COALESCE(agreement_id, id)) FROM app_payments WHERE tenant_id = $1 AND customer_id = $2 AND (ref = $3 OR starts_with(ref, $3 || ':')) AND state <> 'cancelled' AND agreement_id IS DISTINCT FROM $4`,
+			g.Tenant, g.Customer, ref, g.ID).Scan(&before); err != nil {
+			return err
+		}
+		if before > 0 {
+			ref += ":" + strconv.Itoa(before+1)
+		}
 	}
 	if _, err := tx.Exec(ctx, `INSERT INTO app_requests (id, tenant_id, person_id, customer_id, version, kind, command, state, reads, turn) VALUES ($1, $2, $3, $4, $5, 'repeat', $6, 'paying', false, 1)`,
 		req, g.Tenant, g.Person, g.Customer, a.Version, g.Command); err != nil {
@@ -220,24 +296,11 @@ func repeatPaymentTx(ctx context.Context, tx pgx.Tx, a *personApp, g *agreementR
 // make: their wallet's limits, the most this app may be paid in a day, what
 // is in the wallet. Why says that it did not go.
 func (s *Server) sendRepeat(ctx context.Context, a *personApp, g *agreementRow, d *repeatRow) (why string, err error) {
-	person := *g.Person
-	space, inside, err := s.appSpaceOf(ctx, g.Tenant, person)
+	space, p, err := s.repeatPayer(ctx, g)
 	if err != nil {
 		return "", err
 	}
-	if space == uuid.Nil {
-		return repeatNoWallet, nil
-	}
-	var p *Principal
-	if inside {
-		p, err = s.agreementPayer(ctx, g)
-	} else {
-		p, err = s.chatAppPrincipal(ctx, person, "agreement")
-	}
-	if err != nil {
-		return "", err
-	}
-	if p == nil || p.youHeld != "" {
+	if p == nil {
 		return repeatNoWallet, nil
 	}
 	switch has, known, err := s.walletHas(ctx, space); {
@@ -266,7 +329,7 @@ func (s *Server) sendRepeat(ctx context.Context, a *personApp, g *agreementRow, 
 		s.Logger.Info("apps: a repeated payment was not made", "id", d.ID, "why", pr.code)
 		return repeatNot, nil
 	}
-	r, err := http.NewRequestWithContext(context.WithValue(ctx, ctxKey{}, p), http.MethodPost, "/v1/me/app-agreements/"+g.ID.String(), http.NoBody)
+	r, err := repeatRequest(ctx, p, g)
 	if err != nil {
 		return "", err
 	}
@@ -367,11 +430,17 @@ func (s *Server) lookRepeat(ctx context.Context, g *agreementRow, d *repeatRow) 
 		return err
 	}
 	if busy != "" {
+		if err := s.voteRepeat(ctx, g, d); err != nil {
+			s.warn("apps: the yes of a repeated payment; given again", "tenant", g.Tenant, "id", d.ID, "err", err)
+		}
 		return s.setRepeat(ctx, d, `next_at = now() + $3::interval`, repeatCheck.String())
 	}
 	if g.State != "active" {
 		// Stopped while it was on its way, and it did not go.
 		return s.tenantTx(ctx, g.Tenant, func(tx pgx.Tx) error {
+			if err := lockAgreementTx(ctx, tx, g); err != nil {
+				return err
+			}
 			if _, err := letAppPayGo(ctx, tx, `id = $1`, *d.Payment); err != nil {
 				return err
 			}
@@ -382,10 +451,70 @@ func (s *Server) lookRepeat(ctx context.Context, g *agreementRow, d *repeatRow) 
 	return s.repeatFailed(ctx, g, d, repeatNot, d.Tries > 1 && d.Why != nil)
 }
 
+// voteRepeat gives a payment on its way the yes its run waits for, when the
+// server stopped between starting it and that.
+func (s *Server) voteRepeat(ctx context.Context, g *agreementRow, d *repeatRow) error {
+	if g.Person == nil {
+		return nil
+	}
+	space, p, err := s.repeatPayer(ctx, g)
+	if err != nil || p == nil {
+		return err
+	}
+	var x payment
+	waits := false
+	if err := s.tenantTx(ctx, space, func(tx pgx.Tx) error {
+		var err error
+		x, err = scanPayment(tx.QueryRow(ctx, `SELECT `+paymentCols+` FROM payments WHERE id = (SELECT payment_id FROM you_pays WHERE tenant_id = $1 AND target = $2 AND state = 'live' LIMIT 1)`, space, youAppKey(*d.Payment)))
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
+		if err == nil {
+			waits, err = awaitsPayerTx(ctx, tx, x, p)
+		}
+		return err
+	}); err != nil || !waits {
+		return err
+	}
+	r, err := repeatRequest(ctx, p, g)
+	if err != nil {
+		return err
+	}
+	return s.payerVote(r, *x.RunID, p, "agreement", "agreement")
+}
+
+// repeatRequest is a payment of an agreement as a request of p's, which is
+// how any payment is made.
+func repeatRequest(ctx context.Context, p *Principal, g *agreementRow) (*http.Request, error) {
+	return http.NewRequestWithContext(context.WithValue(ctx, ctxKey{}, p), http.MethodPost, "/v1/me/app-agreements/"+g.ID.String(), http.NoBody)
+}
+
+// repeatPayer is who the payments of an agreement are made as, and from
+// which wallet; nil when nobody can now.
+func (s *Server) repeatPayer(ctx context.Context, g *agreementRow) (uuid.UUID, *Principal, error) {
+	space, inside, err := s.appSpaceOf(ctx, g.Tenant, *g.Person)
+	if err != nil || space == uuid.Nil {
+		return uuid.Nil, nil, err
+	}
+	var p *Principal
+	if inside {
+		p, err = s.agreementPayer(ctx, g)
+	} else {
+		p, err = s.chatAppPrincipal(ctx, *g.Person, "agreement")
+	}
+	if p != nil && p.youHeld != "" {
+		p = nil
+	}
+	return space, p, err
+}
+
 // missRepeat gives up on a payment: nothing was taken, both sides are told,
 // and the next one comes on its day.
 func (s *Server) missRepeat(ctx context.Context, g *agreementRow, d *repeatRow, why string) error {
 	return s.tenantTx(ctx, g.Tenant, func(tx pgx.Tx) error {
+		if err := lockAgreementTx(ctx, tx, g); err != nil {
+			return err
+		}
 		if d.Payment != nil {
 			if _, err := letAppPayGo(ctx, tx, `id = $1`, *d.Payment); err != nil {
 				return err
@@ -464,10 +593,14 @@ func (s *Server) lookAgreement(ctx context.Context, tenant, id uuid.UUID) error 
 	var g agreementRow
 	err := s.tenantTx(ctx, tenant, func(tx pgx.Tx) error {
 		var err error
-		if g, err = scanAgreement(tx.QueryRow(ctx, `SELECT `+agreementCols+` FROM app_agreements g WHERE g.id = $1 AND g.tenant_id = $2 AND g.state = 'active' AND g.look_at <= now() FOR UPDATE SKIP LOCKED`, id, tenant)); err != nil {
+		if g, err = scanAgreement(tx.QueryRow(ctx, `SELECT `+agreementCols+` FROM app_agreements g WHERE g.id = $1 AND g.tenant_id = $2 AND (g.state = 'active' OR g.say_ended) AND g.look_at <= now() FOR UPDATE SKIP LOCKED`, id, tenant)); err != nil {
 			return err
 		}
-		if g.priced(today) {
+		if g.State != "active" {
+			_, err := tx.Exec(ctx, `UPDATE app_agreements SET look_at = now() + $2::interval WHERE id = $1`, id, repeatHold.String())
+			return err
+		}
+		if g.Price != nil && !s.appNow().Before(g.priceStarts()) {
 			if g.PriceOK == nil || !*g.PriceOK {
 				ends = bizapps.EndedPrice
 				return nil
@@ -496,13 +629,20 @@ func (s *Server) lookAgreement(ctx context.Context, tenant, id uuid.UUID) error 
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil
 	}
+	if err == nil && g.State != "active" {
+		return s.sayEnded(ctx, &g)
+	}
 	if err == nil && price && g.Person != nil {
 		// On their card before it is said that they were told.
 		if err := s.repeatCard(ctx, &g, nil, "price", nil); err != nil {
 			return err
 		}
 		return s.tenantTx(ctx, tenant, func(tx pgx.Tx) error {
-			if _, err := tx.Exec(ctx, `UPDATE app_agreements SET price_told_at = now() WHERE id = $1 AND price_kobo = $2`, id, *g.Price); err != nil {
+			// Another asked for since is told of too.
+			if _, err := tx.Exec(ctx, `UPDATE app_agreements SET price_told_at = now() WHERE id = $1 AND price_kobo = $2 AND price_from = $3`, id, *g.Price, *g.PriceFrom); err != nil {
+				return err
+			}
+			if err := lockAgreementTx(ctx, tx, &g); err != nil || g.State != "active" {
 				return err
 			}
 			return setAgreementLook(ctx, tx, &g)
@@ -514,16 +654,49 @@ func (s *Server) lookAgreement(ctx context.Context, tenant, id uuid.UUID) error 
 	return s.endAgreement(ctx, &g, ends, true)
 }
 
-// endAgreement ends one, and tells the person when it was not them.
+// endAgreement ends one, and tells the person when it was not them. One that
+// ends for its new price does not when they agreed in this moment.
 func (s *Server) endAgreement(ctx context.Context, g *agreementRow, why string, say bool) error {
-	if err := s.tenantTx(ctx, g.Tenant, func(tx pgx.Tx) error { return endAgreementsTx(ctx, tx, why, `id = $2`, g.ID) }); err != nil {
+	over := false
+	if err := s.tenantTx(ctx, g.Tenant, func(tx pgx.Tx) error {
+		if err := lockAgreementTx(ctx, tx, g); err != nil {
+			return err
+		}
+		if over = g.State == "active" && (why != bizapps.EndedPrice || g.Price != nil && (g.PriceOK == nil || !*g.PriceOK) && !s.appNow().Before(g.priceStarts())); !over {
+			return nil
+		}
+		if err := endAgreementsTx(ctx, tx, why, `id = $2`, g.ID); err != nil || !say {
+			return err
+		}
+		return sayEndedTx(ctx, tx, g.ID)
+	}); err != nil || !over {
 		return err
 	}
 	s.background(ctx, "app agreement ended", func(ctx context.Context) { s.tellAgreements(ctx, g.Tenant, g.ID) })
-	if !say || g.Person == nil {
+	if !say {
 		return nil
 	}
-	return s.repeatCard(ctx, g, nil, "ended", nil)
+	return s.sayEnded(ctx, g)
+}
+
+// sayEndedTx keeps that the person is to be told that an agreement ended:
+// the round does it, when this server stops before it did.
+func sayEndedTx(ctx context.Context, tx pgx.Tx, id uuid.UUID) error {
+	_, err := tx.Exec(ctx, `UPDATE app_agreements SET say_ended = true, look_at = now() + $2::interval WHERE id = $1`, id, repeatHold.String())
+	return err
+}
+
+// sayEnded tells the person that an agreement ended, until it is said.
+func (s *Server) sayEnded(ctx context.Context, g *agreementRow) error {
+	if g.Person != nil {
+		if err := s.repeatCard(ctx, g, nil, "ended", nil); err != nil {
+			return err
+		}
+	}
+	return s.tenantTx(ctx, g.Tenant, func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, `UPDATE app_agreements SET say_ended = false, look_at = NULL WHERE id = $1 AND say_ended`, g.ID)
+		return err
+	})
 }
 
 // --- what the person is told ---
@@ -629,7 +802,11 @@ func (s *Server) fillAgreements(ctx context.Context, person uuid.UUID, cards []*
 			}
 		}
 		if c.Repeat != nil && c.Repeat.Moment == "price" && o.Price == nil && c.Agree.Price != nil {
-			o.Price = c.Agree.Price // started, or let go: what was asked
+			p := *c.Agree.Price // started, or let go: what was asked
+			if p.Started = o.State == "agreed" && p.AmountKobo == o.AmountKobo; p.Started {
+				p.Agreed = &p.Started
+			}
+			o.Price = &p
 		}
 		o.Payments = nil
 		c.Agree = &o
@@ -681,6 +858,9 @@ func (c *appCard) agreeWords() []string {
 		out := []string{"New price: " + invoicing.Naira(g.Price.AmountKobo) + " from " + appDay(g.Price.From) + "."}
 		if g.Price.Why != "" {
 			out = append(out, c.Name+" says: "+g.Price.Why)
+		}
+		if g.Price.Started {
+			return append(out, "This is what you pay now.")
 		}
 		if g.Price.Agreed == nil && g.State == "agreed" {
 			out = append(out, "Nothing changes unless you agree. If you don't, your payments end after "+appDay(g.Price.Before)+".")

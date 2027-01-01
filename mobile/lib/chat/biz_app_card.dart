@@ -555,11 +555,11 @@ class _AppChatCardState extends State<AppChatCard> {
 
   /// Asks the owners for what only they can give: pressed once.
   bool _asked = false;
-  TkSlipAnswers? _askOwner(Future<void> Function() ask, {String said = '', TkSlipAnswer? before}) => _asked
+  TkSlipAnswers? _askOwner(Future<void> Function() ask, {String said = '', TkSlipAnswer? before}) => _asked && before == null
       ? null
       : TkSlipAnswers([
           ?before,
-          slipAnswer(_busy ? 'Asking…' : 'Ask the owner', _tap(() => unawaited(_do(() async {
+          if (!_asked) slipAnswer(_busy ? 'Asking…' : 'Ask the owner', _tap(() => unawaited(_do(() async {
             await ask();
             if (mounted) setState(() => _asked = true);
             return const [];
@@ -1261,7 +1261,8 @@ class _AppChatCardState extends State<AppChatCard> {
     final h = c.help;
     final unheard = c.trouble == 'unheard';
     final answers = [
-      if (unheard) slipAnswer('My receipts', _tap(() => unawaited(tkPush<void>(context, SentPaymentsPage(auth: widget.auth.you)))), quiet: true),
+      if (unheard && (!appsInside(widget.auth) || widget.auth.can('money.pay')))
+        slipAnswer('My receipts', _tap(() => unawaited(tkPush<void>(context, SentPaymentsPage(auth: appsInside(widget.auth) ? widget.auth : widget.auth.you)))), quiet: true),
       if (h.phone.isNotEmpty) slipAnswer('Call ${c.name}', _call(h.phone), quiet: again),
       if (h.phone.isEmpty && h.email.isNotEmpty) slipAnswer('Email ${c.name}', _email(h.email), quiet: again),
       if (again) slipAnswer(_busy ? 'Trying…' : 'Try again', _tap(() => unawaited(_do(() => _api.ask(c.handle, c.command, c.values))))),

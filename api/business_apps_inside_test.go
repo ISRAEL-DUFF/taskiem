@@ -25,7 +25,8 @@ type beeShop struct {
 	key          *webauthntest.Authenticator
 }
 
-// shop makes Mama Bee Foods, whose owner proved phone, with Chika at work
+// shop makes Mama Bee Foods, whose own WhatsApp line is phone (its owner
+// signs in with another, which no company is told), with Chika at work
 // in it, and has Gorro open to businesses.
 func (w *appWorld) shop(t *testing.T, doc map[string]any, phone string) *beeShop {
 	t.Helper()
@@ -43,7 +44,8 @@ func (w *appWorld) shop(t *testing.T, doc map[string]any, phone string) *beeShop
 		}
 	}
 	w.exec(t, `UPDATE users SET name = 'Chika Obi' WHERE id = $1`, s.staffID)
-	w.exec(t, `INSERT INTO user_phones (user_id, number) VALUES ($1, $2)`, s.ownerID, phone)
+	w.exec(t, `INSERT INTO user_phones (user_id, number) VALUES ($1, '+2348099990001')`, s.ownerID)
+	w.exec(t, `INSERT INTO whatsapp_numbers (phone_number_id, tenant_id, waba_id, display_number, created_by) VALUES ('100100100100', $1, '100100100101', $2, 'x')`, s.id, phone)
 	w.exec(t, `INSERT INTO memberships (tenant_id, user_id, role) VALUES ($1, $2, 'operator')`, s.id, s.staffID)
 	w.exec(t, `DELETE FROM memberships WHERE user_id = $1 AND tenant_id <> $2`, s.staffID, s.id)
 	s.staff = w.login(t, "chika@bee.test", "correct horse battery")
@@ -187,12 +189,33 @@ func TestBusinessAppInsidePIN(t *testing.T) {
 	if card["trouble"] != "pin" || card["pin"] != nil {
 		t.Fatalf("a PIN not theirs: %v", card)
 	}
+	// Looked at again, the same.
+	for _, x := range appCards(t, b.staff.must(200, "GET", "/v1/taskiem-chat", nil)) {
+		if x["view"] == "pin" {
+			t.Fatalf("a PIN not theirs, in the chat: %v", x)
+		}
+	}
 	b.staff.must(403, "POST", "/v1/business/app-requests/"+card["request"].(string)+"/pin", map[string]any{"pin": "x"})
 	b.owner.must(200, "PUT", "/v1/business/apps/gorro/people", map[string]any{"people": []any{map[string]any{"id": b.staffID, "pin": true}}})
+	// Added again, who uses it stays as it was, unless the owner says.
+	added := map[string]any{"handle": "gorro", "sees": allSees}
+	b.owner.must(200, "POST", "/v1/business/apps", added)
 	card = toPIN(b.staff, "pin")
 	out := oneCard(t, b.staff.must(200, "POST", "/v1/business/app-requests/"+card["request"].(string)+"/pin", map[string]any{"pin": lockFor(t, w, card, "4821")}), "answer")
 	if w.gorro.Taken() != 500 {
 		t.Fatalf("taken: %d %v", w.gorro.Taken(), out)
+	}
+	added["people"] = []any{}
+	b.owner.must(200, "POST", "/v1/business/apps", added)
+	if c := shopSays(t, b.staff, "/gorro balance", "not_yours"); c["trouble"] != "staff" {
+		t.Fatalf("chosen no more: %v", c)
+	}
+	// Somebody not of the business: refused, and not half added.
+	b.owner.must(204, "DELETE", "/v1/business/apps/gorro", nil)
+	added["people"] = []any{map[string]any{"id": uuid.New()}}
+	b.owner.must(409, "POST", "/v1/business/apps", added)
+	if n := w.count(t, `SELECT count(*) FROM person_apps WHERE person_id = $1`, b.id); n != 0 {
+		t.Fatal("added all the same")
 	}
 }
 

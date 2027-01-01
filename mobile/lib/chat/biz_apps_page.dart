@@ -19,7 +19,7 @@ import '../kit/modal.dart' show openOrSay;
 import '../kit/notice.dart' show showTkToast;
 import '../kit/open.dart' show TkInWords, TkOpen;
 import '../kit/open_money.dart' show TkQuiet, showTkOpenSheet;
-import '../kit/open_settings.dart' show TkNotLoaded;
+import '../kit/open_settings.dart' show TkEndWords, TkNotLoaded;
 import '../kit/page.dart';
 import '../theme/theme.dart';
 import 'biz_app_turns.dart';
@@ -147,11 +147,27 @@ class _AppPageState extends State<AppPage> {
   }
 
   Future<void> _more() async {
+    await Future.wait([if (_owner) _readPeople(), _readUsed()]);
+  }
+
+  /// Each on its own: one that could not be read says so, and the rest of
+  /// the page stands.
+  String _noPeople = '', _noUsed = '';
+  Future<void> _readPeople() async {
     try {
-      final (people, used) = await (_owner ? _api.people(widget.handle) : Future<AppStaff?>.value(), _api.sent(widget.handle)).wait;
-      if (mounted) setState(() => (_people = people, _used = used.sent));
-    } on Object catch (_) {
-      // The rest of the page stands; pulled down, it is read again.
+      final got = await _api.people(widget.handle);
+      if (mounted) setState(() => (_people = got, _noPeople = ''));
+    } on Object catch (e) {
+      if (mounted) setState(() => _noPeople = sayFailure(e));
+    }
+  }
+
+  Future<void> _readUsed() async {
+    try {
+      final got = await _api.sent(widget.handle);
+      if (mounted) setState(() => (_used = got.sent, _noUsed = ''));
+    } on Object catch (e) {
+      if (mounted) setState(() => _noUsed = sayFailure(e));
     }
   }
 
@@ -274,7 +290,7 @@ class _AppPageState extends State<AppPage> {
       title: x.title,
       titleLines: 2,
       sub: [
-        [if (x.by.isNotEmpty) x.by, if (x.approvedBy.isNotEmpty) '${x.approvedBy} approved', if (x.at != null) whenWords(x.at!, now), if (x.state != 'done') _AppSentPageState._state(x)].join(' · '),
+        [if (x.by.isNotEmpty) x.by, if (x.approvedBy.isNotEmpty) '${x.approvedBy} approved', if (x.at != null) whenWords(x.at!, now), if (x.state != 'done') _AppSentPageState._state(x, shop: true)].join(' · '),
         for (final (label, value) in x.values) '$label: $value',
       ].join('\n'),
       subLines: 14,
@@ -325,7 +341,7 @@ class _AppPageState extends State<AppPage> {
             TkSection(
               inset: 56,
               children: [
-                if (_owner) _change('Who can use it', _people?.words(widget.auth.me?.user?.id ?? '') ?? '…', 'b-person', 'who can use ${a.name}', _busy || _people == null ? null : () => unawaited(_who(a))),
+                if (_owner) _change('Who can use it', _people?.words(widget.auth.me?.user?.id ?? '') ?? (_noPeople.isEmpty ? '…' : 'Could not be read. Press to try again'), 'b-person', 'who can use ${a.name}', _busy || _people == null && _noPeople.isEmpty ? null : () => unawaited(_people == null ? _readPeople() : _who(a))),
                 if (a.pays) _change('The most in a day', '${naira(a.dayLimitKobo)} for the business', 'b-wallet', 'the most to pay ${a.name} in a day', _busy || !_owner ? null : () => unawaited(_day(a)), shown: _owner),
                 if (a.pays)
                   TkListRow(
@@ -336,6 +352,11 @@ class _AppPageState extends State<AppPage> {
                     onTap: () => tkPush<void>(context, AgreementsPage(auth: widget.auth, now: widget.now)),
                   ),
               ],
+            ),
+          if (_inside && _used == null && _noUsed.isNotEmpty)
+            TkSection(
+              title: 'What it was used for',
+              children: [TkListRow(title: 'Could not be read', sub: _noUsed, icon: 'b-clock', onTap: () => unawaited(_readUsed()), chevron: false, trailing: const TkEndWords('Try again'))],
             ),
           if (_used case final used? when _inside) ...[
             TkSection(
@@ -406,7 +427,7 @@ class _AppPageState extends State<AppPage> {
                 chevron: false,
                 onTap: () => tkPush<void>(context, AppSentPage(auth: widget.auth, handle: a.handle, name: a.name, now: widget.now)),
               ),
-              if (a.accounts && _owner)
+              if (a.accounts)
                 TkListRow(
                   title: 'Your ${a.name} account',
                   titleLines: 2,
@@ -486,7 +507,7 @@ class _AppSentPageState extends State<AppSentPage> {
 
   static final _marks = {for (final (label, icon) in _seen.values) label: icon};
 
-  static String _state(AppSent x) => switch (x.state) {
+  static String _state(AppSent x, {bool shop = false}) => switch (x.state) {
     'trouble' when x.trouble == 'refused' || x.trouble == 'nonsense' => 'It answered something we could not show',
     'trouble' when x.trouble == 'unfinished' => 'It did not finish',
     'expired' => 'It waited too long',
@@ -495,12 +516,12 @@ class _AppSentPageState extends State<AppSentPage> {
     'trouble' => 'It did not answer',
     'unknown' => 'Not known yet',
     'working' => 'Being done',
-    'asking' => 'Waiting for your yes',
-    'needs' => 'Waiting for you',
+    'asking' => shop ? 'Waiting for a yes' : 'Waiting for your yes',
+    'needs' => shop ? 'Waiting for an answer' : 'Waiting for you',
     'paying' => 'It asked to be paid',
     'waiting' => 'It answers later',
     'overdue' => 'It has not answered yet',
-    'cancelled' => 'You stopped it',
+    'cancelled' => shop ? 'Stopped' : 'You stopped it',
     _ => 'Not done',
   };
 

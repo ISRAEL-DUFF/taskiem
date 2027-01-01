@@ -244,17 +244,25 @@ func (s *Server) withdrawAppPay(ctx context.Context, who appWho, req uuid.UUID) 
 	if run == nil {
 		return false, nil // just sent: in a moment
 	}
-	if err := s.Store.CancelRun(ctx, runtime.RunRef{ID: *run, TenantID: who.space}, in.user.String(), false); err != nil {
+	// The payment first, then its run: approved in the same moment, it goes
+	// whole and is not said to be taken back; once it is, its run may not pay
+	// it (payOps.Check).
+	taken := false
+	if err := s.tenantTx(ctx, who.space, func(tx pgx.Tx) error {
+		tag, err := tx.Exec(ctx, `UPDATE payments SET status = 'cancelled', reason = 'Taken back before it was approved.', finished_at = now() WHERE id = $1 AND status = 'waiting_ok'
+			AND NOT EXISTS (SELECT 1 FROM approval_decisions d WHERE d.run_id = $2 AND d.step_id = 'approve')`, id, *run)
+		if taken = err == nil && tag.RowsAffected() > 0; !taken {
+			return err
+		}
+		_, err = tx.Exec(ctx, `SELECT taskiem_audit_append($1, 'user', $2, 'payment.cancel', $3, '{"via": "app"}')`, who.space, in.user.String(), id.String())
+		return err
+	}); err != nil || !taken {
 		return false, err
 	}
-	taken := false
-	err := s.tenantTx(ctx, who.space, func(tx pgx.Tx) error {
-		// Approved in the same moment: it goes, and is not said to be taken back.
-		tag, err := tx.Exec(ctx, `UPDATE payments SET status = 'cancelled', reason = 'Taken back before it was approved.', finished_at = now() WHERE id = $1 AND status = 'waiting_ok'`, id)
-		taken = err == nil && tag.RowsAffected() > 0
-		return err
-	})
-	return taken, err
+	if err := s.Store.CancelRun(ctx, runtime.RunRef{ID: *run, TenantID: who.space}, in.user.String(), false); err != nil {
+		s.Logger.Warn("apps: cancelling the run of a payment taken back; it cannot pay it", "run", *run, "err", err)
+	}
+	return true, nil
 }
 
 // appPayLate stops a business's payment for an app, just before its money
@@ -312,6 +320,9 @@ func (s *Server) appPayLate(ctx context.Context, business, id uuid.UUID) error {
 // for p who reads it.
 func (s *Server) fillAppPayInside(ctx context.Context, p *Principal, c *appCard, payment uuid.UUID) error {
 	c.Pay.Shop, c.Pay.MayPay = true, p.Can(PermMoneyPay)
+	if !c.Pay.MayPay {
+		c.Pay.Payment = nil // its receipt is for who may pay
+	}
 	if payment == uuid.Nil {
 		return nil
 	}
@@ -400,6 +411,18 @@ func (o *appAgreeOut) mayNot() {
 	}
 }
 
+// noReceipts takes off the payments one who may not pay could not open.
+func (o *appAgreeOut) noReceipts() {
+	for _, p := range []*appRepeatOut{o.First, o.Next, o.Now} {
+		if p != nil {
+			p.Payment = nil
+		}
+	}
+	for i := range o.Payments {
+		o.Payments[i].Payment = nil
+	}
+}
+
 // askedByMe refuses a no to what somebody else of the business asked for,
 // but from an owner.
 func (s *Server) askedByMe(ctx context.Context, g *agreementRow) error {
@@ -418,8 +441,8 @@ func (s *Server) askedByMe(ctx context.Context, g *agreementRow) error {
 }
 
 // agreementPayer is who a payment of a business's agreement is made as: the
-// owner who agreed to it, or, once they are one no more, its first owner.
-// nil when it has none, or is not active.
+// owner who agreed to it, or, once they are one no more or cannot sign in,
+// its first who can. nil when it has none, or is not active.
 func (s *Server) agreementPayer(ctx context.Context, g *agreementRow) (*Principal, error) {
 	business := *g.Person
 	var by *uuid.UUID
@@ -430,7 +453,7 @@ func (s *Server) agreementPayer(ctx context.Context, g *agreementRow) (*Principa
 	}
 	var user uuid.UUID
 	err := s.tenantTx(ctx, business, func(tx pgx.Tx) error {
-		return tx.QueryRow(ctx, `SELECT m.user_id FROM memberships m JOIN tenants t ON t.id = m.tenant_id WHERE m.tenant_id = $1 AND m.role = 'owner' AND t.status = 'active'
+		return tx.QueryRow(ctx, `SELECT m.user_id FROM memberships m JOIN tenants t ON t.id = m.tenant_id JOIN users u ON u.id = m.user_id AND u.status = 'active' WHERE m.tenant_id = $1 AND m.role = 'owner' AND t.status = 'active'
 			ORDER BY m.user_id IS NOT DISTINCT FROM $2 DESC, m.created_at, m.user_id LIMIT 1`, business, by).Scan(&user)
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -440,6 +463,9 @@ func (s *Server) agreementPayer(ctx context.Context, g *agreementRow) (*Principa
 		return nil, err
 	}
 	p, err := s.principalOf(ctx, business, user)
+	if errors.Is(err, errNotMember) {
+		return nil, nil // they left in this moment: tried again, as another
+	}
 	if p != nil {
 		p.AuthMethod = "agreement"
 	}

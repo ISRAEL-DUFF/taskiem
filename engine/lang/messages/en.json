@@ -17219,6 +17219,11 @@
       "reviewed": true,
       "context": "Telegram and WhatsApp, a repeated payment: before what is paid today"
     },
+    "tg.app.not_paid": {
+      "text": "Not paid yet",
+      "reviewed": true,
+      "context": "Telegram and WhatsApp, a repeated payment: before the first amount, when it was not paid"
+    },
     "tg.app.next": {
       "text": "Next",
       "reviewed": true,

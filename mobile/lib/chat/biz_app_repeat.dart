@@ -14,6 +14,7 @@ import '../api/transport.dart' show ApiError;
 import '../app/auth.dart';
 import '../app/passkey.dart' show PasskeyCancelled, passkeyProof;
 import '../app/pay_key.dart';
+import '../kit/polling.dart' show appInFront;
 import '../kit/icon.dart';
 import '../kit/kit.dart' show TkAppLook, TkErrorBox, TkTextButton;
 import '../kit/list.dart' show TkEmpty, TkLoading;
@@ -96,7 +97,7 @@ class AppRepeatMoment {
 }
 
 /// A new price the company asks for.
-typedef AppPrice = ({int amountKobo, DateTime from, DateTime before, String why, bool? agreed});
+typedef AppPrice = ({int amountKobo, DateTime from, DateTime before, String why, bool? agreed, bool started});
 
 /// What they agreed to, or are asked to.
 class AppAgreement {
@@ -126,7 +127,7 @@ class AppAgreement {
       shop = j['shop'] == true,
       mayAgree = j['shop'] != true || j['may_agree'] == true,
       price = switch (_map(j['price'])) {
-        final AppJson p => (amountKobo: _n(p['amount_kobo']), from: _day(p['from']) ?? DateTime(0), before: _day(p['before']) ?? DateTime(0), why: _s(p['why']), agreed: p['agreed'] is bool ? p['agreed'] as bool : null),
+        final AppJson p => (amountKobo: _n(p['amount_kobo']), from: _day(p['from']) ?? DateTime(0), before: _day(p['before']) ?? DateTime(0), why: _s(p['why']), agreed: p['agreed'] is bool ? p['agreed'] as bool : null, started: p['started'] == true),
         null => null,
       },
       payments = [for (final p in j['payments'] is List ? j['payments'] as List : const []) if (_map(p) case final m?) AppRepeat(m)];
@@ -142,6 +143,9 @@ class AppAgreement {
   final bool asks, waiting;
   final int amountKobo, paidKobo;
   final AppRepeat? first, now, next;
+
+  /// The next one that will be paid: one skipped is not.
+  AppRepeat? get coming => now != null && now!.state != 'skipped' ? now : next;
   final DateTime last;
   final DateTime? agreedAt, endedAt;
   final AppPrice? price;
@@ -370,6 +374,8 @@ class _AppAgreeCardState extends State<AppAgreeCard> {
   DateTime? _triedAt;
   Timer? _look;
   int _looks = 0;
+  AppLifecycleListener? _life;
+  bool _front = true;
 
   @override
   void initState() {
@@ -386,14 +392,32 @@ class _AppAgreeCardState extends State<AppAgreeCard> {
   @override
   void dispose() {
     _look?.cancel();
+    _life?.dispose();
     super.dispose();
   }
 
-  /// A payment on its way is looked at again until it is there.
+  /// It waits for a yes, which may be given elsewhere: by another owner, or
+  /// on another phone.
+  bool get _toAnswer =>
+      c.view == 'agree' && g.state == 'asked' || c.repeat?.moment == 'price' && g.state == 'agreed' && g.price != null && g.price!.agreed == null;
+
+  /// A payment on its way is looked at again until it is there, while it is
+  /// seen; what waits for a yes, once when the app comes back to the front.
   void _watch() {
+    if (c.moving || _toAnswer) {
+      _life ??= AppLifecycleListener(
+        onStateChange: (s) {
+          final back = !_front && s == AppLifecycleState.resumed;
+          _front = s == AppLifecycleState.resumed;
+          if (back && mounted && (c.moving || _toAnswer)) unawaited(widget.onChanged());
+        },
+      );
+    }
     if (!c.moving || _look != null) return;
     _look = Timer(Duration(seconds: _looks++ < 10 ? 4 : 30), () async {
-      await widget.onChanged();
+      // Another page over it, or another app: not seen now.
+      if (!mounted) return;
+      if (appInFront() && ModalRoute.of(context)?.isCurrent != false) await widget.onChanged();
       _look = null;
       if (mounted) _watch();
     });
@@ -602,6 +626,8 @@ class _AppAgreeCardState extends State<AppAgreeCard> {
               ? 'Nothing changes unless you agree. If you don’t, $your payments end after ${appDay(p.before)}.'
               : waits
               ? 'An owner answers this. If nobody agrees, the payments end after ${appDay(p.before)}.'
+              : p.started
+              ? 'This is what ${g.shop ? 'the business pays' : 'you pay'} now.'
               : less
               ? '$you less, so there is nothing to agree to.'
               : p.agreed == true
@@ -654,7 +680,7 @@ class _AgreementsPageState extends State<AgreementsPage> {
   Widget build(BuildContext context) => TkOpen(child: Builder(builder: _page));
 
   Widget _row(AppAgreement g) {
-    final now = widget.now(), on = g.now?.on ?? g.next?.on;
+    final now = widget.now(), on = g.coming?.on;
     final over = g.state == 'ended';
     final more = over ? '' : g.waiting ? 'Waiting: not receiving payments' : g.now?.state == 'unpaid' ? 'Not paid yet: we are trying again' : g.price != null && g.price!.agreed == null && g.price!.amountKobo > g.amountKobo ? 'New price: needs your answer' : '';
     return TkListRow(
@@ -732,10 +758,12 @@ class _AgreementPageState extends State<AgreementPage> {
     setState(() => _busy = true);
     try {
       await what();
-      // As it stands now, or as it stood: read whole again.
-      await _load();
     } on Object catch (e) {
       if (mounted) showTkToast(context, sayFailure(e), error: true);
+    }
+    try {
+      // Done or refused, as it stands now: read whole again.
+      await _load();
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -775,7 +803,7 @@ class _AgreementPageState extends State<AgreementPage> {
 
   List<Widget> _body(BuildContext context, AppAgreement g, TkTokens t) {
     final on = g.state == 'agreed', now = widget.now();
-    final coming = g.now ?? g.next;
+    final coming = g.coming;
     final skip = [g.now, g.next].whereType<AppRepeat>().where((d) => d.canSkip).firstOrNull;
     final undo = g.now != null && g.now!.canUndo ? g.now : null;
     final p = g.price;

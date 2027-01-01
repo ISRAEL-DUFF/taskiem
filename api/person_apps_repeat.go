@@ -64,15 +64,19 @@ type agreementRow struct {
 	PriceWhy  *string
 	PriceOK   *bool
 	PriceTold *time.Time
+	// PriceWas is the price before this one, and Since the day this one
+	// started.
+	PriceWas *int64
+	Since    *time.Time
 }
 
 const agreementCols = `g.id, g.tenant_id, g.person_id, g.customer_id, g.request_id, g.command, g.language, g.plan, g.handle, g.app_name, g.company, g.ref, g.what_for, g.starts, g.amount_kobo, g.every, g.months, g.pay_day, g.first_is, g.first_kobo,
-	g.state, g.created_at, g.until, g.agreed_at, g.agreed_with, g.joined_on, g.ends_on, g.ended_at, g.ended_why, g.price_kobo, g.price_from, g.price_why, g.price_ok, g.price_told_at`
+	g.state, g.created_at, g.until, g.agreed_at, g.agreed_with, g.joined_on, g.ends_on, g.ended_at, g.ended_why, g.price_kobo, g.price_from, g.price_why, g.price_ok, g.price_told_at, g.price_was_kobo, g.price_since`
 
 func scanAgreement(row pgx.Row) (agreementRow, error) {
 	var g agreementRow
 	err := row.Scan(&g.ID, &g.Tenant, &g.Person, &g.Customer, &g.Request, &g.Command, &g.Language, &g.Plan, &g.Handle, &g.App, &g.Company, &g.Ref, &g.For, &g.By, &g.AmountKobo, &g.Every, &g.Months, &g.Day, &g.First, &g.FirstKobo,
-		&g.State, &g.Created, &g.Until, &g.AgreedAt, &g.With, &g.Joined, &g.EndsOn, &g.EndedAt, &g.EndedWhy, &g.Price, &g.PriceFrom, &g.PriceWhy, &g.PriceOK, &g.PriceTold)
+		&g.State, &g.Created, &g.Until, &g.AgreedAt, &g.With, &g.Joined, &g.EndsOn, &g.EndedAt, &g.EndedWhy, &g.Price, &g.PriceFrom, &g.PriceWhy, &g.PriceOK, &g.PriceTold, &g.PriceWas, &g.Since)
 	return g, err
 }
 
@@ -152,10 +156,14 @@ func repeatTellAt(on, now time.Time) time.Time {
 }
 
 // on is the amount of a payment of a day: the new price, from its day and
-// only once the person agreed.
+// only once the person agreed; of a day before this price started, the one
+// before it.
 func (g *agreementRow) on(day time.Time) int64 {
 	if g.priced(day) && g.PriceOK != nil && *g.PriceOK {
 		return *g.Price
+	}
+	if g.Since != nil && day.Before(*g.Since) {
+		return *g.PriceWas
 	}
 	return g.AmountKobo
 }
@@ -164,6 +172,10 @@ func (g *agreementRow) on(day time.Time) int64 {
 func (g *agreementRow) priced(day time.Time) bool {
 	return g.Price != nil && !day.Before(*g.PriceFrom)
 }
+
+// priceStarts is when a new price starts, and until when a yes to it may be
+// given.
+func (g *agreementRow) priceStarts() time.Time { return dayAt(*g.PriceFrom, repeatHour) }
 
 // most is the most one payment of it may be.
 func (g *agreementRow) most() int64 { return max(g.AmountKobo, g.FirstKobo) }
@@ -227,6 +239,8 @@ type appPriceOut struct {
 	Agreed *bool `json:"agreed,omitempty"`
 	// Before is the last day of the price they have.
 	Before string `json:"before"`
+	// Started: it is what they pay now (on the card that asked for it).
+	Started bool `json:"started,omitempty"`
 }
 
 // appRepeatOut is one payment.
@@ -427,6 +441,9 @@ func (s *Server) agreementsOf(ctx context.Context, person uuid.UUID, all bool, c
 			o.Shop, o.MayAgree = true, in.owner
 			if !in.owner {
 				o.mayNot()
+			}
+			if !in.pays {
+				o.noReceipts()
 			}
 		}
 		out = append(out, o)
@@ -748,7 +765,7 @@ func (s *Server) agreeTo(ctx context.Context, person uuid.UUID, a *personApp, id
 var errAgreedBefore = refusePay(http.StatusConflict, "closed", "That was answered already.")
 
 // setAgreementLook has the round look at an agreement when nothing else of
-// it does: as a new price starts, and after its last day.
+// it does: to tell of a new price, as it starts, and after its last day.
 func setAgreementLook(ctx context.Context, tx pgx.Tx, g *agreementRow) error {
 	var at *time.Time
 	if g.By == bizapps.ByAsk {
@@ -756,7 +773,11 @@ func setAgreementLook(ctx context.Context, tx pgx.Tx, g *agreementRow) error {
 		at = &t
 	}
 	if g.Price != nil {
-		if t := dayAt(*g.PriceFrom, 0); at == nil || t.Before(*at) {
+		t := g.priceStarts()
+		if g.PriceTold == nil {
+			t = time.Now() // the person is told of it first
+		}
+		if at == nil || t.Before(*at) {
 			at = &t
 		}
 	}
@@ -837,9 +858,6 @@ func (s *Server) tellAgreements(ctx context.Context, tenant, agreement uuid.UUID
 	}
 }
 
-// agreementTellFor is how long a company that does not answer is told.
-const agreementTellFor = 72 * time.Hour
-
 // tellAgreement tells a company one thing that became of an agreement, if
 // it is due; until it answers.
 func (s *Server) tellAgreement(ctx context.Context, tenant, id uuid.UUID) error {
@@ -904,7 +922,7 @@ func (s *Server) tellAgreement(ctx context.Context, tenant, id uuid.UUID) error 
 		return err
 	case t == nil, t.Kind == bizapps.Nonsense:
 		return done(nil) // it has it, whatever it said to it
-	case time.Since(e.At) >= agreementTellFor:
+	case time.Since(e.At) >= bizapps.PayTellFor:
 		return done(cutRunes(t.Why, 500))
 	}
 	return s.tenantTx(ctx, tenant, func(tx pgx.Tx) error {

@@ -909,7 +909,7 @@ func (s *Server) youPaysFresh(r *http.Request, id uuid.UUID) error {
 		err = refusePays(http.StatusConflict, "changed", "you.pays.gone")
 	case errors.As(err, &pr) && pr.code == "no_account":
 		err = refusePays(http.StatusConflict, "changed", "you.pays.expired")
-	case errors.As(err, &pr) && pr.code == "slow_down":
+	case errors.As(err, &pr) && (pr.code == "slow_down" || pr.code == "not_yours"):
 		return err // nothing is known: the payment stays to be confirmed
 	case err != nil:
 	case t.amount != x.AmountKobo:

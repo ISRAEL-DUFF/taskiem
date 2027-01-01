@@ -14988,6 +14988,10 @@
       "text": "Lónìí",
       "reviewed": false
     },
+    "tg.app.not_paid": {
+      "text": "Kò tíì san",
+      "reviewed": false
+    },
     "tg.app.next": {
       "text": "Èyí tó kàn",
       "reviewed": false
@@ -15057,7 +15061,7 @@
       "reviewed": false
     },
     "wa.app.plan_there": {
-      "text": "Àwọn ìsanwó àtúnṣe rẹ sí {name}: wo ọ̀kọ̀ọ̀kan, tàbí dá wọn dúró.",
+      "text": "Àwọn ìsanwó rẹ tó ń wáyé léraléra sí {name}: wo ọ̀kọ̀ọ̀kan, tàbí dá wọn dúró.",
       "reviewed": false
     },
     "wa.app.add_there": {

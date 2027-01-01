@@ -111,6 +111,10 @@
                 <data android:pathPrefix="/you/groups/"/>
                 <data android:path="/you/help"/>
                 <data android:pathPrefix="/you/help/"/>
+                <data android:path="/you/apps"/>
+                <data android:pathPrefix="/you/apps/"/>
+                <data android:path="/you/repeated-payments"/>
+                <data android:pathPrefix="/you/repeated-payments/"/>
                 <!-- A business's chat link and its QR code (taskiem-for-everyone §8.2). -->
                 <data android:pathPrefix="/m/"/>
                 <!-- A person's link and its QR code (people-chatting §5.2). -->

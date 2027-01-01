@@ -199,6 +199,26 @@ func TestBusinessAppNotReceivingStops(t *testing.T) {
 	if n := w.count(t, `SELECT count(*) FROM money_alarms WHERE kind = 'app_untold' AND ref LIKE 'stopped:%'`); n != 1 {
 		t.Fatalf("%d alarms", n)
 	}
+	// The server stopped before everyone was told: told when it is back, and
+	// not again after that.
+	told := func() int {
+		return w.count(t, `SELECT count(*) FROM business_apps WHERE tenant_id = $1 AND pay_told_at IS NOT NULL`, w.tenant)
+	}
+	if told() != 1 {
+		t.Fatal("not kept that they were told")
+	}
+	w.exec(t, `DELETE FROM notifications WHERE tenant_id = $1`, w.tenant)
+	w.exec(t, `UPDATE business_apps SET pay_told_at = NULL, pay_look_at = now() WHERE tenant_id = $1`, w.tenant)
+	w.round(t)
+	heard := func() int { return w.count(t, `SELECT count(*) FROM notifications WHERE tenant_id = $1`, w.tenant) }
+	if n := heard(); told() != 1 || n == 0 {
+		t.Fatalf("not told once it was back: %d", n)
+	}
+	n := heard()
+	w.exec(t, `UPDATE business_apps SET pay_look_at = now() WHERE tenant_id = $1`, w.tenant)
+	if w.round(t); heard() != n {
+		t.Fatal("told again")
+	}
 
 	// Let go on by Taskiem's people, it has a week again, and is asked again.
 	w.opsDo(t, 200, "resume", "resume", map[string]any{})

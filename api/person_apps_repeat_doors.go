@@ -58,6 +58,8 @@ func (k *doorCard) agreeActs() []agreeAct {
 				return []agreeAct{look, plan}
 			case g.First != nil && g.First.State == "paid" && g.First.Payment != nil:
 				return []agreeAct{{actReceipt, k.t("tg.app.receipt")}, plan}
+			case g.First != nil && g.First.State == "unpaid" && g.First.Why == repeatNoMoney:
+				return []agreeAct{{actAdd, k.t("tg.app.add_money")}, plan}
 			}
 			return []agreeAct{plan}
 		case "ended":
@@ -129,7 +131,11 @@ func (k *doorCard) agreePicture(x *appcard.Card) bool {
 			x.Stamp, x.Tone = k.t("tg.app.agreed"), "good"
 		}
 		if g.First != nil && g.First.AmountKobo > 0 {
-			pair("tg.app.today", invoicing.Naira(g.First.AmountKobo))
+			label := "tg.app.today"
+			if s := g.First.State; s == "unpaid" || s == "missed" || s == "cancelled" {
+				label = "tg.app.not_paid"
+			}
+			pair(label, invoicing.Naira(g.First.AmountKobo))
 		}
 		if g.Next != nil {
 			pair("tg.app.next", appDay(g.Next.On))
@@ -143,7 +149,9 @@ func (k *doorCard) agreePicture(x *appcard.Card) bool {
 	if c.Repeat.Moment == "price" && g.Price != nil {
 		x.Line, x.Amount, x.For = k.t("tg.app.new_price"), invoicing.Naira(g.Price.AmountKobo), g.For
 		pair("tg.app.starts", appDay(g.Price.From))
-		pair("tg.app.pays_now", each)
+		if !g.Price.Started {
+			pair("tg.app.pays_now", each)
+		}
 		return true
 	}
 	d := c.Repeat.Payment

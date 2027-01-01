@@ -118,9 +118,10 @@ function PlanForm({ a, d, at, save, busy, locked, onTouched, onClose }: { a: Biz
   const kobo = toKobo(amount);
   const firstKobo = first.trim() ? toKobo(first) : undefined;
   const set = (x: Partial<AppPlan>) => setP((o) => ({ ...o, ...x }));
-  const plan: AppPlan = { ...p, for: p.for?.trim(), amount_kobo: kobo, day: p.day || undefined, first: !ask && p.day ? (p.first ?? "full") : undefined, first_kobo: ask ? firstKobo : p.first_kobo };
+  const plan: AppPlan = { ...p, for: p.for?.trim(), amount_kobo: kobo, day: p.day || undefined, first: !ask && p.day ? (p.first ?? "full") : undefined, first_kobo: firstKobo };
   const day = lagosDay(new Date().toISOString());
-  const good = !!kobo && kobo > 0 && !!plan.for;
+  const badFirst = first.trim() !== "" && !(firstKobo && firstKobo > 0);
+  const good = !!kobo && kobo > 0 && !!plan.for && !badFirst;
   const taken = d.commands.find((c) => c.name === word && c !== offers);
   const close = () => (touched && !window.confirm(UNSAVED) ? undefined : onClose());
   const submit = (e: FormEvent) => {
@@ -165,14 +166,19 @@ function PlanForm({ a, d, at, save, busy, locked, onTouched, onClose }: { a: Biz
           </p>
         ))}
         <Field label="What it is for" hint="As people read it.">
-          <input required maxLength={60} placeholder="Monthly plan" disabled={locked} value={p.for ?? ""} onChange={(e) => set({ for: e.target.value })} />
+          <input required maxLength={40} placeholder="Monthly plan" disabled={locked} value={p.for ?? ""} onChange={(e) => set({ for: e.target.value })} />
         </Field>
         <Two
           legend="Who starts each payment?"
           name="plan-by"
           on={p.by ?? ""}
           locked={locked}
-          onPick={(by) => set({ by })}
+          onPick={(by) => {
+            // What only the other way has goes with it: nothing is kept that
+            // this form does not show.
+            set({ by, first: undefined, ...(by === "ask" ? { day: undefined } : {}) });
+            setFirst("");
+          }}
           of={[
             { value: "date", title: "Taskiem, on a fixed date", line: "The same amount every time. Your system does nothing." },
             { value: "ask", title: "Your system asks", line: "The amount can change, up to a most the person agrees to." },
@@ -183,7 +189,7 @@ function PlanForm({ a, d, at, save, busy, locked, onTouched, onClose }: { a: Biz
             <input required inputMode="decimal" autoComplete="off" disabled={locked} value={amount} placeholder="15,000" onChange={(e) => setAmount(e.target.value)} />
           </Field>
           <Field label="How often">
-            <select value={p.every} disabled={locked} onChange={(e) => set({ every: e.target.value, day: p.day && e.target.value !== "week" && p.every !== "week" ? p.day : p.day ? 1 : undefined })}>
+            <select value={p.every} disabled={locked} onChange={(e) => set({ every: e.target.value, ...(e.target.value === "term" ? { months: Math.ceil((p.months ?? 12) / 3) * 3 } : {}), day: p.day && e.target.value !== "week" && p.every !== "week" ? p.day : p.day ? 1 : undefined })}>
               <option value="week">Every week</option>
               <option value="month">Every month</option>
               <option value="term">Every term (3 months)</option>
@@ -191,19 +197,26 @@ function PlanForm({ a, d, at, save, busy, locked, onTouched, onClose }: { a: Biz
           </Field>
           <Field label="For how long">
             <select value={p.months} disabled={locked} onChange={(e) => set({ months: Number(e.target.value) })}>
-              {Array.from({ length: 12 }, (_, i) => (
-                <option key={i} value={i + 1}>
-                  {i === 0 ? "1 month" : `${i + 1} months`}
-                </option>
-              ))}
+              {Array.from({ length: 12 }, (_, i) => i + 1)
+                .filter((n) => p.every !== "term" || n % 3 === 0 || n === p.months)
+                .map((n) => (
+                  <option key={n} value={n}>
+                    {n === 1 ? "1 month" : `${n} months`}
+                  </option>
+                ))}
             </select>
           </Field>
         </div>
         {ask ? (
           <>
             <Field label="First payment, in naira (optional)" hint="Paid as they agree. Leave it empty to take nothing until your system asks.">
-              <input inputMode="decimal" autoComplete="off" disabled={locked} value={first} onChange={(e) => setFirst(e.target.value)} />
+              <input inputMode="decimal" autoComplete="off" disabled={locked} value={first} onChange={(e) => setFirst(e.target.value)} aria-invalid={badFirst} aria-describedby={badFirst ? "plan-first-wrong" : undefined} />
             </Field>
+            {badFirst && (
+              <p className="am-problems one" id="plan-first-wrong" role="alert">
+                Write an amount, like 5,000, or leave it empty.
+              </p>
+            )}
             <p className="hint">
               Your system asks for each one, at most one a {unit}. <Link to="/app/developers">How it asks</Link>
             </p>

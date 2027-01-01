@@ -10,6 +10,8 @@ import 'package:flutter/widgets.dart';
 
 import '../app/auth.dart';
 import '../app/route.dart';
+import '../chat/biz_app_repeat.dart' show AgreementPage, AgreementsPage;
+import '../chat/biz_apps_page.dart' show AppPage, AppsPage;
 import '../chat/discover.dart' show DiscoverProfileScreen, DiscoverTab;
 import '../chat/group_chat.dart' show GroupChatData, GroupChatScreen;
 import '../chat/groups.dart' show OpenGroup;
@@ -73,6 +75,18 @@ Future<void> openYouPage(
     case YouPage.taskiem:
       showTab?.call(youTabChats);
       await tkPush<void>(context, YouTaskiemScreen(auth: auth, now: now));
+    case YouPage.apps:
+      showTab?.call(youTabChats);
+      await tkPush<void>(context, AppsPage(auth: auth.you, now: now, backLabel: 'Back'));
+    case YouPage.app:
+      showTab?.call(youTabChats);
+      await tkPush<void>(context, AppPage(auth: auth.you, handle: r.id, name: '', colour: '', now: now));
+    case YouPage.repeats:
+      showTab?.call(youTabChats);
+      await tkPush<void>(context, AgreementsPage(auth: auth.you, now: now));
+    case YouPage.repeat:
+      showTab?.call(youTabChats);
+      await tkPush<void>(context, AgreementPage(auth: auth.you, id: r.id, name: '', now: now));
     case YouPage.chats:
       showTab?.call(youTabChats);
     case YouPage.chat:

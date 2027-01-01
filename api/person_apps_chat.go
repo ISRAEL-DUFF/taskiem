@@ -613,6 +613,9 @@ func (s *Server) fillAppRun(ctx context.Context, p *Principal, tenant, run uuid.
 		if c.View == "pay" {
 			_, err = s.fillAppPays(ctx, p, []*appCard{c})
 		}
+		if err == nil && !p.you {
+			err = s.pinNotTheirs(ctx, appWho{person: person, space: p.TenantID, by: p.UserID}, c)
+		}
 		return err
 	}
 	if state == "working" {

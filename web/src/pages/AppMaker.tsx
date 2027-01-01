@@ -905,7 +905,7 @@ function TrustTab({ a, d, save, busy, onNow, onTouched }: { a: BizApp; d: AppDoc
             </label>
           ))}
         </fieldset>
-        <WhoFor d={f} set={(who) => setF({ ...f, for: who })} />
+        <WhoFor d={f} set={(who) => (setF({ ...f, for: who }), onTouched())} />
         <fieldset className="am-fields">
           <legend>What it sees of a person</legend>
           <p className="hint">People agree to each when they add your app, and can take any back later, so your system must do without one it is not sent. Ask only for what your service needs. Your system always gets an id of its own for each person.</p>

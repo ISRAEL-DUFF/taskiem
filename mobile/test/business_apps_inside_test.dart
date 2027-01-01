@@ -23,7 +23,7 @@ import 'package:taskiem/theme/theme.dart';
 import 'guidelines.dart' show expectPressable;
 import 'looks.dart';
 import 'my_chats_test.dart' show Api, answer, drain, phone, press, settle;
-import 'support.dart' show loadFonts;
+import 'support.dart' show loadFonts, snap;
 
 const _shop = 'Mama Bee Foods';
 final _at = DateTime.parse('2027-01-15T10:00:00+01:00');
@@ -262,10 +262,29 @@ void main() {
     await drain(t);
   });
 
+  testWidgets('who uses it, and what for, that cannot be read: said, and asked for again', (t) async {
+    final w = _World();
+    final people = w.api.routes['GET /v1/business/apps/swiftgo/people']!;
+    w.api.routes['GET /v1/business/apps/swiftgo/people'] = (_) => http.Response('{"error":"down"}', 500);
+    w.api.routes['GET /v1/business/apps/swiftgo/sent'] = (_) => http.Response('{"error":"down"}', 500);
+    await w.show(t, AppPage(auth: w.auth, handle: 'swiftgo', name: 'SwiftGo', colour: 'teal', now: () => _at), height: 1100);
+    expect(_says('Press to try again'), findsOneWidget);
+    expect(find.text('Could not be read'), findsOneWidget);
+    await expectPressable(t);
+    await snap(t, 'app-inside-not-read');
+    w.api.routes['GET /v1/business/apps/swiftgo/people'] = people;
+    w.api.routes['GET /v1/business/apps/swiftgo/sent'] = (_) => {'customer': <String, dynamic>{}, 'sent': <Object>[]};
+    await press(t, _says('Press to try again'));
+    await press(t, find.text('Could not be read'));
+    expect(_says('Press to try again'), findsNothing);
+    expect(find.text('Nothing yet'), findsOneWidget);
+    await drain(t);
+  });
+
   testWidgets('its link: for the business, or on You', (t) async {
     final w = _World();
     phone(t, 844);
-    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: Builder(builder: (context) => Center(child: TkTextButton(label: 'Link', onTap: () => openAppLink(context, w.auth, 'swiftgo', chats: ChatsData(w.auth, now: () => _at)))))));
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: Builder(builder: (context) => Center(child: TkTextButton(label: 'Link', onTap: () => openAppLink(context, w.auth, 'swiftgo', shopChat: (app) => TaskiemScreen(data: TaskiemData(ChatsData(w.auth, now: () => _at), follow: false), app: app)))))));
     await settle(t);
     await press(t, find.text('Link'));
     expect(find.text('Use it on You'), findsOneWidget);

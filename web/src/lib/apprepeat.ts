@@ -35,6 +35,8 @@ export interface AppPrice {
   agreed?: boolean;
   /** The last day of the price they have. */
   before: string;
+  /** It is what they pay now (on the card that asked for it). */
+  started?: boolean;
 }
 
 export interface AppAgreement {
@@ -144,14 +146,14 @@ export const endedWords = (g: Pick<AppAgreement, "app" | "ended_why" | "shop">) 
   ({ stopped: g.shop ? "An owner stopped it" : "You stopped it", removed: g.shop ? `${g.app} was removed` : `You removed ${g.app}`, new_price: g.shop ? "No owner agreed to the new price" : "You did not agree to the new price", company: `${g.app} ended it`, closed: `${g.app} closed its app` })[g.ended_why ?? ""] ?? "It came to its end";
 
 /** Why one was not made, in a sentence. */
-export function repeatReason(d: Pick<AppRepeat, "why">, app: string, wallet?: number): string {
+export function repeatReason(d: Pick<AppRepeat, "why">, app: string, wallet?: number, shop = false): string {
   switch (d.why) {
     case "no_money":
-      return wallet === undefined ? "There was too little in your wallet." : `Your wallet has ${naira(wallet)}.`;
+      return wallet === undefined ? `There was too little in ${shop ? "the business" : "your"} wallet.` : `${shop ? "The business" : "Your"} wallet has ${naira(wallet)}.`;
     case "limit":
-      return "It is over a daily limit of yours.";
+      return shop ? "It is over a daily limit." : "It is over a daily limit of yours.";
     case "no_wallet":
-      return "Your wallet cannot pay now.";
+      return `${shop ? "The business" : "Your"} wallet cannot pay now.`;
     case "not_receiving":
       return `${app} isn’t receiving payments right now.`;
   }
@@ -174,9 +176,9 @@ export function repeatStands(d: AppRepeat, app: string, shop = false): string {
     case "skipped":
       return shop ? "Skipped" : "You skipped it";
     case "missed":
-      return `Not paid: ${low(repeatReason(d, app))}`;
+      return `Not paid: ${low(repeatReason(d, app, undefined, shop))}`;
     case "unpaid":
-      return `Not paid yet: ${low(repeatReason(d, app))}${d.try_until ? ` We try until ${appDay(d.try_until)}.` : ""}`;
+      return `Not paid yet: ${low(repeatReason(d, app, undefined, shop))}${d.try_until ? ` We try until ${appDay(d.try_until)}.` : ""}`;
     case "cancelled":
       return "Not taken";
   }
@@ -186,18 +188,21 @@ export function repeatStands(d: AppRepeat, app: string, shop = false): string {
 /** The new price is higher, and waits for their yes. */
 export const priceWaits = (g: AppAgreement) => g.state === "agreed" && !!g.price && g.price.agreed === undefined && g.price.amount_kobo > g.amount_kobo;
 
+/** The next one that will be paid: one skipped is not. */
+const comingOf = (g: AppAgreement) => (g.now && g.now.state !== "skipped" ? g.now : g.next);
+
 /** Under an agreement in the list: what it needs, or how it goes. */
 export const agreementNeeds = (g: AppAgreement) =>
   g.state === "ended" ? "" : g.waiting ? "Waiting: not receiving payments" : g.now?.state === "unpaid" ? "Not paid yet: we are trying again" : priceWaits(g) ? "New price: needs your answer" : "";
 export function agreementLine(g: AppAgreement, today: string): string {
   if (g.state === "ended") return `${endedWords(g)}${g.ended_at ? ` on ${appDay(lagosDay(g.ended_at))}` : ""}`;
-  const on = g.now?.on ?? g.next?.on;
+  const on = comingOf(g)?.on;
   return [g.often, on && soon(on, today).replace(/^on /, "")].filter(Boolean).join(" · ");
 }
 
 /** What stands at the top of its page. */
 export function agreementFacts(g: AppAgreement, today: string): Pair[] {
-  const next = g.now ?? g.next;
+  const next = comingOf(g);
   const s = next && soon(next.on, today);
   return [
     ...(g.state === "agreed" && next && s ? [{ label: "Next", value: s.startsWith("on ") ? appDay(next.on) : `${cap(s)}, ${appDay(next.on)}` }] : []),
@@ -290,6 +295,14 @@ export function planWords(p: AppPlan, joined: string): { often: string; on?: str
   return { often: `Every ${p.every}`, on: `on the ${ordinal(p.day || d.getUTCDate())}` };
 }
 
+/** The last day the company may ask for: of its last payment's own month,
+ * never past the months agreed to. */
+function askEnds(p: AppPlan, joined: string, payments: number): string {
+  const last = planCovers(p, joined, payments - 1);
+  const end = iso(plus(monthDay(day0(joined), p.months ?? 12, day0(joined).getUTCDate()), -1));
+  return end < last ? end : last;
+}
+
 /** What someone who joins on a day is asked to agree to. */
 export function planAgreement(p: AppPlan, app: { handle: string; name: string; colour?: string }, joined: string): AppAgreement {
   const dates = planDates(p, joined);
@@ -308,7 +321,7 @@ export function planAgreement(p: AppPlan, app: { handle: string; name: string; c
     state: "asked",
     first: first > 0 ? { on: joined, amount_kobo: first, covers: planCovers(p, joined, 0) } : undefined,
     next: p.by !== "ask" && dates[1] ? { on: dates[1], amount_kobo: amount } : undefined,
-    last: p.by === "ask" ? planCovers(p, joined, dates.length - 1) : (dates.at(-1) ?? joined),
+    last: p.by === "ask" ? askEnds(p, joined, dates.length) : (dates.at(-1) ?? joined),
   };
 }
 

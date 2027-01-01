@@ -105,6 +105,13 @@ export function AgreeSheet({ ask, onClose, onDone }: { ask: AgreeAsk; onClose: (
       } catch (e) {
         setPin("");
         if (e instanceof ApiError && e.body.code === "pin_wrong") return setWrong(e.message);
+        if (e instanceof ApiError && e.status === 409) {
+          // Another price, or it is over: what is shown is not what is so.
+          toast(e.message, "error");
+          onClose();
+          onDone();
+          return;
+        }
         throw e;
       }
       toast(`Agreed with ${g.app}`, "success");
@@ -337,7 +344,7 @@ export function AppAgreeCard({ c, g, r, onChanged, onSheet }: { c: AppCard; g: A
             />
             {f?.state === "unpaid" && (
               <p className="ba-sub">
-                {repeatReason(f, g.app)} Nothing was taken.{f.try_until ? ` We try again until ${appDay(f.try_until)}.` : ""}
+                {repeatReason(f, g.app, undefined, g.shop)} Nothing was taken.{f.try_until ? ` We try again until ${appDay(f.try_until)}.` : ""}
               </p>
             )}
             {acts(f?.state === "paid" && receipt(f), plan())}
@@ -459,7 +466,7 @@ export function AppAgreeCard({ c, g, r, onChanged, onSheet }: { c: AppCard; g: A
         <>
           {head()}
           <Says icon="clock" bold={`${amount} was not paid.`}>
-            {repeatReason(d, g.app, r.wallet_kobo)} Nothing was taken.
+            {repeatReason(d, g.app, r.wallet_kobo, g.shop)} Nothing was taken.
           </Says>
           {d.try_until && (
             <p className="ba-sub">
@@ -495,7 +502,7 @@ export function AppAgreeCard({ c, g, r, onChanged, onSheet }: { c: AppCard; g: A
 }
 
 function PriceSays({ g, p, head, acts, agree, plan, busy, onNo }: { g: AppAgreement; p: AppPrice; head: (line: string) => ReactNode; acts: (...all: ReactNode[]) => ReactNode; agree: () => void; plan: ReactNode; busy: boolean; onNo: () => void }) {
-  const n = naira(p.amount_kobo), less = p.amount_kobo <= g.amount_kobo;
+  const n = naira(p.amount_kobo), less = p.amount_kobo < g.amount_kobo;
   const open = priceWaits(g) && mayAgree(g);
   return (
     <>
@@ -505,6 +512,8 @@ function PriceSays({ g, p, head, acts, agree, plan, busy, onNo }: { g: AppAgreem
       <p className="ba-sub">
         {open
           ? `Nothing changes unless you agree. If you don’t, your payments end after ${appDay(p.before)}.`
+          : p.started
+            ? "This is what you pay now."
           : less
             ? "You pay less, so there is nothing to agree to."
             : p.agreed
@@ -646,7 +655,18 @@ export function AgreementPage() {
         )}
         {answer && mayAgree(g) && (
           <div className="row-actions">
-            <button type="button" className="primary" disabled={act.busy} onClick={() => void act.run(async () => setAsk(await startAgree(g)), false)}>
+            <button type="button" className="primary" disabled={act.busy} onClick={() =>
+                void act.run(async () => {
+                  try {
+                    const how = await startAgree(g);
+                    setAsk(how);
+                    if (!how) got.reload(); // agreed to already, here or by another owner
+                  } catch (e) {
+                    got.reload(); // another price, or it ended
+                    throw e;
+                  }
+                }, false)
+              }>
               Agree to {naira(p.amount_kobo)}
             </button>
           </div>

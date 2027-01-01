@@ -499,7 +499,7 @@ export const appStands = (a: PersonApp) => ({ paused: `Paused by ${a.name}`, clo
 export const appWaits = (a: Pick<PersonApp, "waits">) => (!a.waits || a.waits < 1 ? "" : a.waits === 1 ? "Waits for you" : `${a.waits} wait for you`);
 
 /** What became of something asked. */
-export function appSentWords(state: string, trouble = ""): string {
+export function appSentWords(state: string, trouble = "", shop = false): string {
   if (state === "trouble" && (trouble === "refused" || trouble === "nonsense")) return "It answered something we could not show";
   if (state === "trouble" && trouble === "unfinished") return "It did not finish";
   return (
@@ -509,12 +509,12 @@ export function appSentWords(state: string, trouble = ""): string {
       trouble: "It did not answer",
       unknown: "Not known yet",
       working: "Being done",
-      asking: "Waiting for your yes",
-      needs: "Waiting for you",
+      asking: shop ? "Waiting for a yes" : "Waiting for your yes",
+      needs: shop ? "Waiting for an answer" : "Waiting for you",
       paying: "It asked to be paid",
       waiting: "It answers later",
       overdue: "It has not answered yet",
-      cancelled: "You stopped it",
+      cancelled: shop ? "Stopped" : "You stopped it",
       expired: "It waited too long",
     }[state] ?? "Not done"
   );

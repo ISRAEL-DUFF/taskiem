@@ -158,6 +158,24 @@ func TestBusinessAppInsidePayStaff(t *testing.T) {
 		t.Fatalf("taken back: %v %v", s, w.gorro.NotNow())
 	}
 
+	if n := w.count(t, `SELECT count(*) FROM audit_log WHERE tenant_id = $1 AND action = 'payment.cancel' AND target = $2`, b.id, first); n != 1 {
+		t.Fatalf("taken back, kept %d times", n)
+	}
+
+	// Somebody else's yes is refused, and what was made ready stays.
+	w.world.tenant(t, "Musa's own", "musa@bee.test")
+	w.exec(t, `INSERT INTO memberships (tenant_id, user_id, role) SELECT $1, id, 'operator' FROM users WHERE email = 'musa@bee.test'`, b.id)
+	w.exec(t, `DELETE FROM memberships WHERE user_id = (SELECT id FROM users WHERE email = 'musa@bee.test') AND tenant_id <> $1`, b.id)
+	w.exec(t, `INSERT INTO business_app_people (tenant_id, app_id, user_id, added_by) SELECT $1, $2, id, 'x' FROM users WHERE email = 'musa@bee.test'`, b.id, w.tenant)
+	card = shopSaves(t, b.staff, 700)
+	kept := shopPrepares(t, b.staff, card)
+	if st, e := w.login(t, "musa@bee.test", "correct horse battery").do("POST", "/v1/payments/"+kept+"/confirm", map[string]any{"pin": fpPin}); st < 400 {
+		t.Fatalf("another's: %d %v", st, e)
+	}
+	if n := w.count(t, `SELECT count(*) FROM payments WHERE id = $1 AND status = 'prepared'`, kept); n != 1 {
+		t.Fatal("another's yes dropped it")
+	}
+
 	// Approved after its time: nothing leaves.
 	card = shopSaves(t, b.staff, 1000)
 	id := shopPrepares(t, b.staff, card)
@@ -223,6 +241,18 @@ func TestBusinessAppInsideAskOwner(t *testing.T) {
 		t.Fatal("paid by the owner")
 	}
 
+	// A workflow from before apps were paid wallet to wallet alone is never
+	// what pays one: it would go on to the bank.
+	card = shopSaves(t, b.owner, 2000)
+	id := shopPrepares(t, b.owner, card)
+	w.exec(t, `ALTER TABLE workflow_versions DISABLE TRIGGER USER`)
+	w.exec(t, `UPDATE workflow_versions SET definition = replace(definition::text, 'no_bank', 'no_bonk')::jsonb WHERE tenant_id = $1`, b.id)
+	if e := b.owner.must(409, "POST", "/v1/payments/"+id+"/confirm", map[string]any{"pin": fpPin}); e["code"] != "waiting_publish" {
+		t.Fatalf("by the workflow from before: %v", e)
+	}
+	w.exec(t, `UPDATE workflow_versions SET definition = replace(definition::text, 'no_bonk', 'no_bank')::jsonb WHERE tenant_id = $1`, b.id)
+	w.exec(t, `ALTER TABLE workflow_versions ENABLE TRIGGER USER`)
+
 	card = shopSaves(t, b.owner, 2000)
 	w.sv.SetBalance(wallet, 0)
 	if st, e := b.owner.do("POST", "/v1/business/app-payments/"+payID(card)+"/pay", nil); st != 201 && e["code"] == nil {
@@ -240,6 +270,7 @@ func TestBusinessAppInsideRepeat(t *testing.T) {
 	w := newRepeatWorld(t)
 	b, wallet := w.payingShop(t, "+2348031119314", true)
 	w.agree = &bizapps.AgreeAsk{Ref: "shop-1", RepeatTerms: monthly(300_000)}
+	w.agree.Months = 5
 	had := w.sv.Balance(wallet)
 	card := shopAsks(t, b.staff, "save", map[string]any{"amount": 10}, "agree")
 	path := "/v1/business/app-agreements/" + agreeID(card)
@@ -289,12 +320,21 @@ func TestBusinessAppInsideRepeat(t *testing.T) {
 	if n := w.count(t, `SELECT count(*) FROM payments WHERE tenant_id = $1 AND status = 'waiting_ok'`, b.id); n != 0 {
 		t.Fatalf("%d asked an owner again", n)
 	}
+	// Nor can they sign in any more: another owner's yes does.
+	w.exec(t, `INSERT INTO memberships (tenant_id, user_id, role, created_at) VALUES ($1, $2, 'owner', now() - interval '1 year')`, b.id, b.ownerID)
+	w.exec(t, `UPDATE users SET status = 'disabled' WHERE id = $1`, b.ownerID)
+	next = w.day(1, 15, 9)
+	w.at(t, next.AddDate(0, 0, -1))
+	w.at(t, next)
+	if d := had - w.sv.Balance(wallet); d != 900_000 {
+		t.Fatalf("with an owner who cannot sign in: %d", d)
+	}
 	now := w.login(t, "chika@bee.test", "correct horse battery")
 	if g := now.must(200, "POST", path+"/stop", nil)["agreement"].(map[string]any); g["state"] != "ended" {
 		t.Fatalf("stopped: %v", g)
 	}
 	w.at(t, next.Add(31*24*time.Hour))
-	if d := had - w.sv.Balance(wallet); d != 600_000 {
+	if d := had - w.sv.Balance(wallet); d != 900_000 {
 		t.Fatalf("after it was stopped: %d", d)
 	}
 }

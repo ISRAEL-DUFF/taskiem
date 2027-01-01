@@ -37,6 +37,8 @@ import (
 type appInside struct {
 	space, user uuid.UUID
 	owner       bool
+	// pays is whether they may pay, and so read the business's payments.
+	pays bool
 	// may is the apps they may use, and whether with the company's PIN.
 	may map[uuid.UUID]bool
 }
@@ -63,7 +65,7 @@ func (s *Server) insideApps(ctx context.Context, p *Principal) (context.Context,
 	if p == nil || p.you || p.UserID == uuid.Nil || p.TenantID == uuid.Nil {
 		return ctx, errForbidden
 	}
-	in := &appInside{space: p.TenantID, user: p.UserID, owner: isOwnerOf(p), may: map[uuid.UUID]bool{}}
+	in := &appInside{space: p.TenantID, user: p.UserID, owner: isOwnerOf(p), pays: p.Can(PermMoneyPay), may: map[uuid.UUID]bool{}}
 	err := s.tenantTx(ctx, p.TenantID, func(tx pgx.Tx) error {
 		rows, err := tx.Query(ctx, `SELECT app_id, pin FROM business_app_people WHERE tenant_id = $1 AND user_id = $2`, in.space, in.user)
 		if err != nil {
@@ -121,7 +123,7 @@ func (s *Server) appsInside(ctx context.Context, apps []personApp) {
 		return
 	}
 	for i := range apps {
-		apps[i].Shop, apps[i].Barred = true, apps[i].Added && !in.uses(apps[i].Tenant)
+		apps[i].Shop, apps[i].Barred, apps[i].NoPIN = true, apps[i].Added && !in.uses(apps[i].Tenant), !in.pins(apps[i].Tenant)
 	}
 }
 
@@ -144,12 +146,19 @@ func (a *personApp) notForMe(space uuid.UUID) error {
 	return nil
 }
 
-// addedInside keeps who uses an app just added, and that it was.
+// addedInside keeps who uses an app just added, and that it was. Added
+// again, who uses it stays as it was, unless the owner said.
 func (s *Server) addedInside(r *http.Request, a *personApp, people []appPersonOn, fresh bool) error {
+	if !fresh && people == nil {
+		return nil
+	}
 	p := principalFrom(r.Context())
 	return s.tx(r, func(tx pgx.Tx) error {
-		if err := keepAppPeopleTx(r.Context(), tx, p.TenantID, a, people, p.Actor()); err != nil || !fresh {
+		if err := keepAppPeopleTx(r.Context(), tx, p.TenantID, a, people, p.Actor()); err != nil {
 			return err
+		}
+		if !fresh {
+			return auditTx(r, tx, "app.people", a.Handle, map[string]any{"people": len(people)})
 		}
 		return auditTx(r, tx, "app.added", a.Handle, map[string]any{"app": a.Doc.Name, "sees": a.Sees, "people": len(people)})
 	})
@@ -208,8 +217,8 @@ func (s *Server) appWhoInside(ctx context.Context, in *appInside) appWho {
 }
 
 // appKnownAs is what a company is told a business is: its name, and its
-// phone number (its own WhatsApp line, else the one its first owner
-// proved).
+// phone number, when it has one of its own (its WhatsApp line). Never the
+// phone one of its people signs in with.
 type appKnownAs struct {
 	Name  string `json:"name"`
 	Phone string `json:"phone,omitempty"`
@@ -219,9 +228,7 @@ type appKnownAs struct {
 func (s *Server) appKnownAs(ctx context.Context, business, by uuid.UUID) (*appKnownAs, string, error) {
 	out, name := &appKnownAs{}, ""
 	err := s.tenantTx(ctx, business, func(tx pgx.Tx) error {
-		return tx.QueryRow(ctx, `SELECT t.name, COALESCE(
-				(SELECT n.display_number FROM whatsapp_numbers n WHERE n.tenant_id = t.id AND n.status = 'active' ORDER BY n.display_number LIMIT 1),
-				(SELECT taskiem_auth_phone_of(m.user_id) FROM memberships m WHERE m.tenant_id = t.id AND m.role = 'owner' AND taskiem_auth_phone_of(m.user_id) IS NOT NULL ORDER BY m.created_at, m.user_id LIMIT 1), ''),
+		return tx.QueryRow(ctx, `SELECT t.name, COALESCE((SELECT n.display_number FROM whatsapp_numbers n WHERE n.tenant_id = t.id AND n.status = 'active' ORDER BY n.display_number LIMIT 1), ''),
 				COALESCE((SELECT u.name FROM users u JOIN memberships m ON m.user_id = u.id AND m.tenant_id = t.id WHERE u.id = $2 LIMIT 1), '')
 			FROM tenants t WHERE t.id = $1`, business, by).Scan(&out.Name, &out.Phone, &name)
 	})
@@ -582,11 +589,30 @@ type appPersonOn struct {
 
 const maxAppPeople = 1000
 
+// goodAppPeopleTx refuses a list of people that is not all of the business.
+func goodAppPeopleTx(ctx context.Context, tx pgx.Tx, business uuid.UUID, people []appPersonOn) error {
+	if len(people) > maxAppPeople {
+		return customerSendErr{http.StatusUnprocessableEntity, "That is too many people."}
+	}
+	ids := make([]uuid.UUID, 0, len(people))
+	for _, x := range people {
+		ids = append(ids, x.ID)
+	}
+	var gone bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM unnest($2::uuid[]) x(id) WHERE NOT EXISTS (SELECT 1 FROM memberships m WHERE m.tenant_id = $1 AND m.user_id = x.id))`, business, ids).Scan(&gone); err != nil {
+		return err
+	}
+	if gone {
+		return customerSendErr{http.StatusConflict, "Someone in the list is no longer in the business. Look at it again."}
+	}
+	return nil
+}
+
 // keepAppPeopleTx makes people who uses an app, and nobody else: only those
 // of the business, its owners left out since they always may.
 func keepAppPeopleTx(ctx context.Context, tx pgx.Tx, business uuid.UUID, a *personApp, people []appPersonOn, by string) error {
-	if len(people) > maxAppPeople {
-		return customerSendErr{http.StatusUnprocessableEntity, "That is too many people."}
+	if err := goodAppPeopleTx(ctx, tx, business, people); err != nil {
+		return err
 	}
 	ids, pins := []uuid.UUID{}, []bool{}
 	for _, x := range people {
@@ -596,13 +622,6 @@ func keepAppPeopleTx(ctx context.Context, tx pgx.Tx, business uuid.UUID, a *pers
 	}
 	if _, err := tx.Exec(ctx, `DELETE FROM business_app_people WHERE tenant_id = $1 AND app_id = $2 AND user_id <> ALL ($3)`, business, a.Tenant, ids); err != nil {
 		return err
-	}
-	var known int
-	if err := tx.QueryRow(ctx, `SELECT count(DISTINCT user_id) FROM memberships WHERE tenant_id = $1 AND user_id = ANY ($2)`, business, ids).Scan(&known); err != nil {
-		return err
-	}
-	if known != len(ids) {
-		return customerSendErr{http.StatusConflict, "Someone in the list is no longer in the business. Look at it again."}
 	}
 	if _, err := tx.Exec(ctx, `INSERT INTO business_app_people (tenant_id, app_id, user_id, pin, added_by)
 		SELECT $1, $2, x.id, x.pin, $5 FROM unnest($3::uuid[], $4::bool[]) AS x(id, pin)

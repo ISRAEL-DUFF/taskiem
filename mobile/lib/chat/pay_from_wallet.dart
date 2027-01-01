@@ -127,7 +127,7 @@ String? youPaysTitle(Object? code) => switch (code) {
   'not_your_share' => 'Not your share',
   'not_found' => 'Not found',
   'earlier' => 'An earlier order',
-  'area_off' => 'Not taking orders now',
+  'area_off' => 'Turned off for now',
   // An order invoiced: paid through its invoice (the server's words name it).
   'invoiced' => 'Pay the invoice instead',
   'app_day_limit' => 'Over what you allow in a day',

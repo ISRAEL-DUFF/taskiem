@@ -375,7 +375,7 @@ Make them under **Your app → Repeated payments**, or in the document:
 | `for` | What it is for, up to 40 letters |
 | `amount_kobo` | Each payment; of `ask`, the most one may be |
 | `every` | `week`, `month` or `term` (three months) |
-| `months` | For how long, 1 to 12. After that they agree again |
+| `months` | For how long, 1 to 12; of `term`, 3, 6, 9 or 12. After that they agree again |
 | `day` | The day everyone pays on: 1 to 31 of the month (31 is the last day of a shorter one), or 1 (Monday) to 7 of the week. Left out, it is the day each person joined |
 | `first` | With `day`, what joining between two of those days costs: `full`, or only the `days_left` |
 | `first_kobo` | The payment made as they agree, when it is not worked out from the above. Of `ask`, nothing is paid then unless you say it |
@@ -390,9 +390,9 @@ A command with `plan` shows it with nothing asked of your system. To decide for 
 
 ### What you are told
 
-Each payment comes as any other, kind [`paid`](#being-paid), with `agreement` and `on` (its day) beside `ref`. The `ref` is the one you asked with, or, of a date, yours for what they joined and the day: `m-204:2027-02-01`. Answer it as any payment.
+Each payment comes as any other, kind [`paid`](#being-paid), with `agreement` and `on` (its day) beside `ref`. The `ref` is the one you asked with, or, of a date, yours for what they joined and the day: `m-204:2027-02-01` (with `:2` after it, when they stopped and agreed again under the same `ref` that day). Answer it as any payment.
 
-The rest comes as kind `agreement`. Answer `204`; until you do, we tell you again:
+The rest comes as kind `agreement`. Answer `204`; until you do, we tell you again, for 30 days:
 
 ```text
 {"v":1,"request":"req_…","kind":"agreement","customer":{"id":"cus_8f2k6m1qzt4w7hbn3xpd"},
@@ -440,7 +440,7 @@ Put `"for": ["people", "businesses"]` in the document (**Your app → Who and tr
  "channel":"app","mode":"live"}
 ```
 
-- **The business is the customer**, whoever of it asks: one `customer.id`, one account, one balance. `name` and `phone` are the business's. An email is never sent.
+- **The business is the customer**, whoever of it asks: one `customer.id`, one account, one balance. `name` and `phone` are the business's: `phone` is its own WhatsApp number, and is left out when it has none, so do not count on it. Nobody's own phone or email is sent.
 - **`asked_by` is for your records**: "Sent by Chika". The id is the same each time, and only yours. It is not there when nobody asked, such as a payment on its date.
 - **A PIN of yours is the business's one PIN.** Only its owners, and the staff they pick for it, are asked for it.
 - **Messages you start** go to everyone the owner lets use your app. A later answer goes to who asked.

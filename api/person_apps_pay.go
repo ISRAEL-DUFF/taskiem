@@ -169,6 +169,10 @@ func letAppPayGo(ctx context.Context, tx pgx.Tx, cond string, args ...any) ([]uu
 
 // --- paying it from the wallet (you_pays.go) ---
 
+// errPaysTheirs: of a business, somebody else asked for it. What they, or an
+// owner, made ready of it stays (youPaysFresh).
+var errPaysTheirs = refusePay(http.StatusForbidden, "not_yours", "Only who asked for this, or an owner, can pay it.")
+
 // youPaysApp is a payment an app the person added asked for.
 type youPaysApp struct {
 	PaymentID uuid.UUID `json:"payment_id"`
@@ -205,7 +209,7 @@ func (s *Server) youPaysAppOf(ctx context.Context, person uuid.UUID, in youPaysA
 			return t, errAppNotYours
 		}
 		if by != nil && *by != at.user {
-			return t, errPaysNotFound
+			return t, errPaysTheirs
 		}
 	}
 	over := time.Now().After(until)
@@ -354,6 +358,11 @@ func (s *Server) appPaidTx(ctx context.Context, tx pgx.Tx, tenant, id, entry uui
 	}
 	if err := lockAppPayRef(ctx, tx, tenant, y.Customer, y.Ref); err != nil {
 		return "", err
+	}
+	if y.Agreement != nil { // before its payment, as everything that changes both does
+		if _, err := tx.Exec(ctx, `SELECT 1 FROM app_agreements WHERE id = $1 FOR UPDATE`, *y.Agreement); err != nil {
+			return "", err
+		}
 	}
 	if y, err = scanAppPay(tx.QueryRow(ctx, `SELECT `+appPayCols+` FROM app_payments WHERE id = $1 FOR UPDATE`, id)); err != nil {
 		return "", err
@@ -997,13 +1006,17 @@ func (s *Server) appPayBack(ctx context.Context, y appPayRow, c *appCard) bool {
 		return false
 	}
 	why := map[string]string{"late": "It came too late", "wrong_amount": "It was not the whole amount", "twice": "It was paid already"}[reason]
+	wallet := "your wallet"
+	if c.Pay.Shop {
+		wallet = "the business wallet"
+	}
 	switch state {
 	case "sent":
-		c.Note, c.Pay.BackKobo = why+", so "+invoicing.Naira(amount)+" went back to your wallet.", amount
+		c.Note, c.Pay.BackKobo = why+", so "+invoicing.Naira(amount)+" went back to "+wallet+".", amount
 	case "by_hand":
 		c.Note = why + ". " + c.Name + " is to send " + invoicing.Naira(amount) + " back to you."
 	default:
-		c.Note = why + ", so " + invoicing.Naira(amount) + " is on its way back to your wallet."
+		c.Note = why + ", so " + invoicing.Naira(amount) + " is on its way back to " + wallet + "."
 	}
 	return true
 }

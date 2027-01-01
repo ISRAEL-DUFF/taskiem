@@ -716,7 +716,7 @@ On a fixed date, the day is the one each person joined (the 31st becomes the las
 | --- | --- |
 | The day before each one | The person is told, with what is in their wallet. They can skip that one |
 | Too little money | Tried for two days, then both are told. Never part of it |
-| A higher price | Each person is asked, at least a week before. With no yes, the payments end when the new price starts. A lower one needs no yes |
+| A higher price | Each person is asked, at least a week before. They can answer until it starts, at 9:00 that day; with no yes by then, the payments end. A lower one needs no yes |
 | Stop | One press, under **Repeated payments**. Removing the app stops them too. It stops the money only: "Your plan at FitZone may end too. Ask them." |
 | The company is [not receiving payments](#142-telling-the-company) | They wait |
 | Asking too much, twice in one period, too early or after the end | Refused, and nothing is taken |
@@ -741,7 +741,7 @@ Mama Bee Foods sends parcels with SwiftGo. Its owner adds SwiftGo to **the busin
 | --- | --- |
 | Who adds and removes an app | An owner |
 | Who uses it | The owners, and the staff they pick. Others see "You can't use SwiftGo here yet" and **Ask the owner** |
-| What the company sees | The business: its name, its phone number, and its wallet number if agreed. Which of its people asked, **by name only**. Never anyone's own phone, email or account |
+| What the company sees | The business: its name, its phone number (its own WhatsApp line; without one, none is sent), and its wallet number if agreed. Which of its people asked, **by name only**. Never anyone's own phone, email or account |
 | The company's customer | One: the business. An owner who uses SwiftGo on their own side is another customer there |
 | The company's own PIN | The business has one account there, so one PIN. Only the owners, and the staff they pick for it, are asked for it |
 | A card | In the chat of who asked. Messages the company starts reach everyone who uses the app |

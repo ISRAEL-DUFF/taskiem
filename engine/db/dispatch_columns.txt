@@ -2853,3 +2853,4 @@ app_agreement_events.next_at
 app_agreements.ended_at
 app_agreements.ended_why
 app_agreement_payments.closed_at
+app_agreements.say_ended

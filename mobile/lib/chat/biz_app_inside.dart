@@ -18,8 +18,6 @@ import '../theme/theme.dart';
 import 'biz_apps.dart';
 import 'give_task.dart' show roleWords;
 import 'my_chat.dart' show sayFailure;
-import 'taskiem.dart' show TaskiemData, TaskiemScreen;
-import 'chats.dart' show ChatsData;
 import 'you_taskiem.dart' show YouTaskiemScreen;
 
 String _s(Object? v) => v is String ? v : '';
@@ -348,7 +346,8 @@ class _Whose extends StatelessWidget {
 
 /// An app's link or QR code (/a/gorro) opened in a business's session: for
 /// the business, for the person's own side, or for both, which is asked.
-Future<void> openAppLink(BuildContext context, Auth auth, String handle, {Prefs? prefs, required ChatsData chats}) async {
+/// [shopChat] is the business's Taskiem chat with the app's word.
+Future<void> openAppLink(BuildContext context, Auth auth, String handle, {Prefs? prefs, required Widget Function(String handle) shopChat}) async {
   PersonApp? a;
   try {
     a = await AppsApi(auth).find(handle);
@@ -357,13 +356,15 @@ Future<void> openAppLink(BuildContext context, Auth auth, String handle, {Prefs?
     return;
   }
   if (!context.mounted) return;
-  var inside = a.forBusinesses;
-  if (a.forBusinesses && a.forPeople) {
+  // One the business has stays its own, whoever its company offers it to now.
+  final shop = a.added || a.forBusinesses;
+  var inside = shop;
+  if (shop && a.forPeople) {
     final got = await showTkOpenSheet<bool>(context, (_) => AppLinkSheet(app: a!, shop: appShop(auth)));
     if (got == null || !context.mounted) return;
     inside = got;
   }
-  unawaited(tkPush<void>(context, inside ? _ShopChat(chats: chats, app: handle) : YouTaskiemScreen(auth: auth, prefs: prefs, app: handle)));
+  unawaited(tkPush<void>(context, inside ? shopChat(handle) : YouTaskiemScreen(auth: auth, prefs: prefs, app: handle)));
 }
 
 /// For the business (true), or on You (false).
@@ -385,27 +386,4 @@ class AppLinkSheet extends StatelessWidget {
     onSecond: () => Navigator.of(context).pop(false),
     children: const [TkSheetWords('Your business can use it, and so can you, on your own side of Taskiem.')],
   );
-}
-
-/// The business's Taskiem chat with an app's word from a link.
-class _ShopChat extends StatefulWidget {
-  const _ShopChat({required this.chats, required this.app});
-  final ChatsData chats;
-  final String app;
-
-  @override
-  State<_ShopChat> createState() => _ShopChatState();
-}
-
-class _ShopChatState extends State<_ShopChat> {
-  late final _data = TaskiemData(widget.chats);
-
-  @override
-  void dispose() {
-    _data.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => TaskiemScreen(data: _data, app: widget.app);
 }

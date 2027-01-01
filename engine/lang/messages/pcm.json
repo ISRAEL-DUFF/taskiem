@@ -15326,6 +15326,10 @@
       "reviewed": false,
       "same": true
     },
+    "tg.app.not_paid": {
+      "text": "Dem never pay am",
+      "reviewed": false
+    },
     "tg.app.next": {
       "text": "Next",
       "reviewed": false,

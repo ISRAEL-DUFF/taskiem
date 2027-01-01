@@ -783,7 +783,7 @@ class _HomeState extends State<_Home> with WidgetsBindingObserver {
     // chat or the person's own, over the business.
     final app = appLinkOf(path);
     if (app != null) {
-      unawaited(openAppLink(context, _chats.auth, app, prefs: _chats.prefs, chats: _chats));
+      unawaited(openAppLink(context, _chats.auth, app, prefs: _chats.prefs, shopChat: (app) => _OpenTaskiem(chats: _chats, app: app)));
       return;
     }
     // A group's link (people-chatting §9): the group, then Join, over the
@@ -1118,8 +1118,11 @@ class _OpenState extends State<_Open> {
 
 /// Taskiem's conversation, open: its data lives while it is open.
 class _OpenTaskiem extends StatefulWidget {
-  const _OpenTaskiem({required this.chats, this.openTool});
+  const _OpenTaskiem({required this.chats, this.openTool, this.app});
   final ChatsData chats;
+
+  /// An app's word from its link, said as it opens.
+  final String? app;
   final ToolToOpen? openTool;
 
   @override
@@ -1139,6 +1142,7 @@ class _OpenTaskiemState extends State<_OpenTaskiem> {
   Widget build(BuildContext context) => TaskiemScreen(
     data: _data,
     openTool: widget.openTool,
+    app: widget.app,
     onOpenCustomer: (id) => Navigator.of(context).pushReplacement(TkRoute<void>(
       // In this one's place at once; Back slides it out as any chat.
       transitionDuration: Duration.zero,

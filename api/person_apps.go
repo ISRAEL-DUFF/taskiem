@@ -151,6 +151,9 @@ type personApp struct {
 	// Shop: it is a business's, not a person's, and Barred that the one
 	// looking may not use it there (business_apps_inside.go).
 	Shop, Barred bool
+	// NoPIN: the one looking, of a business, may not use what needs the
+	// company's own PIN, nor bring the business's account there.
+	NoPIN bool
 }
 
 // appCommandOut is a command as a person sees it.
@@ -212,7 +215,7 @@ type appOut struct {
 
 func (a *personApp) out() appOut {
 	o := appOut{Handle: a.Handle, Name: a.Doc.Name, About: a.Doc.About, Colour: a.Doc.Colour, Company: cmp.Or(strOr(a.CheckedAs), a.Business), CheckedAt: a.CheckedAt, Status: a.Status, ClosesOn: a.closes(),
-		Note: strOr(a.Note), Commands: a.commands(), Asks: nonNil(a.Doc.SeenOf(a.Shop)), For: a.whoFor(), Barred: a.Barred, Sees: nonNil(a.Sees), Added: a.Added, Accounts: a.Doc.Accounts, Reminders: a.Reminders, Offers: a.Offers, LastUsed: a.LastUsed, Help: a.Doc.Help, NotReceiving: a.Held && a.Status == "live"}
+		Note: strOr(a.Note), Commands: a.commands(), Asks: nonNil(a.Doc.SeenOf(a.Shop)), For: a.whoFor(), Barred: a.Barred, Sees: nonNil(a.Sees), Added: a.Added, Accounts: a.Doc.Accounts && !a.NoPIN, Reminders: a.Reminders, Offers: a.Offers, LastUsed: a.LastUsed, Help: a.Doc.Help, NotReceiving: a.Held && a.Status == "live"}
 	if a.Added {
 		o.AddedAt = &a.AddedAt
 		if a.Doc.Pays {
@@ -1407,10 +1410,15 @@ func (s *Server) listMyApps(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	person := appInsideOr(r.Context())
+	// Of a business: what waits for them; for an owner, for anyone of it.
+	var mine *uuid.UUID
+	if in := appInsideOf(r.Context()); in != nil && !in.owner {
+		mine = &in.user
+	}
 	waits := map[uuid.UUID]int{}
 	if err := db.InPersonTx(r.Context(), s.Store.Pool, person, func(tx pgx.Tx) error {
 		rows, err := tx.Query(r.Context(), `SELECT tenant_id, count(*) FROM app_requests WHERE person_id = $1 AND created_at > now() - interval '8 days' AND state IN ('asking', 'needs', 'paying')
-			AND `+appStateNow+` IN ('asking', 'needs', 'paying') AND (state <> 'paying' OR EXISTS (SELECT 1 FROM app_payments y WHERE y.request_id = app_requests.id AND y.state = 'asked')) GROUP BY tenant_id`, person)
+			AND `+appStateNow+` IN ('asking', 'needs', 'paying') AND (state <> 'paying' OR EXISTS (SELECT 1 FROM app_payments y WHERE y.request_id = app_requests.id AND y.state = 'asked')) AND ($2::uuid IS NULL OR asked_by = $2) GROUP BY tenant_id`, person, mine)
 		if err != nil {
 			return err
 		}
@@ -1487,7 +1495,7 @@ func (s *Server) getMyApp(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out := a.out()
-	if a.Added && out.Accounts {
+	if a.Added && out.Accounts && !a.Barred {
 		person := appInsideOr(r.Context())
 		if err := s.appDoorTx(r.Context(), person, a.Tenant, "app.look", nil, func(tx pgx.Tx) error {
 			err := tx.QueryRow(r.Context(), `SELECT linked_at FROM app_customers WHERE person_id = $1 AND tenant_id = $2`, person, a.Tenant).Scan(&out.LinkedAt)
@@ -1579,6 +1587,14 @@ func (s *Server) addMyApp(w http.ResponseWriter, r *http.Request) {
 		}
 		if len(apps) >= maxPersonApps {
 			s.personFail(w, r, customerSendErr{http.StatusConflict, fmt.Sprintf("You have %d apps, the most there can be. Remove one you do not use.", maxPersonApps)})
+			return
+		}
+	}
+	if who.inside() {
+		// Who uses it is looked at before anything is kept: refused, it is not
+		// half added.
+		if err := s.tenantTx(ctx, who.space, func(tx pgx.Tx) error { return goodAppPeopleTx(ctx, tx, who.space, req.People) }); err != nil {
+			s.personFail(w, r, err)
 			return
 		}
 	}
@@ -1766,10 +1782,12 @@ func (s *Server) dropApp(ctx context.Context, who appWho, a *personApp) error {
 				return err
 			}
 		}
-		if let, err = letAppPayGo(ctx, tx, `person_id = $1 AND tenant_id = $2`, who.person, a.Tenant); err != nil {
+		// Its agreements first, then what waits to be paid: the order in which
+		// both are locked everywhere.
+		if err := endAgreementsTx(ctx, tx, bizapps.EndedRemoved, `person_id = $2 AND tenant_id = $3`, who.person, a.Tenant); err != nil {
 			return err
 		}
-		if err := endAgreementsTx(ctx, tx, bizapps.EndedRemoved, `person_id = $2 AND tenant_id = $3`, who.person, a.Tenant); err != nil {
+		if let, err = letAppPayGo(ctx, tx, `person_id = $1 AND tenant_id = $2`, who.person, a.Tenant); err != nil {
 			return err
 		}
 		tag, err := tx.Exec(ctx, `DELETE FROM person_apps WHERE person_id = $1 AND tenant_id = $2`, who.person, a.Tenant)

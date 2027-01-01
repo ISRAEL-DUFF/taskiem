@@ -481,6 +481,99 @@ func TestBusinessAppRepeatPrice(t *testing.T) {
 	}
 }
 
+// A yes that comes the day before the new price starts is in time, and one
+// lowered under what the company asked for takes nothing.
+func TestBusinessAppRepeatPriceLate(t *testing.T) {
+	w := newRepeatWorld(t)
+	w.twoWay(t, "+2348031118031")
+	tolu, _, wallet := w.saver(t, "+2348031118032")
+	w.agree = &bizapps.AgreeAsk{Ref: "m-9", RepeatTerms: monthly(100_000)}
+	id := agreeID(askWith(t, tolu, "save", map[string]any{"amount": 10}, "agree"))
+	agreed(t, tolu, id)
+	w.due(t)
+	had := w.sv.Balance(wallet)
+	key := keyFor(t, w.owner, "", "app.answer")
+	next := w.day(1, 15, 9)
+	price := func(id string, kobo int, from time.Time) {
+		t.Helper()
+		key.must(200, "POST", "/v1/app/agreements/price", map[string]any{"agreement": "agr_" + strings.ReplaceAll(id, "-", ""), "amount_kobo": kobo, "from": from.Format(time.DateOnly)})
+		w.due(t)
+	}
+	price(id, 150_000, next)
+	w.at(t, next.AddDate(0, 0, -1).Add(time.Hour))
+	if g := agreement(t, tolu, id); g["state"] != "agreed" {
+		t.Fatalf("ended before the price starts: %v", g)
+	}
+	tolu.must(200, "POST", "/v1/me/app-agreements/"+id+"/price", map[string]any{"agree": true, "amount_kobo": 150_000, "pin": fpPin})
+	w.due(t)
+	w.at(t, next.Add(26*time.Hour))
+	if d := had - w.sv.Balance(wallet); d != 150_000 {
+		t.Fatalf("agreed the day before: %d", d)
+	}
+	for _, x := range appCards(t, tolu.must(200, "GET", "/v1/me/taskiem-chat", nil)) {
+		if m, ok := x["repeat"].(map[string]any); ok && m["moment"] == "price" {
+			if p := x["agree"].(map[string]any)["price"].(map[string]any); p["started"] != true || !strings.Contains(x["words"].(string), "This is what you pay now.") {
+				t.Fatalf("its card, once it started: %v", x)
+			}
+		}
+	}
+
+	w.agree = &bizapps.AgreeAsk{Ref: "power", RepeatTerms: bizapps.RepeatTerms{For: "Power used", By: bizapps.ByAsk, AmountKobo: 400_000, Every: bizapps.EveryMonth, Months: 3}}
+	id = agreeID(askWith(t, tolu, "save", map[string]any{"amount": 10}, "agree"))
+	agreed(t, tolu, id)
+	w.due(t)
+	had, on := w.sv.Balance(wallet), w.now.AddDate(0, 0, 10)
+	key.must(200, "POST", "/v1/app/collect", map[string]any{"agreement": "agr_" + strings.ReplaceAll(id, "-", ""), "amount_kobo": 300_000, "ref": "p1", "on": on.Format(time.DateOnly)})
+	price(id, 200_000, w.now.AddDate(0, 0, 8))
+	w.at(t, on.AddDate(0, 0, -1))
+	w.at(t, on.Add(time.Hour))
+	if got := w.whats(); w.sv.Balance(wallet) != had || got[len(got)-1] != "unpaid not_possible" {
+		t.Fatalf("over the lowered most: %v", got)
+	}
+}
+
+// Stopped, and agreed to again the same day under the company's same
+// number: each is its own payment, told and paid once.
+func TestBusinessAppRepeatAgain(t *testing.T) {
+	w := newRepeatWorld(t)
+	w.twoWay(t, "+2348031118033")
+	tolu, _, wallet := w.saver(t, "+2348031118034")
+	w.agree = &bizapps.AgreeAsk{Ref: "m-10", RepeatTerms: monthly(100_000)}
+	had := w.sv.Balance(wallet)
+	for range 2 {
+		id := agreeID(askWith(t, tolu, "save", map[string]any{"amount": 10}, "agree"))
+		agreed(t, tolu, id)
+		w.due(t)
+		tolu.must(200, "POST", "/v1/me/app-agreements/"+id+"/stop", nil)
+		w.due(t)
+	}
+	day := "m-10:" + w.now.Format(time.DateOnly)
+	if d := had - w.sv.Balance(wallet); d != 200_000 || len(w.paidOf) != 2 || w.paidOf[0].Ref != day || w.paidOf[1].Ref != day+":2" {
+		t.Fatalf("each once: %d %+v", d, w.paidOf)
+	}
+}
+
+// Ended by the company: the person is told, by the round when the server
+// stopped before it did, and once.
+func TestBusinessAppRepeatSaysEnded(t *testing.T) {
+	w := newRepeatWorld(t)
+	w.twoWay(t, "+2348031118035")
+	tolu, _, _ := w.saver(t, "+2348031118036")
+	w.agree = &bizapps.AgreeAsk{Ref: "m-11", RepeatTerms: monthly(100_000)}
+	id := agreeID(askWith(t, tolu, "save", map[string]any{"amount": 10}, "agree"))
+	agreed(t, tolu, id)
+	w.due(t)
+	w.exec(t, `UPDATE app_agreements SET state = 'ended', ended_why = 'company', ended_at = now(), say_ended = true, look_at = now() WHERE id = $1`, id)
+	w.due(t)
+	w.due(t)
+	if n := moments(t, tolu); !slices.Equal(n, []string{"ended"}) {
+		t.Fatalf("told once: %v", n)
+	}
+	if n := w.count(t, `SELECT count(*) FROM app_agreements WHERE say_ended OR look_at IS NOT NULL`); n != 0 {
+		t.Fatal("still to be told")
+	}
+}
+
 // "skip it", typed: the one payment they were told of.
 func TestBusinessAppSkipTyped(t *testing.T) {
 	w := newRepeatWorld(t)

@@ -281,6 +281,10 @@ func (s *Server) answerPrice(ctx context.Context, person uuid.UUID, g *agreement
 		if !yes {
 			return nil
 		}
+		// A payment of it that waited for this yes is looked at now.
+		if _, err := tx.Exec(ctx, `UPDATE app_agreement_payments SET next_at = now() WHERE agreement_id = $1 AND state = 'planned' AND closed_at IS NULL`, g.ID); err != nil {
+			return err
+		}
 		return sayAgreementTx(ctx, tx, g, bizapps.AgreedPrice, "", &repeatRow{Amount: *g.Price, On: *g.PriceFrom})
 	}); err != nil {
 		return err
@@ -662,14 +666,17 @@ func (s *Server) endBusinessAgreement(w http.ResponseWriter, r *http.Request) {
 		if err := endAgreementsTx(ctx, tx, bizapps.EndedCompany, `id = $2`, g.ID); err != nil {
 			return err
 		}
+		if err := sayEndedTx(ctx, tx, g.ID); err != nil {
+			return err
+		}
 		return auditTx(r, tx, "app.agreement_end", bizapps.AgreementID(g.ID), nil)
 	}); err != nil {
 		s.bizFail(w, r, err)
 		return
 	}
-	if g.State == "active" && g.Person != nil {
+	if g.State == "active" {
 		s.background(ctx, "app agreement ended", func(ctx context.Context) {
-			if err := s.repeatCard(ctx, &g, nil, "ended", nil); err != nil {
+			if err := s.sayEnded(ctx, &g); err != nil {
 				s.warn("apps: telling a person their payments ended", "err", err)
 			}
 		})

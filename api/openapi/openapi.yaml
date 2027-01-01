@@ -68532,6 +68532,9 @@ components:
           type: string
           format: date
           description: 'The last day of the price they have'
+        started:
+          type: boolean
+          description: 'It is what they pay now (on the card that asked for it)'
     CompanyAgreement:
       description: 'A repeated payment as the company reads it.'
       type: object

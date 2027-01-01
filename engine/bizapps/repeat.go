@@ -146,6 +146,8 @@ func (t RepeatTerms) Problems() []Problem {
 	}
 	if t.Months < 1 || t.Months > MaxRepeatMonths {
 		bad("/months", "Say for how many months, from 1 to %d.", MaxRepeatMonths)
+	} else if t.Every == EveryTerm && t.Months%3 != 0 {
+		bad("/months", "A term is three months, so it is for 3, 6, 9 or 12.")
 	}
 	if most := map[bool]int{true: 7, false: 31}[t.Every == EveryWeek]; t.Day < 0 || t.Day > most {
 		bad("/day", "The day everyone pays on is from 1 to %d.", most)
@@ -283,11 +285,16 @@ func (t RepeatTerms) Dates(joined time.Time) []time.Time {
 }
 
 // Ends is the last day of it: of the last payment Taskiem starts, or, when
-// the company asks each time, of the last payment's own month.
+// the company asks each time, of the last payment's own month; never past
+// the months they agreed to.
 func (t RepeatTerms) Ends(joined time.Time) time.Time {
 	dates := t.Dates(joined)
 	if t.By == ByAsk {
-		return t.Covers(joined, len(dates)-1)
+		last := t.Covers(joined, len(dates)-1)
+		if end := monthDay(day0(joined), t.Months, joined.Day()).AddDate(0, 0, -1); end.Before(last) {
+			return end
+		}
+		return last
 	}
 	return dates[len(dates)-1]
 }
