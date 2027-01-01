@@ -327,7 +327,9 @@ void main() {
     expect(fileProblem(f('audio/mp4', 10)), isNull);
     expect(fileProblem(f('application/pdf', 10)), isNull);
     expect(fileProblem(f('image/gif', 10)), contains('Taskiem can send photos, voice notes, PDFs'));
-    expect(fileProblem(f('image/jpeg', 26 * 1024 * 1024)), contains('larger than 25 MB'));
+    expect(fileProblem(f('image/jpeg', 11 * 1024 * 1024)), contains('larger than 10 MB'));
+    expect(fileProblem(f('application/pdf', 11 * 1024 * 1024)), isNull);
+    expect(fileProblem(f('application/pdf', 26 * 1024 * 1024)), contains('larger than 25 MB'));
     expect(fileSize(13050), '13 KB');
     expect(fileSize(1500000), '1.4 MB');
     expect(fileSize(10), '1 KB');

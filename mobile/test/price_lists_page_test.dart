@@ -105,7 +105,8 @@ void main() {
   });
 
   test('until when their own price lasts', () {
-    expect(keptWords({'overridden': true, 'kept_until': '2026-11-20T09:00:00Z'}), 'Until 20 Nov, then the list’s. Another price here stays until you change it.');
+    // The year shows once it is another year's day.
+    expect(keptWords({'overridden': true, 'kept_until': '2026-11-20T09:00:00Z'}), matches(RegExp(r'^Until 20 Nov( 2026)?, then the list’s\. Another price here stays until you change it\.$')));
     expect(keptWords({'overridden': true}), '');
   });
 

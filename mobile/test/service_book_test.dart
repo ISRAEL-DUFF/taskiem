@@ -50,6 +50,14 @@ void main() {
         final p = req.url.path;
         if (req.method == 'GET') {
           if (p == '/v1/storefront') return ok({'services_table': 'T1', 'services_columns': {'name': 'Name', 'price': 'Price', 'duration': 'Minutes'}});
+          // What is there already: a new one may not have the same name.
+          if (p == '/v1/storefront/services') {
+            return ok({
+              'items': [
+                {'id': 'S9', 'name': 'Egusi grinding'},
+              ],
+            });
+          }
           if (p == '/v1/link-chats/L1/services') {
             return ok({
               'open': true,
@@ -105,6 +113,18 @@ void main() {
       'POST /v1/storefront/catalogue/refresh {}',
     ]);
     expect(said.single, 'New service: Rice milling, 90 min, ₦2,500');
+  });
+
+  testWidgets('a service already there is not added again', (t) async {
+    final said = <String?>[];
+    final sent = await open(t, (chats) => TkOpen(child: TkSheet(title: 'Add service', body: ServiceForm(auth: chats.auth, onSaved: said.add))));
+    await t.enterText(find.byType(EditableText).first, 'egusi grinding ');
+    await t.pump();
+    await t.tap(find.widgetWithText(TkCta, 'Add service'));
+    await settle(t);
+    expect(find.text('Egusi grinding is in your services already. Open it to change it, or give this one another name.'), findsOneWidget);
+    expect(sent, isEmpty);
+    expect(said, isEmpty);
   });
 
   testWidgets('a price list: only a list with a change is sent', (t) async {
