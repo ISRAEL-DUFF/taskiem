@@ -148,7 +148,7 @@ void main() {
   testWidgets('letting another: which, a limit or No limit chosen first, then back in the list', (t) async {
     final s = await show(t, (a) => PayLaterPage(auth: a));
     await tap(t, find.text('Let another business pay later'));
-    expect(find.text('12 orders · last on 10 Nov'), findsOneWidget);
+    expect(find.text('12 orders · last on 10 Nov 2026'), findsOneWidget);
     expect(find.text('No orders yet'), findsOneWidget);
     await looks(t, 'pay-later-which');
     await tap(t, find.text('Eko Supplies'));

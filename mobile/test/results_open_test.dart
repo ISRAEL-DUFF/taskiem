@@ -180,7 +180,7 @@ void main() {
   testWidgets('a correction approved: the cards and families said before, and after', (t) async {
     final sent = await open(t, (c) => ClassResultsPage(auth: c.auth, term: 't1', cls: 'c2', title: 'JSS 1A'));
     await tap(t, find.text('Decide'));
-    expect(find.text('2 new report cards are made, and 1 family is messaged at once, as its child’s own result changes. This can’t be undone.'), findsOneWidget);
+    expect(find.text('2 new report cards are made, and 1 family is messaged at once, as its child’s own result changes. The head’s comment stays as it is: read it again beside the new average. This can’t be undone.'), findsOneWidget);
     await tap(t, find.text('Approve the correction'));
     expect([for (final s in sent) (s.body! as Map)['decision']], ['check', 'approve']);
     expect(find.text('Correction approved: 2 new report cards, 1 family messaged'), findsOneWidget);
