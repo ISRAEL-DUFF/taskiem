@@ -86,3 +86,15 @@ func TestWorkerDrainsThenReleasesLeases(t *testing.T) {
 		t.Errorf("quick run: %s", st)
 	}
 }
+
+// A worker told to stop while it is still starting (the sandbox's first
+// seconds go on getting it ready) has not failed: Run answers nil, as it does
+// once it is working, or serve would report a clean stop as an error.
+func TestWorkerStoppedWhileStarting(t *testing.T) {
+	e := rt.New(t)
+	runCtx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if err := e.Worker("w-starting").Run(runCtx); err != nil {
+		t.Errorf("stopped while starting: %v", err)
+	}
+}
