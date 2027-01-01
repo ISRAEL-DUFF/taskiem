@@ -9,7 +9,7 @@ who_can_change: [owner, admin]
 needs: [links]
 on: [web, phone, chat]
 sources: [api/links.go, api/chat_links.go, api/whatsapp_approvals.go, api/areas.go, engine/links/links.go, engine/links/ended.go, engine/links/orders.go, engine/links/prices.go, engine/areas/areas.go, engine/access/access.go, engine/lang/messages/en.json, web/src/pages/Links.tsx, web/src/lib/links.ts, web/src/pages/Explore.tsx, web/src/pages/ContactInfo.tsx, web/src/pages/Invoices.tsx, web/src/App.tsx, mobile/lib/chat/links_screen.dart, mobile/lib/chat/chats.dart, mobile/lib/chat/contact.dart, mobile/lib/chat/explore.dart, mobile/lib/main.dart, mobile/lib/app/route.dart]
-verified: 498722b4b
+verified: bdc756d52
 ---
 
 # Linking with a business

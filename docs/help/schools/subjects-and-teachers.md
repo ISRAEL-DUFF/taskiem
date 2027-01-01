@@ -9,7 +9,7 @@ who_can_change: [owner, admin, operator, exam_officer, head_teacher]
 needs: [Schools turned on, a session under Classes and terms, the teachers already members of your business]
 on: [web, phone]
 sources: [engine/schools/results.go, engine/schools/sheets.go, engine/schools/results_view.go, engine/access/access.go, api/schools_results.go, web/src/App.tsx, web/src/pages/SchoolResultsSetup.tsx, web/src/pages/SchoolResults.tsx, web/src/lib/schoolresults.ts, mobile/lib/school/results_setup.dart, mobile/lib/school/results_pages.dart]
-verified: 9e61d4cf4
+verified: bdc756d52
 ---
 
 # Subjects and teachers

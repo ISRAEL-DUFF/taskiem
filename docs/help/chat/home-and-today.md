@@ -9,7 +9,7 @@ who_can_change: [owner, admin, shift_manager, cashier, builder, operator, approv
 needs: []
 on: [web, phone, chat]
 sources: [web/src/pages/Home.tsx, web/src/pages/ChatMenu.tsx, web/src/pages/MoneyParts.tsx, web/src/pages/Approvals.tsx, web/src/pages/SignInWay.tsx, web/src/App.tsx, web/src/ui.tsx, web/src/lib/home.ts, web/src/lib/time.ts, web/src/lib/orders.ts, web/src/lib/onboarding.ts, web/src/lib/areas.ts, mobile/lib/main.dart, mobile/lib/screens/home_tabs.dart, mobile/lib/screens/sign_in_way.dart, mobile/lib/chat/today_tab.dart, mobile/lib/chat/menu_card.dart, mobile/lib/chat/approve.dart, mobile/lib/chat/pages_page.dart, mobile/lib/chat/orders_tab.dart, mobile/lib/chat/chats.dart, api/chat_actions.go, api/onboarding.go, api/approvals.go, api/forms.go, api/areas.go, api/server.go, engine/access/access.go]
-verified: 32c4c5d3b
+verified: bdc756d52
 ---
 
 # Home and Today

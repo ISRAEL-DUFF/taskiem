@@ -9,7 +9,7 @@ who_can_change: [everyone]
 needs: [a Taskiem account with a phone number]
 on: [web, phone, chat]
 sources: [web/src/pages/Wallet.tsx, web/src/pages/You.tsx, web/src/pages/Movements.tsx, web/src/pages/Transactions.tsx, web/src/lib/transactions.ts, web/src/lib/youMoney.ts, mobile/lib/chat/you_wallet.dart, mobile/lib/chat/wallet_page.dart, mobile/lib/chat/saved_accounts.dart, mobile/lib/chat/transactions_page.dart, mobile/lib/app/you_money.dart, mobile/lib/screens/you.dart, mobile/lib/screens/you_account.dart, api/you_wallet.go, api/you_chat.go, api/you_money_push.go, api/money_space.go, api/money_statement.go, api/money_reports.go, api/personal.go, engine/lang/messages/en.json]
-verified: 081b02417
+verified: bdc756d52
 ---
 
 # Your own Taskiem wallet

@@ -9,7 +9,7 @@ who_can_change: [owner, admin, shift_manager, cashier, builder, operator, approv
 needs: []
 on: [web, phone]
 sources: [web/src/pages/SearchEverywhere.tsx, web/src/pages/ChatSearch.tsx, web/src/pages/DayPicker.tsx, web/src/pages/Links.tsx, web/src/pages/CustomerChat.tsx, web/src/pages/Conversation.tsx, web/src/pages/Home.tsx, web/src/lib/mentions.ts, web/src/lib/found.ts, web/src/lib/refs.ts, mobile/lib/chat/search_everywhere.dart, mobile/lib/chat/search.dart, mobile/lib/chat/chats.dart, mobile/lib/chat/contact.dart, mobile/lib/chat/products_page.dart, api/chat_refs.go, api/chat_refs_search.go, api/chat_refs_saved.go, api/link_chat.go, api/customer_chat.go, api/links.go, engine/links/messages.go, engine/access/access.go]
-verified: 32c4c5d3b
+verified: bdc756d52
 ---
 
 # Search

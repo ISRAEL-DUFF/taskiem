@@ -9,7 +9,7 @@ who_can_change: [owner, admin, shift_manager, cashier, builder, operator, approv
 needs: []
 on: [web, phone, chat]
 sources: [web/src/voice.tsx, web/src/pages/Voice.tsx, web/src/pages/VoiceNote.tsx, web/src/pages/ChatVoiceNote.tsx, web/src/pages/ChatComposer.tsx, web/src/pages/Invoices.tsx, web/src/lib/voice.ts, mobile/lib/voice/voice_notes.dart, mobile/lib/voice/voice_list.dart, mobile/lib/voice/voice_command.dart, mobile/lib/voice/voice_mic.dart, mobile/lib/chat/composer.dart, mobile/lib/chat/taskiem.dart, mobile/lib/chat/today_tab.dart, mobile/lib/chat/invoices_page.dart, api/voice_notes.go, api/voice_used.go, api/voice_commands.go, api/voice_chat.go, api/whatsapp_voice.go, api/chat_voice_note.go, api/chat_refs_search.go, engine/access/access.go, engine/lang/messages/en.json]
-verified: 7906bc8cd
+verified: bdc756d52
 ---
 
 # Keep notes by voice

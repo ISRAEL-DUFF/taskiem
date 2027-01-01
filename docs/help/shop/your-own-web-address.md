@@ -9,7 +9,7 @@ who_can_change: [owner, admin]
 needs: [storefront]
 on: [web]
 sources: [web/src/pages/StorefrontDomains.tsx, web/src/pages/Storefront.tsx, web/src/lib/domains.ts, web/src/lib/registrars.ts, api/storefront_domains.go, engine/storefront/domains.go, engine/storefront/check.go, engine/publicnames/publicnames.go, engine/embedsites/embedsites.go, engine/alerts/owners.go, engine/publicweb/publicweb.go, engine/access/access.go]
-verified: 983da2648
+verified: bdc756d52
 ---
 
 # Your own web address

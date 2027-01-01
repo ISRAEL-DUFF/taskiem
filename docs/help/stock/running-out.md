@@ -9,7 +9,7 @@ who_can_change: [owner, admin]
 needs: [stock]
 on: [web, phone, chat]
 sources: [web/src/pages/StockDaysLeft.tsx, web/src/lib/daysleft.ts, web/src/pages/StorefrontStock.tsx, web/src/pages/ChatAlerts.tsx, web/src/pages/ChatStockCard.tsx, web/src/pages/ChatStaff.tsx, web/src/lib/notifications.ts, web/src/Bell.tsx, mobile/lib/chat/stock_page.dart, mobile/lib/chat/stock_card.dart, mobile/lib/chat/alerts.dart, api/stock_days.go, api/chat_alerts.go, api/chat_stock_cards.go, api/chat_briefing.go, api/stock_sales.go, api/money_digest.go, api/stock_oldcolumns.go, engine/riderstock/days.go, engine/dispatch/lowstock.go, engine/dispatch/dispatch.go, engine/stock/watch.go, engine/stock/items.go, engine/stock/oldcolumns.go, engine/alerts/alerts.go, engine/alerts/owners.go, engine/notices/notices.go, engine/access/access.go, engine/lang/messages/en.json]
-verified: 983da2648
+verified: bdc756d52
 ---
 
 # Running out

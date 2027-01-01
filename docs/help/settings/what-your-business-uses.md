@@ -9,7 +9,7 @@ who_can_change: [owner]
 needs: []
 on: [web]
 sources: [web/src/pages/Areas.tsx, web/src/lib/areas.ts, web/src/App.tsx, web/src/pages/Schools.tsx, web/src/pages/Settings.tsx, api/areas.go, api/schools.go, api/start.go, api/money_sale.go, api/chat_actions.go, engine/areas/areas.go, engine/links/links.go, engine/storefront/store.go, engine/runtime/worker.go, mobile/lib/chat/orders_tab.dart, mobile/lib/chat/chats.dart, mobile/lib/chat/shop.dart]
-verified: 983da2648
+verified: bdc756d52
 ---
 
 # What your business uses

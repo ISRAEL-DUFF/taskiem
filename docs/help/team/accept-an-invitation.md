@@ -9,7 +9,7 @@ who_can_change: [anybody who was invited]
 needs: [an invitation]
 on: [web, phone]
 sources: [web/src/pages/AcceptInvitation.tsx, web/src/pages/Account.tsx, web/src/pages/You.tsx, web/src/passkeys.ts, mobile/lib/screens/you.dart, mobile/lib/screens/second_proof.dart, api/auth.go, api/invitations.go, api/invitationlinks.go, api/partnerpeople.go, api/partner.go, api/chat_invites.go, engine/db/migrations/00171_partner_invitations.sql]
-verified: 96f1c2666
+verified: bdc756d52
 ---
 
 # Accept an invitation

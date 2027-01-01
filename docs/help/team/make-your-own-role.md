@@ -9,7 +9,7 @@ who_can_change: [owner, admin]
 needs: [the Enterprise & Regulated plan]
 on: [web]
 sources: [web/src/pages/Members.tsx, web/src/pages/Staff.tsx, web/src/pages/Areas.tsx, web/src/pages/Schools.tsx, mobile/lib/chat/team_pages.dart, api/roles.go, api/server.go, api/auth.go, api/schools.go, api/schools_results.go, api/desk.go, api/chat_invites.go, engine/access/access.go, engine/billing/plans.go, engine/billing/change.go, deploy/plans.yaml]
-verified: 96f1c2666
+verified: bdc756d52
 ---
 
 # Make your own role

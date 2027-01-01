@@ -9,7 +9,7 @@ who_can_change: [owner, admin, builder]
 needs: []
 on: [web, phone, chat]
 sources: [web/src/pages/Editor.tsx, web/src/pages/NewWorkflow.tsx, web/src/pages/MergeDialog.tsx, web/src/pages/AIBuild.tsx, web/src/builder/Canvas.tsx, web/src/builder/PhoneSteps.tsx, web/src/builder/Picker.tsx, web/src/builder/catalog.ts, web/src/builder/StepWindow.tsx, web/src/lib/graph.ts, web/src/lib/flow.ts, web/src/styles.css, mobile/lib/chat/connect.dart, api/workflows.go, api/whatsapp_build.go, api/chat_publish.go, engine/access/access.go, engine/lang/messages/en.json]
-verified: 593a35549
+verified: bdc756d52
 ---
 
 # Build a workflow

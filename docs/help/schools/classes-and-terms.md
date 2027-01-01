@@ -9,7 +9,7 @@ who_can_change: [owner, admin, operator, bursar]
 needs: [schools]
 on: [web, phone]
 sources: [web/src/pages/Schools.tsx, web/src/lib/schools.ts, mobile/lib/school/school_setup.dart, mobile/lib/school/school_tab.dart, api/schools.go, engine/schools/classes.go, engine/schools/terms.go, engine/schools/promotion.go, engine/access/access.go]
-verified: 9e61d4cf4
+verified: bdc756d52
 ---
 
 # Classes, sessions and terms

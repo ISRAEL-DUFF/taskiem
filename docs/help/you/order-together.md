@@ -9,7 +9,7 @@ who_can_change: [everyone]
 needs: []
 on: [web, phone]
 sources: [web/src/pages/Basket.tsx, web/src/lib/baskets.ts, web/src/pages/PeopleChat.tsx, web/src/pages/YouOrders.tsx, mobile/lib/chat/basket.dart, mobile/lib/chat/people_cards.dart, mobile/lib/chat/people_chat.dart, mobile/lib/chat/group_chat.dart, mobile/lib/chat/checkout_look.dart, api/people_baskets.go, api/people_baskets_place.go, api/people_baskets_live.go, api/customer_door_tools.go, engine/storefront/shares.go, engine/storefront/orders.go]
-verified: 081b02417
+verified: bdc756d52
 ---
 
 # Order together

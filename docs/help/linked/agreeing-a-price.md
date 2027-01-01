@@ -9,7 +9,7 @@ who_can_change: [owner, admin, shift_manager, cashier]
 needs: [orders, links]
 on: [web, phone, chat]
 sources: [web/src/pages/ChatDeal.tsx, web/src/pages/ChatAlerts.tsx, web/src/pages/TradeOrders.tsx, web/src/lib/deals.ts, mobile/lib/chat/deal.dart, mobile/lib/chat/alerts.dart, api/trade_deals.go, api/link_orders.go, engine/links/deals.go, engine/links/orders.go, engine/access/access.go, engine/lang/messages/en.json]
-verified: 498722b4b
+verified: bdc756d52
 ---
 
 # Agreeing a price

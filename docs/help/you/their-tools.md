@@ -9,7 +9,7 @@ who_can_change: [everyone]
 needs: []
 on: [web, phone]
 sources: [web/src/pages/PersonTools.tsx, web/src/pages/PersonChats.tsx, web/src/pages/MadeToolSheet.tsx, web/src/lib/personchat.ts, web/src/lib/theirRuns.ts, web/src/lib/toolanswer.ts, mobile/lib/chat/my_chat_tools.dart, mobile/lib/chat/my_chat_their_tools.dart, api/tools_customers.go, api/tools_customers_door.go]
-verified: 081b02417
+verified: bdc756d52
 ---
 
 # Their tools

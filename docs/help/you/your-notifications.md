@@ -9,7 +9,7 @@ who_can_change: [everyone]
 needs: []
 on: [web, phone]
 sources: [web/src/pages/YouAccount.tsx, web/src/pages/PersonChats.tsx, web/src/lib/youaccount.ts, web/src/lib/push.ts, mobile/lib/screens/you_account.dart, mobile/lib/screens/signed_in.dart, mobile/lib/screens/you.dart, mobile/lib/app/notify.dart, api/person_account.go, api/customer_app.go, api/you_money_push.go, engine/chatlinks/answered.go, engine/push/push.go]
-verified: 081b02417
+verified: bdc756d52
 ---
 
 # Your notifications

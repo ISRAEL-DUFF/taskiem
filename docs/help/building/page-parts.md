@@ -9,7 +9,7 @@ who_can_change: [owner, admin]
 needs: []
 on: [web]
 sources: [web/src/pages/PageEditor.tsx, web/src/pages/PageEditorParts.tsx, web/src/pages/PageEditorG4.tsx, web/src/pages/PageEditorG5.tsx, web/src/pages/PageG4.tsx, web/src/lib/pages.ts, web/src/lib/pages_g5.ts, api/pages.go, api/pages_actions.go, api/pages_choices.go, api/pages_saved.go, engine/pages/pages.go, engine/pages/check.go, engine/pages/render.go, engine/pages/records.go, engine/pages/g4.go, engine/pages/saved.go, engine/pages/tools.go, engine/access/access.go]
-verified: 593a35549
+verified: bdc756d52
 ---
 
 # The parts of a page

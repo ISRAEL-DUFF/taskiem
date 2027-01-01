@@ -9,7 +9,7 @@ who_can_change: [owner, admin, builder]
 needs: []
 on: [web]
 sources: [web/src/canvas/FormEditor.tsx, web/src/canvas/PlainPickers.tsx, web/src/lib/forms.ts, web/src/lib/plaincanvas.ts, web/src/lib/newform.ts, web/src/forms/FormView.tsx, web/src/pages/Editor.tsx, web/src/pages/Forms.tsx, web/src/pages/FormPage.tsx, engine/wd/form.go, engine/publicweb/hostedforms.go, engine/publicweb/formfields.go, engine/forms/service.go, api/forms.go, engine/access/access.go]
-verified: 593a35549
+verified: bdc756d52
 ---
 
 # Form questions

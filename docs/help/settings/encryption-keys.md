@@ -9,7 +9,7 @@ who_can_change: [owner]
 needs: []
 on: [web]
 sources: [web/src/pages/Keys.tsx, web/src/lib/keys.ts, web/src/App.tsx, api/keys.go, engine/access/access.go, engine/billing/plans.go, engine/billing/change.go, deploy/plans.yaml, docs/byok.md]
-verified: 5f690ee3e
+verified: bdc756d52
 ---
 
 # Encryption keys

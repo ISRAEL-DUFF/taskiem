@@ -9,7 +9,7 @@ who_can_change: [owner, admin, shift_manager, cashier, builder, operator, approv
 needs: []
 on: [web, phone]
 sources: [web/src/pages/Links.tsx, web/src/pages/ChatRow.tsx, web/src/pages/ChatHead.tsx, web/src/pages/ChatAlerts.tsx, web/src/pages/CustomerChat.tsx, web/src/pages/Conversation.tsx, web/src/pages/Explore.tsx, web/src/lib/drafts.ts, web/src/lib/chatKeys.ts, web/src/lib/moments.ts, web/src/App.tsx, mobile/lib/chat/chats.dart, mobile/lib/main.dart, mobile/lib/app/sound.dart, api/link_chat.go, api/customer_chat.go, api/chat_tools.go, engine/links/messages.go, engine/links/reactions.go, engine/access/access.go]
-verified: 32c4c5d3b
+verified: bdc756d52
 ---
 
 # Your chats

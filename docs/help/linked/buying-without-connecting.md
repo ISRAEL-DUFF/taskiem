@@ -9,7 +9,7 @@ who_can_change: [owner, admin]
 needs: [links, orders]
 on: [web, phone, chat]
 sources: [web/src/pages/Explore.tsx, web/src/pages/ChatBuyer.tsx, web/src/pages/Meet.tsx, web/src/pages/Conversation.tsx, web/src/pages/ContactInfo.tsx, web/src/pages/TradeOrders.tsx, web/src/pages/Links.tsx, web/src/lib/meet.ts, mobile/lib/chat/explore.dart, mobile/lib/chat/market.dart, mobile/lib/chat/order_sheet.dart, mobile/lib/chat/meet.dart, mobile/lib/chat/trade_orders_page.dart, api/link_shop.go, api/explore.go, api/chat_order_shop.go, api/supplier_lines.go, api/whatsapp_stock.go, engine/links/shop.go, engine/lang/messages/en.json]
-verified: 498722b4b
+verified: bdc756d52
 ---
 
 # Buying without connecting

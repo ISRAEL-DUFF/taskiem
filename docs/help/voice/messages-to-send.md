@@ -9,7 +9,7 @@ who_can_change: [owner, admin, shift_manager, operator, cashier]
 needs: []
 on: [web, phone, chat]
 sources: [api/voice_held.go, api/voice_commands.go, api/voice_chat.go, api/voice_v2.go, api/automation_words.go, api/chat_office_find.go, api/chat_school_words.go, engine/access/access.go, web/src/pages/Voice.tsx, web/src/lib/voice.ts, mobile/lib/voice/voice_list.dart, mobile/lib/voice/voice_command.dart, mobile/lib/voice/voice_school.dart]
-verified: 7906bc8cd
+verified: bdc756d52
 ---
 
 # Messages waiting to be sent

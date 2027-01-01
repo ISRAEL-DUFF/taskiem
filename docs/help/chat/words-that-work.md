@@ -9,7 +9,7 @@ who_can_change: [owner, admin, shift_manager, cashier, builder, operator, approv
 needs: []
 on: [web, phone, chat]
 sources: [engine/lang/intents/en.json, engine/lang/messages/en.json, engine/access/access.go, api/whatsapp_chat.go, api/whatsapp_approvals.go, api/chat_menus.go, api/chat_actions.go, api/chat_tool_requests.go, api/chat_doors.go, api/chat_signin.go, api/chat_said.go, api/chat_expense.go, api/chat_office_find.go, api/saved_reminders.go, api/staff_clock.go, api/staff_tasks.go, api/auth.go, web/src/lib/staff.ts, web/src/pages/TaskiemChat.tsx, mobile/lib/chat/alerts.dart, mobile/lib/chat/taskiem.dart]
-verified: 32c4c5d3b
+verified: bdc756d52
 ---
 
 # Words that work

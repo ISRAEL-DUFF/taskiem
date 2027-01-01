@@ -9,7 +9,7 @@ who_can_change: [owner]
 needs: [an account with Payrolla (you can sign up on the way)]
 on: [web, phone, chat]
 sources: [web/src/pages/PayrollSettings.tsx, web/src/pages/Payroll.tsx, web/src/pages/Connections.tsx, web/src/pages/Connect.tsx, web/src/lib/payroll.ts, web/src/lib/connections.ts, web/src/lib/navGroups.ts, mobile/lib/chat/payroll_settings.dart, mobile/lib/chat/payroll_page.dart, mobile/lib/chat/payments_page.dart, mobile/lib/chat/connect.dart, api/payroll.go, api/payroll_connect.go, api/oauthconnections.go, api/connect_links.go, api/server.go, api/chat_actions.go, engine/access/access.go, engine/lang/messages/en.json, connectors/payrolla/manifest.yaml]
-verified: f03e7c9a9
+verified: bdc756d52
 ---
 
 # Connect Payrolla

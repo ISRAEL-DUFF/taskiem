@@ -9,7 +9,7 @@ who_can_change: [nobody]
 needs: []
 on: [web]
 sources: [web/src/pages/Audit.tsx, web/src/lib/audit.ts, web/src/App.tsx, api/admin.go, api/server.go, api/money.go, api/roles.go, api/staff.go, api/auth.go, engine/access/access.go, engine/audit/audit.go, engine/audit/export.go, engine/audit/anchor.go]
-verified: 96f1c2666
+verified: bdc756d52
 ---
 
 # Audit log

@@ -9,7 +9,7 @@ who_can_change: [everyone]
 needs: [a Taskiem account]
 on: [web, phone]
 sources: [web/src/pages/People.tsx, web/src/pages/Wallet.tsx, web/src/pages/You.tsx, web/src/pages/SavedFill.tsx, web/src/pages/PeopleChat.tsx, mobile/lib/chat/people_cards.dart, mobile/lib/chat/you_wallet.dart, mobile/lib/screens/you.dart, api/people_cards.go, api/you_wallet.go]
-verified: 081b02417
+verified: bdc756d52
 ---
 
 # Your bank account, for withdrawals and friends

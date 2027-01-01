@@ -9,7 +9,7 @@ who_can_change: [owner, admin, shift_manager, cashier, builder, operator, approv
 needs: []
 on: [web, phone, chat]
 sources: [api/staff_tasks.go, api/staff_clock.go, api/chat_office_do.go, api/chat_history.go, api/chat_briefing.go, api/whatsapp_chat.go, api/dispatch.go, api/desk.go, api/server.go, api/auth.go, engine/access/access.go, engine/media/image.go, web/src/pages/Tasks.tsx, web/src/pages/TaskiemChat.tsx, web/src/lib/tasks.ts, web/src/App.tsx, mobile/lib/chat/team_pages.dart, mobile/lib/chat/today_tab.dart, mobile/lib/chat/taskiem.dart, mobile/lib/chat/pick_problem.dart]
-verified: 96f1c2666
+verified: bdc756d52
 ---
 
 # Do and follow tasks

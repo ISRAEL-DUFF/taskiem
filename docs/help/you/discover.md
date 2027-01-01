@@ -9,7 +9,7 @@ who_can_change: [everyone]
 needs: []
 on: [web, phone]
 sources: [web/src/pages/Discover.tsx, web/src/lib/discover.ts, web/src/pages/People.tsx, web/src/App.tsx, mobile/lib/chat/discover.dart, mobile/lib/chat/market.dart, mobile/lib/chat/find_look.dart, mobile/lib/chat/biz_page.dart, mobile/lib/chat/people_place.dart, mobile/lib/chat/people_cards.dart, mobile/lib/chat/my_chat_tools.dart, mobile/lib/screens/you.dart, api/discover.go, api/discover_item.go, api/customer_door.go, api/customer_door_tools.go, engine/discover/discover.go, engine/discover/market.go, engine/db/migrations/01492_discover_market.sql, engine/db/migrations/01493_discover_item_page.sql]
-verified: 081b02417
+verified: bdc756d52
 ---
 
 # Discover

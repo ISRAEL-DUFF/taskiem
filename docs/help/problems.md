@@ -450,6 +450,7 @@ Gone over again on 31 December 2026: what was mended is out. What is left is her
 | After a business erases somebody, their chat is closed for good, on purpose. May they ever start again? | 1. No, as now. 2. Yes, as a new customer, if the person asks for it | 1 for now |
 | A person who reports a business in Discover never sees its products again, also if the moderators find nothing wrong. They are now told why | 1. For good, as now. 2. Until the moderators close the report. 3. Ask in the report: "Hide this business from me too?" | 2 |
 | "Your own WhatsApp number is switched off" does not tell the owner why. The reason staff write is kept from the owner and from Support on purpose: a test holds it so. | 1. As now: the owner writes to support to ask. 2. Staff write a second line, meant for the owner. 3. Show the owner the staff's own reason | 2. Staff's own words may name somebody who complained |
+| Only ten new accounts may be made by phone from one internet address in an hour. The phone networks put very many phones behind one address, so on a busy day real people may be told "Too many accounts were made from this internet connection" (`api/phone_signin.go`, `phoneCreate`). Seen when the whole set of browser tests ran in one go, not with real people | 1. A much higher limit per address (200), since each account already needs its own phone number proved by a code. 2. As now. 3. No limit per address | 1, with their developer looking at how many people share an address |
 
 ### Money, a private word or a check is not where it should be
 

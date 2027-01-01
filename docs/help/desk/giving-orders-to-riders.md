@@ -9,7 +9,7 @@ who_can_change: [owner, admin, shift_manager, cashier]
 needs: [storefront, orders]
 on: [web, phone, chat]
 sources: [web/src/pages/Dispatch.tsx, web/src/lib/dispatch.ts, web/src/pages/StorefrontOrders.tsx, web/src/pages/ChatPageOrderCard.tsx, web/src/pages/ChatAlerts.tsx, web/src/pages/TradeOrders.tsx, mobile/lib/chat/storefront_orders_page.dart, mobile/lib/chat/order_pickers.dart, mobile/lib/chat/page_order_card.dart, mobile/lib/chat/taskiem.dart, api/dispatch.go, api/dispatch_turn_on.go, api/whatsapp_riders.go, api/chat_order_steps.go, api/chat_actions.go, api/server.go, engine/dispatch/dispatch.go, engine/dispatch/door.go, engine/dispatch/said.go, engine/dispatch/proof.go, engine/alerts/alerts.go, engine/lang/messages/en.json, engine/access/access.go]
-verified: 5be429cbd
+verified: bdc756d52
 ---
 
 # Giving orders to riders

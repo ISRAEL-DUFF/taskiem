@@ -9,7 +9,7 @@ who_can_change: [person]
 needs: []
 on: [web, phone]
 sources: [api/you_chat.go, api/chat_actions.go, api/chat_menus.go, api/chat_understand.go, api/chat_voice_note.go, api/whatsapp_voice.go, api/voice_commands.go, api/you_wallet.go, engine/lang/messages/en.json, web/src/pages/You.tsx, web/src/pages/TaskiemChat.tsx, web/src/pages/ChatMenu.tsx, web/src/pages/Wallet.tsx, web/src/lib/taskiemvoice.ts, mobile/lib/chat/you_taskiem.dart, mobile/lib/chat/taskiem.dart, mobile/lib/chat/menu_card.dart, mobile/lib/chat/voice_note_card.dart, mobile/lib/chat/chats.dart, mobile/lib/screens/you.dart, mobile/lib/screens/switcher.dart]
-verified: 32c4c5d3b
+verified: bdc756d52
 ---
 
 # Taskiem's chat on You

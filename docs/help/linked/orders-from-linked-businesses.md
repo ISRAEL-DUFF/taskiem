@@ -9,7 +9,7 @@ who_can_change: [owner, admin, shift_manager, cashier]
 needs: [orders, links]
 on: [web, phone, chat]
 sources: [web/src/pages/TradeOrders.tsx, web/src/pages/OrderPay.tsx, web/src/pages/OrderQueue.tsx, web/src/pages/ChatAlerts.tsx, web/src/pages/Conversation.tsx, web/src/lib/tradeorders.ts, web/src/lib/orderpay.ts, mobile/lib/chat/trade_orders_page.dart, mobile/lib/chat/order_view.dart, mobile/lib/chat/order_pay.dart, mobile/lib/chat/order_decide.dart, mobile/lib/chat/orders_tab.dart, mobile/lib/chat/alerts.dart, api/link_orders.go, api/link_accept.go, api/link_pay_now.go, api/link_pay_later.go, api/areas.go, engine/links/orders.go, engine/links/paynow.go, engine/access/access.go, engine/lang/messages/en.json]
-verified: 498722b4b
+verified: bdc756d52
 ---
 
 # Orders from linked businesses

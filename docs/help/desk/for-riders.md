@@ -9,7 +9,7 @@ who_can_change: [rider, owner, admin, shift_manager, cashier]
 needs: [storefront]
 on: [web, phone, chat]
 sources: [api/dispatch.go, api/voice_riders.go, api/availability.go, api/link_deliveries.go, api/auth.go, api/riders.go, engine/dispatch/dispatch.go, engine/dispatch/door.go, engine/dispatch/linked.go, engine/dispatch/proof.go, engine/dispatch/said.go, engine/lang/messages/en.json, web/src/pages/RiderDeliveries.tsx, web/src/pages/TradeOrders.tsx, web/src/pages/ChatAvailability.tsx, web/src/lib/tools.ts, mobile/lib/chat/deliveries_tab.dart, mobile/lib/chat/availability_sheet.dart, mobile/lib/chat/order_decide.dart, mobile/lib/main.dart]
-verified: 5be429cbd
+verified: bdc756d52
 ---
 
 # For riders

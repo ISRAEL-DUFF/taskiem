@@ -9,7 +9,7 @@ who_can_change: [owner]
 needs: [a Taskiem wallet that is open, or another payments account you connected]
 on: [web, phone, chat]
 sources: [engine/alerts/payments.go, api/payments.go, api/payments_pin.go, api/payments_fingerprint.go, api/payments_after.go, api/payments_receipt.go, api/payments_chat.go, api/payments_chat_result.go, api/payments_who.go, api/payments_banks.go, api/payments_smart.go, api/payments_add_to.go, api/payments_read.go, api/voice_pay.go, api/pay_ask.go, api/chat_actions.go, api/areas.go, engine/access/access.go, engine/lang/messages/en.json, web/src/App.tsx, web/src/stepup.tsx, web/src/pages/Payments.tsx, web/src/pages/PaySheet.tsx, web/src/pages/SmartPay.tsx, web/src/pages/PhotoRead.tsx, web/src/pages/Account.tsx, web/src/lib/payments.ts, web/src/lib/smartPay.ts, web/src/lib/pin.ts, mobile/lib/chat/pay_sheet.dart, mobile/lib/chat/pay_confirm.dart, mobile/lib/chat/pin_pad.dart, mobile/lib/chat/pay_save.dart, mobile/lib/chat/payments_page.dart, mobile/lib/chat/wallet_page.dart, mobile/lib/chat/taskiem.dart, mobile/lib/chat/saved_smart.dart, mobile/lib/chat/step_up.dart]
-verified: 7c1926a2e
+verified: bdc756d52
 ---
 
 # Pay someone

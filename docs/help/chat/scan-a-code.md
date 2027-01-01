@@ -9,7 +9,7 @@ who_can_change: [owner, admin, builder, operator]
 needs: []
 on: [phone]
 sources: [mobile/lib/chat/code_scanner.dart, mobile/lib/chat/scan_start.dart, mobile/lib/app/shortcuts.dart, mobile/lib/main.dart, mobile/lib/chat/form_request.dart, mobile/lib/chat/made_tools.dart, mobile/lib/chat/stock_page.dart, mobile/lib/api/transport.dart, web/src/forms/DeviceField.tsx, api/scan_offers.go, api/start_roles.go, engine/wd/devicefields.go, engine/access/access.go]
-verified: 32c4c5d3b
+verified: bdc756d52
 ---
 
 # Scan a code

@@ -9,7 +9,7 @@ who_can_change: []
 needs: [schools, money and invoices]
 on: [web, phone]
 sources: [web/src/pages/SchoolReceipts.tsx, web/src/lib/schoolPayments.ts, web/src/pages/Schools.tsx, web/src/pages/Templates.tsx, mobile/lib/school/school_money.dart, mobile/lib/school/students_page.dart, mobile/lib/school/school_tab.dart, api/schools_cash.go, engine/schools/receipts.go, engine/schools/receiptpdf.go, engine/schools/cash.go, engine/publicweb/receipt.go, engine/publicweb/family.go, engine/whatsapp/templates.go, templates/library/school-receipt.json, engine/access/access.go]
-verified: 9e61d4cf4
+verified: bdc756d52
 ---
 
 # School receipts

@@ -9,7 +9,7 @@ who_can_change: [owner, admin, builder]
 needs: []
 on: [web, chat]
 sources: [web/src/pages/NewWorkflow.tsx, web/src/pages/Editor.tsx, web/src/builder/triggers.ts, web/src/builder/sources.ts, web/src/lib/home.ts, web/src/canvas/PlainPickers.tsx, web/src/canvas/FormEditor.tsx, web/src/canvas/EmailTrigger.tsx, web/src/canvas/WebhookTrigger.tsx, engine/ingest/triggers.go, engine/ingest/capability.go, engine/invoicing/trigger.go, engine/invoicing/trigger_payment.go, engine/links/events.go, engine/ai/builder/dryrun.go, api/readiness.go, api/link_events.go, api/workflows.go, api/whatsapp_build.go, schemas/capabilities-v1.json]
-verified: 593a35549
+verified: bdc756d52
 ---
 
 # What starts a workflow

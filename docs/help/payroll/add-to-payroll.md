@@ -9,7 +9,7 @@ who_can_change: [owner, a role you made that may prepare the payroll]
 needs: [Payrolla connected, the person's names and phone or email, their bank and 10-digit account number]
 on: [web, phone, chat]
 sources: [web/src/App.tsx, web/src/pages/PayrollTeam.tsx, web/src/pages/StaffPerson.tsx, web/src/lib/payrollteam.ts, mobile/lib/chat/payroll_team.dart, mobile/lib/chat/team_pages.dart, api/payroll_add.go, api/payroll_add_flow.go, api/payroll_team.go, api/payroll_chat_words.go, engine/whatsapp/flows_payroll.go, engine/access/access.go, engine/lang/messages/en.json]
-verified: f03e7c9a9
+verified: bdc756d52
 ---
 
 # Add someone to payroll

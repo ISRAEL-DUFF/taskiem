@@ -9,7 +9,7 @@ who_can_change: [owner, admin, shift_manager, cashier, builder, operator]
 needs: []
 on: [web, phone, chat]
 sources: [api/voice_commands.go, api/voice_v2.go, api/voice_ask.go, api/voice_everyday.go, api/voice_named.go, api/voice_follow.go, api/voice_held.go, api/voice_undo.go, api/voice_tongues.go, api/voice_chat.go, api/chat_school_words.go, api/chat_office_find.go, engine/access/access.go, web/src/pages/Voice.tsx, web/src/lib/voice.ts, web/src/voice.tsx, mobile/lib/voice/voice_command.dart, mobile/lib/voice/voice_school.dart, mobile/lib/school/school_tab.dart, mobile/lib/voice/voice_mic.dart]
-verified: 7906bc8cd
+verified: bdc756d52
 ---
 
 # What you can say

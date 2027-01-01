@@ -9,7 +9,7 @@ who_can_change: [everyone]
 needs: []
 on: [web, phone]
 sources: [web/src/pages/PeopleChat.tsx, web/src/pages/People.tsx, web/src/lib/people.ts, web/src/lib/walletPay.ts, mobile/lib/chat/people_cards.dart, mobile/lib/chat/people_chat.dart, mobile/lib/chat/saved_fill.dart, api/people_cards.go, api/people_messages.go, api/you_pays.go]
-verified: 7906bc8cd
+verified: bdc756d52
 ---
 
 # Your share, asking a friend to pay you back

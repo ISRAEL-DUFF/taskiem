@@ -9,7 +9,7 @@ who_can_change: [everyone]
 needs: []
 on: [web, phone, chat]
 sources: [api/staff_clock.go, api/staff_figures.go, api/staff_profile.go, api/staff_tasks.go, api/bills.go, api/chat_actions.go, api/chat_briefing.go, api/chat_office_find.go, api/chat_office_said.go, api/whatsapp_chat.go, api/telegram.go, api/server.go, web/src/pages/Staff.tsx, web/src/pages/TaskiemChat.tsx, web/src/lib/team.ts, mobile/lib/chat/taskiem.dart, mobile/lib/chat/team_pages.dart, mobile/lib/chat/today_tab.dart, engine/access/access.go, engine/orderqueue/orderqueue.go, engine/desk/desk.go]
-verified: 96f1c2666
+verified: bdc756d52
 ---
 
 # Clock in and out

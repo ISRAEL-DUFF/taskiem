@@ -9,7 +9,7 @@ who_can_change: [owner, admin]
 needs: [WhatsApp connected to Taskiem]
 on: [web, phone, chat]
 sources: [web/src/pages/Staff.tsx, web/src/pages/SavedFill.tsx, web/src/lib/team.ts, web/src/App.tsx, mobile/lib/chat/team_pages.dart, mobile/lib/chat/today_tab.dart, api/staff.go, api/chat_invites.go, api/roles.go, api/onboarding.go, api/server.go, api/whatsapp_chat.go, api/telegram.go, api/slack_install.go, api/chat_office_find.go, api/bills.go, engine/access/access.go, engine/whatsapp/templates.go, engine/whatsapp/mask.go, engine/lang/messages/en.json, engine/db/migrations/00271_chat_invites.sql, engine/db/migrations/00417_staff.sql]
-verified: 96f1c2666
+verified: bdc756d52
 ---
 
 # Add staff

@@ -9,7 +9,7 @@ who_can_change: [owner, admin, builder]
 needs: [a plan with AI building]
 on: [web, phone, chat]
 sources: [web/src/pages/AIBuild.tsx, web/src/pages/Workflows.tsx, web/src/pages/NewWorkflow.tsx, web/src/pages/Editor.tsx, web/src/pages/MergeDialog.tsx, web/src/pages/Readiness.tsx, web/src/lib/aitables.ts, web/src/lib/readiness.ts, api/ai.go, api/whatsapp_build.go, api/chat_publish.go, api/chat_actions.go, api/whatsapp_chat.go, engine/ai/builder/builder.go, engine/ai/builder/prompt.go, engine/ai/builder/tables.go, engine/access/access.go, engine/switches/switches.go, engine/runtime/limits.go]
-verified: 593a35549
+verified: bdc756d52
 ---
 
 # Build with AI

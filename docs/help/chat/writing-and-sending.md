@@ -9,7 +9,7 @@ who_can_change: [owner, admin, shift_manager, cashier, builder, operator, approv
 needs: []
 on: [web, phone, chat]
 sources: [web/src/pages/ChatComposer.tsx, web/src/pages/AttachMenu.tsx, web/src/pages/CameraSheet.tsx, web/src/pages/EmojiPanel.tsx, web/src/pages/ChatLinks.tsx, web/src/pages/ConfirmSheet.tsx, web/src/pages/Conversation.tsx, web/src/pages/TaskiemChat.tsx, web/src/pages/CustomerChat.tsx, web/src/pages/PeopleChat.tsx, web/src/pages/GroupChat.tsx, web/src/pages/PersonChats.tsx, web/src/lib/chatfiles.ts, web/src/lib/drafts.ts, mobile/lib/chat/composer.dart, mobile/lib/chat/attach_tray.dart, mobile/lib/chat/attachments.dart, mobile/lib/chat/emoji_panel.dart, mobile/lib/chat/link_preview.dart, mobile/lib/chat/tag_box.dart, mobile/lib/chat/tag_picker.dart, mobile/lib/chat/pick_problem.dart, mobile/lib/chat/file_card.dart, mobile/lib/chat/chats.dart, mobile/lib/chat/conversation.dart, mobile/lib/chat/taskiem.dart, api/chat_history.go, api/chat_refs.go, api/chat_direct.go, api/chat_tables_files.go, api/chat_tools.go, api/whatsapp_chat.go, api/whatsapp_storefront.go, api/link_chat.go, api/link_preview.go, engine/media/media.go, engine/media/chatfile.go, engine/links/messages.go, engine/lang/messages/en.json, engine/access/access.go]
-verified: 32c4c5d3b
+verified: bdc756d52
 ---
 
 # Writing and sending in a chat

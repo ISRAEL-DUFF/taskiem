@@ -9,7 +9,7 @@ who_can_change: [everyone]
 needs: []
 on: [web, phone]
 sources: [web/src/pages/YouAccount.tsx, web/src/lib/youaccount.ts, web/src/lib/people.ts, web/src/lib/personchat.ts, web/src/pages/PersonChats.tsx, web/src/pages/ErasePerson.tsx, mobile/lib/screens/you_account.dart, mobile/lib/chat/my_chat.dart, api/person_account.go, api/customer_door.go, api/customer_app.go]
-verified: 081b02417
+verified: bdc756d52
 ---
 
 # What businesses see of you

@@ -9,7 +9,7 @@ who_can_change: [owner, admin]
 needs: [a confirmed email address of your own]
 on: [web]
 sources: [web/src/pages/Members.tsx, web/src/App.tsx, web/src/lib/navGroups.ts, api/auth.go, api/roles.go, api/server.go, api/staff.go, api/onboarding.go, engine/access/access.go]
-verified: 96f1c2666
+verified: bdc756d52
 ---
 
 # Members and roles

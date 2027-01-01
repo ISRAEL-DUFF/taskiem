@@ -9,7 +9,7 @@ who_can_change: [owner, admin, shift_manager, cashier, builder, operator, approv
 needs: []
 on: [web, phone]
 sources: [web/src/pages/NotificationSettings.tsx, web/src/pages/ChatPush.tsx, web/src/Bell.tsx, web/src/App.tsx, web/src/lib/notifications.ts, web/src/lib/push.ts, web/src/lib/chatNotify.ts, web/src/lib/orderDay.ts, mobile/lib/app/notify.dart, mobile/lib/screens/signed_in.dart, mobile/lib/main.dart, api/notifications.go, api/push.go, api/bills.go, api/links.go, api/link_chat.go, api/customer_chat.go, api/staff_tasks.go, api/desk_work.go, api/whatsapp_approvals.go, api/chat_changes.go, engine/notices/notices.go, engine/push/push.go, engine/alerts/people.go, engine/alerts/owners.go, engine/alerts/tellpeople.go, engine/moneydigest/moneydigest.go, engine/db/migrations/00446_push_everywhere.sql]
-verified: 5f690ee3e
+verified: bdc756d52
 ---
 
 # Notifications

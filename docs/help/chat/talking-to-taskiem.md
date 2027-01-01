@@ -9,7 +9,7 @@ who_can_change: [owner, admin, shift_manager, cashier, builder, operator, approv
 needs: []
 on: [web, phone, chat]
 sources: [api/chat_history.go, api/whatsapp_chat.go, api/chat_menus.go, api/chat_actions.go, api/chat_understand.go, api/chat_window.go, api/chat_diary.go, api/chat_changes.go, api/chat_tables_files.go, api/chat_tool_requests.go, api/chat_tools.go, api/chat_everyday.go, api/chat_everyday_answers.go, api/chat_expense.go, api/chat_said.go, api/chat_voice_note.go, api/staff_tasks.go, api/whatsapp_storefront.go, api/datatables_rows.go, engine/notices/notices.go, engine/access/access.go, engine/lang/messages/en.json, engine/lang/intents/en.json, web/src/pages/TaskiemChat.tsx, web/src/pages/ChatComposer.tsx, web/src/pages/ChatMenu.tsx, web/src/pages/RequestChip.tsx, web/src/pages/AttachMenu.tsx, web/src/pages/Tables.tsx, web/src/lib/intents.ts, web/src/lib/notifications.ts, mobile/lib/chat/taskiem.dart, mobile/lib/chat/menu_card.dart, mobile/lib/chat/composer.dart, mobile/lib/chat/attach_tray.dart, mobile/lib/chat/table_tool.dart]
-verified: 32c4c5d3b
+verified: bdc756d52
 ---
 
 # Talking to Taskiem

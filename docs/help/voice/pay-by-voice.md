@@ -9,7 +9,7 @@ who_can_change: [owner]
 needs: [voice turned on, a Taskiem wallet that is open or another payments account you connected]
 on: [web, phone, chat]
 sources: [api/voice_pay.go, api/pay_ask.go, api/voice_commands.go, api/voice_v2.go, api/voice_follow.go, api/voice_undo.go, api/voice_chat.go, api/payments.go, api/payments_pin.go, api/bills_buy.go, api/airtime_chat.go, engine/understanding/bankmeant.go, engine/access/access.go, engine/lang/messages/en.json, web/src/voice.tsx, web/src/lib/voice.ts, web/src/lib/payments.ts, web/src/lib/billbuy.ts, web/src/pages/Voice.tsx, web/src/pages/VoicePay.tsx, web/src/pages/VoicePayAsk.tsx, web/src/pages/Payments.tsx, web/src/pages/PaySheet.tsx, mobile/lib/main.dart, mobile/lib/voice/voice_pay.dart, mobile/lib/voice/voice_pay_ask.dart, mobile/lib/voice/voice_queue.dart, mobile/lib/voice/voice_news.dart, mobile/lib/voice/voice_list.dart, mobile/lib/voice/voice_command.dart, mobile/lib/voice/voice_mic.dart]
-verified: 7906bc8cd
+verified: bdc756d52
 ---
 
 # Pay by voice

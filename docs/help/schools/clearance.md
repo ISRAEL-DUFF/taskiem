@@ -9,7 +9,7 @@ who_can_change: [owner, a role of your own that approves for the school]
 needs: [schools, money and invoices]
 on: [web, phone, chat]
 sources: [web/src/pages/SchoolClearance.tsx, web/src/lib/schoolClearance.ts, web/src/pages/Schools.tsx, mobile/lib/school/school_clearance.dart, mobile/lib/school/students_page.dart, mobile/lib/school/school_words.dart, api/schools_clearance.go, engine/schools/clearance.go, engine/db/migrations/00221_school_clearance.sql, api/chat_school_words.go, engine/access/access.go]
-verified: 9e61d4cf4
+verified: bdc756d52
 ---
 
 # Clearance

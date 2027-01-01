@@ -9,7 +9,7 @@ who_can_change: [owner, approver]
 needs: [something that waits for a yes or a no]
 on: [web, phone, chat]
 sources: [web/src/pages/Approvals.tsx, web/src/pages/Handoff.tsx, web/src/pages/ChatAlerts.tsx, web/src/pages/ChatApprovalCard.tsx, web/src/App.tsx, mobile/lib/chat/today_tab.dart, mobile/lib/chat/approve.dart, mobile/lib/chat/approval_card.dart, mobile/lib/chat/alerts.dart, api/approvals.go, api/whatsapp_approvals.go, api/whatsapp_flows.go, api/whatsapp_pin.go, api/payments_pin.go, api/chat_actions.go, api/telegram.go, api/slack.go, api/governance.go, api/passkeys.go, api/server.go, engine/runtime/approvals.go, engine/decide/decide.go, engine/access/access.go, engine/push/push.go, engine/whatsapp/flows.go, engine/whatsapp/templates.go, engine/lang/messages/en.json]
-verified: 593a35549
+verified: bdc756d52
 ---
 
 # Approvals

@@ -9,7 +9,7 @@ who_can_change: [owner, admin]
 needs: []
 on: [web, chat]
 sources: [web/src/pages/PeopleYouMessage.tsx, web/src/pages/Settings.tsx, api/reach.go, api/reach_test.go, api/whatsapp_chat.go, api/telegram.go, api/customer_chat.go, api/orders_link.go, engine/reach/reach.go, engine/publicweb/reach.go, engine/publicweb/templates/clean/reach.html, engine/publicweb/templates/clean/formdone.html, engine/invoicing/chat.go, engine/invoicing/receipts.go, engine/riders/riders.go, engine/stock/purchases.go, engine/whatsapp/templates.go, engine/chatlinks/settings.go, connectors/notify/teller.go, engine/lang/messages/en.json, engine/access/access.go, docs/updates.md]
-verified: 32c4c5d3b
+verified: bdc756d52
 ---
 
 # People you message

@@ -9,7 +9,7 @@ who_can_change: [owner, admin]
 needs: [a WhatsApp or Telegram linked to each member's account for those channels, a confirmed email for email channels]
 on: [web]
 sources: [web/src/pages/Alerts.tsx, web/src/environments.tsx, web/src/App.tsx, api/alerts.go, api/server.go, engine/alerts/alerts.go, engine/alerts/people.go, engine/alerts/owners.go, engine/alerts/tellpeople.go, engine/notices/notices.go, engine/push/push.go, engine/whatsapp/templates.go, engine/whatsapp/outbox.go]
-verified: 593a35549
+verified: bdc756d52
 ---
 
 # Alerts

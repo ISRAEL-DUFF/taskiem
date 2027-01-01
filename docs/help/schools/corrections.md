@@ -9,7 +9,7 @@ who_can_change: [owner, admin, operator, exam officer, head teacher]
 needs: [schools, a published class, a second person who can approve results]
 on: [web, phone]
 sources: [web/src/pages/SchoolResultsCheck.tsx, web/src/pages/SchoolResults.tsx, web/src/pages/SchoolResultsStudent.tsx, web/src/lib/schoolresults.ts, mobile/lib/school/results_check.dart, mobile/lib/school/results_pages.dart, mobile/lib/school/results_words.dart, api/schools_results.go, engine/schools/approval.go, engine/schools/cards.go, engine/schools/results_view.go, engine/schools/resultsfamily.go, engine/notices/notices.go, engine/access/access.go]
-verified: 9e61d4cf4
+verified: bdc756d52
 ---
 
 # Correct a published result

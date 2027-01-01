@@ -9,7 +9,7 @@ who_can_change: [owner, admin, shift_manager, builder, operator, approver, audit
 needs: []
 on: [web, phone, chat]
 sources: [api/chat_actions.go, api/chat_menus.go, api/chat_tool_requests.go, api/chat_understand.go, api/chat_engine.go, api/chat_school_words.go, api/chat_history.go, api/whatsapp_chat.go, api/areas.go, engine/access/access.go, engine/areas/areas.go, engine/lang/messages/en.json, web/src/pages/ChatMenu.tsx, web/src/pages/ChatTools.tsx, web/src/pages/ChatToolForms.tsx, web/src/pages/TaskiemChat.tsx, web/src/pages/Home.tsx, web/src/lib/tools.ts, mobile/lib/chat/menu_card.dart, mobile/lib/chat/tools_tray.dart, mobile/lib/chat/taskiem.dart, mobile/lib/chat/today_tab.dart, mobile/lib/chat/products_page.dart]
-verified: 983da2648
+verified: bdc756d52
 ---
 
 # Menus

@@ -9,7 +9,7 @@ who_can_change: [nobody; Payrolla works them out]
 needs: [Payrolla connected, a locked payroll, a passkey to see pension PINs]
 on: [web, phone, chat]
 sources: [web/src/pages/PayrollSchedules.tsx, web/src/lib/payrollreports.ts, mobile/lib/chat/payroll_schedules.dart, mobile/lib/chat/payroll_page.dart, api/payroll_reports.go, api/payroll_reports_chat.go, api/payroll_chat_words.go, connectors/payrolla/reports.go, engine/access/access.go]
-verified: f03e7c9a9
+verified: bdc756d52
 ---
 
 # Tax and pension

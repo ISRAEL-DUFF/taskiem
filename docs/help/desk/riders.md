@@ -9,7 +9,7 @@ who_can_change: [owner, admin]
 needs: [storefront]
 on: [web, phone, chat]
 sources: [web/src/pages/StorefrontRiders.tsx, web/src/lib/riders.ts, web/src/pages/Storefront.tsx, web/src/pages/OrderQueue.tsx, web/src/App.tsx, mobile/lib/chat/riders_page.dart, mobile/lib/chat/order_pickers.dart, mobile/lib/chat/storefront_orders_page.dart, mobile/lib/chat/page_order_card.dart, mobile/lib/chat/taskiem.dart, mobile/lib/chat/alerts.dart, api/riders.go, api/whatsapp_riders.go, api/chat_actions.go, api/chat_briefing.go, api/server.go, engine/riders/riders.go, engine/dispatch/dispatch.go, engine/lang/messages/en.json, engine/access/access.go]
-verified: 5be429cbd
+verified: bdc756d52
 ---
 
 # Riders

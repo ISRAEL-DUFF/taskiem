@@ -9,7 +9,7 @@ who_can_change: [owner, admin, shift_manager, cashier, builder, operator, approv
 needs: []
 on: [web, phone, chat]
 sources: [mobile/lib/app/lock.dart, mobile/lib/screens/settings_more.dart, mobile/lib/screens/signed_in.dart, mobile/lib/voice/voice_sign_out.dart, api/devices.go, api/chat_signin.go, api/password.go, api/personal.go, web/src/App.tsx, web/src/auth.tsx]
-verified: 5f690ee3e
+verified: bdc756d52
 ---
 
 # App lock and phones

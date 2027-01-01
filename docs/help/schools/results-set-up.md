@@ -9,7 +9,7 @@ who_can_change: [owner, admin, operator, exam_officer, head_teacher]
 needs: [Schools turned on]
 on: [web, phone]
 sources: [engine/schools/results.go, engine/schools/compute.go, engine/schools/sheets.go, engine/schools/records.go, engine/schools/approval.go, engine/schools/resultsfamily.go, engine/access/access.go, api/schools_results.go, web/src/pages/SchoolResultsSetup.tsx, web/src/pages/SchoolResults.tsx, web/src/lib/schoolresults.ts, mobile/lib/school/results_setup.dart, mobile/lib/school/results_words.dart, mobile/lib/school/results_pages.dart]
-verified: 9e61d4cf4
+verified: bdc756d52
 ---
 
 # Results set-up

@@ -394,6 +394,7 @@ test("a class's results are checked, approved, published and corrected by a seco
   const v2 = await axe(head);
   expect(v2, describe("head's comments (light)", v2)).toEqual([]);
   await head.getByRole("button", { name: "Save 1 change" }).click();
+  await expect(head.getByText("Head's comments saved")).toBeVisible();
   await expect(head.getByTestId("head-done")).toHaveText("1 typed · 1 from templates");
   await head.goto(classURL);
   await head.getByRole("button", { name: "Approve JSS 1 R" }).click();

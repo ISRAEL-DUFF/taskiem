@@ -9,7 +9,7 @@ who_can_change: [everyone]
 needs: []
 on: [web, phone, chat]
 sources: [web/src/pages/Switch.tsx, web/src/pages/You.tsx, web/src/pages/ChatLinkPage.tsx, web/src/voice.tsx, web/src/App.tsx, mobile/lib/screens/switcher.dart, mobile/lib/screens/signed_in.dart, mobile/lib/screens/you.dart, mobile/lib/chat/chats.dart, mobile/lib/voice/voice_sign_out.dart, api/switch.go, api/personal.go, api/passkey_rule.go, api/whatsapp_chat.go, api/chat_actions.go, engine/lang/messages/en.json]
-verified: 5f690ee3e
+verified: bdc756d52
 ---
 
 # Switching between businesses

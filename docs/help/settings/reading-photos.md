@@ -9,7 +9,7 @@ who_can_change: [owner]
 needs: []
 on: [web, phone]
 sources: [web/src/pages/AIPhotoReading.tsx, web/src/pages/PhotoRead.tsx, web/src/lib/photoAI.ts, web/src/lib/photoText.ts, web/src/pages/PaySheet.tsx, web/src/pages/PayBatch.tsx, web/src/pages/PayChip.tsx, web/src/pages/SaveAs.tsx, web/src/App.tsx, mobile/lib/chat/photo_text.dart, mobile/lib/chat/pay_sheet.dart, mobile/lib/chat/pay_many.dart, mobile/lib/chat/pay_chip.dart, mobile/lib/chat/save_as.dart, mobile/lib/screens/settings_more.dart, mobile/lib/screens/signed_in.dart, api/photo_ai.go, api/server.go]
-verified: 5f690ee3e
+verified: bdc756d52
 ---
 
 # Reading photos

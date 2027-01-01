@@ -9,7 +9,7 @@ who_can_change: [owner, admin, operator, bursar]
 needs: [schools, money and invoices]
 on: [web, phone, chat]
 sources: [web/src/pages/SchoolPayments.tsx, web/src/lib/schoolPayments.ts, web/src/pages/SchoolReceipts.tsx, web/src/pages/Approvals.tsx, web/src/pages/Invoices.tsx, mobile/lib/school/school_money.dart, mobile/lib/school/students_page.dart, mobile/lib/school/school_words.dart, mobile/lib/school/school_tab.dart, api/schools_cash.go, api/chat_school_words.go, api/chat_actions.go, api/whatsapp_school_approvals.go, engine/schools/cash.go, engine/moneylog/undo.go, engine/lang/messages/en.json, engine/access/access.go]
-verified: 9e61d4cf4
+verified: bdc756d52
 ---
 
 # Record a payment at the desk

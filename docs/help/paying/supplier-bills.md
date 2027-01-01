@@ -9,7 +9,7 @@ who_can_change: [owner, admin, shift_manager, operator]
 needs: [money]
 on: [web, phone, chat]
 sources: [engine/alerts/payments.go, api/bills.go, api/bill_pay_now.go, api/bill_pay_on.go, api/bill_transfer.go, api/bill_wallet.go, api/link_credit.go, api/invoice_changes.go, api/chat_shop_find.go, api/chat_shop_said.go, api/chat_actions.go, api/payments_pin.go, api/payments_fingerprint.go, engine/links/bills.go, engine/access/access.go, engine/areas/areas.go, engine/lang/messages/en.json, engine/invoicing/accounts.go, templates/library/pay-linked-bill.json, web/src/pages/Bills.tsx, web/src/pages/BillPayNow.tsx, web/src/pages/PayByTransfer.tsx, web/src/pages/ChatBuyer.tsx, web/src/pages/Conversation.tsx, web/src/lib/bills.ts, web/src/lib/billPayNow.ts, web/src/lib/paybytransfer.ts, web/src/App.tsx, mobile/lib/chat/bills_page.dart, mobile/lib/chat/bill_pay_now.dart, mobile/lib/chat/pay_transfer.dart, mobile/lib/chat/money_sheets.dart, mobile/lib/chat/money_page.dart]
-verified: 7c1926a2e
+verified: bdc756d52
 ---
 
 # Bills from linked suppliers

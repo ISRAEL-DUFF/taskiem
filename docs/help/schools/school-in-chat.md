@@ -9,7 +9,7 @@ who_can_change: [owner, admin, operator, bursar]
 needs: [schools, money and invoices]
 on: [web, phone, chat]
 sources: [api/chat_school_words.go, api/chat_school_said.go, api/chat_school_loose.go, api/chat_actions.go, api/chat_tool_requests.go, engine/lang/messages/en.json, engine/schools/cash.go, engine/schools/clearance.go, mobile/lib/chat/taskiem.dart, engine/access/access.go]
-verified: 9e61d4cf4
+verified: bdc756d52
 ---
 
 # School in chat

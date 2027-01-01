@@ -9,7 +9,7 @@ who_can_change: [owner]
 needs: [a Taskiem wallet that is open, or another payments account you connected, a role of your own that may pay people]
 on: [web, phone]
 sources: [engine/alerts/payments.go, api/payments.go, api/payments_pin.go, api/staff_pay.go, api/staff_profile.go, api/roles.go, api/auth.go, api/keys.go, api/server.go, engine/access/access.go, engine/billing/plans.go, engine/lang/messages/en.json, web/src/stepup.tsx, web/src/pages/Payments.tsx, web/src/pages/PaySheet.tsx, web/src/pages/Members.tsx, web/src/pages/Staff.tsx, web/src/pages/StaffPerson.tsx, web/src/pages/Approvals.tsx, web/src/pages/ChatApprovalCard.tsx, web/src/lib/payments.ts, web/src/lib/team.ts, mobile/lib/chat/payments_page.dart, mobile/lib/chat/pay_sheet.dart, mobile/lib/chat/team_pages.dart, mobile/lib/chat/approve.dart, mobile/lib/chat/approval_card.dart]
-verified: 7c1926a2e
+verified: bdc756d52
 ---
 
 # What staff may pay

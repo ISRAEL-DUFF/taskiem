@@ -9,7 +9,7 @@ who_can_change: [everyone]
 needs: []
 on: [web, phone]
 sources: [web/src/pages/YouAccount.tsx, web/src/lib/youaccount.ts, mobile/lib/screens/data_copy.dart, mobile/lib/screens/you.dart, api/data_copy.go, api/person_account.go, api/auth.go]
-verified: 081b02417
+verified: bdc756d52
 ---
 
 # A copy of your data

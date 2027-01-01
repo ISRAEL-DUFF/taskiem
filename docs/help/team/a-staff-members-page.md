@@ -9,7 +9,7 @@ who_can_change: [owner, admin]
 needs: []
 on: [web, phone, chat]
 sources: [web/src/pages/StaffPerson.tsx, web/src/lib/team.ts, web/src/pages/Payroll.tsx, mobile/lib/chat/team_pages.dart, mobile/lib/app/links.dart, mobile/lib/chat/storefront_orders_page.dart, api/staff_profile.go, api/staff_figures.go, api/staff_pay.go, api/staff_clock.go, api/staff.go, api/server.go, api/auth.go, engine/access/access.go, engine/db/migrations/00418_staff_profiles.sql]
-verified: 96f1c2666
+verified: bdc756d52
 ---
 
 # A staff member's page

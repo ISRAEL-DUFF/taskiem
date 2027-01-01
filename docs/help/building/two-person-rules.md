@@ -9,7 +9,7 @@ who_can_change: [owner]
 needs: [at least two owners or admins, for the second-person rules]
 on: [web]
 sources: [web/src/pages/Settings.tsx, web/src/pages/Approvals.tsx, web/src/pages/Editor.tsx, web/src/pages/Policies.tsx, api/governance.go, api/workflows.go, api/environments.go, api/chat_publish.go, api/server.go, engine/access/access.go, engine/runtime/aistep.go, engine/runtime/limits.go, engine/wd/model.go, engine/lang/messages/en.json, docs/governance.md]
-verified: 593a35549
+verified: bdc756d52
 ---
 
 # Two-person rules

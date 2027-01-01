@@ -9,7 +9,7 @@ who_can_change: [owner gives the Gate role]
 needs: [schools]
 on: [web, phone]
 sources: [web/src/pages/SchoolClearance.tsx, web/src/lib/schoolClearance.ts, mobile/lib/school/school_clearance.dart, mobile/lib/school/school_tab.dart, api/schools_clearance.go, engine/schools/clearance.go, engine/access/access.go]
-verified: 9e61d4cf4
+verified: bdc756d52
 ---
 
 # The gate

@@ -9,7 +9,7 @@ who_can_change: [everyone]
 needs: []
 on: [web, phone]
 sources: [web/src/pages/PeopleChat.tsx, web/src/pages/People.tsx, web/src/pages/Groups.tsx, web/src/pages/GroupChat.tsx, web/src/lib/personchat.ts, web/src/lib/groups.ts, mobile/lib/chat/people_chat.dart, mobile/lib/chat/people_settings.dart, mobile/lib/chat/people.dart, mobile/lib/chat/group_info.dart, mobile/lib/chat/groups.dart, api/people_chats.go, api/people_groups.go, api/people_safety.go, api/people_group_safety.go]
-verified: 7906bc8cd
+verified: bdc756d52
 ---
 
 # Block and report

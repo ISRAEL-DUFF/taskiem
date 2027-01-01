@@ -9,7 +9,7 @@ who_can_change: [owner, admin]
 needs: []
 on: [web, phone, chat]
 sources: [web/src/pages/ChatTools.tsx, web/src/pages/ChatToolForms.tsx, web/src/pages/ChatComposer.tsx, web/src/pages/TaskiemChat.tsx, web/src/pages/Conversation.tsx, web/src/pages/TableViewer.tsx, web/src/pages/Settings.tsx, web/src/lib/tools.ts, web/src/lib/useChatTools.ts, mobile/lib/chat/tools.dart, mobile/lib/chat/tools_tray.dart, mobile/lib/chat/tools_panel.dart, mobile/lib/chat/tool_in_box.dart, mobile/lib/chat/tool_sheet.dart, mobile/lib/chat/table_tool.dart, mobile/lib/chat/taskiem.dart, mobile/lib/chat/conversation.dart, mobile/lib/chat/composer.dart, mobile/lib/screens/settings_more.dart, api/chat_tools.go, api/chat_tool_requests.go, engine/access/access.go]
-verified: 32c4c5d3b
+verified: bdc756d52
 ---
 
 # Tools

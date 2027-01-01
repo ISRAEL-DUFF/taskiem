@@ -9,7 +9,7 @@ who_can_change: [owner, admin]
 needs: []
 on: [web]
 sources: [web/src/pages/WhatsAppNumber.tsx, web/src/lib/whatsappTemplates.ts, web/src/pages/Settings.tsx, api/whatsapp_numbers.go, api/whatsapp_templates.go, api/whatsapp_chat.go, api/whatsapp_public.go, api/customer_chat.go, engine/whatsapp/own.go, engine/whatsapp/registry.go, engine/whatsapp/templates.go, engine/whatsapp/outbox.go, engine/access/access.go, docs/whatsapp.md]
-verified: 5f690ee3e
+verified: bdc756d52
 ---
 
 # Your business's own WhatsApp number

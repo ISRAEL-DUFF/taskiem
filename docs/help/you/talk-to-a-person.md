@@ -9,7 +9,7 @@ who_can_change: [everyone]
 needs: []
 on: [web, phone, chat]
 sources: [web/src/pages/Help.tsx, web/src/pages/You.tsx, web/src/App.tsx, mobile/lib/chat/help.dart, mobile/lib/screens/you.dart, mobile/lib/screens/signed_in.dart, api/support.go, api/chat_support.go, api/ops_cases.go, api/ops_reach.go, api/ops_bills.go, engine/support/support.go, engine/db/migrations/02030_support_cases.sql, engine/lang/messages/en.json]
-verified: 081b02417
+verified: bdc756d52
 ---
 
 # Talk to a person at Taskiem

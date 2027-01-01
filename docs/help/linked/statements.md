@@ -9,7 +9,7 @@ who_can_change: []
 needs: [links]
 on: [web, phone, chat]
 sources: [web/src/pages/Statement.tsx, web/src/lib/statements.ts, web/src/pages/Conversation.tsx, web/src/pages/StorefrontSuppliers.tsx, web/src/pages/TradeOrders.tsx, web/src/pages/PayLater.tsx, mobile/lib/chat/statement_page.dart, mobile/lib/chat/conversation.dart, mobile/lib/chat/trade_orders_page.dart, mobile/lib/chat/pay_later_page.dart, mobile/lib/chat/purchases_page.dart, api/link_credit.go, api/link_orders.go, engine/links/credit.go, engine/stock/pay_how.go, engine/invoicing/invoicing.go, engine/access/access.go, engine/lang/messages/en.json, templates/library/chase-overdue-invoices.json]
-verified: 498722b4b
+verified: bdc756d52
 ---
 
 # Statements

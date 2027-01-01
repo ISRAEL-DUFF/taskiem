@@ -9,7 +9,7 @@ who_can_change: [everyone]
 needs: []
 on: [web, phone]
 sources: [web/src/pages/You.tsx, web/src/pages/YouAccount.tsx, web/src/pages/ChangeNumber.tsx, web/src/pages/Account.tsx, web/src/lib/youaccount.ts, web/src/lib/phone.ts, mobile/lib/screens/you.dart, mobile/lib/screens/you_account.dart, mobile/lib/screens/signed_in.dart, api/person_account.go, api/phone_signin.go, api/account_told.go]
-verified: 081b02417
+verified: bdc756d52
 ---
 
 # Your account on You

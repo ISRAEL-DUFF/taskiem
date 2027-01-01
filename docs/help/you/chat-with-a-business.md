@@ -9,7 +9,7 @@ who_can_change: [everyone]
 needs: []
 on: [web, phone]
 sources: [web/src/pages/PersonChats.tsx, web/src/pages/ChatComposer.tsx, web/src/pages/ReportSheet.tsx, web/src/pages/Discover.tsx, web/src/pages/People.tsx, web/src/lib/personchat.ts, web/src/lib/customervoice.ts, web/src/lib/chatfiles.ts, web/src/lib/edits.ts, mobile/lib/chat/my_chat.dart, mobile/lib/chat/composer.dart, mobile/lib/chat/sales.dart, mobile/lib/chat/discover.dart, mobile/lib/screens/chat_link.dart, api/customer_door.go, api/customer_chat.go, api/customer_app.go, api/message_edits.go, api/voice_customers.go, engine/links/edits.go]
-verified: 081b02417
+verified: bdc756d52
 ---
 
 # Chat with a business

@@ -9,7 +9,7 @@ who_can_change: [owner, admin, builder]
 needs: []
 on: [web]
 sources: [web/src/canvas/EmailTrigger.tsx, web/src/lib/email.ts, web/src/pages/Editor.tsx, web/src/builder/sources.ts, api/email.go, api/server.go, engine/inmail/service.go, engine/inmail/body.go, engine/inmail/parse.go, engine/ingest/triggers.go, engine/access/access.go, templates/templates.go]
-verified: 593a35549
+verified: bdc756d52
 ---
 
 # Start from an email

@@ -9,7 +9,7 @@ who_can_change: [everyone]
 needs: [a phone number on your account; for fingerprint, the Taskiem phone app on a phone with a fingerprint or face lock]
 on: [web, phone]
 sources: [web/src/pages/Account.tsx, web/src/pages/PayFingerprint.tsx, web/src/pages/You.tsx, web/src/pages/Wallet.tsx, web/src/pages/PaySheet.tsx, mobile/lib/screens/you_pin.dart, mobile/lib/screens/you_fingerprint.dart, mobile/lib/screens/you.dart, mobile/lib/screens/signed_in.dart, mobile/lib/app/pay_key.dart, mobile/lib/chat/pay_confirm.dart, mobile/lib/chat/pin_pad.dart, api/pin_me.go, api/whatsapp_pin.go, api/fingerprint_me.go, api/payments_pin.go, api/payments_fingerprint.go, api/account_told.go]
-verified: 081b02417
+verified: bdc756d52
 ---
 
 # Pay with your PIN or your fingerprint

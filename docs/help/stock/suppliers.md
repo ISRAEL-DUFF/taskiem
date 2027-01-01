@@ -9,7 +9,7 @@ who_can_change: [owner, admin]
 needs: [stock]
 on: [web, phone, chat]
 sources: [web/src/pages/StorefrontSuppliers.tsx, web/src/pages/TreatLine.tsx, web/src/pages/Storefront.tsx, web/src/lib/purchases.ts, web/src/lib/treat.ts, web/src/lib/tools.ts, mobile/lib/chat/purchases_page.dart, mobile/lib/chat/supplier_items.dart, mobile/lib/chat/stock_page.dart, mobile/lib/chat/orders_tab.dart, mobile/lib/chat/tools.dart, mobile/lib/chat/tool_sheet.dart, mobile/lib/api/transport.dart, api/server.go, api/stock_purchases.go, api/whatsapp_purchases.go, api/chat_actions.go, api/areas.go, engine/stock/purchases.go, engine/stock/purchases_lines.go, engine/stock/purchaselines.go, engine/publicweb/reach.go, engine/access/access.go, engine/lang/messages/en.json]
-verified: 983da2648
+verified: bdc756d52
 ---
 
 # Suppliers

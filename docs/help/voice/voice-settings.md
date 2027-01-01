@@ -9,7 +9,7 @@ who_can_change: [owner, admin]
 needs: []
 on: [web, phone, chat]
 sources: [web/src/pages/Voice.tsx, web/src/pages/Settings.tsx, web/src/voice.tsx, mobile/lib/voice/voice_settings.dart, mobile/lib/voice/voice_mic.dart, mobile/lib/screens/you.dart, mobile/lib/chat/taskiem.dart, api/voice_commands.go, api/voice_allowance.go, api/voice_v2.go, api/voice_used.go, api/chat_office_find.go, engine/access/access.go, engine/stock/evening.go, engine/runtime/limits.go, engine/lang/messages/en.json]
-verified: 7906bc8cd
+verified: bdc756d52
 ---
 
 # Voice settings

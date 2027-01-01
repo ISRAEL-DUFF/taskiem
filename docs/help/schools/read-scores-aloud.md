@@ -9,7 +9,7 @@ who_can_change: [owner, admin, operator, exam_officer, head_teacher, a teacher n
 needs: [Schools turned on, voice turned on for the business, a microphone]
 on: [web, phone]
 sources: [engine/schools/readings.go, engine/schools/readings_words.go, engine/schools/sheets.go, engine/schools/compute.go, api/schools_readings.go, api/voice_allowance.go, web/src/pages/SchoolReading.tsx, web/src/pages/SchoolResults.tsx, web/src/lib/readings.ts, mobile/lib/school/score_reading.dart, mobile/lib/school/results_pages.dart]
-verified: 9e61d4cf4
+verified: bdc756d52
 ---
 
 # Read scores aloud

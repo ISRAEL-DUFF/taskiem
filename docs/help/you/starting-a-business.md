@@ -9,7 +9,7 @@ who_can_change: [everyone]
 needs: []
 on: [web, phone, chat]
 sources: [web/src/pages/StartSomething.tsx, web/src/pages/You.tsx, web/src/pages/Switch.tsx, web/src/pages/SignInWay.tsx, web/src/App.tsx, mobile/lib/screens/start_something.dart, mobile/lib/screens/sign_up.dart, mobile/lib/screens/switcher.dart, mobile/lib/screens/you.dart, mobile/lib/chat/you_taskiem.dart, api/start.go, api/chat_signup.go, engine/areas/areas.go, engine/lang/messages/en.json]
-verified: 081b02417
+verified: bdc756d52
 ---
 
 # Start something of your own

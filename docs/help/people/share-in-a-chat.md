@@ -9,7 +9,7 @@ who_can_change: [everyone]
 needs: []
 on: [web, phone]
 sources: [web/src/pages/PeopleChat.tsx, web/src/pages/People.tsx, web/src/pages/YouOrders.tsx, web/src/pages/Discover.tsx, web/src/pages/PersonChats.tsx, web/src/lib/peoplelive.ts, mobile/lib/chat/people_chat.dart, mobile/lib/chat/people_cards.dart, mobile/lib/chat/people_place.dart, mobile/lib/chat/groups.dart, mobile/lib/chat/shop.dart, mobile/lib/chat/discover.dart, mobile/lib/chat/your_orders.dart, mobile/lib/chat/my_chat.dart, api/people_cards.go, api/people_messages.go]
-verified: 7906bc8cd
+verified: bdc756d52
 ---
 
 # Share a business, an order or a place in a chat

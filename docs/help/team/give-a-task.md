@@ -9,7 +9,7 @@ who_can_change: [owner, admin, shift_manager, operator]
 needs: []
 on: [web, phone, chat]
 sources: [api/staff_tasks.go, api/when_said.go, api/chat_office_do.go, api/chat_office_find.go, api/chat_actions.go, api/chat_named.go, api/desk.go, api/staff_clock.go, api/server.go, api/auth.go, engine/access/access.go, web/src/pages/Tasks.tsx, web/src/pages/ChatRefCard.tsx, web/src/pages/ChatAlerts.tsx, web/src/lib/tasks.ts, web/src/App.tsx, mobile/lib/chat/give_task.dart, mobile/lib/chat/team_pages.dart, mobile/lib/chat/today_tab.dart, mobile/lib/chat/taskiem.dart, mobile/lib/chat/ref_card.dart, mobile/lib/chat/alerts.dart]
-verified: 96f1c2666
+verified: bdc756d52
 ---
 
 # Give a task

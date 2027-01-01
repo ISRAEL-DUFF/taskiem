@@ -9,7 +9,7 @@ who_can_change: [owner, admin, shift_manager, operator, cashier, builder, approv
 needs: []
 on: [web, phone, chat]
 sources: [web/src/pages/Account.tsx, web/src/pages/ChatDoors.tsx, web/src/pages/Desk.tsx, web/src/App.tsx, web/src/lib/areas.ts, mobile/lib/screens/settings_more.dart, mobile/lib/screens/signed_in.dart, api/whatsapp.go, api/whatsapp_chat.go, api/chat_doors.go, api/chat_dormant.go, api/chat_signup.go, api/chat_invites.go, api/chat_signin.go, api/passkeys.go, engine/db/migrations/00035_whatsapp_identity.sql, engine/db/migrations/00272_chat_review_fixes.sql, engine/lang/messages/en.json]
-verified: 5f690ee3e
+verified: bdc756d52
 ---
 
 # Link your WhatsApp

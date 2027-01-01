@@ -9,7 +9,7 @@ who_can_change: [owner, admin]
 needs: [orders]
 on: [web, phone, chat]
 sources: [api/voice_commands.go, mobile/lib/voice/voice_customers.dart, mobile/lib/screens/you.dart, api/chat_order_steps.go, engine/lang/messages/en.json, engine/storefront/orders.go, engine/storefront/steps.go, engine/storefront/shares.go, engine/storefront/matched.go, engine/storefront/refunds.go, engine/storefront/transfers.go, engine/storefront/refund_payment.go, engine/storefront/removed.go, engine/dispatch/dispatch.go, engine/dispatch/door.go, engine/dispatch/said.go, engine/sender/sender.go, engine/publicweb/status.go, engine/publicweb/changes.go, engine/publicweb/orderrate.go, engine/publicweb/ordertransfer.go, engine/publicweb/templates/kitchen/status.html, engine/publicweb/templates/shared/base.html, engine/publicweb/templates/shared/shop.html, api/order_batch.go, api/pickup_from.go, api/order_drafts.go, api/order_buttons.go, api/order_refund_due.go, api/storefront_bookings.go, api/voice_customers.go, api/ratings.go, api/bills.go, engine/access/access.go, web/src/pages/OrderCard.tsx, web/src/pages/Voice.tsx, mobile/lib/voice/voice_settings.dart, mobile/lib/chat/rating.dart, templates/library/storefront-order.json, templates/library/storefront-one-product.json, templates/library/storefront-quote.json, templates/library/storefront-enquiry.json, templates/library/storefront-callback.json, templates/library/storefront-hire.json, templates/library/storefront-space.json]
-verified: 983da2648
+verified: bdc756d52
 ---
 
 # What customers are told

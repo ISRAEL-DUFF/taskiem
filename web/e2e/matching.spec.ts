@@ -92,7 +92,8 @@ test("money is matched to invoices from To match, and each payment says how", as
   await expect(tabs.getByTestId("to-match-count")).toHaveText(/^3/);
   await tabs.getByRole("link", { name: /To match/ }).click();
   await expect(page.getByRole("heading", { level: 1, name: "To match" })).toBeVisible();
-  const cards = page.getByTestId("waiting-payment");
+  // This test's own: another's money with no match waits below, under Not explained yet.
+  const cards = page.getByTestId("waiting-payment").filter({ hasText: /E2E-MATCH-\d/ });
   await expect(cards).toHaveCount(3);
 
   // Accessible in both themes, with payments waiting.
@@ -140,7 +141,9 @@ test("money is matched to invoices from To match, and each payment says how", as
   await third.getByRole("button", { name: `Match to ${e.number}` }).click();
   await expect(third.getByRole("alert")).toContainText(/confirmed/i);
   await page.reload();
-  await expect(page.getByText(/^Nothing to match/)).toBeVisible();
+  // Nothing of this test's is left: the page says so, or shows only another test's money.
+  await expect(page.getByText(/^Nothing to match/).or(page.getByTestId("not-explained"))).toBeVisible();
+  await expect(cards).toHaveCount(0);
   await expect(page.getByRole("navigation", { name: "Invoices" }).getByTestId("to-match-count")).toHaveCount(0);
 
   // The invoice says how each payment was matched, with the reasons, and the match can be undone.

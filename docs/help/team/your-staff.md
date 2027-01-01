@@ -9,7 +9,7 @@ who_can_change: [owner, admin]
 needs: []
 on: [web, phone, chat]
 sources: [web/src/pages/Staff.tsx, web/src/lib/team.ts, web/src/App.tsx, web/src/lib/navGroups.ts, mobile/lib/chat/team_pages.dart, mobile/lib/chat/today_tab.dart, mobile/lib/app/links.dart, mobile/lib/chat/storefront_orders_page.dart, api/staff.go, api/staff_clock.go, api/staff_tasks.go, api/roles.go, api/riders.go, api/server.go, api/payroll_team_heard.go, engine/alerts/owners.go, api/chat_office_said.go, engine/access/access.go, engine/db/migrations/00266_chat_signup.sql]
-verified: 96f1c2666
+verified: bdc756d52
 ---
 
 # Your staff

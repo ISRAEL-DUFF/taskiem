@@ -9,7 +9,7 @@ who_can_change: [owner, a role you made that may prepare the payroll]
 needs: [Payrolla connected]
 on: [web, phone, chat]
 sources: [web/src/App.tsx, web/src/pages/PayrollTeam.tsx, web/src/pages/Payroll.tsx, web/src/lib/payrollteam.ts, mobile/lib/chat/payroll_team.dart, mobile/lib/chat/payroll_page.dart, mobile/lib/chat/payments_page.dart, api/payroll_team.go, api/payroll_team_heard.go, api/payroll_chat_words.go, api/chat_office_find.go, api/staff_profile.go, engine/access/access.go, engine/lang/messages/en.json]
-verified: f03e7c9a9
+verified: bdc756d52
 ---
 
 # Payroll team

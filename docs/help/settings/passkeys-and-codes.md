@@ -9,7 +9,7 @@ who_can_change: [owner, admin, shift_manager, cashier, builder, operator, approv
 needs: []
 on: [web, phone, chat]
 sources: [web/src/pages/Account.tsx, web/src/pages/PasskeyNudge.tsx, web/src/pages/PayFingerprint.tsx, web/src/pages/Settings.tsx, web/src/pages/Login.tsx, mobile/lib/screens/signed_in.dart, mobile/lib/screens/you_pin.dart, mobile/lib/screens/you_fingerprint.dart, api/passkeys.go, api/passkey_rule.go, api/governance.go, api/pin_me.go, api/whatsapp_pin.go, api/chat_dormant.go, api/chat_signin.go, api/fingerprint_me.go, engine/access/access.go]
-verified: 5f690ee3e
+verified: bdc756d52
 ---
 
 # Passkeys and codes

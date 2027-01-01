@@ -9,7 +9,7 @@ who_can_change: [owner, admin]
 needs: []
 on: [web, phone, chat]
 sources: [api/saved_smart.go, api/saved_smart_chat.go, api/saved_smarto_chat.go, api/saved_suggest.go, api/saved_chat.go, api/saved.go, engine/saved/smart.go, engine/saved/suggest.go, engine/saved/saved.go, engine/access/access.go, engine/lang/messages/en.json, web/src/App.tsx, web/src/pages/Saved.tsx, web/src/pages/SavedSmart.tsx, web/src/pages/SavedSuggest.tsx, web/src/pages/SmartoCard.tsx, web/src/pages/SmartPay.tsx, web/src/pages/You.tsx, web/src/lib/saved.ts, web/src/lib/smarto.ts, mobile/lib/chat/saved_accounts.dart, mobile/lib/chat/saved_smart.dart, mobile/lib/chat/saved_suggest.dart, mobile/lib/chat/smarto_card.dart, mobile/lib/chat/smarto_sheets.dart]
-verified: 7c1926a2e
+verified: bdc756d52
 ---
 
 # Smartos

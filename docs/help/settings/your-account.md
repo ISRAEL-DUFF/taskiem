@@ -9,7 +9,7 @@ who_can_change: [owner, admin, shift_manager, cashier, builder, operator, approv
 needs: []
 on: [web, phone, chat]
 sources: [web/src/pages/Account.tsx, web/src/pages/ChangeNumber.tsx, web/src/pages/WayIn.tsx, web/src/pages/Password.tsx, web/src/pages/You.tsx, web/src/pages/YouAccount.tsx, web/src/lib/phone.ts, web/src/lib/youaccount.ts, web/src/App.tsx, mobile/lib/screens/you.dart, mobile/lib/screens/you_account.dart, mobile/lib/screens/signed_in.dart, mobile/lib/screens/settings_more.dart, mobile/lib/screens/sign_in_way.dart, api/phone_signin.go, api/password.go, api/chat_doors.go, api/chat_signin.go, api/person_account.go, api/personal.go, api/chat_actions.go]
-verified: 5f690ee3e
+verified: bdc756d52
 ---
 
 # Your account
