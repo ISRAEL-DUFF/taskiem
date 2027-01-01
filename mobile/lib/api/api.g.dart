@@ -15602,7 +15602,7 @@ class GetConnectLinkResponse {
 }
 
 class Connector {
-  const Connector({required this.actions, required this.auth, this.capabilities, this.category, this.description, required this.id, this.kind, required this.name, this.oauthLinkable, this.oauthModes, required this.ref, this.triggerOptions, this.triggers, required this.version});
+  const Connector({required this.actions, required this.auth, this.capabilities, this.category, this.description, required this.id, this.kind, required this.name, this.oauthLinkable, this.oauthModes, required this.ref, this.triggerEvents, this.triggerOptions, this.triggerTitles, this.triggers, required this.version});
 
   final Map<String, dynamic> actions;
   /// How the connector authenticates (its manifest's `auth`, with `oauth2` when
@@ -15627,9 +15627,13 @@ class Connector {
   final List<String>? oauthModes;
   /// `id@major`, as steps name it.
   final String ref;
+  /// The events a trigger hears, by trigger, for those that name them.
+  final Map<String, dynamic>? triggerEvents;
   /// For a trigger that needs settings (a trigger's config.options), their JSON
   /// Schema, by trigger.
   final Map<String, dynamic>? triggerOptions;
+  /// The triggers' titles in plain words, by trigger, for those that have one.
+  final Map<String, dynamic>? triggerTitles;
   final Object? triggers;
   final String version;
 
@@ -15645,7 +15649,9 @@ class Connector {
         oauthLinkable: j['oauth_linkable'] == null ? null : j['oauth_linkable'] as bool,
         oauthModes: j['oauth_modes'] == null ? null : (j['oauth_modes'] as List).map((e) => e as String).toList(),
         ref: j['ref'] as String,
+        triggerEvents: j['trigger_events'] == null ? null : j['trigger_events'] as Map<String, dynamic>,
         triggerOptions: j['trigger_options'] == null ? null : j['trigger_options'] as Map<String, dynamic>,
+        triggerTitles: j['trigger_titles'] == null ? null : j['trigger_titles'] as Map<String, dynamic>,
         triggers: j['triggers'],
         version: j['version'] as String,
       );
@@ -15662,7 +15668,9 @@ class Connector {
         'oauth_linkable': ?oauthLinkable,
         'oauth_modes': ?oauthModes?.map((e) => e).toList(),
         'ref': ref,
+        'trigger_events': ?triggerEvents,
         'trigger_options': ?triggerOptions,
+        'trigger_titles': ?triggerTitles,
         'triggers': ?triggers,
         'version': version,
       };

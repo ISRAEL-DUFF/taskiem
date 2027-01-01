@@ -102,6 +102,8 @@ func init() {
 	}
 	alwaysOn["GET /v1/things/suppliers"] = "the names on Things we have, open with the rest of /v1/things whatever is on; what may be done with a supplier stays under /v1/stock/suppliers"
 	alwaysOn["POST /v1/forms/{id}/links"] = "links to a form, not business links"
+	alwaysOn["GET /v1/forms/{id}/links"] = "the one-time links to a form, not business links"
+	alwaysOn["POST /v1/forms/{id}/links/stop"] = "stops one-time links to a form, not business links"
 	alwaysOn["POST /v1/voice/commands/{id}/links"] = "a voice note joined to a customer or product (voice_notes.go), not business links"
 	for _, r := range []string{"POST /v1/link-preview", "GET /v1/link-preview/{id}/image"} {
 		alwaysOn[r] = "previews of web links typed in any chat (people and groups too), not business links"

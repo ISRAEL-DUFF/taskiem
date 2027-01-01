@@ -1,6 +1,6 @@
 // The home's bottom bar (phone feedback: "the app does not have a bottom
 // nav like WhatsApp"): Chats, Updates, Money, Orders; the open tab's icon in
-// its pill, the count on Chats; the tabs not in the app yet say so.
+// its pill, the count on Chats.
 
 import 'dart:io';
 import 'dart:ui' as ui;
@@ -22,9 +22,9 @@ Widget home(int Function() count) {
     count: count,
     tabs: [
       (label: 'Chats', icon: 'chat', build: (_) => chats),
-      (label: 'Updates', icon: 'activity', build: (_) => const ComingTab(title: 'Updates', icon: 'activity', words: 'What happened in your business, as it happens.')),
-      (label: 'Money', icon: 'money', build: (_) => const ComingTab(title: 'Money', icon: 'money', words: 'Your invoices, bills and payments.')),
-      (label: 'Orders', icon: 'orders', build: (_) => const ComingTab(title: 'Orders', icon: 'orders', words: 'Your orders, from placed to delivered.')),
+      (label: 'Updates', icon: 'activity', build: (_) => const Center(child: Text('Updates page'))),
+      (label: 'Money', icon: 'money', build: (_) => const Center(child: Text('Money page'))),
+      (label: 'Orders', icon: 'orders', build: (_) => const Center(child: Text('Orders page'))),
     ],
   );
 }
@@ -32,7 +32,7 @@ Widget home(int Function() count) {
 void main() {
   setUpAll(loadFonts);
 
-  testWidgets('four tabs; Chats first with its count; the others are coming', (t) async {
+  testWidgets('four tabs; Chats first with its count', (t) async {
     t.view.physicalSize = const Size(390, 844);
     t.view.devicePixelRatio = 1;
     t.view.padding = const FakeViewPadding(bottom: 24);
@@ -53,7 +53,7 @@ void main() {
 
     await t.tap(find.bySemanticsLabel('Money'));
     await t.pumpAndSettle();
-    expect(find.text('This is coming to the app soon.'), findsOneWidget);
+    expect(find.text('Money page'), findsOneWidget);
     expect(find.text('Bayo Rice Mills', findRichText: true), findsNothing);
     await t.tap(tab('Chats'));
     await t.pumpAndSettle();

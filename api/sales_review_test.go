@@ -390,8 +390,8 @@ func TestFirstLiveReceiptIssuesPastOnesFirst(t *testing.T) {
 	old := w.invoice(t, phone, 100000)
 	p1, p2 := uuid.New(), uuid.New()
 	w.exec(t, `INSERT INTO customer_invoice_payments (id, tenant_id, invoice_id, amount_kobo, payment_id, how, by, created_at) VALUES
-		($1, $3, $4, 30000, 'old-1', 'manual', 'user:owner', make_timestamptz($5, 1, 2, 10, 0, 0, 'Africa/Lagos')),
-		($2, $3, $4, 20000, 'old-2', 'manual', 'user:owner', make_timestamptz($5, 1, 3, 10, 0, 0, 'Africa/Lagos'))`, p1, p2, w.biz, old, year)
+		($1, $3, $4, 30000, 'old-1', 'manual', 'user:owner', now() - interval '2 seconds'),
+		($2, $3, $4, 20000, 'old-2', 'manual', 'user:owner', now() - interval '1 second')`, p1, p2, w.biz, old)
 	w.exec(t, `INSERT INTO receipt_backfill_due (tenant_id, before) VALUES ($1, now())`, w.biz)
 	live := w.invoice(t, phone, 50000)
 	if err := db.InTenantTx(ctx, w.env.DB.App, []uuid.UUID{w.biz}, func(tx pgx.Tx) error {

@@ -112,8 +112,8 @@ String askedOf(List<(String, String)> rest) =>
       if (!used.contains(e.key) && (e.value is String || e.value is num || e.value is bool))
         if (!pays || !const {'needs_ok', 'why', 'for', 'account_name'}.contains(e.key))
           (fieldLabel(e.key), fieldValue(e.key, e.value!))
-        else if (_payFact(e.key, '${e.value}') case final f?)
-          f,
+        else
+          ?_payFact(e.key, '${e.value}'),
   ];
   return (amount: amount, to: toKey == null ? null : s[toKey] as String, account: account, rest: rest);
 }
