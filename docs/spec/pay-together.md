@@ -1,6 +1,6 @@
 # Pay together: one bill, shared by a group
 
-Date: 1 January 2027 · Status: **plan, for the founder to settle** (§3); nothing here is built · Drawings: [`pay-together/`](pay-together/)
+Date: 1 January 2027 · Status: **plan; the founder settled Q1, Q2, Q3 and Q5 on 2 January 2027, iswallet's answers awaited** (§3); nothing here is built · Drawings: [`pay-together/`](pay-together/)
 
 Builds on: [people chatting](people-chatting.md) and [groups and ordering together](people-chatting-5b.md), [money on You](personal-money.md), [bills](bills-airtime.md), [receiving money with Taskiem](iswallet-account-numbers.md) (decision [0052](../decisions/0052-taskiem-as-a-collection-rail.md)), [the app's look](mobile-app-look.md).
 
@@ -30,16 +30,16 @@ Numbered S1 to S12 below, left to right, top to bottom.
 
 ### 3.1 The founder's
 
-Each has a proposed answer, which is what is drawn. Building goes by the proposal unless it is changed.
+**Q1, Q2, Q3 and Q5 are settled, as drawn** (the founder, 2 January 2027). Q4 and Q6 are still proposals: building goes by them unless they are changed.
 
-| # | Question | Proposed |
+| # | Question | Answer |
 | --- | --- | --- |
 | Q1 | Does everyone in the group see **the names** of those who have not paid? | **Yes.** Seeing it ends the argument. Reminders stay private, and no message in the group ever names who is late |
 | Q2 | Does a share belong to a **flat** or a **person**? | **A flat** (called a *unit* in the code). Two people in Flat 3 owe one share, and either can pay it. A group that is not a building uses one unit per person and never sees the word |
 | Q3 | Who says the **second yes** when money goes to a person? | **Any other member whose unit has paid.** The group can name its people later (§14) |
-| Q4 | Who may **ask** the group? | **Any member**, unless an admin sets "Only admins may ask" |
+| Q4 | Who may **ask** the group? | *Proposed:* **any member**, unless an admin sets "Only admins may ask" |
 | Q5 | What if it is **not complete** by the day? | The one who asked chooses (S10). **If they choose nothing within 7 days, the money goes back by itself** |
-| Q6 | Does Taskiem charge for it? | **No**, at first. The electricity provider's own fee comes out of the total, and is shown |
+| Q6 | Does Taskiem charge for it? | *Proposed:* **no**, at first. The electricity provider's own fee comes out of the total, and is shown |
 
 ### 3.2 iswallet's
 
@@ -284,7 +284,7 @@ Each is merged by itself behind a switch (`together`, off), and is useful or saf
 
 | Phase | Builds | Done when |
 | --- | --- | --- |
-| **0. Answers** | Q1 to Q6, W1 to W6, a lawyer's word on W2, and the decision written (the next free number in `docs/decisions/`) | The decision is accepted; electricity has bought a real token on a real meter |
+| **0. Answers** | Q4 and Q6, W1 to W6, a lawyer's word on W2, and the decision written (the next free number in `docs/decisions/`) | The decision is accepted; electricity has bought a real token on a real meter |
 | **1. The group's money** | Kind `group`, the wallet, the ledger, in and back and nothing else | In the sandbox: open, pay in from three wallets, give back. Killed at every step, no kobo is lost or doubled |
 | **2. Light** | Units, S1 to S8, S10, reminders, phone and web | Seven test people in one group buy one real token, and a second bill left short goes back whole |
 | **3. People** | Bank and wallet payees, the quote's photo, two yeses (S9) | A repair is paid, and the asker alone cannot pay themselves |
