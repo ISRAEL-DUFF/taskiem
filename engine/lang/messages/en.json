@@ -17159,20 +17159,20 @@
       "reviewed": true,
       "context": "the person's own Taskiem chat, web and phone: a PIN was written in it"
     },
-    "you.pays.app_held": {
-      "text": "{app} isn't receiving payments right now. You have not been charged.",
+    "tg.app.slow_pay": {
+      "text": "{name} is slow to confirm payments right now. You can still pay. It may take longer, and we'll tell you when {name} confirms it.",
       "reviewed": true,
-      "context": "On You, paying what a company's app asked for: its system has not confirmed earlier payments; app is the app's name"
+      "context": "Telegram and WhatsApp, a business app's card that asks for a payment or a yes: its system confirms nobody's payments now, and they may pay all the same; name is the app's name"
     },
-    "tg.app.held": {
-      "text": "{name} isn't receiving payments right now. You have not been charged.",
+    "tg.app.slow": {
+      "text": "Slow to confirm payments right now. You can still pay.",
       "reviewed": true,
-      "context": "Telegram and WhatsApp, a business app's card: a payment it asked for cannot be made now"
+      "context": "Telegram and WhatsApp, under a business app's home card: its system confirms nobody's payments now"
     },
-    "tg.app.not_receiving": {
-      "text": "Not receiving payments right now.",
+    "tg.app.waits": {
+      "text": "{name} can't confirm payments right now. This waits until it can.",
       "reviewed": true,
-      "context": "Telegram and WhatsApp, under a business app's home card: nobody can pay in it now; the rest of it works"
+      "context": "Telegram and WhatsApp, a repeated payment that waits: the company's system confirms nobody's payments now; name is the app's name"
     },
     "tg.app.agree": {
       "text": "Agree",

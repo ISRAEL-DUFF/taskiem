@@ -73,7 +73,8 @@ func (s *Server) doRepeat(ctx context.Context, tenant, id uuid.UUID) error {
 		return s.endAgreement(ctx, &g, bizapps.EndedRemoved, false)
 	case a.Status == "closed":
 		return s.endAgreement(ctx, &g, bizapps.EndedClosed, true)
-	case a.Held || a.Status != "live":
+	case a.Status != "live", a.Held && !d.atOnce():
+		// One they agreed to just now goes: they were told, and chose.
 		return s.repeatWaits(ctx, &g, &d)
 	case d.State == "planned":
 		return s.noticeRepeat(ctx, &g, &d)
@@ -89,8 +90,8 @@ func (s *Server) setRepeat(ctx context.Context, d *repeatRow, cols string, args 
 	})
 }
 
-// repeatWaits has a payment wait while its company is not receiving
-// payments: the person is told of it again before it goes; or misses it,
+// repeatWaits has a payment wait while its company's system confirms
+// nothing, or its app is not open: the person is told of it again before it goes; or misses it,
 // once the next one's day has come.
 func (s *Server) repeatWaits(ctx context.Context, g *agreementRow, d *repeatRow) error {
 	now := s.appNow()

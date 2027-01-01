@@ -631,8 +631,9 @@ func chatAgree(t *testing.T, c *client, card map[string]any) map[string]any {
 	return payCard(t, c, card)["agree"].(map[string]any)
 }
 
-// A company that is not receiving payments collects nothing: a payment
-// waits, and goes once it answers, after the person is told again.
+// While a company's system confirms nothing, a payment that goes by itself
+// waits, and goes once it does, after the person is told again. Who agrees
+// to one just then is told, and its first payment goes.
 func TestBusinessAppRepeatHeld(t *testing.T) {
 	w := newRepeatWorld(t)
 	w.twoWay(t, "+2348031118018")
@@ -649,6 +650,20 @@ func TestBusinessAppRepeatHeld(t *testing.T) {
 	if g := agreement(t, tolu, id); g["waiting"] != true || w.sv.Balance(wallet) != had {
 		t.Fatalf("held: %v", g)
 	}
+	ada, _, hers := w.saver(t, "+2348031118059")
+	w.agree = &bizapps.AgreeAsk{Ref: "m-6b", RepeatTerms: monthly(100_000)}
+	asked := askWith(t, ada, "save", map[string]any{"amount": 10}, "agree")
+	if g := asked["agree"].(map[string]any); g["state"] != "asked" || g["slow"] != true {
+		t.Fatalf("asked while it is slow: %v", g)
+	}
+	full := w.sv.Balance(hers)
+	agreed(t, ada, agreeID(asked))
+	w.due(t)
+	if d := full - w.sv.Balance(hers); d != 100_000 {
+		t.Fatalf("the first payment, agreed to just now: %d", d)
+	}
+	w.exec(t, `UPDATE business_apps SET pay_held_at = now() WHERE tenant_id = $1`, w.tenant)
+	w.agree = &bizapps.AgreeAsk{Ref: "m-6", RepeatTerms: monthly(100_000)}
 	if card := askWith(t, tolu, "save", map[string]any{"amount": 10}, "trouble"); card["trouble"] != "nonsense" {
 		t.Fatalf("the same number again: %v", card)
 	}

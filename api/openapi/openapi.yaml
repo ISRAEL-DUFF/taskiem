@@ -63602,7 +63602,7 @@ paths:
       tags:
       - Account
       summary: 'Agree to a repeated payment'
-      description: 'The person''s yes, with their PIN, their fingerprint (…/fingerprint first) or a passkey asked for `money.pay` on `agreement:{id}`; with neither, 403 `step_up` says how. It starts today and its first payment goes now. The most one payment may be is held to the PIN''s limits. 409 when it is over, the app is not receiving payments, one payment is more than the person lets the app be paid in a day (`app_day_limit`), or the wallet has too little for the first (`short`). In a business: its own Taskiem chat and its own customer account with the company. An owner only.'
+      description: 'The person''s yes, with their PIN, their fingerprint (…/fingerprint first) or a passkey asked for `money.pay` on `agreement:{id}`; with neither, 403 `step_up` says how. It starts today and its first payment goes now. The most one payment may be is held to the PIN''s limits. 409 when it is over, one payment is more than the person lets the app be paid in a day (`app_day_limit`), or the wallet has too little for the first (`short`). In a business: its own Taskiem chat and its own customer account with the company. An owner only.'
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -64906,7 +64906,7 @@ paths:
       tags:
       - Account
       summary: 'Agree to a repeated payment'
-      description: 'The person''s yes, with their PIN, their fingerprint (…/fingerprint first) or a passkey asked for `money.pay` on `agreement:{id}`; with neither, 403 `step_up` says how. It starts today and its first payment goes now. The most one payment may be is held to the PIN''s limits. 409 when it is over, the app is not receiving payments, one payment is more than the person lets the app be paid in a day (`app_day_limit`), or the wallet has too little for the first (`short`).'
+      description: 'The person''s yes, with their PIN, their fingerprint (…/fingerprint first) or a passkey asked for `money.pay` on `agreement:{id}`; with neither, 403 `step_up` says how. It starts today and its first payment goes now. The most one payment may be is held to the PIN''s limits. 409 when it is over, one payment is more than the person lets the app be paid in a day (`app_day_limit`), or the wallet has too little for the first (`short`).'
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -68158,9 +68158,9 @@ components:
         on_whatsapp:
           type: boolean
           description: 'people may use it in Taskiem''s chat on WhatsApp'
-        not_receiving:
+        not_confirming:
           type: object
-          description: 'Nobody can pay in the app until its system answers for what was paid.'
+          description: 'Its system confirms no payment now. People can still pay, and are told that it is slow; the first payment it confirms ends this.'
           required: [since, unanswered]
           additionalProperties: false
           properties:
@@ -68173,7 +68173,7 @@ components:
             stops_at:
               type: string
               format: date-time
-              description: 'when the app stops if it answers for none of them; not there once it stopped'
+              description: 'when the app stops if it confirms none; not there once it stopped'
         git:
           type: object
           description: 'where the app is written, when a Git repository leads it: PUT /v1/app is then refused'
@@ -68449,7 +68449,10 @@ components:
           description: 'When it can no longer be agreed to'
         waiting:
           type: boolean
-          description: 'The company is not receiving payments now, so these wait'
+          description: 'Its system confirms no payment now, or its app is not open, so these wait'
+        slow:
+          type: boolean
+          description: 'Asked, and its system confirms no payment now: they may agree, and its first payment may take longer'
         agreed_at:
           type: string
           format: date-time
@@ -68808,9 +68811,9 @@ components:
         closes_on:
           type: string
           description: 'The last day it answers (2027-01-31), once its business said so.'
-        not_receiving:
+        slow:
           type: boolean
-          description: 'Nobody can pay in it now: its system has not confirmed what was paid. The rest of it works.'
+          description: 'Its system confirms no payment for anyone now. They can still pay, and it may take longer.'
         note:
           type: string
         commands:

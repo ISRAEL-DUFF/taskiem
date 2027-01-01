@@ -42,6 +42,7 @@ import { useStepUp } from "../stepup";
 import { toast } from "../toast";
 import { ErrorBox, errorText, Field, fmtTime, Items, Modal, PageHeader, Row, Skeleton, useAction, useLoad } from "../ui";
 import { AppButtons, AppFacts, AppHead, AppMark } from "./BizAppCard";
+import { AppSlow } from "./BizAppPay";
 import { AppBegin } from "./AppStart";
 import { DiscoverListingTab } from "./AppDiscover";
 import { PlansTab } from "./AppPlans";
@@ -184,7 +185,7 @@ function Maker({ a, doc: d, onNow, drafts }: { a: BizApp; doc: AppDoc; onNow: (a
   const tabProblems = a.problems.filter((p) => problemTab(p.path) === tab);
   const wide = tab !== "share" && tab !== "discover" && tab !== "people" && tab !== "payments" && tab !== "versions" && tab !== "activity" && tab !== "plans" && !closed;
   // What people see of it, beside the payments it has not answered for.
-  const heldPay = tab === "payments" && !!a.not_receiving;
+  const heldPay = tab === "payments" && !!a.not_confirming;
   return (
     <>
       {step.modal}
@@ -207,11 +208,11 @@ function Maker({ a, doc: d, onNow, drafts }: { a: BizApp; doc: AppDoc; onNow: (a
         </p>
       </div>
       <Stands a={a} versions={tab === "versions"} onLeave={leave("versions")} />
-      {a.not_receiving && !a.stopped_at && tab !== "payments" && (
+      {a.not_confirming && !a.stopped_at && tab !== "payments" && (
         <div className="am-note bad" role="status">
           <Icon name="clock" />
           <p>
-            Your app is not receiving payments: your system has not confirmed {a.not_receiving.unanswered === 1 ? "one" : a.not_receiving.unanswered}. <Link to="?tab=payments" onClick={leave("payments")}>See why</Link>
+            Your system is not confirming payments: {a.not_confirming.unanswered === 1 ? "1 waits" : `${a.not_confirming.unanswered} wait`} for it. <Link to="?tab=payments" onClick={leave("payments")}>See why</Link>
           </p>
         </div>
       )}
@@ -264,7 +265,7 @@ function Maker({ a, doc: d, onNow, drafts }: { a: BizApp; doc: AppDoc; onNow: (a
           {tab === "versions" && <VersionsTab key={`${a.live?.version}-${a.some?.version}-${a.some_to}-${a.waiting?.version}`} a={a} onNow={onNow} />}
           {tab === "activity" && <ActivityTab d={d} />}
         </div>
-        {heldPay && <NotReceivingSeen d={d} />}
+        {heldPay && <SlowSeen d={d} />}
         {wide && <TryIt a={a} d={d} raw={tab === "connection"} onTried={() => void refresh().catch(() => undefined)} />}
       </div>
       {/* Not under the sheet that confirms it is them: both would hold the keyboard. */}
@@ -1057,27 +1058,22 @@ function PeopleTab() {
 /** "Friday 8 January". */
 const stopDay = (at: string) => new Date(at).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
 
-/** What people see while the app is not receiving payments. */
-function NotReceivingSeen({ d }: { d: AppDoc }) {
+/** What people see while the app's system confirms nothing. */
+function SlowSeen({ d }: { d: AppDoc }) {
   return (
     <aside className="am-try" aria-labelledby="am-held-h">
       <h2 id="am-held-h">What people see when they try to pay</h2>
       <article className="tk-approval tk-slip ba-card">
         <AppHead c={{ name: d.name, colour: d.colour ?? "" }} />
-        <p className="ba-note">
-          <Icon name="clock" />
-          <span>
-            {d.name} isn’t receiving payments right now. <span className="ba-plain">You have not been charged.</span>
-          </span>
-        </p>
+        <AppSlow name={d.name} />
       </article>
-      <p className="hint">Everything else in your app still works.</p>
+      <p className="hint">They can still pay, or choose Not now.</p>
     </aside>
   );
 }
 
 function PaymentsTab({ pays, a, onLook }: { pays: boolean; a: BizApp; onLook: () => void }) {
-  const held = a.not_receiving;
+  const held = a.not_confirming;
   const [open, setOpen] = useState(!!held);
   const [older, setOlder] = useState<AppPayment[]>([]);
   const [more, setMore] = useState<boolean>();
@@ -1108,14 +1104,14 @@ function PaymentsTab({ pays, a, onLook }: { pays: boolean; a: BizApp; onLook: ()
         <div className="am-note bad" role="status" data-testid="app-held">
           <Icon name="clock" />
           <div>
-            <h2>Your app is not receiving payments</h2>
+            <h2>{held.stops_at ? "Your system is not confirming payments" : "Your app has stopped"}</h2>
             <p>
-              Your system has not confirmed {held.unanswered === 1 ? "1 payment" : `${held.unanswered} payments`}. The money is in your wallet.{" "}
-              {held.stops_at ? `Payments open again by themselves once ${held.unanswered === 1 ? "it is" : `all ${held.unanswered} are`} confirmed.` : "Your app is stopped: answer for them, and talk to us to open it again."}
+              {held.unanswered === 1 ? "1 payment waits" : `${held.unanswered} payments wait`} for it. The money is in your wallet.{" "}
+              {held.stops_at ? "People can still pay, and we tell them it may take longer. This ends with the first payment your system confirms." : "Confirm them, and talk to us to open your app again."}
             </p>
             {held.stops_at && (
               <p>
-                <strong>If we hear nothing by {stopDay(held.stops_at)}, your app stops.</strong>
+                <strong>If it confirms none by {stopDay(held.stops_at)}, your app stops.</strong>
               </p>
             )}
           </div>

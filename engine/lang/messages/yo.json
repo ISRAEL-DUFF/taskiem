@@ -14940,16 +14940,16 @@
       "text": "Ìyẹn jọ PIN. A kò lò ó, a kò fi ránṣẹ́ sí ẹnikẹ́ni, a kò sì tọ́jú rẹ̀. A kì í tẹ PIN nínú ìjíròrò: ojú ewé PIN tó ń ṣí nígbà tí a bá nílò rẹ̀ nìkan ni.",
       "reviewed": false
     },
-    "you.pays.app_held": {
-      "text": "{app} kò gba owó lọ́wọ́lọ́wọ́ báyìí. A kò yọ owó kankan lọ́wọ́ rẹ.",
+    "tg.app.slow_pay": {
+      "text": "{name} ń pẹ́ láti jẹ́rìí sí ìsanwó báyìí. O ṣì lè sanwó. Ó lè gba àkókò díẹ̀ sí i, a ó sì sọ fún ọ nígbà tí {name} bá jẹ́rìí sí i.",
       "reviewed": false
     },
-    "tg.app.held": {
-      "text": "{name} kò gba owó lọ́wọ́lọ́wọ́ báyìí. A kò yọ owó kankan lọ́wọ́ rẹ.",
+    "tg.app.slow": {
+      "text": "Ó ń pẹ́ láti jẹ́rìí sí ìsanwó báyìí. O ṣì lè sanwó.",
       "reviewed": false
     },
-    "tg.app.not_receiving": {
-      "text": "A kò gba owó lọ́wọ́lọ́wọ́ báyìí.",
+    "tg.app.waits": {
+      "text": "{name} kò lè jẹ́rìí sí ìsanwó báyìí. Èyí máa dúró títí yóò fi lè ṣe é.",
       "reviewed": false
     },
     "tg.app.agree": {

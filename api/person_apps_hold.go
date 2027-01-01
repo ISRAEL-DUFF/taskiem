@@ -16,18 +16,20 @@ import (
 	"github.com/israel-duff/taskiem/engine/moneywatch"
 )
 
-// Business apps, a company that does not answer for what was paid
-// (docs/spec/business-apps.md §14.2). Nobody is asked to pay it more until
-// it does: the rest of its app works, it is asked on about each payment, and
-// once it answered them all it is paid again by itself. A week with no
-// answer to any, and its app stops; only Taskiem's people let it go on.
+// Business apps, a company whose system confirms nothing
+// (docs/spec/business-apps.md §14.2). People can still pay it: who is about
+// to is told that it is slow to confirm, and chooses. Only repeated payments,
+// which nobody is there to choose for, wait. It is asked on about each
+// payment, and the first it confirms ends this, whoever's is still waiting:
+// one person's payment says nothing of everybody's. A week of silence, and
+// its app stops; only Taskiem's people let it go on.
 //
-// That it is held is a column of the business's app (pay_held_at). It is
+// That it is slow is a column of the business's app (pay_held_at). It is
 // looked at after each answer, and each time one does not come; and by the
-// round every ten minutes while it is held (pay_look_at), so a server that
-// stopped in between leaves nobody held for nothing.
+// round every ten minutes while it is so (pay_look_at), so a server that
+// stopped in between leaves nobody warned for nothing.
 
-// appHoldLook is how often a held app is looked at by itself.
+// appHoldLook is how often a slow app is looked at by itself.
 const appHoldLook = 10 * time.Minute
 
 // appUnheardNote is why an app that confirmed no payment for a week was
@@ -38,51 +40,46 @@ const appUnheardNote = "It has not confirmed payments for a week."
 // for. Those a workflow asked for are Taskiem's own to tell.
 const appUnanswered = `tenant_id = $1 AND state = 'paid' AND told_at IS NULL AND run_id IS NULL`
 
-// appHeldOut is that a business's app is not paid now, for its own page.
-type appHeldOut struct {
+// appSilentOut is that a business's system confirms nothing now, for its own
+// page.
+type appSilentOut struct {
 	Since time.Time `json:"since"`
 	// Unanswered is how many payments its system has not answered for.
 	Unanswered int `json:"unanswered"`
-	// StopsAt is when its app stops if it answers for none; nil once it did.
+	// StopsAt is when its app stops if it confirms none; nil once it did.
 	StopsAt *time.Time `json:"stops_at,omitempty"`
 }
 
-// appStopsAt is when a held app stops with no answer.
-func appStopsAt(held time.Time, heard *time.Time) time.Time {
-	if heard != nil && heard.After(held) {
-		held = *heard
-	}
-	return held.Add(bizapps.PayStopAfter)
-}
-
-func (s *Server) appHeldTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) (*appHeldOut, error) {
-	var held, heard, stopped *time.Time
-	out := appHeldOut{}
-	if err := tx.QueryRow(ctx, `SELECT pay_held_at, pay_heard_at, stopped_at, (SELECT count(*) FROM app_payments WHERE `+appUnanswered+`) FROM business_apps WHERE tenant_id = $1`, tenant).
-		Scan(&held, &heard, &stopped, &out.Unanswered); err != nil || held == nil {
+func (s *Server) appSilentTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) (*appSilentOut, error) {
+	var held, stopped *time.Time
+	out := appSilentOut{}
+	if err := tx.QueryRow(ctx, `SELECT pay_held_at, stopped_at, (SELECT count(*) FROM app_payments WHERE `+appUnanswered+`) FROM business_apps WHERE tenant_id = $1`, tenant).
+		Scan(&held, &stopped, &out.Unanswered); err != nil || held == nil {
 		return nil, err
 	}
 	if out.Since = held.UTC(); stopped == nil {
-		at := appStopsAt(*held, heard).UTC()
+		at := held.Add(bizapps.PayStopAfter).UTC()
 		out.StopsAt = &at
 	}
 	return &out, nil
 }
 
-// appHeard looks at the hold of a business whose system has just answered
-// for a payment.
+// appHeard keeps that a business's system has just confirmed a payment, and
+// ends that it is slow.
 func (s *Server) appHeard(ctx context.Context, tenant uuid.UUID) {
 	ctx = context.WithoutCancel(ctx)
 	held := false
 	err := s.tenantTx(ctx, tenant, func(tx pgx.Tx) error {
-		// It answers again: what it has not answered for is asked at once.
-		tag, err := tx.Exec(ctx, `UPDATE business_apps SET pay_heard_at = now() WHERE tenant_id = $1 AND pay_held_at IS NOT NULL`, tenant)
-		if held = err == nil && tag.RowsAffected() > 0; !held {
-			return err
+		// Within a minute is near enough, and spares a busy company's row a
+		// change for each payment.
+		err := tx.QueryRow(ctx, `UPDATE business_apps SET pay_heard_at = now() WHERE tenant_id = $1 AND (pay_held_at IS NOT NULL OR pay_heard_at IS NULL OR pay_heard_at < now() - interval '1 minute') RETURNING pay_held_at IS NOT NULL`, tenant).Scan(&held)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
 		}
-		return nil
+		return err
 	})
 	if err == nil && held {
+		// It answers again: what it has not answered for is asked at once.
 		if err = s.tenantTx(ctx, tenant, func(tx pgx.Tx) error {
 			_, err := tx.Exec(ctx, `UPDATE app_payments SET tell_next_at = now() WHERE `+appUnanswered+` AND gave_up_at IS NULL AND tell_next_at > now() + $2::interval`, tenant, appTellHold.String())
 			return err
@@ -91,20 +88,20 @@ func (s *Server) appHeard(ctx context.Context, tenant uuid.UUID) {
 		}
 	}
 	if err != nil {
-		s.warn("apps: whether payments to a company are held; looked at again soon", "tenant", tenant, "err", err)
+		s.warn("apps: whether a company confirms payments; looked at again soon", "tenant", tenant, "err", err)
 	}
 }
 
-// lookAppHold holds payments to a business that has not answered for what
-// was paid, lets them go on once it has, reminds its people once a day
+// lookAppHold says that a business's system confirms nothing for anyone, and
+// that it does again once it has confirmed one; reminds its people once a day
 // between, and stops its app after a week.
 func (s *Server) lookAppHold(ctx context.Context, tenant uuid.UUID) error {
 	const (
-		holds  = "held"
-		opens  = "opened"
-		says   = "reminded"
-		stops  = "stopped"
-		nobody = ""
+		slows   = "slow"
+		heardOf = "confirmed"
+		says    = "reminded"
+		stops   = "stopped"
+		nobody  = ""
 	)
 	did := nobody
 	var n, late, old, people int
@@ -135,8 +132,15 @@ func (s *Server) lookAppHold(ctx context.Context, tenant uuid.UUID) error {
 		} else if !errors.Is(err, pgx.ErrNoRows) {
 			return err
 		}
-		if err := tx.QueryRow(ctx, `SELECT count(*), count(*) FILTER (WHERE paid_at <= $2), count(*) FILTER (WHERE paid_at <= $3), count(DISTINCT customer_id) FILTER (WHERE paid_at <= $3), COALESCE(sum(paid_kobo), 0)
-			FROM app_payments WHERE `+appUnanswered, tenant, time.Now().Add(-bizapps.PayLate), time.Now().Add(-bizapps.PayHoldAfter)).Scan(&n, &late, &old, &people, &sum); err != nil {
+		var since time.Time
+		if heard != nil {
+			since = *heard
+		}
+		// Only payments made since it last confirmed one show that it is silent:
+		// those before are between it and who paid them.
+		if err := tx.QueryRow(ctx, `SELECT count(*), count(*) FILTER (WHERE paid_at <= $2 AND paid_at > $4), count(*) FILTER (WHERE paid_at <= $3 AND paid_at > $4),
+			count(DISTINCT customer_id) FILTER (WHERE paid_at <= $3 AND paid_at > $4), COALESCE(sum(paid_kobo), 0)
+			FROM app_payments WHERE `+appUnanswered, tenant, time.Now().Add(-bizapps.PayLate), time.Now().Add(-bizapps.PaySlowAfter), since).Scan(&n, &late, &old, &people, &sum); err != nil {
 			return err
 		}
 		now := time.Now()
@@ -149,24 +153,24 @@ func (s *Server) lookAppHold(ctx context.Context, tenant uuid.UUID) error {
 			return err
 		}
 		switch {
-		case held != nil && (n == 0 || status == "closed"):
-			if did = opens; stopped || status == "closed" {
-				did = nobody // nobody can pay in it all the same
+		case held != nil && (n == 0 || status == "closed" || heard != nil && heard.After(*held)):
+			if did = heardOf; stopped || status == "closed" {
+				did = nobody // nobody can pay in it
 			}
-			if err := set(`pay_held_at = NULL, pay_heard_at = NULL, pay_told_at = NULL, pay_look_at = NULL`); err != nil {
+			if err := set(`pay_held_at = NULL, pay_told_at = NULL, pay_look_at = NULL`); err != nil {
 				return err
 			}
-			return audit(opens)
-		case held == nil && !stopped && status != "closed" && (late > 0 || old >= bizapps.PayHoldMany && people >= bizapps.PayHoldPeople):
-			did, stopAt = holds, appStopsAt(now, nil)
-			if err := set(`pay_held_at = $2, pay_heard_at = NULL, pay_told_at = $2, pay_look_at = $3`, now, now.Add(appHoldLook)); err != nil {
+			return audit(heardOf)
+		case held == nil && !stopped && status != "closed" && (late > 0 || old >= bizapps.PaySlowMany && people >= bizapps.PaySlowPeople):
+			did, stopAt = slows, now.Add(bizapps.PayStopAfter)
+			if err := set(`pay_held_at = $2, pay_told_at = $2, pay_look_at = $3`, now, now.Add(appHoldLook)); err != nil {
 				return err
 			}
-			return audit(holds)
+			return audit(slows)
 		case held == nil:
 			return nil
 		}
-		stopAt = appStopsAt(*held, heard)
+		stopAt = held.Add(bizapps.PayStopAfter)
 		if stopped && told != nil {
 			return set(`pay_look_at = $2`, now.Add(6*time.Hour))
 		}
@@ -205,18 +209,22 @@ func (s *Server) lookAppHold(ctx context.Context, tenant uuid.UUID) error {
 	if err != nil {
 		return err
 	}
-	waits := "1 payment"
-	them := "once it is confirmed"
+	waits, wait := "1 payment", "1 payment waits"
 	if n != 1 {
-		waits, them = fmt.Sprintf("%d payments", n), "once all of them are confirmed"
+		waits = fmt.Sprintf("%d payments", n)
+		wait = waits + " wait"
 	}
 	const at = "/app?tab=payments"
 	switch did {
-	case holds, says:
-		title := map[string]string{holds: "Your app is not receiving payments", says: "Your app is still not receiving payments"}[did]
-		s.tellOwnersAt(ctx, tenant, title, fmt.Sprintf("Your system has not confirmed %s, so nobody can pay in your app for now. Payments open again by themselves %s. If we hear nothing by %s, your app stops.", waits, them, stopAt.In(lagos()).Format("Monday 2 January")), at)
-	case opens:
-		s.tellOwnersGood(ctx, tenant, "Your app is receiving payments again", "Your system has confirmed all that was paid.", at)
+	case slows, says:
+		title := map[string]string{slows: "Your system is not confirming payments", says: "Your system is still not confirming payments"}[did]
+		s.tellOwnersAt(ctx, tenant, title, fmt.Sprintf("%s for it. People can still pay, and we tell them it may take longer. This ends with the first payment your system confirms. If it confirms none by %s, your app stops.", wait, stopAt.In(lagos()).Format("Monday 2 January")), at)
+	case heardOf:
+		words := "It has confirmed all that was paid."
+		if n > 0 {
+			words = wait + " for it still. We keep asking."
+		}
+		s.tellOwnersGood(ctx, tenant, "Your system is confirming payments again", words, at)
 	case stops:
 		if err := moneywatch.Raise(ctx, s.Store.Pool, moneywatch.Alarm{Kind: moneywatch.AppUntold, Ref: "stopped:" + tenant.String() + ":" + stopAt.Format(time.DateOnly), Tenant: &tenant, AmountKobo: &sum,
 			Detail: map[string]string{"app": name, "why": "its app was stopped: it has confirmed none of " + waits + " for a week"}}); err != nil {

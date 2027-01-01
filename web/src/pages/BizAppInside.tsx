@@ -195,7 +195,7 @@ export function AddShopAppSheet({ app: a, onClose, onReport, onAdded }: { app: P
             ...(a.pays ? [["money", "Payments come from the business wallet", "Under your usual rules and approvals"] as Fact] : []),
             ["members", "You choose who can use it", "The account there is the business’s"],
             ["eye-off", `What ${a.name} never sees`, "Your chats, customers and wallet balance"],
-            ...(a.not_receiving ? [["clock", "Not receiving payments right now", "Everything else works"] as Fact] : []),
+            ...(a.slow ? [["clock", "Slow to confirm payments right now", "You can still pay in it"] as Fact] : []),
             ...(a.closes_on ? [["clock", `Closes on ${appDay(a.closes_on)}`, "You can use it until then"] as Fact] : []),
           ]}
         />

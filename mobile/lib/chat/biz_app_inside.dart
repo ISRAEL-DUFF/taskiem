@@ -309,7 +309,7 @@ class _AddShopAppSheetState extends State<AddShopAppSheet> with TkSending {
             if (a.pays) const TkListRow(title: 'Payments come from the business wallet', titleLines: 2, sub: 'Under your usual rules and approvals', subLines: 2, icon: 'b-wallet', chevron: false),
             const TkListRow(title: 'You choose who can use it', titleLines: 2, sub: 'The account there is the business’s', subLines: 2, icon: 'b-people', chevron: false),
             TkListRow(title: 'What $n never sees', titleLines: 2, sub: 'Your chats, customers and wallet balance', subLines: 2, icon: 'b-eye-off', chevron: false),
-            if (a.notReceiving) const TkListRow(title: 'Not receiving payments right now', titleLines: 2, sub: 'Everything else works', icon: 'b-clock', chevron: false),
+            if (a.slow) const TkListRow(title: 'Slow to confirm payments right now', titleLines: 2, sub: 'You can still pay in it', icon: 'b-clock', chevron: false),
             if (a.closesOn case final day?) TkListRow(title: 'Closes on ${appDay(day)}', titleLines: 2, sub: 'You can use it until then', icon: 'b-clock', chevron: false),
           ],
         ),

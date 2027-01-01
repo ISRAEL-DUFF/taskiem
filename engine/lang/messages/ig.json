@@ -14939,16 +14939,16 @@
       "text": "Nke ahụ yiri PIN. Ejighị anyị ya, ezigaghị anyị ya onye ọ bụla, edebeghịkwa anyị ya. A naghị ede PIN na mkparịta ụka: naanị na ibe PIN na-emepe mgbe achọrọ ya.",
       "reviewed": false
     },
-    "you.pays.app_held": {
-      "text": "{app} anaghị anata ịkwụ ụgwọ ugbu a. Ewepụtaghị gị ego ọ bụla.",
+    "tg.app.slow_pay": {
+      "text": "{name} na-egbu oge ikwenye ịkwụ ụgwọ ugbu a. Ị ka nwere ike ịkwụ. O nwere ike iwe ogologo oge, anyị ga-agwakwa gị mgbe {name} kwenyere.",
       "reviewed": false
     },
-    "tg.app.held": {
-      "text": "{name} anaghị anata ịkwụ ụgwọ ugbu a. Ewepụtaghị gị ego ọ bụla.",
+    "tg.app.slow": {
+      "text": "Ọ na-egbu oge ikwenye ịkwụ ụgwọ ugbu a. Ị ka nwere ike ịkwụ.",
       "reviewed": false
     },
-    "tg.app.not_receiving": {
-      "text": "A naghị anata ịkwụ ụgwọ ugbu a.",
+    "tg.app.waits": {
+      "text": "{name} enweghị ike ikwenye ịkwụ ụgwọ ugbu a. Nke a ga-eche ruo mgbe o nwere ike.",
       "reviewed": false
     },
     "tg.app.agree": {

@@ -145,7 +145,7 @@ type personApp struct {
 	// OnWhatsApp: its business lets Taskiem give its answers there. Known
 	// of the person's own apps only.
 	OnWhatsApp bool
-	// Held: nobody pays in it now, for it has not answered for what was paid
+	// Held: its system confirms no payment now, and who pays is told so
 	// (person_apps_hold.go).
 	Held bool
 	// Shop: it is a business's, not a person's, and Barred that the one
@@ -196,8 +196,8 @@ type appOut struct {
 	AddedAt  *time.Time   `json:"added_at,omitempty"`
 	LastUsed *time.Time   `json:"last_used_at,omitempty"`
 	Help     bizapps.Help `json:"help"`
-	// NotReceiving: nobody can pay in it now; the rest of it works.
-	NotReceiving bool `json:"not_receiving,omitempty"`
+	// Slow: its system confirms no payment for anyone now; they can still pay.
+	Slow bool `json:"slow,omitempty"`
 	// Waits is how many of its requests wait for the person: a yes, a
 	// question, a PIN, a payment.
 	Waits int `json:"waits,omitempty"`
@@ -215,7 +215,7 @@ type appOut struct {
 
 func (a *personApp) out() appOut {
 	o := appOut{Handle: a.Handle, Name: a.Doc.Name, About: a.Doc.About, Colour: a.Doc.Colour, Company: cmp.Or(strOr(a.CheckedAs), a.Business), CheckedAt: a.CheckedAt, Status: a.Status, ClosesOn: a.closes(),
-		Note: strOr(a.Note), Commands: a.commands(), Asks: nonNil(a.Doc.SeenOf(a.Shop)), For: a.whoFor(), Barred: a.Barred, Sees: nonNil(a.Sees), Added: a.Added, Accounts: a.Doc.Accounts && !a.NoPIN, Reminders: a.Reminders, Offers: a.Offers, LastUsed: a.LastUsed, Help: a.Doc.Help, NotReceiving: a.Held && a.Status == "live"}
+		Note: strOr(a.Note), Commands: a.commands(), Asks: nonNil(a.Doc.SeenOf(a.Shop)), For: a.whoFor(), Barred: a.Barred, Sees: nonNil(a.Sees), Added: a.Added, Accounts: a.Doc.Accounts && !a.NoPIN, Reminders: a.Reminders, Offers: a.Offers, LastUsed: a.LastUsed, Help: a.Doc.Help, Slow: a.Held && a.Status == "live"}
 	if a.Added {
 		o.AddedAt = &a.AddedAt
 		if a.Doc.Pays {
@@ -702,7 +702,7 @@ func (s *Server) askAppHow(ctx context.Context, who appWho, a *personApp, comman
 	}
 	card.Command, card.Title, card.Values = c.Name, c.Label(), input
 	j := &appJob{id: uuid.Must(uuid.NewV7()), cmd: c, input: input, labels: appLabels(c, input, labels), full: full, home: !full && a.Doc.Home != nil && a.Doc.Home.Command == c.Name}
-	card.NotReceiving = j.home && a.Held
+	card.Slow = j.home && a.Held
 	account, err := s.appOwnOf(ctx, who, a)
 	if err != nil {
 		return card, err
@@ -1652,7 +1652,7 @@ func (s *Server) openApp(ctx context.Context, who appWho, a *personApp) (appCard
 		return s.offApp(ctx, who.person, a, newAppCard(a)), nil
 	}
 	card := newAppCard(a)
-	card.NotReceiving = a.Held
+	card.Slow = a.Held
 	return card.pick(a, nil), nil
 }
 

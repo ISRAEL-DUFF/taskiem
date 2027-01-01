@@ -255,7 +255,11 @@ func (s *Server) refundAppPayment(w http.ResponseWriter, r *http.Request) {
 	if id != uuid.Nil {
 		s.background(ctx, "app refund", func(ctx context.Context) {
 			if heard {
-				s.appHeard(ctx, tenant)
+				// Its money back is no word from its system for the others; but
+				// with nobody left waiting, it is not slow.
+				if err := s.lookAppHold(ctx, tenant); err != nil {
+					s.warn("apps: whether a company confirms payments; looked at again soon", "tenant", tenant, "err", err)
+				}
 			}
 			if err := s.sendAppRefund(ctx, tenant, id); err != nil {
 				s.warn("apps: sending money back; tried again soon", "tenant", tenant, "refund", id, "err", err)

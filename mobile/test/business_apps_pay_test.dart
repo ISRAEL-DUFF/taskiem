@@ -208,21 +208,17 @@ void main() {
     await drain(t);
   });
 
-  testWidgets('a company not receiving payments: nothing is charged, and it is tried again', (t) async {
+  testWidgets('a company slow to confirm payments: it says so, and can be paid', (t) async {
     final w = _World();
     w.card
-      ..['state'] = 'held'
+      ..['slow'] = true
       ..remove('answer');
     await w.open(t);
-    expect(_says('Gorro isn’t receiving payments right now.'), findsOneWidget);
-    expect(_says('You have not been charged.'), findsOneWidget);
-    expect(find.textContaining('Pay ₦'), findsNothing);
-    await looks(t, 'app-pay-held');
-    await press(t, find.text('Try again'));
-    expect(_says('Still not receiving payments at'), findsOneWidget);
-    w.card['state'] = 'asked';
-    await press(t, find.text('Try again'));
+    expect(_says('Gorro is slow to confirm payments right now.'), findsOneWidget);
+    expect(_says('You can still pay. It may take longer, and we’ll tell you when Gorro confirms it.'), findsOneWidget);
     expect(find.text('Pay ₦5,000'), findsOneWidget);
+    expect(find.text('Not now'), findsOneWidget);
+    await looks(t, 'app-pay-slow');
     await drain(t);
   });
 

@@ -689,13 +689,17 @@ func (k *doorCard) picture(ctx context.Context) ([]byte, error) {
 func (k *doorCard) caption() string {
 	c := k.c
 	if c.View == "pay" && c.Pay != nil {
-		return whatsapp.SafeText(invoicing.Naira(c.Pay.AmountKobo) + " · " + c.Pay.For)
+		out := whatsapp.SafeText(invoicing.Naira(c.Pay.AmountKobo) + " · " + c.Pay.For)
+		if c.Slow {
+			out += "\n" + k.t("tg.app.slow_pay", "name", whatsapp.SafeText(c.Name))
+		}
+		return out
 	}
 	if c.Agree != nil && (c.View == "agree" || c.View == "repeat" && c.Repeat != nil) {
 		return k.agreeCaption()
 	}
-	if c.NotReceiving {
-		return k.t("tg.app.not_receiving")
+	if c.Slow {
+		return k.t("tg.app.slow")
 	}
 	if c.Answer == nil || k.home() {
 		return ""
@@ -748,11 +752,12 @@ func (k *doorCard) words() string {
 	case "told":
 		return whatsapp.SafeText(c.Answer.Words())
 	case "pay":
-		if c.State == "held" {
-			return k.t("tg.app.held", "name", name)
-		}
 		if c.State == "asked" {
-			return k.t("tg.app.asks_pay", "amount", invoicing.Naira(c.Pay.AmountKobo), "for", whatsapp.SafeText(c.Pay.For), "name", name)
+			out := k.t("tg.app.asks_pay", "amount", invoicing.Naira(c.Pay.AmountKobo), "for", whatsapp.SafeText(c.Pay.For), "name", name)
+			if c.Slow {
+				out += "\n" + k.t("tg.app.slow_pay", "name", name)
+			}
+			return out
 		}
 	case "agree", "repeat":
 		out := slices.DeleteFunc(c.agreeWords(), func(w string) bool { return w == agreeUpdate })

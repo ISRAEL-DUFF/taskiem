@@ -171,7 +171,7 @@ void main() {
       return {'agreement': fit};
     };
     await w.open(t, page: AgreementsPage(auth: w.api.auth(), now: () => DateTime.parse(w.at)));
-    for (final s in ['Every month · tomorrow', 'Waiting: not receiving payments', 'Up to ₦85,000', 'It asks for each payment', 'You stopped it on 3 January']) {
+    for (final s in ['Every month · tomorrow', 'Waiting: slow to confirm', 'Up to ₦85,000', 'It asks for each payment', 'You stopped it on 3 January']) {
       expect(_says(s), findsOneWidget, reason: s);
     }
     await expectPressable(t);

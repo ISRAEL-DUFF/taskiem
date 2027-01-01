@@ -408,10 +408,10 @@ function AppCardOf({ card: c, onSaid, onChanged, onSheet, onLook }: { card: AppC
     <article ref={box} className="tk-approval tk-slip ba-card" aria-label={`${c.name}${c.title ? `, ${c.title}` : ""}`} data-testid="app-card" data-view={c.view} data-state={c.state}>
       {c.view !== "full" && <AppPhoto p={c.answer?.photo} />}
       {inside}
-      {c.not_receiving && (
-        <p className="ba-closes" data-testid="app-not-receiving">
+      {c.slow && c.view !== "pay" && (
+        <p className="ba-closes" data-testid="app-slow">
           <Icon name="clock" />
-          Not receiving payments right now
+          Slow to confirm payments right now
         </p>
       )}
       {appCloses(c) && (
@@ -966,7 +966,7 @@ export function AppAbout({ app: a, reminders, onReminders }: { app: PersonApp; r
       {row("approvals", a.checked_at ? "Checked by Taskiem" : "Who runs it", a.company)}
       {row("members", `What ${a.name} will see`, appSeesWords(a.asks))}
       {row("eye-off", `What ${a.name} never sees`, "Your chats, contacts and wallet balance, or anything you do with anyone else")}
-      {a.not_receiving && row("clock", "Not receiving payments right now", "Everything else works")}
+      {a.slow && row("clock", "Slow to confirm payments right now", "You can still pay in it")}
       {a.closes_on && row("clock", `Closes on ${appDay(a.closes_on)}`, "You can use it until then")}
       {row("storefront", `${a.name} runs this, not Taskiem`, `What you have there is with ${a.name}`)}
       <li>

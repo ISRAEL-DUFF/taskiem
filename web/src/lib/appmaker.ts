@@ -101,7 +101,7 @@ export interface BizApp {
   on_whatsapp?: boolean;
   connection?: AppConnection;
   /** Nobody can pay in it until its system answers for what was paid. */
-  not_receiving?: { since: string; unanswered: number; stops_at?: string };
+  not_confirming?: { since: string; unanswered: number; stops_at?: string };
   checked_as?: string | null;
   checked_at?: string | null;
   stopped_at?: string | null;

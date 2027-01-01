@@ -136,9 +136,7 @@ func (s *Server) askToPay(ctx context.Context, a *personApp, j *appJob, res biza
 		return wrong("it asked to be paid for " + p.Ref + ", which this person has paid. Give each payment a number of its own")
 	}
 	card.View, card.State, card.Turn, card.Answer, card.Help = "pay", "asked", 0, ans, &a.Doc.Help
-	if a.Held {
-		card.State = "held"
-	}
+	card.Slow = a.Held
 	card.Pay = a.payOut(id, p.AmountKobo, p.For, until)
 	return card, nil
 }
@@ -243,8 +241,6 @@ func (s *Server) youPaysAppOf(ctx context.Context, person uuid.UUID, in youPaysA
 		return t, refusePays(http.StatusConflict, "closed", "you.pays.app_over", "app", a.Doc.Name)
 	case a.Status != "live":
 		return t, refusePays(http.StatusConflict, "area_off", "you.pays.app_off", "app", a.Doc.Name)
-	case a.Held:
-		return t, refusePays(http.StatusConflict, "area_off", "you.pays.app_held", "app", a.Doc.Name)
 	}
 	t.business, t.title = &tenant, clipRunes(what+", "+a.Doc.Name, 200)
 	t.note = clipRunes(t.title, 80)
@@ -662,12 +658,12 @@ func (s *Server) keepAppPaidAnswer(ctx context.Context, tx pgx.Tx, y appPayRow, 
 
 // appPaidUntold has a payment told again later; and, as it goes on, the
 // company's own people, then the person and Taskiem's, told that it was not
-// answered, and payments to it held (§14.2; person_apps_hold.go).
+// answered, and who pays it told that it is slow (§14.2; person_apps_hold.go).
 func (s *Server) appPaidUntold(ctx context.Context, y appPayRow, a *personApp, t *bizapps.Trouble) error {
 	since := time.Since(*y.PaidAt)
 	alert, late, over := since >= bizapps.PayAlert && y.Alerted == nil, since >= bizapps.PayLate && y.LateAt == nil, since >= bizapps.PayTellFor
 	next := time.Now().Add(bizapps.PayTellAfter(y.Tries + 1))
-	for _, by := range []time.Duration{bizapps.PayAlert, bizapps.PayHoldAfter, bizapps.PayLate, bizapps.PayTellFor} {
+	for _, by := range []time.Duration{bizapps.PayAlert, bizapps.PaySlowAfter, bizapps.PayLate, bizapps.PayTellFor} {
 		if at := y.PaidAt.Add(by); at.After(time.Now()) && at.Before(next) {
 			next = at
 		}
@@ -697,7 +693,7 @@ func (s *Server) appPaidUntold(ctx context.Context, y appPayRow, a *personApp, t
 	if alert {
 		s.tellOwnersAt(ctx, y.Tenant, "A payment in your app is not answered", fmt.Sprintf("%s for %s (%s) is in your wallet, and your system has not said it has it: %s. We keep asking.", amount, y.For, y.Ref, t.Why), "/app?tab=payments")
 	}
-	if since >= bizapps.PayHoldAfter {
+	if since >= bizapps.PaySlowAfter {
 		if err := s.lookAppHold(ctx, y.Tenant); err != nil {
 			return err
 		}
@@ -922,7 +918,7 @@ func (s *Server) fillAppPays(ctx context.Context, p *Principal, cards []*appCard
 		if m.payment != uuid.Nil {
 			c.Pay.Payment = &m.payment
 		}
-		c.Pay.FromWallet = false
+		c.Pay.FromWallet, c.Slow = false, false
 		if !p.you {
 			if err := s.fillAppPayInside(ctx, p, c, m.payment); err != nil {
 				return ended, err
@@ -961,10 +957,7 @@ func (s *Server) fillAppPays(ctx context.Context, p *Principal, cards []*appCard
 					held[apps[i].Tenant] = apps[i].Held
 				}
 			}
-			if held[x.Tenant] {
-				c.State = "held"
-				continue
-			}
+			c.Slow = held[x.Tenant] && x.Run == nil // a workflow waits for no system's word
 			if c.State = "asked"; !looked {
 				if looked = true; p.you {
 					wallet = s.youWalletReady(ctx, person)
@@ -1092,9 +1085,10 @@ func (c *appCard) appPayWords() []string {
 		if c.Answer != nil {
 			out = append(out, c.Answer.Words())
 		}
+		if c.Slow {
+			out = append(out, c.Name+" is slow to confirm payments right now. It may take longer.")
+		}
 		return append(out, "Update Taskiem to pay it.")
-	case "held":
-		return []string{c.Name + " isn’t receiving payments right now. You have not been charged.", "You wanted to pay " + amount + " for " + c.Pay.For + "."}
 	case "approval":
 		return []string{"We have asked " + strings.Join(c.Pay.WaitsFor, " or ") + " to approve " + amount + " for " + c.Pay.For + ".", "Nothing is paid yet."}
 	case "paying":

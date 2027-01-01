@@ -42,6 +42,7 @@ import { toast } from "../toast";
 import { EmptyState, ErrorBox, errorText, PageHeader, Row, Skeleton, useAction, useLoad } from "../ui";
 import { NoVoice } from "../voice";
 import { AppHead, AppMark, AppName, Pairs, type AppSheetOf } from "./BizAppCard";
+import { AppSlow } from "./BizAppPay";
 import { SlipAct } from "./ChatBuySlip";
 import { AskOwner } from "./BizAppInside";
 import { useConfirm } from "./ConfirmSheet";
@@ -292,6 +293,7 @@ export function AppAgreeCard({ c, g, r, onChanged, onSheet }: { c: AppCard; g: A
           "asked",
           <>
             <AgreeAsked g={{ ...g, colour: g.colour || c.colour }} />
+            {g.slow && <AppSlow name={g.app} />}
             {acts(
               <SlipAct quiet disabled={busy} what={`: ${g.for}, ${g.app}`} onClick={() => run(() => post(agreementPath(g.id, "decline")))}>
                 Not now
@@ -408,8 +410,8 @@ export function AppAgreeCard({ c, g, r, onChanged, onSheet }: { c: AppCard; g: A
           </Says>
         )}
         {g.waiting && (
-          <Says icon="clock" bold={`${g.app} isn’t receiving payments right now.`}>
-            This waits until it does.
+          <Says icon="clock" bold={`${g.app} can’t confirm payments right now.`}>
+            This waits until it can.
           </Says>
         )}
         {acts(skip(d), short ? add : plan())}
@@ -645,7 +647,7 @@ export function AgreementPage() {
         <p className="ba-sub">{howOften(g)}</p>
         <Pairs pairs={agreementFacts(g, today())} />
         {g.state === "ended" && <p className="ba-sub">{endedWords(g)}. Nothing more is taken.</p>}
-        {on && g.waiting && <p className="ba-sub">{g.app} isn’t receiving payments right now. These wait until it does.</p>}
+        {on && g.waiting && <p className="ba-sub">{g.app} can’t confirm payments right now. These wait until it can.</p>}
         {on && asksEach(g) && <p className="ba-sub">{agreePromise(g)}</p>}
         {on && p && (
           <p className="ba-sub" data-testid="agreement-price">

@@ -782,12 +782,9 @@ func (s *Server) collectTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, in 
 	if err != nil || a.Status != "live" {
 		return no(http.StatusConflict, "Your app is not open now, so nobody can pay in it.")
 	}
-	var held, paid bool
-	if err := tx.QueryRow(ctx, `SELECT pay_held_at IS NOT NULL, EXISTS (SELECT 1 FROM app_payments WHERE tenant_id = $1 AND customer_id = $2 AND ref = $3 AND state = 'paid') FROM business_apps WHERE tenant_id = $1`, tenant, g.Customer, in.Ref).Scan(&held, &paid); err != nil {
+	var paid bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM app_payments WHERE tenant_id = $1 AND customer_id = $2 AND ref = $3 AND state = 'paid')`, tenant, g.Customer, in.Ref).Scan(&paid); err != nil {
 		return bizRepeatOut{}, err
-	}
-	if held {
-		return no(http.StatusConflict, "Your app is not receiving payments: your system has not answered for payments people made. Answer those first.")
 	}
 	if paid {
 		return no(http.StatusConflict, "This person paid for that ref already. Give each payment a ref of its own.")

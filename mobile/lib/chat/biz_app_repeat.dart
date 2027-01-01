@@ -30,7 +30,7 @@ import '../kit/slip.dart';
 import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'bill_pay_now.dart' show BillProofSheet;
-import 'biz_app_card.dart' show AppCardData, AppHead, AppJson, AppPairs;
+import 'biz_app_card.dart' show AppCardData, AppHead, AppJson, AppPairs, appSlowSays;
 import 'biz_app_inside.dart' show appsInside;
 import 'biz_apps.dart';
 import 'groups.dart' show askSure;
@@ -81,7 +81,7 @@ class AppRepeat {
     'no_money' => walletKobo == null ? 'There was too little in ${shop ? 'the business' : 'your'} wallet.' : '${shop ? 'The business' : 'Your'} wallet has ${naira(walletKobo)}.',
     'limit' => 'It is over a daily limit${shop ? '' : ' of yours'}.',
     'no_wallet' => '${shop ? 'The business' : 'Your'} wallet cannot pay now.',
-    'not_receiving' => '$app isn’t receiving payments right now.',
+    'not_receiving' => '$app can’t confirm payments right now.',
     _ => 'It could not be made.',
   };
 }
@@ -119,6 +119,7 @@ class AppAgreement {
       next = _map(j['next']) == null ? null : AppRepeat(_map(j['next'])!),
       last = _day(j['last']) ?? DateTime(0),
       waiting = j['waiting'] == true,
+      slow = j['slow'] == true,
       agreedAt = _day(j['agreed_at']),
       agreedWith = _s(j['agreed_with']),
       paidKobo = _n(j['paid_kobo']),
@@ -141,6 +142,10 @@ class AppAgreement {
 
   /// The company asks for each payment, and [amountKobo] is the most of one.
   final bool asks, waiting;
+
+  /// Asked, and its system confirms no payment now: they may agree, and the
+  /// first payment may take longer.
+  final bool slow;
   final int amountKobo, paidKobo;
   final AppRepeat? first, now, next;
 
@@ -498,7 +503,7 @@ class _AppAgreeCardState extends State<AppAgreeCard> {
     switch (g.state) {
       case 'asked':
         return (
-          [_head(g.what), ...top, _pairs(g.facts(widget.now())), _line(g.promise), if (_wasAsked) Semantics(liveRegion: true, child: _line('The owner has been asked'))],
+          [_head(g.what), ...top, _pairs(g.facts(widget.now())), _line(g.promise), if (g.slow) ...appSlowSays(context, g.app), if (_wasAsked) Semantics(liveRegion: true, child: _line('The owner has been asked'))],
           [
             slipAnswer('Not now', _tap(() => _api.dontAgree(g.id)), quiet: true, said: 'Not now: ${g.what}, ${g.app}'),
             if (!g.mayAgree) ...[if (!_wasAsked) slipAnswer(_busy ? 'Asking…' : 'Ask the owner', _tap(_ask), said: 'Ask the owner to agree to pay ${g.app}')] else slipAnswer('Agree', _tap(() => agreeToPay(context, widget.auth, g, widget.now())), said: 'Agree to pay ${g.app}'),
@@ -566,7 +571,7 @@ class _AppAgreeCardState extends State<AppAgreeCard> {
             ..._figure(d.amount, 'To ${g.app} ${_soon(d.on, widget.now())}, for ${g.shop ? 'the' : 'your'} ${_low(of)}'),
             if (has != null) _pairs([(g.shop ? 'The business wallet has' : 'Your wallet has', naira(has)), if (!short) ('After this', naira(has - d.amountKobo))]),
             if (short) _says('b-alert', _warn, '${g.shop ? 'It needs' : 'You need'} ${naira(d.amountKobo - has)} more', 'in ${g.shop ? 'the business' : 'your'} wallet by then.'),
-            if (g.waiting) _says('b-clock', _warn, '${g.app} isn’t receiving payments right now.', 'This waits until it does.'),
+            if (g.waiting) _says('b-clock', _warn, '${g.app} can’t confirm payments right now.', 'This waits until it can.'),
           ],
           [if (d.canSkip && g.mayAgree) _skip(d), short ? _add() : _plan()],
         );
@@ -682,7 +687,7 @@ class _AgreementsPageState extends State<AgreementsPage> {
   Widget _row(AppAgreement g) {
     final now = widget.now(), on = g.coming?.on;
     final over = g.state == 'ended';
-    final more = over ? '' : g.waiting ? 'Waiting: not receiving payments' : g.now?.state == 'unpaid' ? 'Not paid yet: we are trying again' : g.price != null && g.price!.agreed == null && g.price!.amountKobo > g.amountKobo ? 'New price: needs your answer' : '';
+    final more = over ? '' : g.waiting ? 'Waiting: slow to confirm' : g.now?.state == 'unpaid' ? 'Not paid yet: we are trying again' : g.price != null && g.price!.agreed == null && g.price!.amountKobo > g.amountKobo ? 'New price: needs your answer' : '';
     return TkListRow(
       title: g.app,
       titleLines: 2,
@@ -845,7 +850,7 @@ class _AgreementPageState extends State<AgreementPage> {
         ),
       ),
       if (g.state == 'ended') TkQuiet('${g.ended}. Nothing more is taken.'),
-      if (on && g.waiting) TkQuiet('${g.app} isn’t receiving payments right now. These wait until it does.'),
+      if (on && g.waiting) TkQuiet('${g.app} can’t confirm payments right now. These wait until it can.'),
       if (on && g.asks) TkQuiet(g.promise),
       if (on && p != null)
         TkQuiet(

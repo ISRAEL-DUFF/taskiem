@@ -60,8 +60,8 @@ export interface PersonApp {
   day_limit_kobo?: number;
   added_at?: string | null;
   closes_on?: string;
-  /** Nobody can pay in it now; the rest of it works. */
-  not_receiving?: boolean;
+  /** Its system confirms no payment for anyone now; they can still pay. */
+  slow?: boolean;
   /** How many things wait for them there: a question, a PIN, a yes, a payment. */
   waits?: number;
   help?: AppHelp;
@@ -237,7 +237,7 @@ export interface AppCard {
   pin?: AppPin;
   /** The code the company sent, to bring an account. */
   code?: { sent_to?: string; digits: number; pairs?: { label: string; value: string }[]; wrong?: boolean; tries_left?: number };
-  /** Of view pay. Its state: asked, held (the company is not receiving payments now), approval (an owner's OK is waited for), paying, telling, checking, later, paid, untold, declined, cancelled or expired. */
+  /** Of view pay. Its state: asked, approval (an owner's OK is waited for), paying, telling, checking, later, paid, untold, declined, cancelled or expired. */
   pay?: AppPay;
   /** Of views agree and repeat: what they are asked to agree to, or agreed; and what a repeat card was sent for. */
   agree?: AppAgreement;
@@ -249,8 +249,8 @@ export interface AppCard {
   tell?: { kind: string; yes?: string; no?: string; said?: boolean };
   /** The last day the app answers (2027-01-31), once its company said so. */
   closes_on?: string;
-  /** Of its home card: nobody can pay in it now; the rest of it works. */
-  not_receiving?: boolean;
+  /** Of its home card, and a payment that is asked for: its system confirms no payment for anyone now. They can pay, and it may take longer. */
+  slow?: boolean;
   /** Of view full: never kept in the chat. */
   full?: AppFull;
   words?: string;

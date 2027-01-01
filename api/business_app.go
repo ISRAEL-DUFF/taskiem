@@ -469,20 +469,20 @@ type businessAppOut struct {
 	// Git is where the app is written, when a repository leads it.
 	Git        *appGit    `json:"git,omitempty"`
 	Connection *appHealth `json:"connection,omitempty"`
-	// NotReceiving: nobody can pay in it until its system answers for what
-	// was paid (person_apps_hold.go).
-	NotReceiving *appHeldOut `json:"not_receiving,omitempty"`
-	CheckedAs    *string     `json:"checked_as,omitempty"`
-	CheckedAt    *time.Time  `json:"checked_at,omitempty"`
-	StoppedAt    *time.Time  `json:"stopped_at,omitempty"`
-	StopNote     *string     `json:"stopped_note,omitempty"`
-	Hosts        []string    `json:"hosts"`
-	Tools        []appTool   `json:"tools"`
-	People       int         `json:"people"`
-	PlanOK       bool        `json:"plan_ok"`
-	Colours      []string    `json:"colours"`
-	Sees         []string    `json:"sees"`
-	CanPublish   bool        `json:"can_publish"`
+	// NotConfirming: its system confirms no payment now, and who pays in it is
+	// told that it is slow (person_apps_hold.go).
+	NotConfirming *appSilentOut `json:"not_confirming,omitempty"`
+	CheckedAs     *string       `json:"checked_as,omitempty"`
+	CheckedAt     *time.Time    `json:"checked_at,omitempty"`
+	StoppedAt     *time.Time    `json:"stopped_at,omitempty"`
+	StopNote      *string       `json:"stopped_note,omitempty"`
+	Hosts         []string      `json:"hosts"`
+	Tools         []appTool     `json:"tools"`
+	People        int           `json:"people"`
+	PlanOK        bool          `json:"plan_ok"`
+	Colours       []string      `json:"colours"`
+	Sees          []string      `json:"sees"`
+	CanPublish    bool          `json:"can_publish"`
 }
 
 type appGit struct {
@@ -514,7 +514,7 @@ func (s *Server) businessAppStands(ctx context.Context, p *Principal) (businessA
 		if out.InChats, out.OnWhatsApp = a.InChats, a.OnWhatsApp; a.ClosesOn != nil && a.Status != "closed" {
 			out.ClosesOn = a.ClosesOn.Format(time.DateOnly)
 		}
-		if out.NotReceiving, err = s.appHeldTx(ctx, tx, p.TenantID); err != nil {
+		if out.NotConfirming, err = s.appSilentTx(ctx, tx, p.TenantID); err != nil {
 			return err
 		}
 		if path, repo, err := appInGit(ctx, tx, p.TenantID); err != nil {

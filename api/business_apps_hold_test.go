@@ -49,65 +49,69 @@ func (w *appWorld) buys(t *testing.T, c *client, naira int) map[string]any {
 	return card
 }
 
-// A company that does not answer for what was paid: nobody pays it more,
-// the rest of its app works, and it is paid again once it answered for all.
-func TestBusinessAppNotReceiving(t *testing.T) {
+// A company whose system confirms nothing for anyone: people can still pay it,
+// and are told that it is slow. One it confirms ends that, whoever's payment
+// is still waiting.
+func TestBusinessAppSlow(t *testing.T) {
 	w := newAppWorld(t)
 	w.twoWay(t, "+2348031119061")
 	tolu, _, wallet := w.saver(t, "+2348031119062")
 	ada, _, _ := w.saver(t, "+2348031119063")
 	w.deaf(true)
 
-	// Three of one person for an hour do not hold it; of two people they do.
+	// Three of one person for an hour say nothing of everybody's; of two
+	// people they do.
 	w.buys(t, tolu, 1000)
 	w.buys(t, tolu, 1000)
 	w.buys(t, tolu, 1000)
 	w.paidAgo(t, "2 hours")
 	if w.held(t) {
-		t.Fatal("held for one person's payments")
+		t.Fatal("slow for one person's payments")
 	}
 	waits := save(t, tolu, 5000)
+	if waits["slow"] != nil {
+		t.Fatalf("slow too early: %v", waits)
+	}
 	w.buys(t, ada, 1000)
 	w.paidAgo(t, "30 minutes")
 	if w.held(t) {
-		t.Fatal("held before an hour")
+		t.Fatal("slow before an hour")
 	}
 	w.paidAgo(t, "61 minutes")
 	if !w.held(t) {
-		t.Fatal("not held for four payments of two people")
+		t.Fatal("not slow for four payments of two people")
 	}
-	if n := w.count(t, `SELECT count(*) FROM notifications WHERE tenant_id = $1 AND title = 'Your app is not receiving payments' AND body LIKE '%4 payments%stops.'`, w.tenant); n == 0 {
+	if n := w.count(t, `SELECT count(*) FROM notifications WHERE tenant_id = $1 AND title = 'Your system is not confirming payments' AND body LIKE '4 payments wait%can still pay%stops.'`, w.tenant); n == 0 {
 		t.Fatal("its people were not told")
 	}
 
-	// One asked before, and one asked now: not paid, by wallet or transfer.
-	had := w.sv.Balance(wallet)
-	now := payCard(t, tolu, waits)
-	if now["state"] != "held" || !strings.Contains(now["words"].(string), "You have not been charged") {
+	// One asked before, and one asked now: both say so, and can be paid.
+	if now := payCard(t, tolu, waits); now["state"] != "asked" || now["slow"] != true || !strings.Contains(now["words"].(string), "slow to confirm payments right now") {
 		t.Fatalf("asked before: %v", now)
 	}
-	if got := tolu.must(409, "POST", "/v1/me/payments", map[string]any{"app": map[string]any{"payment_id": payID(waits)}}); !strings.Contains(toJSON(got), "receiving payments right now") {
-		t.Fatalf("prepared: %v", got)
-	}
-	tolu.must(409, "POST", "/v1/me/app-payments/"+payID(waits)+"/transfer", nil)
-	if card := askWith(t, ada, "save", map[string]any{"amount": 700}, "pay"); card["state"] != "held" || card["pay"].(map[string]any)["for"] != "Rent savings" {
+	if card := askWith(t, ada, "save", map[string]any{"amount": 700}, "pay"); card["state"] != "asked" || card["slow"] != true {
 		t.Fatalf("asked now: %v", card)
 	}
-	if w.sv.Balance(wallet) != had {
-		t.Fatal("money left the wallet")
+	had := w.sv.Balance(wallet)
+	w.paid(t, tolu, prepareApp(t, tolu, waits)["id"].(string))
+	w.settle(t)
+	if w.sv.Balance(wallet) != had-500000 {
+		t.Fatal("not paid")
 	}
-	// The rest of it works, and says so.
+	if now := payCard(t, tolu, waits); now["state"] == "asked" || now["slow"] != nil {
+		t.Fatalf("once paid: %v", now)
+	}
 	home := saysApp(t, tolu, "/gorro", "answer")
-	if home["not_receiving"] != true {
+	if home["slow"] != true {
 		t.Fatalf("the home card: %v", home)
 	}
-	if x := w.owner.must(200, "GET", "/v1/app", nil)["not_receiving"].(map[string]any); x["unanswered"] != 4.0 || x["stops_at"] == nil {
+	if x := w.owner.must(200, "GET", "/v1/app", nil)["not_confirming"].(map[string]any); x["unanswered"] != 5.0 || x["stops_at"] == nil {
 		t.Fatalf("its own page: %v", x)
 	}
 
 	// Once a day its people are reminded, and not more.
 	again := func() int {
-		return w.count(t, `SELECT count(DISTINCT title || body) FROM notifications WHERE tenant_id = $1 AND title LIKE 'Your app is still%'`, w.tenant)
+		return w.count(t, `SELECT count(DISTINCT title || body) FROM notifications WHERE tenant_id = $1 AND title LIKE 'Your system is still%'`, w.tenant)
 	}
 	w.exec(t, `UPDATE business_apps SET pay_look_at = now()`)
 	w.round(t)
@@ -120,34 +124,49 @@ func TestBusinessAppNotReceiving(t *testing.T) {
 		t.Fatal("not reminded")
 	}
 
-	// It answers: asked again by its own people, and all of it is open.
+	// It confirms one payment, and not Tolu's: over for everyone.
 	w.owner.must(200, "POST", "/v1/app/payments/ask", nil)
 	if !w.held(t) {
-		t.Fatal("open, and it answered for nothing")
+		t.Fatal("over, and it confirmed nothing")
 	}
-	w.deaf(false)
-	w.exec(t, `UPDATE app_connections SET ask_after = now() + interval '1 minute'`)
-	w.owner.must(200, "POST", "/v1/app/payments/ask", nil)
+	stuck := ""
+	w.gorro.Behave(func(rw http.ResponseWriter, _ *http.Request, q bizapps.Request) bool {
+		if q.Kind != bizapps.KindPaid || q.Paid == nil || stuck != "" && q.Paid.Payment != stuck {
+			return false
+		}
+		stuck = q.Paid.Payment
+		http.Error(rw, "down", http.StatusInternalServerError)
+		return true
+	})
+	w.exec(t, `UPDATE app_connections SET ask_after = NULL, fails = 0`)
+	w.exec(t, `UPDATE app_payments SET tell_next_at = now() WHERE told_at IS NULL AND state = 'paid'`)
 	w.round(t)
-	if w.held(t) {
-		t.Fatal("held, and it answered for all")
+	left := func() int {
+		return w.count(t, `SELECT count(*) FROM app_payments WHERE tenant_id = $1 AND state = 'paid' AND told_at IS NULL`, w.tenant)
 	}
-	if x := w.owner.must(200, "GET", "/v1/app", nil); x["not_receiving"] != nil {
-		t.Fatalf("its own page: %v", x["not_receiving"])
+	if w.held(t) || left() == 0 {
+		t.Fatalf("it confirmed some: slow %v, %d left", w.held(t), left())
 	}
-	if now := payCard(t, tolu, waits); now["state"] != "asked" {
-		t.Fatalf("open again: %v", now)
+	if x := w.owner.must(200, "GET", "/v1/app", nil); x["not_confirming"] != nil {
+		t.Fatalf("its own page: %v", x["not_confirming"])
 	}
-	if now := payCard(t, tolu, home); now["not_receiving"] != nil {
+	if now := payCard(t, tolu, home); now["slow"] != nil {
 		t.Fatalf("the home card, after: %v", now)
 	}
-	w.paid(t, tolu, prepareApp(t, tolu, waits)["id"].(string))
+	// What waited before it spoke is not counted against it again, however
+	// long and however many.
+	w.exec(t, `UPDATE app_payments SET told_at = NULL WHERE tenant_id = $1 AND state = 'paid'`, w.tenant)
+	w.deaf(true)
+	w.paidAgo(t, "30 hours")
+	if w.held(t) {
+		t.Fatal("slow for payments made before the last it confirmed")
+	}
 }
 
-// One payment not answered for a day holds it; sent back whole, it is
-// answered for. A week with no answer to any, and the app stops, until
+// One payment not answered for a day, and nothing confirmed since: slow; sent
+// back whole, nobody waits. A week of silence, and the app stops, until
 // Taskiem's people let it go on.
-func TestBusinessAppNotReceivingStops(t *testing.T) {
+func TestBusinessAppSlowStops(t *testing.T) {
 	w := newAppWorld(t)
 	w.twoWay(t, "+2348031119064")
 	tolu, _, _ := w.saver(t, "+2348031119065")
@@ -157,13 +176,13 @@ func TestBusinessAppNotReceivingStops(t *testing.T) {
 	card := w.buys(t, tolu, 1000)
 	w.paidAgo(t, "25 hours")
 	if !w.held(t) {
-		t.Fatal("not held after a day")
+		t.Fatal("not slow after a day")
 	}
 	number := "pay_" + strings.ReplaceAll(payID(card), "-", "")
 	key.must(202, "POST", "/v1/app/payments/"+number+"/refund", map[string]any{"ref": "rf_1", "amount_kobo": 40000})
 	w.srv.WaitBackground()
 	if !w.held(t) {
-		t.Fatal("open for a part sent back")
+		t.Fatal("over for a part sent back")
 	}
 	key.must(202, "POST", "/v1/app/payments/"+number+"/refund", map[string]any{"ref": "rf_2"})
 	w.round(t)
@@ -174,19 +193,19 @@ func TestBusinessAppNotReceivingStops(t *testing.T) {
 	card = w.buys(t, tolu, 2000)
 	w.paidAgo(t, "25 hours")
 	week := func(held, heard string) {
-		w.exec(t, `UPDATE business_apps SET pay_look_at = now(), pay_held_at = now() - $1::interval, pay_heard_at = now() - NULLIF($2, '')::interval`, held, heard)
+		w.exec(t, `UPDATE business_apps SET pay_look_at = now(), pay_held_at = now() - $1::interval, pay_heard_at = now() - $2::interval`, held, heard)
 		w.round(t)
 	}
 	stopped := func() bool {
 		return w.count(t, `SELECT count(*) FROM business_apps WHERE tenant_id = $1 AND stopped_at IS NOT NULL`, w.tenant) == 1
 	}
-	if week("6 days", ""); stopped() {
+	if week("6 days", "9 days"); stopped() {
 		t.Fatal("stopped before a week")
 	}
-	if week("8 days", "3 days"); stopped() {
-		t.Fatal("stopped, and it answered for another three days ago")
+	if week("8 days", "3 days"); stopped() || w.held(t) {
+		t.Fatal("stopped or slow, and it confirmed another three days ago")
 	}
-	if week("8 days", ""); !stopped() {
+	if week("8 days", "9 days"); !stopped() {
 		t.Fatal("not stopped after a week")
 	}
 	if now := payCard(t, tolu, card); now["state"] != "untold" || now["pay"].(map[string]any)["payment"] == nil {
@@ -223,7 +242,7 @@ func TestBusinessAppNotReceivingStops(t *testing.T) {
 	// Let go on by Taskiem's people, it has a week again, and is asked again.
 	w.opsDo(t, 200, "resume", "resume", map[string]any{})
 	if stopped() || !w.held(t) {
-		t.Fatal("it goes on, still held")
+		t.Fatal("it goes on, still slow")
 	}
 	w.deaf(false)
 	w.round(t)
@@ -232,21 +251,21 @@ func TestBusinessAppNotReceivingStops(t *testing.T) {
 	}
 }
 
-// On Telegram and WhatsApp the same: nothing to pay with, that nothing was
-// taken, and a way to look again.
-func TestBusinessAppNotReceivingInChats(t *testing.T) {
+// On Telegram and WhatsApp the same: they are told, and can pay.
+func TestBusinessAppSlowInChats(t *testing.T) {
 	const acct, on = int64(7399), "+2348031119092"
+	const says = "Gorro is slow to confirm payments right now. You can still pay."
 	tg := newTGApps(t)
 	tg.twoWay(t, "+2348031119081")
 	_, person, _ := tg.saver(t, "+2348031119082")
 	tg.bind(t, person, acct)
 	page := tg.page(t, acct)
-	card := oneCard(t, page(200, "POST", "/v1/me/apps/gorro/commands/save", map[string]any{"input": map[string]any{"amount": 5000}}), "pay")
 	tg.exec(t, `UPDATE business_apps SET pay_held_at = now()`)
-	if home := tg.one(t, acct, "/gorro"); !strings.Contains(home.Text, "Not receiving payments right now") {
+	if home := tg.one(t, acct, "/gorro"); !strings.Contains(home.Text, "Slow to confirm payments right now. You can still pay.") {
 		t.Fatalf("Telegram, home: %+v", home)
 	}
-	if got := page(200, "GET", "/v1/me/app-cards/"+card["message"].(string), nil); !strings.Contains(toJSON(got), `\"state\":\"held\"`) {
+	card := oneCard(t, page(200, "POST", "/v1/me/apps/gorro/commands/save", map[string]any{"input": map[string]any{"amount": 5000}}), "pay")
+	if got := toJSON(page(200, "GET", "/v1/me/app-cards/"+card["message"].(string), nil)); !strings.Contains(got, `\"state\":\"asked\"`) || !strings.Contains(got, `\"slow\":true`) {
 		t.Fatalf("its page: %v", got)
 	}
 
@@ -256,21 +275,11 @@ func TestBusinessAppNotReceivingInChats(t *testing.T) {
 	w.link(t, person, on)
 	w.onWhatsApp(t, true)
 	w.exec(t, `UPDATE business_apps SET pay_held_at = now()`)
-	if home := w.one(t, on, whatsapptest.Text("/gorro")); !strings.Contains(home.Text, "Not receiving payments right now") {
+	if home := w.one(t, on, whatsapptest.Text("/gorro")); !strings.Contains(home.Text, "Slow to confirm payments right now. You can still pay.") {
 		t.Fatalf("WhatsApp, home: %s", waBrief([]whatsapptest.Sent{home}))
 	}
 	form := w.one(t, on, whatsapptest.Text("/gorro save"))
-	before := len(w.wa.graph.Sent(on))
-	if screen, d := w.fills(t, form, "DETAILS", map[string]any{"n1": "5000"}); screen == "CHECK" {
-		t.Fatalf("asked for the PIN: %v", d)
-	}
-	said := w.since(on, before)
-	if len(said) != 1 || !strings.Contains(said[0].Text, "isn't receiving payments right now. You have not been charged.") || len(said[0].Buttons) != 1 {
-		t.Fatalf("WhatsApp: %s", waBrief(said))
-	}
-	// Once it is paid again, a look brings its Pay.
-	w.exec(t, `UPDATE business_apps SET pay_held_at = NULL`)
-	if got := w.tap(t, on, said[0], said[0].Buttons[0].Title); !strings.Contains(waBrief([]whatsapptest.Sent{got}), "Pay ₦5,000") {
-		t.Fatalf("looked again: %s", waBrief([]whatsapptest.Sent{got}))
+	if screen, d := w.fills(t, form, "DETAILS", map[string]any{"n1": "5000"}); screen != "CHECK" || !strings.Contains(toJSON(d), says) {
+		t.Fatalf("the page with the PIN: %s %v", screen, d)
 	}
 }

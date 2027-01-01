@@ -332,13 +332,13 @@ The person sees your registered name, the amount and what it is for, over the pr
 - After a minute the person's card says **Checking**, after 15 minutes your own people are told, and after 24 hours Taskiem's people are told. The person always has their receipt and a way to call you.
 - Any of these is your answer to a payment: `answer`, `sorry`, `wait`, `204`, or sending **all** of it back.
 
-**When your system does not answer**, we hold off new payments, so that nobody else pays into silence. It starts once one payment has waited 24 hours, or three from at least two people have waited an hour. Payments a [workflow](#a-workflow-that-asks-your-system) asked for do not start it.
+**When your system confirms nothing for anyone**, people can still pay, and we tell them it is slow. It starts once one payment has waited 24 hours, or three from at least two people have waited an hour, with nothing confirmed since they were made. One person's problem does not start it while you confirm others. Payments a [workflow](#a-workflow-that-asks-your-system) asked for do not count.
 
 | When | What happens |
 | --- | --- |
-| Payments held off | Who tries to pay sees "Gorro isn't receiving payments right now. You have not been charged." Everything else in your app works. You are told, and again each day |
-| You answer for all of them | Payments open again by themselves. **Your app → Payments → Ask it again now** (`POST /v1/app/payments/ask`) asks your system at once |
-| A week with no answer at all | Your app stops. People keep their receipts and your phone number. Taskiem's people reach you, and open it again once your system answers |
+| While it confirms nothing | Who is about to pay sees "Gorro is slow to confirm payments right now. You can still pay. It may take longer, and we'll tell you when Gorro confirms it." [Repeated payments](#repeated-payments) on a fixed date wait. You are told, and again each day |
+| It confirms one | The warning goes, and we ask about all the others at once. **Your app → Payments → Ask it again now** (`POST /v1/app/payments/ask`) asks your system at once |
+| A week in which it confirms nothing | Your app stops. People keep their receipts and your phone number. Taskiem's people reach you, and open it again once your system answers |
 - `"late": true`: it came after `wait`, or after the person said not now (a bank transfer can). Take it, or send it back.
 - `customer` has the id and your own `account` for them only. A payment is told to you even if they removed your app since.
 
@@ -407,7 +407,7 @@ The rest comes as kind `agreement`. Answer `204`; until you do, we tell you agai
 | `new_price` | They agreed to your new price, from `on` |
 | `ended` | Nothing more comes. `why`: `stopped` (they did), `removed` (they removed your app), `new_price` (they did not agree to it), `finished`, `company` (you did), or `closed` |
 
-With too little in the wallet, we try for two days, then tell you both. Part of an amount is never taken. While you are [not receiving payments](#being-paid), these wait too.
+With too little in the wallet, we try for two days, then tell you both. Part of an amount is never taken. While your system [confirms nothing](#being-paid), these wait too.
 
 ### Asking for a payment
 

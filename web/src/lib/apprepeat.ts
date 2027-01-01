@@ -54,7 +54,7 @@ export interface AppAgreement {
   /** "Every month", "on the 15th". */
   often: string;
   on?: string;
-  /** asked, held (the company is not receiving payments), agreed, ended, declined, cancelled or expired. */
+  /** asked, held (the app is not open now), agreed, ended, declined, cancelled or expired. */
   state: string;
   /** The payment made as they agree; the one being dealt with; the one after. */
   first?: AppRepeat;
@@ -62,6 +62,8 @@ export interface AppAgreement {
   next?: AppRepeat;
   last: string;
   waiting?: boolean;
+  /** Asked, and its system confirms no payment now: they may agree, and the first payment may take longer. */
+  slow?: boolean;
   agreed_at?: string;
   agreed_with?: string;
   paid_kobo?: number;
@@ -155,7 +157,7 @@ export function repeatReason(d: Pick<AppRepeat, "why">, app: string, wallet?: nu
     case "no_wallet":
       return `${shop ? "The business" : "Your"} wallet cannot pay now.`;
     case "not_receiving":
-      return `${app} isn’t receiving payments right now.`;
+      return `${app} can’t confirm payments right now.`;
   }
   return "It could not be made.";
 }
@@ -193,7 +195,7 @@ const comingOf = (g: AppAgreement) => (g.now && g.now.state !== "skipped" ? g.no
 
 /** Under an agreement in the list: what it needs, or how it goes. */
 export const agreementNeeds = (g: AppAgreement) =>
-  g.state === "ended" ? "" : g.waiting ? "Waiting: not receiving payments" : g.now?.state === "unpaid" ? "Not paid yet: we are trying again" : priceWaits(g) ? "New price: needs your answer" : "";
+  g.state === "ended" ? "" : g.waiting ? "Waiting: slow to confirm" : g.now?.state === "unpaid" ? "Not paid yet: we are trying again" : priceWaits(g) ? "New price: needs your answer" : "";
 export function agreementLine(g: AppAgreement, today: string): string {
   if (g.state === "ended") return `${endedWords(g)}${g.ended_at ? ` on ${appDay(lagosDay(g.ended_at))}` : ""}`;
   const on = comingOf(g)?.on;

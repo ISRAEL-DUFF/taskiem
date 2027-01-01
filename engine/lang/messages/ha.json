@@ -14939,16 +14939,16 @@
       "text": "Wannan ya yi kama da PIN. Ba mu yi amfani da shi ba, ba mu aika wa kowa ba, ba mu ajiye shi ba. Ba a rubuta PIN a hira: sai a shafin PIN da ke buɗewa idan ana buƙata.",
       "reviewed": false
     },
-    "you.pays.app_held": {
-      "text": "{app} ba ya karɓar biya a yanzu. Ba a cire maka kuɗi ba.",
+    "tg.app.slow_pay": {
+      "text": "{name} na jinkirin tabbatar da biyan kuɗi yanzu. Har yanzu za ka iya biya. Zai iya ɗaukar lokaci, kuma za mu faɗa maka idan {name} ta tabbatar.",
       "reviewed": false
     },
-    "tg.app.held": {
-      "text": "{name} ba ya karɓar biya a yanzu. Ba a cire maka kuɗi ba.",
+    "tg.app.slow": {
+      "text": "Yana jinkirin tabbatar da biyan kuɗi yanzu. Har yanzu za ka iya biya.",
       "reviewed": false
     },
-    "tg.app.not_receiving": {
-      "text": "Ba a karɓar biya a yanzu.",
+    "tg.app.waits": {
+      "text": "{name} ba ta iya tabbatar da biyan kuɗi yanzu. Wannan zai jira har sai ta iya.",
       "reviewed": false
     },
     "tg.app.agree": {

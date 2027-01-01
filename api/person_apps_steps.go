@@ -607,9 +607,6 @@ func (s *Server) appRunAsks(ctx context.Context, a *personApp, req uuid.UUID, ca
 	switch {
 	case pay != nil:
 		card.View, card.State, card.Turn, card.Help, card.Answer = "pay", "asked", 0, &a.Doc.Help, nil
-		if a.Held {
-			card.State = "held"
-		}
 		card.Pay = a.payOut(pay.ID, pay.Amount, pay.For, pay.Until)
 	case need.Pin != nil && need.Run != nil && a.Doc.Pin != nil:
 		card.View, card.State, card.Turn, card.Help = "pin", "needs", appCardTurn(j.tries, j.turn), nil

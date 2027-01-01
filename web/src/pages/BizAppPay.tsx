@@ -5,7 +5,6 @@ import { Icon } from "../icons";
 import { KitField, Sheet } from "../kit";
 import { appPath, appPayFacts, appPayWho, appsAt, orWords, appPaySays, appPayStamp, appPaySteps, appOld, type AppButton, type AppCard, type AppPay, type PersonApp } from "../lib/bizapps";
 import { naira, toKobo } from "../lib/invoices";
-import { clock } from "../lib/linkchat";
 import { inTelegram } from "../lib/miniapp";
 import { pageLink, youMoneyOn } from "../lib/youMoney";
 import { ErrorBox, useAction } from "../ui";
@@ -29,11 +28,19 @@ interface Account {
   expires_at?: string | null;
 }
 
+/** Its system confirms nothing for anyone now: who is about to pay chooses. */
+export const AppSlow = ({ name }: { name: string }) => (
+  <p className="ba-note" role="status" data-testid="app-slow">
+    <Icon name="clock" />
+    <span>
+      {name} is slow to confirm payments right now. <span className="ba-plain">You can still pay. It may take longer, and we’ll tell you when {name} confirms it.</span>
+    </span>
+  </p>
+);
+
 export function AppPayCard({ c, p, busy, onButton, onNumber, onNotNow, onChanged, call }: { c: AppCard; p: AppPay; busy: boolean; onButton: (b: AppButton) => void; /** An account number is shown. */ onNumber: () => void; onNotNow: () => void; onChanged: () => void; call: (quiet: boolean) => ReactNode }) {
   const [account, setAccount] = useState<Account>();
   const [copied, setCopied] = useState("");
-  /** When it was tried again, and the company still took no payments. */
-  const [tried, setTried] = useState("");
   const act = useAction();
   const amount = naira(p.amount_kobo);
   // One stamp: the company's own word, when its answer has one.
@@ -63,6 +70,7 @@ export function AppPayCard({ c, p, busy, onButton, onNumber, onNotNow, onChanged
             {c.note}
           </p>
         )}
+        {c.slow && <AppSlow name={c.name} />}
         {account && (
           <div className="ba-transfer" data-testid="app-pay-account">
             <p className="ba-sub">Send exactly {amount} from your bank. This number is for this payment only.</p>
@@ -122,35 +130,6 @@ export function AppPayCard({ c, p, busy, onButton, onNumber, onNotNow, onChanged
         <div className="tk-slip-acts ba-one">
           <SlipAct disabled={busy} what={`: ${amount} to ${c.name}`} onClick={onNotNow} testid="app-pay-cancel">
             Cancel it
-          </SlipAct>
-        </div>
-      </>
-    );
-  if (c.state === "held")
-    return (
-      <>
-        {head}
-        <p className="ba-note" role="status">
-          <Icon name="clock" />
-          <span>
-            {c.name} isn’t receiving payments right now. <span className="ba-plain">You have not been charged.</span>
-          </span>
-        </p>
-        <Pairs
-          pairs={[
-            { label: "You wanted to pay", value: amount },
-            { label: "For", value: p.for },
-          ]}
-        />
-        {tried && (
-          <p className="ba-sub" role="status">
-            Still not receiving payments at {clock(tried)}.
-          </p>
-        )}
-        <div className={`tk-slip-acts${call(true) ? "" : " ba-one"}`}>
-          {call(true)}
-          <SlipAct disabled={busy} what={`: ${amount} to ${c.name}`} onClick={() => (setTried(new Date().toISOString()), onChanged())} testid="app-pay-retry">
-            Try again
           </SlipAct>
         </div>
       </>

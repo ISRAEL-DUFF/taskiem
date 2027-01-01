@@ -456,7 +456,7 @@ func (s *Server) openMyApp(w http.ResponseWriter, r *http.Request) {
 		if card = newAppCard(a); a.Status != "live" {
 			card = s.offApp(r.Context(), appInsideOr(r.Context()), a, card)
 		} else {
-			card.NotReceiving = a.Held
+			card.Slow = a.Held
 			card = card.pick(a, nil)
 		}
 	}

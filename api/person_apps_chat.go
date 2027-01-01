@@ -87,7 +87,7 @@ type appCard struct {
 	// started (person_apps_tell.go). Its State and Until are an ask's.
 	Tell *appTellOut `json:"tell,omitempty"`
 	// Pay is a payment it asked for, of view pay (person_apps_pay.go). Its
-	// State: asked, held (the company is not receiving payments now), paying (on its way), telling, checking (the company has
+	// State: asked, paying (on its way), telling, checking (the company has
 	// not said it has it yet), later (it answers later), paid, untold (it
 	// never said), declined, cancelled or expired.
 	Pay *appPayOut `json:"pay,omitempty"`
@@ -104,9 +104,9 @@ type appCard struct {
 	// business said so. View closing says that by itself, and staying that it
 	// does not close after all.
 	ClosesOn string `json:"closes_on,omitempty"`
-	// NotReceiving, of its home card: nobody can pay in it now, and the rest
-	// of it works.
-	NotReceiving bool `json:"not_receiving,omitempty"`
+	// Slow, of its home card and of a payment that is asked for: its system
+	// confirms nothing for anyone now. They can pay, and it may take longer.
+	Slow bool `json:"slow,omitempty"`
 	// Words is the same in words, for an app too old to draw it.
 	Words string `json:"words"`
 }
@@ -292,8 +292,8 @@ func (c *appCard) inWords() string {
 	default:
 		out = append(out, "Update Taskiem to use "+c.Name+" here.")
 	}
-	if c.NotReceiving {
-		out = append(out, "Not receiving payments right now.")
+	if c.Slow && c.View != "pay" {
+		out = append(out, "It is slow to confirm payments right now. You can still pay.")
 	}
 	return strings.TrimSpace(c.Name + "\n" + strings.Join(out, "\n"))
 }
@@ -353,8 +353,8 @@ func (s *Server) keepAppCardFor(ctx context.Context, who appWho, card appCard) (
 }
 
 // fillAppDays has the cards of an app say the day it closes as it is now:
-// one set since, moved, or let go; and a home card, that payments are
-// received again.
+// one set since, moved, or let go; and a home card, that its system confirms
+// payments again.
 func (s *Server) fillAppDays(ctx context.Context, person uuid.UUID, msgs []TaskiemMessage) error {
 	var days map[string]string
 	var held map[string]bool
@@ -375,11 +375,11 @@ func (s *Server) fillAppDays(ctx context.Context, person uuid.UUID, msgs []Taski
 			}
 		}
 		day, has := days[c.Handle]
-		again := has && c.NotReceiving && !held[c.Handle]
+		again := has && c.Slow && !held[c.Handle]
 		if !has || (day == c.ClosesOn || c.View == "staying") && !again {
 			continue
 		}
-		if c.NotReceiving = c.NotReceiving && !again; c.View == "staying" {
+		if c.Slow = c.Slow && !again; c.View == "staying" {
 			day = c.ClosesOn
 		}
 		if c.ClosesOn = day; day == "" && c.View == "closing" {

@@ -204,7 +204,7 @@ type appAgreeOut struct {
 	Every string `json:"every"`
 	Often string `json:"often"`
 	On    string `json:"on,omitempty"`
-	// State: asked, held (the company is not receiving payments), agreed,
+	// State: asked, held (the app is not open now), agreed,
 	// ended, declined, cancelled or expired.
 	State string `json:"state"`
 	// First is the payment made as they agree, and the days it is for.
@@ -216,7 +216,11 @@ type appAgreeOut struct {
 	// Last is its last day.
 	Last  string     `json:"last"`
 	Until *time.Time `json:"until,omitempty"`
-	// Waiting: agreed, and the company is not receiving payments now.
+	// Slow: asked, and the company's system confirms nothing now; they may
+	// agree, and its first payment may take longer.
+	Slow bool `json:"slow,omitempty"`
+	// Waiting: agreed, and its payments wait, for the company's system
+	// confirms nothing now or its app is not open.
 	Waiting   bool       `json:"waiting,omitempty"`
 	AgreedAt  *time.Time `json:"agreed_at,omitempty"`
 	With      string     `json:"agreed_with,omitempty"`
@@ -417,10 +421,10 @@ func (s *Server) agreementsOf(ctx context.Context, person uuid.UUID, all bool, c
 	if in != nil {
 		list = slices.DeleteFunc(list, func(g agreementRow) bool { return !in.uses(g.Tenant) })
 	}
-	off := map[uuid.UUID]bool{} // not receiving, or answering nobody
+	off, slow := map[uuid.UUID]bool{}, map[uuid.UUID]bool{} // answering nobody; confirming nothing
 	colour := map[uuid.UUID]string{}
 	for i := range apps {
-		off[apps[i].Tenant] = apps[i].Held || apps[i].Status != "live"
+		off[apps[i].Tenant], slow[apps[i].Tenant] = apps[i].Status != "live", apps[i].Held
 		colour[apps[i].Tenant] = apps[i].Doc.Colour
 	}
 	out := make([]*appAgreeOut, 0, len(list))
@@ -434,8 +438,10 @@ func (s *Server) agreementsOf(ctx context.Context, person uuid.UUID, all bool, c
 			o.State = "cancelled"
 		case o.State == "asked" && is:
 			o.State = "held"
+		case o.State == "asked":
+			o.Slow = slow[g.Tenant]
 		case o.State == "agreed":
-			o.Waiting = is
+			o.Waiting = is || slow[g.Tenant]
 		}
 		if in != nil {
 			o.Shop, o.MayAgree = true, in.owner
@@ -535,9 +541,7 @@ func (s *Server) askToAgree(ctx context.Context, a *personApp, j *appJob, q biza
 		return wrong("it asked for a repeated payment for " + q.Ref + ", which this person has agreed to. Give each a number of its own")
 	}
 	card.View, card.State, card.Turn, card.Help, card.Agree = "agree", "", 0, &a.Doc.Help, g.out(now)
-	if a.Held {
-		card.Agree.State = "held"
-	}
+	card.Agree.Slow = a.Held
 	return card, nil
 }
 
@@ -589,8 +593,6 @@ func (s *Server) agreeable(ctx context.Context, p *Principal, a *personApp, app 
 		return refusePays(http.StatusConflict, "closed", "you.pays.app_gone", "app", app)
 	case a.Status != "live":
 		return refusePays(http.StatusConflict, "area_off", "you.pays.app_off", "app", a.Doc.Name)
-	case a.Held:
-		return refusePays(http.StatusConflict, "area_off", "you.pays.app_held", "app", a.Doc.Name)
 	case p.youHeld != "":
 		return youSpaceOpen(map[string]string{"on_hold": "suspended"}[p.youHeld])
 	case amount > a.DayLimit:

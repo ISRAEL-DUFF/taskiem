@@ -218,15 +218,16 @@ class AppCardData {
       until = DateTime.tryParse(_s(j['until'])),
       stop = _s(j['stop']),
       closesOn = DateTime.tryParse(_s(j['closes_on'])),
-      notReceiving = j['not_receiving'] == true,
+      slow = j['slow'] == true,
       full = _map(j['full']) == null ? null : AppFull(_map(j['full'])!),
       words = _s(j['words']);
 
   /// The last day the app answers, once its company said so.
   final DateTime? closesOn;
 
-  /// Of its home card: nobody can pay in it now; the rest of it works.
-  final bool notReceiving;
+  /// Of its home card, and a payment asked for: its system confirms no payment
+  /// for anyone now. They can pay, and it may take longer.
+  final bool slow;
   final AppFull? full;
 
   /// Its last day is known, and has not gone by.
@@ -352,15 +353,6 @@ class _AppChatCardState extends State<AppChatCard> {
     _life?.dispose();
     super.dispose();
   }
-
-  /// When a payment held off was tried again.
-  DateTime? _triedAt;
-
-  /// Looks whether the company receives payments again.
-  void _payAgain() => unawaited(() async {
-    await widget.onChanged();
-    if (mounted) setState(() => _triedAt = widget.now());
-  }());
 
   /// Waiting for a payment from elsewhere, or for an owner's OK.
   bool get _toPay => c.view == 'pay' && (c.state == 'asked' || c.state == 'approval');
@@ -700,16 +692,16 @@ class _AppChatCardState extends State<AppChatCard> {
             child: TkSlipSays('b-clock', 'Closes on ${c.closeDay}', ink: warn, iconInk: warn, size: 14.5),
           )
         : null;
-    final held = c.notReceiving
+    final slow = c.slow && c.view != 'pay'
         ? Padding(
             padding: under == null && closes == null ? const EdgeInsets.only(bottom: 10) : const EdgeInsets.only(top: 10),
-            child: TkSlipSays('b-clock', 'Not receiving payments right now', ink: warn, iconInk: warn, size: 14.5),
+            child: TkSlipSays('b-clock', 'Slow to confirm payments right now', ink: warn, iconInk: warn, size: 14.5),
           )
         : null;
     return TkSlip(
       over: photo == null || photo.token.isEmpty ? null : AppPhoto(auth: widget.auth, photo: photo),
-      under: under ?? closes ?? held,
-      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [...children, if (under != null || closes != null) ?held, if (under != null) ?closes]),
+      under: under ?? closes ?? slow,
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [...children, if (under != null || closes != null) ?slow, if (under != null) ?closes]),
     );
   }
 
@@ -1063,6 +1055,7 @@ class _AppChatCardState extends State<AppChatCard> {
           if (c.answer != null) ..._body(c.answer!) else figure,
           _pairs(p.facts(said: c.answer != null)),
           if (c.note.isNotEmpty) _overLine(c.note),
+          if (c.slow) ...appSlowSays(context, n),
           if (_asked) _wasAsked(),
           if (bank != null) ...[
             const SizedBox(height: 10),
@@ -1096,24 +1089,6 @@ class _AppChatCardState extends State<AppChatCard> {
         ],
         const [],
         foot: TkSlipAnswers([slipAnswer('Cancel it', _tap(() => unawaited(_leave())), quiet: true, said: 'Cancel it: ${p.amount} to $n')]),
-      );
-    }
-    if (state == 'held') {
-      final warn = TkPaperLook.of(context).warn;
-      return _slip(
-        [
-          ...head,
-          const SizedBox(height: 9),
-          TkSlipSays('b-clock', '$n isn’t receiving payments right now.', iconInk: warn, bold: true, size: 15),
-          TkSlipSmall(p.shop ? 'Nothing has been paid.' : 'You have not been charged.', size: 14.5),
-          _pairs([(p.shop ? 'To pay' : 'You wanted to pay', p.amount), ('For', p.what)]),
-          if (_triedAt case final at?) _overLine('Still not receiving payments at ${clock(at)}.'),
-        ],
-        const [],
-        foot: TkSlipAnswers([
-          if (h.phone.isNotEmpty) slipAnswer('Call $n', _call(h.phone), quiet: true) else if (h.email.isNotEmpty) slipAnswer('Email $n', _email(h.email), quiet: true),
-          slipAnswer('Try again', _tap(_payAgain), said: 'Try again: ${p.amount} to $n'),
-        ]),
       );
     }
     final says = p.says(n, state, c.note);
@@ -1439,3 +1414,11 @@ class AppPairs extends StatelessWidget {
     );
   }
 }
+
+/// Its system confirms nothing for anyone now: who is about to pay, or to
+/// agree to it, is told and chooses.
+List<Widget> appSlowSays(BuildContext context, String name) => [
+  const SizedBox(height: 9),
+  TkSlipSays('b-clock', '$name is slow to confirm payments right now.', iconInk: TkPaperLook.of(context).warn, bold: true, size: 15),
+  TkSlipSmall('You can still pay. It may take longer, and we’ll tell you when $name confirms it.', size: 14.5),
+];

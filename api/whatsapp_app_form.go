@@ -493,7 +493,11 @@ func (s *Server) waPayCheck(ctx context.Context, p *Principal, c appCard, l lang
 	if x.Route == "wallet" {
 		lines = append(lines, bizapps.Pair{Label: tr(l, "wa.app.fee"), Value: tr(l, "wa.app.free")})
 	}
-	return whatsapp.AppCheck{Title: amount, Lines: waLines(lines), Label: tr(l, "wa.app.taskiem_pin"), Help: tr(l, "wa.app.taskiem_pin_help"),
+	said := waLines(lines)
+	if c.Slow {
+		said += "\n\n" + tr(l, "tg.app.slow_pay", "name", whatsapp.SafeText(c.Name))
+	}
+	return whatsapp.AppCheck{Title: amount, Lines: said, Label: tr(l, "wa.app.taskiem_pin"), Help: tr(l, "wa.app.taskiem_pin_help"),
 		Button: tr(l, "tg.app.pay", "amount", amount), Digits: whatsapp.PinLength}, x, nil
 }
 

@@ -15272,16 +15272,16 @@
       "text": "That one look like PIN. We no use am, we no send am to anybody, we no keep am. You no dey type PIN inside chat: only for the PIN page wey dey open when e need am.",
       "reviewed": false
     },
-    "you.pays.app_held": {
-      "text": "{app} no dey collect payment now. We never comot any money from you.",
+    "tg.app.slow_pay": {
+      "text": "{name} dey slow to confirm payment now. You still fit pay. E fit take longer, and we go tell you when {name} confirm am.",
       "reviewed": false
     },
-    "tg.app.held": {
-      "text": "{name} no dey collect payment now. We never comot any money from you.",
+    "tg.app.slow": {
+      "text": "E dey slow to confirm payment now. You still fit pay.",
       "reviewed": false
     },
-    "tg.app.not_receiving": {
-      "text": "No payment dey enter now.",
+    "tg.app.waits": {
+      "text": "{name} no fit confirm payment now. Dis one go wait till e fit.",
       "reviewed": false
     },
     "tg.app.agree": {

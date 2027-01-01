@@ -186,10 +186,14 @@ func (k *doorCard) agreeCaption() string {
 		out = append(out, invoicing.Naira(g.AmountKobo)+" · "+g.For)
 		switch {
 		case g.State != "asked":
+			return whatsapp.SafeText(strings.Join(out, "\n"))
 		case g.By == bizapps.ByAsk:
 			out = append(out, k.t("tg.app.promise_ask", "name", c.Name, "amount", invoicing.Naira(g.AmountKobo)))
 		default:
 			out = append(out, k.t("tg.app.promise"))
+		}
+		if g.Slow {
+			out = append(out, k.t("tg.app.slow_pay", "name", c.Name))
 		}
 	case openPrice(c):
 		out = append(out, invoicing.Naira(g.Price.AmountKobo)+" · "+g.For)
@@ -203,7 +207,7 @@ func (k *doorCard) agreeCaption() string {
 			out = append(out, k.t("tg.app.need_more", "amount", invoicing.Naira(n)))
 		}
 		if g.Waiting {
-			out = append(out, k.t("tg.app.not_receiving"))
+			out = append(out, k.t("tg.app.waits", "name", c.Name))
 		}
 	}
 	return whatsapp.SafeText(strings.Join(out, "\n"))
@@ -305,7 +309,11 @@ func (s *Server) waAgreeCheck(ctx context.Context, p *Principal, k *doorCard, g 
 		}
 	}
 	lines = append(lines, line("tg.app.each", each+". "+often), line("tg.app.until", appDay(o.Last)), line("wa.app.from", k.t("wa.app.wallet")))
-	return whatsapp.AppCheck{Title: k.t("wa.app.agree_title", "name", cutRunes(whatsapp.SafeText(k.c.Name), 40)), Lines: waLines(lines) + "\n\n" + k.t("wa.app.agree_later"),
+	later := k.t("wa.app.agree_later")
+	if o.Slow {
+		later = k.t("tg.app.slow_pay", "name", whatsapp.SafeText(k.c.Name)) + "\n\n" + later
+	}
+	return whatsapp.AppCheck{Title: k.t("wa.app.agree_title", "name", cutRunes(whatsapp.SafeText(k.c.Name), 40)), Lines: waLines(lines) + "\n\n" + later,
 		Label: k.t("wa.app.taskiem_pin"), Help: k.t("wa.app.taskiem_pin_help"), Button: k.t("tg.app.agree"), Digits: whatsapp.PinLength}, nil
 }
 

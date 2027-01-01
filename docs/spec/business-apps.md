@@ -674,18 +674,27 @@ Taskiem sends `{"kind": "paid", "ref": "sv_201", "payment": "pay_71c…", "amoun
 | It answers | Its card: **Saved** |
 | It has not answered after a minute | **Checking**: you paid, Gorro has been paid, Gorro has not said it is saved. You will not pay twice |
 | 15 minutes | The same. The company's people are alerted |
-| 24 hours | The same: "Gorro has your money and has not confirmed it yet. We keep asking", with the receipt and **Call Gorro**. Taskiem's people are told. New payments are held off |
-| A week with no answer at all | Gorro's app has stopped. What was paid and not confirmed is on its card, with Gorro's phone number |
+| 24 hours | The same: "Gorro has your money and has not confirmed it yet. We keep asking", with the receipt and **Call Gorro**. Taskiem's people are told |
+| A week in which it confirms nothing for anyone | Gorro's app has stopped. What was paid and not confirmed is on its card, with Gorro's phone number |
 
-**Holding payments off.** One payment unanswered for 24 hours, or three from at least two people for an hour, and nobody else can pay: "Gorro isn't receiving payments right now. You have not been charged." The rest of the app works. The company is told at once and each day, and can press **Ask it again now** under Your app → Payments. Once all are answered (an answer, or all of it sent back), payments open by themselves. Each answer starts the week again. After a week with none, the app stops, and only Taskiem's people open it again. Payments a workflow asked for are held off like the others, but do not start it: no system of the company is asked about those.
+**Slow to confirm.** Payments never close. A company can serve thousands, so one person's payment says nothing of everybody's; and the systems a company depends on can be down for a day or more. When its system confirms nothing for anyone, who is about to pay is told, and chooses: "Gorro is slow to confirm payments right now. You can still pay. It may take longer, and we'll tell you when Gorro confirms it."
 
-![A payment held off, one being asked about, the home card, and an app that stopped](business-apps/20-not-receiving-light.webp)
+| | What happens |
+| --- | --- |
+| A few payments are stuck, others are confirmed | No warning. Only those people see **Checking** |
+| Nothing confirmed for an hour, with three payments of at least two people waiting; or one payment waiting 24 hours, and nothing confirmed since | The warning, on the home card and on each new payment. **Pay** still works. [Repeated payments](#145-paying-again-and-again), which nobody is there to choose for, wait. The company is told at once and each day, and can press **Ask it again now** under Your app → Payments |
+| It confirms one payment | The warning goes, and all that wait are asked about at once. Those made before it spoke do not start the warning again |
+| A week in which it confirms nothing | The app stops, and only Taskiem's people open it again |
 
-*In dark: [20-not-receiving-dark.webp](business-apps/20-not-receiving-dark.webp).*
+Payments a workflow asked for do not count, and carry no warning: no system of the company is asked about those.
 
-![Your app, Payments: what its system has not confirmed, and until when](business-apps/21-not-receiving-company-light.webp)
+![The warning before paying, the home card, a payment being asked about, one confirmed, and an app that stopped](business-apps/20-slow-to-confirm-light.webp)
 
-*In dark: [21-not-receiving-company-dark.webp](business-apps/21-not-receiving-company-dark.webp).*
+*In dark: [20-slow-to-confirm-dark.webp](business-apps/20-slow-to-confirm-dark.webp).*
+
+![Your app, Payments: what its system has not confirmed, and until when](business-apps/21-slow-to-confirm-company-light.webp)
+
+*In dark: [21-slow-to-confirm-company-dark.webp](business-apps/21-slow-to-confirm-company-dark.webp).*
 
 One request is one payment, whatever is pressed twice. A company can send it back with `POST /v1/app/payments/{payment}/refund`, from its own wallet; with too little there, it waits and goes by itself later. All its payments, and those it has not answered, are under **Your app → Payments**.
 
@@ -718,7 +727,7 @@ On a fixed date, the day is the one each person joined (the 31st becomes the las
 | Too little money | Tried for two days, then both are told. Never part of it |
 | A higher price | Each person is asked, at least a week before. They can answer until it starts, at 9:00 that day; with no yes by then, the payments end. A lower one needs no yes |
 | Stop | One press, under **Repeated payments**. Removing the app stops them too. It stops the money only: "Your plan at FitZone may end too. Ask them." |
-| The company is [not receiving payments](#142-telling-the-company) | They wait |
+| The company is [slow to confirm](#142-telling-the-company) | They wait, and go once it confirms a payment again. Someone agreeing just then sees the warning, and their first payment goes |
 | Asking too much, twice in one period, too early or after the end | Refused, and nothing is taken |
 
 ![After agreeing: the day before, paid, not paid, a new price, and the list](business-apps/23-repeated-after-light.webp)
