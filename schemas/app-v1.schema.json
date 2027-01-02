@@ -13,6 +13,7 @@
     "about": { "type": "string", "minLength": 1, "maxLength": 120, "pattern": "\\S" },
     "colour": { "enum": ["green", "teal", "blue", "purple", "pink", "red", "orange", "brown", "grey"] },
     "sees": { "description": "What the app asks to see of a person. Each agrees before anything is sent.", "type": "array", "uniqueItems": true, "items": { "enum": ["name", "phone", "email", "wallet_account"] } },
+    "for": { "description": "Who may add it. Left out: people only.", "type": "array", "minItems": 1, "uniqueItems": true, "items": { "enum": ["people", "businesses"] } },
     "connection": {
       "description": "Where the company's own system answers. Left out when every command is answered by a workflow.",
       "type": "object",
@@ -58,6 +59,7 @@
     },
     "accounts": { "description": "People may have an account with the company already, and bring it.", "type": "boolean" },
     "pays": { "description": "It may ask people to pay, into the company's own Taskiem wallet.", "type": "boolean" },
+    "plans": { "description": "The repeated payments it offers: a person agrees once, and each later one goes by itself within that.", "type": "array", "maxItems": 12, "items": { "$ref": "#/$defs/plan" } },
     "on": {
       "description": "What else the company's system wants to hear.",
       "type": "object",
@@ -90,10 +92,28 @@
         "says": { "type": "array", "maxItems": 8, "items": { "type": "string", "minLength": 1, "maxLength": 80 } },
         "input": { "$ref": "#/$defs/form" },
         "answers_at_once": { "description": "It only reads, so nobody is asked for a yes first.", "type": "boolean" },
-        "workflow": { "description": "A workflow of the business that is a tool for customers, in place of its own system.", "type": "string", "format": "uuid" }
+        "workflow": { "description": "A workflow of the business that is a tool for customers, in place of its own system.", "type": "string", "format": "uuid" },
+        "plan": { "description": "The repeated payment it offers, in place of an answer.", "$ref": "#/$defs/word" }
       },
-      "if": { "required": ["workflow"] },
+      "not": { "required": ["workflow", "plan"] },
+      "if": { "anyOf": [{ "required": ["workflow"] }, { "required": ["plan"] }] },
       "then": { "not": { "anyOf": [{ "required": ["input"] }, { "required": ["answers_at_once"], "properties": { "answers_at_once": { "const": true } } }] } }
+    },
+    "plan": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "for", "by", "amount_kobo", "every", "months"],
+      "properties": {
+        "name": { "$ref": "#/$defs/word" },
+        "for": { "description": "What it is for, as the person reads it.", "type": "string", "minLength": 1, "maxLength": 40, "pattern": "\\S" },
+        "by": { "description": "Who starts each payment: Taskiem on its date, always the same amount; or the company's system, which asks each time.", "enum": ["date", "ask"] },
+        "amount_kobo": { "description": "Each payment; of by ask, the most of one.", "type": "integer", "minimum": 100, "maximum": 100000000000 },
+        "every": { "description": "A term is three months.", "enum": ["week", "month", "term"] },
+        "months": { "description": "For how long.", "type": "integer", "minimum": 1, "maximum": 12 },
+        "day": { "description": "The day everyone pays on: of the month (31 is the last of a shorter one), or of the week (1 is Monday). Left out, each pays on the day they joined.", "type": "integer", "minimum": 0, "maximum": 31 },
+        "first": { "description": "What joining between two of those days costs.", "enum": ["full", "days_left"] },
+        "first_kobo": { "description": "The payment made as they agree, when it is another amount. Of by ask there is none unless this says so.", "type": "integer", "minimum": 0, "maximum": 100000000000 }
+      }
     },
     "form": {
       "description": "A form of plain fields. Never one called customer: Taskiem says who is asking.",

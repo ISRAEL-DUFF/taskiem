@@ -141,6 +141,15 @@ export function Queue({ views }: { views?: ReactNode }) {
     // The stage, the place and the chips start the list again.
   }, [stage, place, filter, needsRider]);
 
+  // An answer that comes after the page is left changes nothing: landing on
+  // a stage would bring the person back here.
+  useEffect(
+    () => () => {
+      seq.current++;
+    },
+    [],
+  );
+
   const reread = useCallback(() => void load(false), [load]);
   useLiveRefresh(reread);
 

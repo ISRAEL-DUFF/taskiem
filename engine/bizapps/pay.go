@@ -57,6 +57,9 @@ type Paid struct {
 	// Late: it came after the time the company gave was over, or after the
 	// person had said not now. Take it, or send it back.
 	Late bool `json:"late,omitempty"`
+	// Agreement is the repeated payment it is one of, and On its day.
+	Agreement string `json:"agreement,omitempty"`
+	On        string `json:"on,omitempty"`
 }
 
 var payRefRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:/-]{0,63}$`)
@@ -103,9 +106,20 @@ const (
 	PayChecking = time.Minute
 	// PayAlert: the company's own people are told.
 	PayAlert = 15 * time.Minute
-	// PayTellFor: the person is sent to the company, and Taskiem's people
-	// are told.
-	PayTellFor = 24 * time.Hour
+	// PayLate: the person is told, and Taskiem's people; and if its system
+	// confirmed nothing for anyone since, it is slow.
+	PayLate = 24 * time.Hour
+	// PaySlowMany payments of PaySlowPeople people at least, each not
+	// answered for PaySlowAfter and nobody else's since, make it slow as one
+	// that is late does: who is about to pay is told so.
+	PaySlowMany   = 3
+	PaySlowPeople = 2
+	PaySlowAfter  = time.Hour
+	// PayStopAfter: slow for so long, with nothing confirmed, its app stops
+	// (taskiem_app_unheard_stop has the same week).
+	PayStopAfter = 7 * 24 * time.Hour
+	// PayTellFor: it is not told of a payment any more.
+	PayTellFor = 30 * 24 * time.Hour
 )
 
 // PayTellAfter is how long to wait before a company is told again, after

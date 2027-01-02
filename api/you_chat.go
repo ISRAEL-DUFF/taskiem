@@ -149,6 +149,9 @@ func (s *Server) youMoneyWords(ctx context.Context, c *chat, text string) (bool,
 	if !ok {
 		return false, nil
 	}
+	if ask == lang.YouSkip {
+		return true, s.youSkipWords(ctx, c)
+	}
 	balance := ask == lang.YouBalance
 	var m *receiveMoney
 	if err := s.tenantTx(ctx, c.tenant.ID, func(tx pgx.Tx) error {

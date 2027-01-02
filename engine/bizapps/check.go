@@ -54,7 +54,7 @@ func (c *Caller) Try(ctx context.Context, tenant uuid.UUID, d *Document, keys, l
 	}
 	var own []Command
 	for _, cm := range d.Commands {
-		if cm.Workflow == "" {
+		if cm.Calls() {
 			own = append(own, cm)
 		}
 	}
@@ -155,7 +155,7 @@ func (c *Caller) Try(ctx context.Context, tenant uuid.UUID, d *Document, keys, l
 	nobody := func() Tried {
 		t := Tried{What: "Someone your system does not know is shown nobody's details"}
 		cm := first
-		if h, ok := d.HomeCommand(); ok && h.Workflow == "" {
+		if h, ok := d.HomeCommand(); ok && h.Calls() {
 			cm = h
 		}
 		res, err := c.Do(ctx, call(cm))

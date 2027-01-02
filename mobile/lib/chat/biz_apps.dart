@@ -1,7 +1,9 @@
 // Business apps on the person's side (docs/spec/business-apps.md): what a
 // company hooked to Taskiem, used from the Taskiem chat on You. The app as
 // the server says it, its calls (/v1/me/apps…), its mark, the sheet that
-// adds one, a command's form, and what "/" and a word finds.
+// adds one, a command's form, and what "/" and a word finds. In a business
+// (§14.6) the same apps are the business's, at /v1/business/apps… (what is
+// only there is in biz_app_inside.dart).
 
 import 'dart:async';
 
@@ -20,6 +22,8 @@ import '../kit/sheet.dart' show TkCta, TkKitField, TkPickBox;
 import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'biz_app_card.dart' show AppCardData;
+import 'biz_app_inside.dart';
+import 'biz_app_repeat.dart' show AppAgreement;
 import 'discover.dart' show discoverReportReasons;
 import 'groups.dart' show pickOneOf;
 import 'made_tools.dart' show FormValues, SchemaField, SchemaForm, schemaFields;
@@ -62,9 +66,14 @@ class PersonApp {
       linkedAt = _at(j['linked_at']),
       pays = j['pays'] == true,
       closesOn = DateTime.tryParse(_s(j['closes_on'])),
+      slow = j['slow'] == true,
       waits = j['waits'] is int ? j['waits'] as int : 0,
       dayLimitKobo = j['day_limit_kobo'] is int ? j['day_limit_kobo'] as int : 0,
-      help = appHelpOf(j['help']);
+      help = appHelpOf(j['help']),
+      who = _words(j['for']),
+      barred = j['barred'] == true,
+      ownWord = j['own_word'] == true,
+      knownAs = j['known_as'] is Map ? (name: _s((j['known_as'] as Map)['name']), phone: _s((j['known_as'] as Map)['phone'])) : (name: '', phone: '');
 
   final String handle, name, about, colour;
 
@@ -91,6 +100,9 @@ class PersonApp {
   /// The last day it answers, once its company said so.
   final DateTime? closesOn;
 
+  /// Its system confirms no payment for anyone now; they can still pay.
+  final bool slow;
+
   /// It takes payments, and the most this person lets it be paid in a day.
   final bool pays;
   final int dayLimitKobo;
@@ -99,6 +111,21 @@ class PersonApp {
   /// payment.
   final int waits;
   final AppHelp help;
+
+  /// Who may add it: people, businesses; not said, people.
+  final List<String> who;
+  bool get forPeople => who.isEmpty || who.contains('people');
+  bool get forBusinesses => who.isEmpty || who.contains('businesses');
+
+  /// In a business: the owner has not chosen them to use it.
+  final bool barred;
+
+  /// In a business: a tool or page of its own has this name, and "/name"
+  /// opens that.
+  final bool ownWord;
+
+  /// What the company is told the business is called, before it is added.
+  final ({String name, String phone}) knownAs;
 }
 
 /// What an app sees, in words: "Your name and phone number".
@@ -117,8 +144,9 @@ String appStands(PersonApp a) => switch (a.status) { 'paused' => 'Paused by ${a.
 /// That something waits for the person there, in place of what it does.
 String appWaits(PersonApp a) => a.waits < 1 ? '' : a.waits == 1 ? 'Waits for you' : '${a.waits} wait for you';
 
-/// Something asked of an app before (GET …/sent).
-typedef AppSent = ({String title, String state, String trouble, DateTime? at, List<(String, String)> values});
+/// Something asked of an app before (GET …/sent); in a business, who asked,
+/// what was paid (0 for nothing) and who approved it.
+typedef AppSent = ({String by, int amountKobo, String approvedBy, String title, String state, String trouble, DateTime? at, List<(String, String)> values});
 
 /// One to choose from a company's own list.
 typedef AppChoice = ({String value, String label, String sub, String note});
@@ -126,40 +154,69 @@ typedef AppChoice = ({String value, String label, String sub, String note});
 /// The account number made for one payment an app asked for.
 typedef AppPayAccount = ({String number, String bank, String name});
 
-/// A person's apps on the server.
+/// A person's apps on the server, or a business's in its own session.
 class AppsApi {
   AppsApi(this.auth);
   final Auth auth;
 
-  static String _of(String handle) => '/v1/me/apps/${Uri.encodeComponent(handle)}';
+  /// Where they are read and asked.
+  late final String _base = appsInside(auth) ? '/v1/business' : '/v1/me';
+  String _of(String handle) => '$_base/apps/${Uri.encodeComponent(handle)}';
+  String photo(String token) => '$_base/app-photos/${Uri.encodeComponent(token)}';
+
+  // In a business alone (biz_app_inside.dart).
+  Future<AppStaff> people(String handle) async => AppStaff(await _send('GET', '${_of(handle)}/people'));
+  Future<AppStaff> setPeople(String handle, List<Map<String, dynamic>> people) async => AppStaff(await _send('PUT', '${_of(handle)}/people', body: {'people': people}));
+
+  /// One whose word opens something of the business's own: what it does.
+  Future<List<TaskiemMessage>> open(String handle) async => _said(await _send('POST', '${_of(handle)}/open'));
+
+  /// Asks the owners: to add or let them use [handle], to pay, or to agree.
+  Future<void> askOwner(String handle) => _send('POST', '${_of(handle)}/ask-owner');
+  Future<void> askOwnerToPay(String payment) => _send('POST', '$_base/app-payments/${Uri.encodeComponent(payment)}/ask-owner');
+  Future<void> askOwnerToAgree(String id) => _send('POST', _agreed(id, '/ask-owner'));
 
   Future<Map<String, dynamic>> _send(String method, String path, {Object? body, Map<String, String>? query}) async =>
       ((await auth.transport.send(method, path, body: body, query: query)) as Map?)?.cast<String, dynamic>() ?? const {};
 
   /// The longer answer of request [id], read once.
-  Future<AppCardData> openFull(String id) async => AppCardData(((await _send('POST', '/v1/me/app-requests/${Uri.encodeComponent(id)}/open'))['card']! as Map).cast<String, dynamic>());
+  Future<AppCardData> openFull(String id) async => AppCardData(((await _send('POST', '$_base/app-requests/${Uri.encodeComponent(id)}/open'))['card']! as Map).cast<String, dynamic>());
 
   static List<TaskiemMessage> _said(Map<String, dynamic> j) => [for (final m in _maps(j['messages'])) TaskiemMessage.fromJson(m)];
 
-  Future<List<PersonApp>> list() async => [for (final a in _maps((await _send('GET', '/v1/me/apps'))['apps'])) PersonApp.fromJson(a)];
+  Future<List<PersonApp>> list() async => [for (final a in _maps((await _send('GET', '$_base/apps'))['apps'])) PersonApp.fromJson(a)];
 
   static PersonApp _app(Map<String, dynamic> j) => PersonApp.fromJson((j['app']! as Map).cast<String, dynamic>());
 
   /// One by its whole handle, added or not; an [ApiError] 404 when there is none.
-  Future<PersonApp> find(String handle) async => _app(await _send('GET', '/v1/me/apps/find', query: {'handle': handle}));
+  Future<PersonApp> find(String handle) async => _app(await _send('GET', '$_base/apps/find', query: {'handle': handle}));
   Future<PersonApp> get(String handle) async => _app(await _send('GET', _of(handle)));
 
   /// Added, with what they agreed it sees; its home card comes back.
-  Future<List<TaskiemMessage>> add(PersonApp a, {required bool reminders}) async =>
-      _said(await _send('POST', '/v1/me/apps', body: {'handle': a.handle, 'sees': a.asks, 'reminders': reminders}));
+  Future<List<TaskiemMessage>> add(PersonApp a, {required bool reminders, List<Map<String, dynamic>>? people}) async =>
+      _said(await _send('POST', '$_base/apps', body: {'handle': a.handle, 'sees': a.asks, 'reminders': reminders, 'people': ?people}));
   Future<PersonApp> setReminders(String handle, bool on) async => _app(await _send('PATCH', _of(handle), body: {'reminders': on}));
   Future<PersonApp> setDayLimit(String handle, int kobo) async => _app(await _send('PATCH', _of(handle), body: {'day_limit_kobo': kobo}));
 
   /// An account number made for one payment it asked for.
   Future<AppPayAccount> payByBank(String payment) async {
-    final j = await _send('POST', '/v1/me/app-payments/${Uri.encodeComponent(payment)}/transfer');
+    final j = await _send('POST', '$_base/app-payments/${Uri.encodeComponent(payment)}/transfer');
     return (number: _s(j['account_number']), bank: _s(j['bank_name']), name: _s(j['account_name']));
   }
+
+  // Repeated payments (biz_app_repeat.dart).
+  Future<List<AppAgreement>> agreements() async => [for (final a in _maps((await _send('GET', '$_base/app-agreements'))['agreements'])) AppAgreement(a)];
+  static AppAgreement _agreement(Map<String, dynamic> j) => AppAgreement((j['agreement']! as Map).cast<String, dynamic>());
+  String _agreed(String id, [String what = '']) => '$_base/app-agreements/${Uri.encodeComponent(id)}$what';
+  Future<AppAgreement> agreement(String id) async => _agreement(await _send('GET', _agreed(id)));
+  Future<AppAgreement> agree(String id, Map<String, dynamic> proof) async => _agreement(await _send('POST', _agreed(id, '/agree'), body: proof));
+  Future<AppAgreement> dontAgree(String id) async => _agreement(await _send('POST', _agreed(id, '/decline')));
+  Future<AppAgreement> stopAgreement(String id) async => _agreement(await _send('POST', _agreed(id, '/stop')));
+  Future<AppAgreement> newPrice(String id, int kobo, {required bool agree, Map<String, dynamic> proof = const {}}) async =>
+      _agreement(await _send('POST', _agreed(id, '/price'), body: {'agree': agree, 'amount_kobo': kobo, ...proof}));
+
+  /// One payment of it not taken, or put back.
+  Future<AppAgreement> skip(String payment, bool on) async => _agreement(await _send('POST', '$_base/app-agreement-payments/${Uri.encodeComponent(payment)}/${on ? 'skip' : 'unskip'}'));
 
   Future<PersonApp> setOffers(String handle, bool on) async => _app(await _send('PATCH', _of(handle), body: {'offers': on}));
 
@@ -184,7 +241,7 @@ class AppsApi {
       ],
       sent: [
         for (final x in _maps(j['sent']))
-          (title: _s(x['title']), state: _s(x['state']), trouble: _s(x['trouble']), at: _at(x['at']), values: [for (final p in _maps(x['values'])) (_s(p['label']), _s(p['value']))]),
+          (by: _s(x['by']), amountKobo: x['amount_kobo'] is int ? x['amount_kobo'] as int : 0, approvedBy: _s(x['approved_by']), title: _s(x['title']), state: _s(x['state']), trouble: _s(x['trouble']), at: _at(x['at']), values: [for (final p in _maps(x['values'])) (_s(p['label']), _s(p['value']))]),
       ],
     );
   }
@@ -208,10 +265,10 @@ class AppsApi {
   }
 
   /// Yes; or asked again, for one nobody knows the end of.
-  Future<List<TaskiemMessage>> confirm(String request) async => _said(await _send('POST', '/v1/me/app-requests/${Uri.encodeComponent(request)}/confirm'));
-  Future<void> cancel(String request) => _send('POST', '/v1/me/app-requests/${Uri.encodeComponent(request)}/cancel');
+  Future<List<TaskiemMessage>> confirm(String request) async => _said(await _send('POST', '$_base/app-requests/${Uri.encodeComponent(request)}/confirm'));
+  Future<void> cancel(String request) => _send('POST', '$_base/app-requests/${Uri.encodeComponent(request)}/cancel');
 
-  static String _request(String id, String what) => '/v1/me/app-requests/${Uri.encodeComponent(id)}/$what';
+  String _request(String id, String what) => '$_base/app-requests/${Uri.encodeComponent(id)}/$what';
 
   /// The one more thing it asked; its own PIN, locked; the code it sent.
   Future<List<TaskiemMessage>> answer(String request, Object? value) async => _said(await _send('POST', _request(request, 'answer'), body: {'value': value}));
@@ -224,7 +281,7 @@ class AppsApi {
   /// Has the company find the account they have there and send its code;
   /// [request]: what is asked again once it is here.
   Future<List<TaskiemMessage>> bring(String handle, [String request = '']) async => _said(await _send('POST', '${_of(handle)}/link', body: {if (request.isNotEmpty) 'request': request}));
-  Future<List<TaskiemMessage>> press(String token) async => _said(await _send('POST', '/v1/me/app-buttons/${Uri.encodeComponent(token)}'));
+  Future<List<TaskiemMessage>> press(String token) async => _said(await _send('POST', '$_base/app-buttons/${Uri.encodeComponent(token)}'));
   Future<String> report(String handle, String reason, String note) async => _s((await _send('POST', '${_of(handle)}/report', body: {'reason': reason, if (note.isNotEmpty) 'note': note}))['words']);
 }
 
@@ -280,7 +337,7 @@ class AppName extends StatelessWidget {
 /// The sheet that adds [app]: who runs it, what it sees and never sees. What
 /// it answered (its home card, in the chat) once added; null when it was put
 /// away.
-Future<List<TaskiemMessage>?> addApp(BuildContext context, Auth auth, PersonApp app) => showTkOpenSheet<List<TaskiemMessage>>(context, (_) => AddAppSheet(auth: auth, app: app));
+Future<List<TaskiemMessage>?> addApp(BuildContext context, Auth auth, PersonApp app) => showTkOpenSheet<List<TaskiemMessage>>(context, (_) => appsInside(auth) ? AddShopAppSheet(auth: auth, app: app) : AddAppSheet(auth: auth, app: app));
 
 class AddAppSheet extends StatefulWidget {
   const AddAppSheet({super.key, required this.auth, required this.app});
@@ -334,6 +391,7 @@ class _AddAppSheetState extends State<AddAppSheet> with TkSending {
         TkSection(
           title: 'Good to know',
           children: [
+            if (a.slow) const TkListRow(title: 'Slow to confirm payments right now', titleLines: 2, sub: 'You can still pay in it', icon: 'b-clock', chevron: false),
             if (a.closesOn case final day?) TkListRow(title: 'Closes on ${appDay(day)}', titleLines: 2, sub: 'You can use it until then', icon: 'b-clock', chevron: false),
             TkListRow(title: '$n runs this, not Taskiem', titleLines: 2, sub: 'What you have there is with $n', subLines: 2, icon: 'b-store', chevron: false),
             TkListRow(
@@ -724,7 +782,8 @@ class AppPicks {
   /// "/gorro " and the start of a command, for an app that was added.
   ({PersonApp app, String rest})? inside(String text) {
     final m = RegExp(r'^/([a-z][a-z0-9-]*) (\S*)$', caseSensitive: false).firstMatch(text);
-    final app = m == null ? null : _mine.where((a) => a.handle == m[1]!.toLowerCase()).firstOrNull;
+    // Its own tool or page by that name comes first: the app opens from the list.
+    final app = m == null ? null : _mine.where((a) => a.handle == m[1]!.toLowerCase() && !a.ownWord && !a.barred).firstOrNull;
     return app == null ? null : (app: app, rest: m![2]!.toLowerCase());
   }
 
@@ -736,7 +795,7 @@ class AppPicks {
         if (a.handle.startsWith(q) || a.name.toLowerCase().startsWith(q)) a,
       if (_found[q] case final f? when !_mine.any((a) => a.handle == f.handle)) f,
     ];
-    return [for (final a in got.take(5)) TagSuggestion(kind: 'app', id: a.handle, name: a.name, colour: a.colour, sub: '${a.about}${a.added ? '' : ' · Not added yet'}', words: '/${a.handle}')];
+    return [for (final a in got.take(5)) TagSuggestion(kind: 'app', id: a.handle, name: a.name, colour: a.colour, sub: '${a.ownWord ? a.company : a.about}${a.barred ? ' · Ask the owner' : a.added ? '' : ' · Not added yet'}', words: '/${a.handle}')];
   }
 
   PersonApp? of(String handle) => _mine.where((a) => a.handle == handle).firstOrNull ?? _found[handle];

@@ -67,8 +67,13 @@ func Changes(old, now *Document) []string {
 	}
 	say(more, "Asks to see", "Asks to see")
 	say(less, "No longer asks to see", "No longer asks to see")
+	for _, w := range [][3]string{{ForBusinesses, "Businesses can add it", "Businesses can no longer add it"}, {ForPeople, "People can add it", "People can no longer add it"}} {
+		is(!old.IsFor(w[0]) && now.IsFor(w[0]), w[1])
+		is(old.IsFor(w[0]) && !now.IsFor(w[0]), w[2])
+	}
 	is(!same(old.Pin, now.Pin), "Its PIN changed")
 	is(old.Pays != now.Pays, map[bool]string{true: "It takes payments", false: "It takes no payments"}[now.Pays])
+	is(!same(old.Plans, now.Plans), "Its repeated payments changed")
 	is(old.Accounts != now.Accounts, "Bringing an account changed")
 	is(old.About != now.About || old.Colour != now.Colour, "How it looks changed")
 	is(!same(old.Help, now.Help), "How to reach you changed")

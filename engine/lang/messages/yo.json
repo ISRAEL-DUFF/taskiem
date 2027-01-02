@@ -12226,6 +12226,14 @@
       "text": "Start something yóò ṣe òwò tiyín fún yín, pẹ̀lú ìjíròrò tirẹ̀: ẹ wá Start something nínú àkójọ Taskiem.",
       "reviewed": false
     },
+    "you.chat.skipped": {
+      "text": "A ti fò ó. A kò ní yọ nǹkan kan ní {day}, a sì ti sọ fún {app}. Ẹ lè dá a padà lórí káàdì rẹ̀.",
+      "reviewed": false
+    },
+    "you.chat.skip_none": {
+      "text": "Kò sí ìsanwó kan pàtó láti fò báyìí. Ẹ wo ohun tí ẹ gbà lábẹ́ Repeated payments, ní You.",
+      "reviewed": false
+    },
     "you.chat.orders": {
       "text": "Àwọn ọjà tí ẹ béèrè wà lábẹ́ Orders, ní You: ọ̀kọ̀ọ̀kan sọ ibi tó dé.",
       "reviewed": false
@@ -12389,6 +12397,10 @@
     },
     "you.pays.app_day": {
       "text": "Ẹ gbà kí a san owó tó {limit} fún {app} lójúmọ́, ó sì ti gba {today} lónìí. A kò fi nǹkan kan ránṣẹ́. Ẹ lè yí i padà ní ojú ìwé {app}.",
+      "reviewed": false
+    },
+    "you.pays.app_over_day": {
+      "text": "Ẹ gbà kí a san owó tó {limit} fún {app} lójúmọ́, {amount} sì ni èyí. Ẹ lè yí i padà ní ojú ìwé {app}.",
       "reviewed": false
     },
     "you.pays.changed_amount": {
@@ -14926,6 +14938,134 @@
     },
     "you.pin_typed": {
       "text": "Ìyẹn jọ PIN. A kò lò ó, a kò fi ránṣẹ́ sí ẹnikẹ́ni, a kò sì tọ́jú rẹ̀. A kì í tẹ PIN nínú ìjíròrò: ojú ewé PIN tó ń ṣí nígbà tí a bá nílò rẹ̀ nìkan ni.",
+      "reviewed": false
+    },
+    "tg.app.slow_pay": {
+      "text": "{name} ń pẹ́ láti jẹ́rìí sí ìsanwó báyìí. O ṣì lè sanwó. Ó lè gba àkókò díẹ̀ sí i, a ó sì sọ fún ọ nígbà tí {name} bá jẹ́rìí sí i.",
+      "reviewed": false
+    },
+    "tg.app.slow": {
+      "text": "Ó ń pẹ́ láti jẹ́rìí sí ìsanwó báyìí. O ṣì lè sanwó.",
+      "reviewed": false
+    },
+    "tg.app.waits": {
+      "text": "{name} kò lè jẹ́rìí sí ìsanwó báyìí. Èyí máa dúró títí yóò fi lè ṣe é.",
+      "reviewed": false
+    },
+    "tg.app.agree": {
+      "text": "Mo gbà",
+      "reviewed": false
+    },
+    "tg.app.agree_to": {
+      "text": "Gbà sí {amount}",
+      "reviewed": false
+    },
+    "tg.app.not_agree": {
+      "text": "N kò gbà",
+      "reviewed": false
+    },
+    "tg.app.skip": {
+      "text": "Fo èyí",
+      "reviewed": false
+    },
+    "tg.app.undo": {
+      "text": "Dá a padà",
+      "reviewed": false
+    },
+    "tg.app.add_money": {
+      "text": "Fi owó kún un",
+      "reviewed": false
+    },
+    "tg.app.plan": {
+      "text": "Wo ètò náà",
+      "reviewed": false
+    },
+    "tg.app.agreed": {
+      "text": "A ti gbà",
+      "reviewed": false
+    },
+    "tg.app.today": {
+      "text": "Lónìí",
+      "reviewed": false
+    },
+    "tg.app.not_paid": {
+      "text": "Kò tíì san",
+      "reviewed": false
+    },
+    "tg.app.next": {
+      "text": "Èyí tó kàn",
+      "reviewed": false
+    },
+    "tg.app.until": {
+      "text": "Títí di",
+      "reviewed": false
+    },
+    "tg.app.each": {
+      "text": "Ọ̀kọ̀ọ̀kan",
+      "reviewed": false
+    },
+    "tg.app.day": {
+      "text": "Ní ọjọ́",
+      "reviewed": false
+    },
+    "tg.app.starts": {
+      "text": "Láti ọjọ́",
+      "reviewed": false
+    },
+    "tg.app.has": {
+      "text": "Wọ́lẹ́ẹ̀tì rẹ ní",
+      "reviewed": false
+    },
+    "tg.app.pays_now": {
+      "text": "Ò ń san báyìí",
+      "reviewed": false
+    },
+    "tg.app.new_price": {
+      "text": "Iye owó tuntun",
+      "reviewed": false
+    },
+    "tg.app.up_to": {
+      "text": "Títí dé {amount}",
+      "reviewed": false
+    },
+    "tg.app.promise": {
+      "text": "A ó sọ fún ọ ní ọjọ́ kan ṣáájú ọ̀kọ̀ọ̀kan. O lè fo ọ̀kan, tàbí kí o dáwọ́ dúró nígbàkigbà.",
+      "reviewed": false
+    },
+    "tg.app.promise_ask": {
+      "text": "{name} ń béèrè fún ìsanwó kọ̀ọ̀kan. A máa ń kọ ohun tó ju {amount} lọ.",
+      "reviewed": false
+    },
+    "tg.app.promise_price": {
+      "text": "Kò sí ohun tó yí padà àyàfi tí o bá gbà. Tí o kò bá gbà, ìsanwó rẹ máa parí lẹ́yìn {day}.",
+      "reviewed": false
+    },
+    "tg.app.need_more": {
+      "text": "O nílò {amount} sí i nínú wọ́lẹ́ẹ̀tì rẹ kí ó tó di ìgbà náà.",
+      "reviewed": false
+    },
+    "wa.app.agree_title": {
+      "text": "Gbà láti san owó fún {name}",
+      "reviewed": false
+    },
+    "wa.app.agree_later": {
+      "text": "Àwọn ìsanwó tó ń bọ̀ ń lọ fúnra wọn, láìsí PIN rẹ.",
+      "reviewed": false
+    },
+    "wa.app.agree_form": {
+      "text": "{for}. Yẹ̀ ẹ́ wò kí o sì gbà á nínú fọ́ọ̀mù.",
+      "reviewed": false
+    },
+    "wa.app.agree_there": {
+      "text": "Inú Taskiem ni o ti máa gba èyí pẹ̀lú {name}. {why}",
+      "reviewed": false
+    },
+    "wa.app.plan_there": {
+      "text": "Àwọn ìsanwó rẹ tó ń wáyé léraléra sí {name}: wo ọ̀kọ̀ọ̀kan, tàbí dá wọn dúró.",
+      "reviewed": false
+    },
+    "wa.app.add_there": {
+      "text": "Fi owó kún wọ́lẹ́ẹ̀tì rẹ nínú Taskiem. Àwa fúnra wa máa tún ìsanwó náà gbìyànjú.",
       "reviewed": false
     }
   }

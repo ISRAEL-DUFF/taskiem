@@ -41,10 +41,11 @@ func appSteps(def *wd.Definition) AppSteps {
 }
 
 // HasAppSteps reports whether a workflow has steps of the business's app,
-// which work only when a command of the app starts it.
+// which work only when a command of the app starts it. One that asks for a
+// repeated payment works in any.
 func HasAppSteps(def *wd.Definition) bool {
 	found := false
-	def.Walk(func(st *wd.Step) { found = found || st.Connector == appConnector })
+	def.Walk(func(st *wd.Step) { found = found || st.Connector == appConnector && st.Action != "collect" })
 	return found
 }
 
@@ -117,7 +118,7 @@ func askWait(st *wd.Step) time.Duration {
 // appStepProblems are why a step of the business's app cannot be where it
 // is.
 func appStepProblems(def *wd.Definition, st *wd.Step) []string {
-	if st.Connector != appConnector || st.Action == "payment" {
+	if st.Connector != appConnector || st.Action == "payment" || st.Action == "collect" {
 		return nil
 	}
 	var out []string

@@ -55,6 +55,8 @@ export const ask = (words, field) => ({ ask: { text: words, field } });
 export const askPin = (what, more) => ({ pin: { for: what, ...more } });
 export const wrongPin = (left) => ({ pin: { error: "wrong", tries_left: left } });
 export const pay = (kobo, what, ref, more) => ({ pay: { amount_kobo: kobo, for: what, ref }, ...more });
+/** Asks them to agree to a repeated payment: one of your document's plans, and your own number for what they join. */
+export const agree = (plan, ref, more) => ({ agree: { plan, ref, ...more } });
 export const wait = (words, more) => ({ wait: { text: words, ...more } });
 /** Data for a workflow of yours that asks your system. */
 export const data = (d) => ({ data: d });
@@ -68,7 +70,7 @@ export function memory() {
 /**
  * Your app's system. `commands` answers each command, `calls` what your
  * workflows ask, `choices` each list a form names, and `on` the other
- * kinds: added, removed, link, unlinked, stopped, event, paid.
+ * kinds: added, removed, link, unlinked, stopped, event, paid, agreement.
  *
  * Each is given one thing, `q`: the request, with `q.customer` (who is
  * asking: decide whose data to show by it, and never by `q.input`),
@@ -145,5 +147,9 @@ export function taskiem({ apiKey, url = "https://app.taskiem.ng" }) {
     payment: (payment) => call("GET", `/v1/app/payments/${encodeURIComponent(payment)}`),
     /** Sends money back; ref is your own number for it. */
     refund: (payment, ref, kobo) => call("POST", `/v1/app/payments/${encodeURIComponent(payment)}/refund`, { ref, ...(kobo && { amount_kobo: kobo }) }),
+    /** Asks for one payment of an agreement whose payments you start: {agreement, amount_kobo, ref, for, on}. */
+    collect: (payment) => call("POST", "/v1/app/collect", payment),
+    agreement: (agreement) => call("GET", `/v1/app/agreements/${encodeURIComponent(agreement)}`),
+    endAgreement: (agreement) => call("POST", `/v1/app/agreements/${encodeURIComponent(agreement)}/end`),
   };
 }

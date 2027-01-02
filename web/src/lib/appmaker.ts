@@ -1,6 +1,7 @@
 import type { JSONSchema } from "../api";
 import type { FieldSchema } from "./forms";
 import type { AppAnswer, AppFull, AppCard, AppHelp } from "./bizapps";
+import type { AppPlan } from "./apprepeat";
 import type { PinKey } from "./lockpin";
 
 // Your app (docs/spec/business-apps.md §8, §9.7): a business's own /name in
@@ -16,6 +17,8 @@ export interface AppDocCommand {
   input?: JSONSchema;
   answers_at_once?: boolean;
   workflow?: string;
+  /** The repeated payment it offers, in place of an answer. */
+  plan?: string;
 }
 
 /** The document, app/v1 (engine/bizapps/doc.go). */
@@ -26,6 +29,8 @@ export interface AppDoc {
   about: string;
   colour?: string;
   sees?: string[];
+  /** Who can add it: "people", "businesses"; neither named, people. */
+  for?: string[];
   connection?: { url: string; test_url?: string };
   home?: { command: string };
   commands: AppDocCommand[];
@@ -35,6 +40,8 @@ export interface AppDoc {
   accounts?: boolean;
   /** It may ask people to pay, into the business's own Taskiem wallet. */
   pays?: boolean;
+  /** The repeated payments it offers. */
+  plans?: AppPlan[];
   on?: { added?: boolean; removed?: boolean };
   help?: AppHelp;
 }
@@ -94,6 +101,8 @@ export interface BizApp {
   /** People may use it in Taskiem's chat on WhatsApp. */
   on_whatsapp?: boolean;
   connection?: AppConnection;
+  /** Nobody can pay in it until its system answers for what was paid. */
+  not_confirming?: { since: string; unanswered: number; stops_at?: string };
   checked_as?: string | null;
   checked_at?: string | null;
   stopped_at?: string | null;
@@ -105,6 +114,8 @@ export interface BizApp {
   colours: string[];
   sees: string[];
   can_publish: boolean;
+  /** They may see one person's repeated payments, price them and end them. */
+  can_answer?: boolean;
   /** Its file in Git, when it is kept there. */
   git?: { path: string; repo: string };
 }
@@ -181,12 +192,13 @@ export function appPaymentWords(p: AppPayment): string {
 export const appRefundWords = (r: AppPayment["refunds"][number], amount: string) =>
   ({ sent: `${amount} sent back`, due: `${amount} on its way back`, short: `${amount} waits: your wallet has too little`, by_hand: `${amount} to send back yourself` })[r.state] ?? amount;
 
-export const APP_TABS = ["commands", "home", "connection", "trust", "share", "discover", "people", "payments", "versions", "activity"] as const;
+export const APP_TABS = ["commands", "home", "connection", "plans", "trust", "share", "discover", "people", "payments", "versions", "activity"] as const;
 export type AppTab = (typeof APP_TABS)[number];
 export const APP_TAB_WORDS: Record<AppTab, string> = {
   commands: "Commands",
   home: "Home card",
   connection: "Connection",
+  plans: "Repeated payments",
   trust: "Who and trust",
   share: "Link and QR code",
   discover: "In Discover",
@@ -195,12 +207,12 @@ export const APP_TAB_WORDS: Record<AppTab, string> = {
   versions: "Versions",
   activity: "Activity",
 };
-/** The ten tabs by what they are for: five words, and under the one open its own. */
+/** The tabs by what they are for: five words, and under the one open its own. */
 export const APP_GROUPS: { name: string; tabs: AppTab[] }[] = [
   { name: "Build", tabs: ["commands", "home", "connection"] },
   { name: "About it", tabs: ["trust"] },
   { name: "Share", tabs: ["share", "discover"] },
-  { name: "Use", tabs: ["people", "payments", "activity"] },
+  { name: "Use", tabs: ["people", "payments", "plans", "activity"] },
   { name: "Versions", tabs: ["versions"] },
 ];
 export const appGroupOf = (t: AppTab) => APP_GROUPS.find((g) => g.tabs.includes(t)) ?? { name: "Build", tabs: [t] };
@@ -210,6 +222,7 @@ export const appTabOf = (v: string | null): AppTab => APP_TABS.find((t) => t ===
 export function problemTab(path: string): AppTab {
   if (path.startsWith("/commands")) return "commands";
   if (path.startsWith("/home")) return "home";
+  if (path.startsWith("/plans")) return "plans";
   if (/^\/(connection|pin|accounts|pays)/.test(path)) return "connection";
   return "trust";
 }
@@ -241,7 +254,7 @@ export const commandNameFrom = (title: string) =>
     .slice(0, 24);
 
 /** Whether a command only reads, so it is answered without a yes first. */
-export const readsOnly = (c: AppDocCommand, tools: AppTool[]) => (c.workflow ? !!tools.find((t) => t.id === c.workflow)?.reads : !!c.answers_at_once);
+export const readsOnly = (c: AppDocCommand, tools: AppTool[]) => (c.plan ? false : c.workflow ? !!tools.find((t) => t.id === c.workflow)?.reads : !!c.answers_at_once);
 
 /** The commands that may be the home card: they only read, and need nothing. */
 export const homeChoices = (d: AppDoc, tools: AppTool[]) => d.commands.filter((c) => readsOnly(c, tools) && !c.input?.required?.length);

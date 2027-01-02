@@ -3,13 +3,14 @@ import { Link } from "react-router-dom";
 import { patch, post } from "../api";
 import { Icon } from "../icons";
 import { KitField, Sheet } from "../kit";
-import { appPath, appPayFacts, appPaySays, appPayStamp, appPaySteps, appOld, type AppButton, type AppCard, type AppPay, type PersonApp } from "../lib/bizapps";
+import { appPath, appPayFacts, appPayWho, appsAt, orWords, appPaySays, appPayStamp, appPaySteps, appOld, type AppButton, type AppCard, type AppPay, type PersonApp } from "../lib/bizapps";
 import { naira, toKobo } from "../lib/invoices";
 import { inTelegram } from "../lib/miniapp";
-import { pageLink } from "../lib/youMoney";
+import { pageLink, youMoneyOn } from "../lib/youMoney";
 import { ErrorBox, useAction } from "../ui";
 import { AppButtons, AppFacts, AppHead, Pairs } from "./BizAppCard";
 import { SlipAct } from "./ChatBuySlip";
+import { AskOwner } from "./BizAppInside";
 import { CopyLine } from "./PayByTransfer";
 import { TelegramReceipt } from "./PaySheet";
 import { WalletPay } from "./WalletPay";
@@ -27,7 +28,17 @@ interface Account {
   expires_at?: string | null;
 }
 
-export function AppPayCard({ c, p, busy, onButton, onNumber, onNotNow, onChanged, call }: { c: AppCard; p: AppPay; busy: boolean; onButton: (b: AppButton) => void; /** An account number is shown. */ onNumber: () => void; onNotNow: () => void; onChanged: () => void; call: ReactNode }) {
+/** Its system confirms nothing for anyone now: who is about to pay chooses. */
+export const AppSlow = ({ name }: { name: string }) => (
+  <p className="ba-note" role="status" data-testid="app-slow">
+    <Icon name="clock" />
+    <span>
+      {name} is slow to confirm payments right now. <span className="ba-plain">You can still pay. It may take longer, and we’ll tell you when {name} confirms it.</span>
+    </span>
+  </p>
+);
+
+export function AppPayCard({ c, p, busy, onButton, onNumber, onNotNow, onChanged, call }: { c: AppCard; p: AppPay; busy: boolean; onButton: (b: AppButton) => void; /** An account number is shown. */ onNumber: () => void; onNotNow: () => void; onChanged: () => void; call: (quiet: boolean) => ReactNode }) {
   const [account, setAccount] = useState<Account>();
   const [copied, setCopied] = useState("");
   const act = useAction();
@@ -41,7 +52,7 @@ export function AppPayCard({ c, p, busy, onButton, onNumber, onNotNow, onChanged
     </Link>
   ));
   if (c.state === "asked") {
-    const byBank = () => void act.run(async () => (setAccount(await post<Account>(`/v1/me/app-payments/${encodeURIComponent(p.id)}/transfer`)), onNumber()), false);
+    const byBank = () => void act.run(async () => (setAccount(await post<Account>(appsAt("app-payments", p.id, "transfer"))), onNumber()), false);
     return (
       <>
         {head}
@@ -59,6 +70,7 @@ export function AppPayCard({ c, p, busy, onButton, onNumber, onNotNow, onChanged
             {c.note}
           </p>
         )}
+        {c.slow && <AppSlow name={c.name} />}
         {account && (
           <div className="ba-transfer" data-testid="app-pay-account">
             <p className="ba-sub">Send exactly {amount} from your bank. This number is for this payment only.</p>
@@ -76,7 +88,7 @@ export function AppPayCard({ c, p, busy, onButton, onNumber, onNotNow, onChanged
             </p>
           </div>
         )}
-        {p.from_wallet && !account && (
+        {p.from_wallet && !p.shop && !account && (
           <button type="button" className="link ba-other-way" disabled={busy || act.busy} onClick={byBank} data-testid="app-pay-bank">
             {act.busy ? "One moment…" : "Pay by bank transfer instead"}
           </button>
@@ -86,7 +98,9 @@ export function AppPayCard({ c, p, busy, onButton, onNumber, onNotNow, onChanged
           <SlipAct quiet disabled={busy || act.busy} what={`: ${amount} to ${c.name}`} onClick={onNotNow}>
             Not now
           </SlipAct>
-          {p.from_wallet ? (
+          {p.shop && !p.may_pay ? (
+            <AskOwner path={appsAt("app-payments", p.id, "ask-owner")} what={`to pay ${amount} to ${c.name}`} />
+          ) : p.from_wallet || p.shop ? (
             <WalletPay pays={{ app: { payment_id: p.id } }} amountKobo={p.amount_kobo} words={`Pay ${amount}`} to={p.to} what={p.for} className="tk-slip-act" onPaid={onChanged} onChanged={onChanged} />
           ) : (
             !account && (
@@ -99,6 +113,48 @@ export function AppPayCard({ c, p, busy, onButton, onNumber, onNotNow, onChanged
       </>
     );
   }
+  // A business's, sent by someone whose payments an owner approves.
+  if (c.state === "approval")
+    return (
+      <>
+        {head}
+        <div className="ba-title">
+          <span className="ba-figure">{amount}</span>
+        </div>
+        <p className="ba-sub">{p.for}</p>
+        <p className="ba-note" role="status">
+          <Icon name="clock" />
+          <span className="ba-plain">We have asked {orWords(p.waits_for ?? []) || "the owner"} to approve this. Nothing is paid yet.</span>
+        </p>
+        <Pairs pairs={appPayWho(p)} />
+        <div className="tk-slip-acts ba-one">
+          <SlipAct disabled={busy} what={`: ${amount} to ${c.name}`} onClick={onNotNow} testid="app-pay-cancel">
+            Cancel it
+          </SlipAct>
+        </div>
+      </>
+    );
+  if (c.state === "checking")
+    return (
+      <>
+        {head}
+        <div className="ba-title">
+          <span className="ba-figure">{amount}</span>
+        </div>
+        <p className="ba-sub">{p.shop ? "Paid" : "You paid"}, for {p.for}</p>
+        <p className="ba-note" role="status">
+          <Icon name="clock" />
+          <span className="ba-plain">{c.name} has your money and has not confirmed it yet. We keep asking. You will not pay twice.</span>
+        </p>
+        {p.back_kobo ? <p className="ba-sub">{naira(p.back_kobo)} was sent back.</p> : null}
+        {(receipt || call(false)) && (
+          <div className={`tk-slip-acts${receipt && call(false) ? "" : " ba-one"}`}>
+            {receipt}
+            {call(false)}
+          </div>
+        )}
+      </>
+    );
   const words = appPaySays(c, p);
   // Said by the company, once it has it.
   if (c.state === "paid")
@@ -107,6 +163,7 @@ export function AppPayCard({ c, p, busy, onButton, onNumber, onNotNow, onChanged
         {head}
         {c.answer ? <AppFacts a={c.answer} onButton={appOld(c) ? undefined : onButton} busy={busy} /> : c.sorry && <p className="ba-says">{c.sorry}</p>}
         <p className="ba-sub">{words}</p>
+        {p.shop && <Pairs pairs={appPayWho(p)} />}
         <AppButtons all={(c.answer?.buttons ?? c.buttons ?? []).filter((b) => !b.token || !appOld(c))} onButton={onButton} busy={busy} />
         {receipt && <div className="tk-slip-acts ba-one">{receipt}</div>}
       </>
@@ -119,6 +176,7 @@ export function AppPayCard({ c, p, busy, onButton, onNumber, onNotNow, onChanged
         <span className="ba-figure">{amount}</span>
       </div>
       <p className="ba-sub">For {p.for}</p>
+      {p.shop && <Pairs pairs={appPayWho(p)} />}
       {steps.length > 0 && <AppFacts a={{ type: "steps", steps }} />}
       {words && (
         <p className="ba-note" role="status">
@@ -127,10 +185,10 @@ export function AppPayCard({ c, p, busy, onButton, onNumber, onNotNow, onChanged
         </p>
       )}
       {c.state === "expired" && c.note && <p className="ba-sub">{c.note}</p>}
-      {(receipt || (steps.length > 0 && call)) && (
-        <div className={`tk-slip-acts${receipt && steps.length > 0 && c.state !== "telling" && call ? "" : " ba-one"}`}>
+      {(receipt || (steps.length > 0 && call(false))) && (
+        <div className={`tk-slip-acts${receipt && steps.length > 0 && c.state !== "telling" && call(false) ? "" : " ba-one"}`}>
           {receipt}
-          {steps.length > 0 && c.state !== "telling" && call}
+          {steps.length > 0 && c.state !== "telling" && call(false)}
         </div>
       )}
     </>
@@ -151,7 +209,7 @@ export function AppDaySheet({ app: a, onClose, onSaved }: { app: PersonApp; onCl
     }, "Saved");
   return (
     <Sheet
-      title={`Most you can pay ${a.name} in a day`}
+      title={youMoneyOn() ? `Most you can pay ${a.name} in a day` : `The most to pay ${a.name} in a day`}
       onClose={onClose}
       testid="app-day"
       footer={
@@ -161,7 +219,7 @@ export function AppDaySheet({ app: a, onClose, onSaved }: { app: PersonApp; onCl
       }
     >
       <div className="ba-sheet">
-        <p className="ba-sub">Your own daily limit counts too. At ₦0, it can be paid nothing from your wallet.</p>
+        <p className="ba-sub">{youMoneyOn() ? "Your own daily limit counts too. At ₦0, it can be paid nothing from your wallet." : "This is for the whole business. Your usual limits and approvals count too. At ₦0, it can be paid nothing from the business wallet."}</p>
         <KitField label="How much, in naira">
           <input inputMode="decimal" autoComplete="off" value={text} onChange={(e) => setText(e.target.value)} />
         </KitField>

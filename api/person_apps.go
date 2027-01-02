@@ -48,7 +48,8 @@ import (
 
 // personAppRoutesRe are the person's routes (personalAllowed).
 var personAppRoutesRe = regexp.MustCompile(`^(GET|POST) /v1/me/apps$|^GET /v1/me/apps/find$|^(PATCH|DELETE) /v1/me/apps/[a-z0-9]+$|^GET /v1/me/apps/[a-z0-9]+(/home|/sent)?$|^POST /v1/me/apps/[a-z0-9]+/(report|link)$|` +
-	`^POST /v1/me/apps/[a-z0-9]+/commands/[a-z0-9-]+(/choices/[a-z0-9_]+)?$|^POST /v1/me/app-shares$|^POST /v1/me/app-requests/[^/]+/(open|confirm|cancel|answer|pin|code|say)$|^GET /v1/me/app-(photos|cards)/[^/]+$|^POST /v1/me/app-payments/[^/]+/transfer$|^POST /v1/me/app-buttons/[^/]+$`)
+	`^POST /v1/me/apps/[a-z0-9]+/commands/[a-z0-9-]+(/choices/[a-z0-9_]+)?$|^POST /v1/me/app-shares$|^POST /v1/me/app-requests/[^/]+/(open|confirm|cancel|answer|pin|code|say)$|^GET /v1/me/app-(photos|cards)/[^/]+$|^POST /v1/me/app-payments/[^/]+/transfer$|^POST /v1/me/app-buttons/[^/]+$|` +
+	`^GET /v1/me/app-agreements(/[^/]+)?$|^POST /v1/me/app-agreements/[^/]+/(agree|decline|stop|price|fingerprint)$|^POST /v1/me/app-agreement-payments/[^/]+/(skip|unskip)$`)
 
 const (
 	maxPersonApps = 50
@@ -89,6 +90,15 @@ func (s *Server) personAppRoutes(r chi.Router) {
 	r.Post("/me/app-requests/{id}/code", y(s.codeAppRequest))
 	r.Post("/me/app-requests/{id}/say", y(s.sayAppRequest))
 	r.Post("/me/app-payments/{id}/transfer", y(s.appPayTransfer))
+	r.Get("/me/app-agreements", y(s.myAgreements))
+	r.Get("/me/app-agreements/{id}", y(s.oneAgreement))
+	r.Post("/me/app-agreements/{id}/agree", y(s.agreeAgreement))
+	r.Post("/me/app-agreements/{id}/decline", y(s.declineAgreement))
+	r.Post("/me/app-agreements/{id}/stop", y(s.stopAgreement))
+	r.Post("/me/app-agreements/{id}/price", y(s.priceAgreement))
+	r.Post("/me/app-agreements/{id}/fingerprint", y(s.agreementChallenge))
+	r.Post("/me/app-agreement-payments/{id}/skip", y(s.skipRepeat))
+	r.Post("/me/app-agreement-payments/{id}/unskip", y(s.unskipRepeat))
 	r.Post("/me/apps/{handle}/link", y(s.linkMyApp))
 	r.Post("/me/app-buttons/{token}", y(s.pressAppButton))
 	r.Post("/me/apps/{handle}/commands/{command}/choices/{field}", y(s.appChoices))
@@ -135,6 +145,15 @@ type personApp struct {
 	// OnWhatsApp: its business lets Taskiem give its answers there. Known
 	// of the person's own apps only.
 	OnWhatsApp bool
+	// Held: its system confirms no payment now, and who pays is told so
+	// (person_apps_hold.go).
+	Held bool
+	// Shop: it is a business's, not a person's, and Barred that the one
+	// looking may not use it there (business_apps_inside.go).
+	Shop, Barred bool
+	// NoPIN: the one looking, of a business, may not use what needs the
+	// company's own PIN, nor bring the business's account there.
+	NoPIN bool
 }
 
 // appCommandOut is a command as a person sees it.
@@ -177,14 +196,26 @@ type appOut struct {
 	AddedAt  *time.Time   `json:"added_at,omitempty"`
 	LastUsed *time.Time   `json:"last_used_at,omitempty"`
 	Help     bizapps.Help `json:"help"`
+	// Slow: its system confirms no payment for anyone now; they can still pay.
+	Slow bool `json:"slow,omitempty"`
 	// Waits is how many of its requests wait for the person: a yes, a
 	// question, a PIN, a payment.
 	Waits int `json:"waits,omitempty"`
+	// For is who may add it: people, businesses.
+	For []string `json:"for"`
+	// Inside a business (business_apps_inside.go). Barred: this one of its
+	// people may not use it; Known is what the company is told the business
+	// is called, and its number.
+	Barred bool        `json:"barred,omitempty"`
+	Known  *appKnownAs `json:"known_as,omitempty"`
+	// OwnWord: the business has a tool or a page of its own by the same
+	// name, which "/name" opens; the app is opened from the list.
+	OwnWord bool `json:"own_word,omitempty"`
 }
 
 func (a *personApp) out() appOut {
 	o := appOut{Handle: a.Handle, Name: a.Doc.Name, About: a.Doc.About, Colour: a.Doc.Colour, Company: cmp.Or(strOr(a.CheckedAs), a.Business), CheckedAt: a.CheckedAt, Status: a.Status, ClosesOn: a.closes(),
-		Note: strOr(a.Note), Commands: a.commands(), Asks: nonNil(a.Doc.Sees), Sees: nonNil(a.Sees), Added: a.Added, Accounts: a.Doc.Accounts, Reminders: a.Reminders, Offers: a.Offers, LastUsed: a.LastUsed, Help: a.Doc.Help}
+		Note: strOr(a.Note), Commands: a.commands(), Asks: nonNil(a.Doc.SeenOf(a.Shop)), For: a.whoFor(), Barred: a.Barred, Sees: nonNil(a.Sees), Added: a.Added, Accounts: a.Doc.Accounts && !a.NoPIN, Reminders: a.Reminders, Offers: a.Offers, LastUsed: a.LastUsed, Help: a.Doc.Help, Slow: a.Held && a.Status == "live"}
 	if a.Added {
 		o.AddedAt = &a.AddedAt
 		if a.Doc.Pays {
@@ -216,7 +247,7 @@ func (a *personApp) commands() []appCommandOut {
 func scanPersonApp(row pgx.CollectableRow) (personApp, error) {
 	a := personApp{Added: true}
 	var doc []byte
-	if err := row.Scan(&a.Tenant, &a.Handle, &a.Business, &a.CheckedAs, &a.CheckedAt, &a.Status, &a.Note, &a.Version, &doc, &a.Links, &a.ClosesOn, &a.Sees, &a.Reminders, &a.AddedAt, &a.LastUsed, &a.OnWhatsApp); err != nil {
+	if err := row.Scan(&a.Tenant, &a.Handle, &a.Business, &a.CheckedAs, &a.CheckedAt, &a.Status, &a.Note, &a.Version, &doc, &a.Links, &a.ClosesOn, &a.Sees, &a.Reminders, &a.AddedAt, &a.LastUsed, &a.OnWhatsApp, &a.Held); err != nil {
 		return a, err
 	}
 	var err error
@@ -253,6 +284,7 @@ func (s *Server) personApps(ctx context.Context, person uuid.UUID) ([]personApp,
 		}
 		return err
 	})
+	s.appsInside(ctx, out)
 	return out, err
 }
 
@@ -276,8 +308,8 @@ func (s *Server) findApp(ctx context.Context, person uuid.UUID, handle string) (
 	var a personApp
 	err := db.InPersonTx(ctx, s.Store.Pool, person, func(tx pgx.Tx) error {
 		var doc []byte
-		err := tx.QueryRow(ctx, `SELECT tenant_id, handle, business, checked_as, checked_at, status, stopped_note, version, document, links, closes_on FROM taskiem_app_find($1)`, handle).
-			Scan(&a.Tenant, &a.Handle, &a.Business, &a.CheckedAs, &a.CheckedAt, &a.Status, &a.Note, &a.Version, &doc, &a.Links, &a.ClosesOn)
+		err := tx.QueryRow(ctx, `SELECT tenant_id, handle, business, checked_as, checked_at, status, stopped_note, version, document, links, closes_on, pay_held FROM taskiem_app_find($1)`, handle).
+			Scan(&a.Tenant, &a.Handle, &a.Business, &a.CheckedAs, &a.CheckedAt, &a.Status, &a.Note, &a.Version, &doc, &a.Links, &a.ClosesOn, &a.Held)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return errNoApp
 		}
@@ -309,11 +341,16 @@ func (s *Server) findApp(ctx context.Context, person uuid.UUID, handle string) (
 	if err != nil {
 		return nil, err
 	}
-	return &a, nil
+	one := []personApp{a}
+	s.appsInside(ctx, one)
+	return &one[0], nil
 }
 
 // appDoorTx goes through the app door into one business for one action.
 func (s *Server) appDoorTx(ctx context.Context, person, tenant uuid.UUID, action string, detail map[string]any, fn func(pgx.Tx) error) error {
+	if err := appInsideMay(ctx, tenant, action); err != nil {
+		return err
+	}
 	return db.InPersonTx(ctx, s.Store.Pool, person, func(tx pgx.Tx) error {
 		raw, _ := json.Marshal(detail)
 		if _, err := tx.Exec(ctx, `SELECT taskiem_app_enter($1, $2, $3, $4)`, person, tenant, action, raw); err != nil {
@@ -336,22 +373,41 @@ func (s *Server) appDoorTx(ctx context.Context, person, tenant uuid.UUID, action
 
 // --- who is asking ---
 
-// appWho is the person asking and where: their money space holds their
-// Taskiem chat.
+// appWho is who is asking and where: a person, whose money space holds
+// their Taskiem chat; or a business, by one of its people
+// (business_apps_inside.go).
 type appWho struct {
+	// person is the company's customer: the person, or the business itself.
 	person, space uuid.UUID
 	lang          lang.Tag
+	// by is who of the business asks; uuid.Nil for a person, and for a
+	// business when nobody of it did.
+	by uuid.UUID
+}
+
+// inside reports whether the customer is a business.
+func (w appWho) inside() bool { return w.person == w.space }
+
+// reader is whose chat it is read in.
+func (w appWho) reader() uuid.UUID {
+	if w.by != uuid.Nil {
+		return w.by
+	}
+	return w.person
 }
 
 func (s *Server) appWhoOf(r *http.Request) appWho {
 	p := principalFrom(r.Context())
+	if in := appInsideOf(r.Context()); in != nil {
+		return s.appWhoInside(r.Context(), in)
+	}
 	return appWho{person: p.UserID, space: p.TenantID, lang: s.chooseLang(r.Context(), p.TenantID, webAddr(p.UserID), "").Tag}
 }
 
 // appCustomerTx is who is asking, as this company may know them: their id
 // there, and only what they agreed to and the app still asks for. Filled in
 // from who is signed in, and from nothing else.
-func (s *Server) appCustomerTx(ctx context.Context, tx pgx.Tx, who appWho, a *personApp, account *bizapps.Account) (bizapps.Customer, error) {
+func (s *Server) appCustomerTx(ctx context.Context, tx pgx.Tx, who appWho, a *personApp, own *appOwn) (bizapps.Customer, error) {
 	c := bizapps.Customer{Language: string(who.lang)}
 	var err error
 	if c.ID, err = s.Vault.CustomerID(ctx, tx, a.Tenant, who.person); err != nil {
@@ -360,7 +416,18 @@ func (s *Server) appCustomerTx(ctx context.Context, tx pgx.Tx, who appWho, a *pe
 	var name, email string
 	var emailAt, phoneAt *time.Time
 	var phone *string
-	if err := tx.QueryRow(ctx, `SELECT u.name, u.email, u.email_verified_at, taskiem_auth_phone_of(u.id), taskiem_person_phone_since(u.id) FROM users u WHERE u.id = $1`, who.person).
+	if who.inside() {
+		if own == nil || own.shop == nil {
+			return c, errors.New("apps: a business with no name")
+		}
+		name, phone = own.shop.Name, &own.shop.Phone
+		if who.by != uuid.Nil {
+			c.By = &bizapps.AskedBy{Name: own.by}
+			if c.By.ID, err = s.Vault.CustomerMemberID(ctx, tx, a.Tenant, who.space, who.by); err != nil {
+				return c, err
+			}
+		}
+	} else if err := tx.QueryRow(ctx, `SELECT u.name, u.email, u.email_verified_at, taskiem_auth_phone_of(u.id), taskiem_person_phone_since(u.id) FROM users u WHERE u.id = $1`, who.person).
 		Scan(&name, &email, &emailAt, &phone, &phoneAt); err != nil {
 		return c, err
 	}
@@ -369,7 +436,9 @@ func (s *Server) appCustomerTx(ctx context.Context, tx pgx.Tx, who appWho, a *pe
 	if err := tx.QueryRow(ctx, `SELECT sees FROM person_apps WHERE person_id = $1 AND tenant_id = $2`, who.person, a.Tenant).Scan(&agreed); err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return c, err
 	}
-	sees := func(what string) bool { return slices.Contains(agreed, what) && slices.Contains(a.Doc.Sees, what) }
+	sees := func(what string) bool {
+		return slices.Contains(agreed, what) && slices.Contains(a.Doc.SeenOf(who.inside()), what)
+	}
 	if sees(bizapps.SeesName) {
 		c.Name = name
 	}
@@ -380,16 +449,42 @@ func (s *Server) appCustomerTx(ctx context.Context, tx pgx.Tx, who appWho, a *pe
 		c.Email = email
 	}
 	if sees(bizapps.SeesAccount) {
-		c.WalletAccount = account
+		if own != nil {
+			c.WalletAccount = own.account
+		}
 	}
-	c.Account, err = s.appTieTx(ctx, tx, who, a, c, strOr(phone))
+	tied := strOr(phone)
+	if who.inside() {
+		tied = "" // the business's account is not its owner's phone's
+	}
+	c.Account, err = s.appTieTx(ctx, tx, who, a, c, tied)
 	return c, err
 }
 
-// appWalletAccount is the account number of the person's Taskiem wallet,
-// when they agreed this app may have it and there is one.
+// appOwn is what is read of who is asking before the door is gone through:
+// the account number of their Taskiem wallet, when they agreed this app may
+// have it and there is one; and of a business, what it is called and who of
+// it asks.
+type appOwn struct {
+	account *bizapps.Account
+	shop    *appKnownAs
+	by      string
+}
+
+func (s *Server) appOwnOf(ctx context.Context, who appWho, a *personApp) (*appOwn, error) {
+	out := &appOwn{}
+	var err error
+	if who.inside() {
+		if out.shop, out.by, err = s.appKnownAs(ctx, who.space, who.by); err != nil {
+			return nil, err
+		}
+	}
+	out.account, err = s.appWalletAccount(ctx, who, a)
+	return out, err
+}
+
 func (s *Server) appWalletAccount(ctx context.Context, who appWho, a *personApp) (*bizapps.Account, error) {
-	if !slices.Contains(a.Sees, bizapps.SeesAccount) || !slices.Contains(a.Doc.Sees, bizapps.SeesAccount) {
+	if !slices.Contains(a.Sees, bizapps.SeesAccount) || !slices.Contains(a.Doc.SeenOf(who.inside()), bizapps.SeesAccount) {
 		return nil, nil //nolint:nilnil // not theirs to know
 	}
 	var m *receiveMoney
@@ -593,7 +688,7 @@ func (s *Server) askAppAs(ctx context.Context, who appWho, a *personApp, command
 func (s *Server) askAppHow(ctx context.Context, who appWho, a *personApp, command string, input map[string]any, labels map[string]string, full bool) (appCard, error) {
 	card := newAppCard(a)
 	if a.Status != "live" {
-		return card.off(a), nil
+		return s.offApp(ctx, who.person, a, card), nil
 	}
 	c, ok := a.Doc.Command(command)
 	if !ok {
@@ -607,7 +702,8 @@ func (s *Server) askAppHow(ctx context.Context, who appWho, a *personApp, comman
 	}
 	card.Command, card.Title, card.Values = c.Name, c.Label(), input
 	j := &appJob{id: uuid.Must(uuid.NewV7()), cmd: c, input: input, labels: appLabels(c, input, labels), full: full, home: !full && a.Doc.Home != nil && a.Doc.Home.Command == c.Name}
-	account, err := s.appWalletAccount(ctx, who, a)
+	card.Slow = j.home && a.Held
+	account, err := s.appOwnOf(ctx, who, a)
 	if err != nil {
 		return card, err
 	}
@@ -635,8 +731,8 @@ func (s *Server) askAppHow(ctx context.Context, who appWho, a *personApp, comman
 				return err
 			}
 		}
-		if _, err := tx.Exec(ctx, `INSERT INTO app_requests (id, tenant_id, person_id, customer_id, version, kind, command, state, reads, input, asked) VALUES ($1, $2, $3, $4, $5, 'command', $6, 'working', $7, $8, $9)`,
-			j.id, a.Tenant, who.person, j.cust.ID, a.Version, c.Name, j.reads, sent, asked); err != nil {
+		if _, err := tx.Exec(ctx, `INSERT INTO app_requests (id, tenant_id, person_id, customer_id, version, kind, command, state, reads, input, asked, asked_by) VALUES ($1, $2, $3, $4, $5, 'command', $6, 'working', $7, $8, $9, $10)`,
+			j.id, a.Tenant, who.person, j.cust.ID, a.Version, c.Name, j.reads, sent, asked, uuidOrNil(who.by)); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(ctx, `UPDATE person_apps SET last_used_at = now(), last_on = $3 WHERE person_id = $1 AND tenant_id = $2`, who.person, a.Tenant, appOn(ctx)); err != nil {
@@ -656,6 +752,9 @@ func (s *Server) askAppHow(ctx context.Context, who appWho, a *personApp, comman
 		return card, nil
 	}
 	card.Request, card.Reads = &j.id, j.reads
+	if c.Plan != "" {
+		return s.offerPlan(ctx, a, j, card)
+	}
 	if !j.reads {
 		return s.previewApp(ctx, a, j, card)
 	}
@@ -791,6 +890,12 @@ func (s *Server) sendApp(ctx context.Context, a *personApp, conn *appConnRow, q 
 	// the business's is given nobody's details.
 	var hosts []string
 	if err := s.tenantTx(ctx, a.Tenant, func(tx pgx.Tx) error {
+		var inside bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM app_customers WHERE tenant_id = $1 AND customer_id = $2 AND for_business)`, a.Tenant, q.Request.Customer.ID).Scan(&inside); err != nil {
+			return err
+		} else if inside {
+			q.Request.Customer.Type = bizapps.CustomerBusiness
+		}
 		var err error
 		hosts, err = provedHosts(ctx, tx, a.Tenant)
 		return err
@@ -968,6 +1073,14 @@ func (s *Server) runAppTool(ctx context.Context, who appWho, a *personApp, j *ap
 	dedup := "app-request:" + j.id.String()
 	var run uuid.UUID
 	var err error
+	customer := asMap(j.cust)
+	customer["type"] = bizapps.CustomerPerson
+	if who.inside() {
+		customer["type"] = bizapps.CustomerBusiness
+	}
+	if by := j.cust.By; by != nil {
+		customer["asked_by"] = asMap(by)
+	}
 	if j.unsure {
 		run, err = s.appRunOf(ctx, a.Tenant, dedup)
 	}
@@ -975,7 +1088,7 @@ func (s *Server) runAppTool(ctx context.Context, who appWho, a *personApp, j *ap
 		j.unsure = false // it never started
 		var started error
 		if run, _, started = s.startForCustomer(ctx, a.Tenant, customerStart{tool: j.tool.row, def: j.tool.def, input: j.input, actor: appRunActor(j.cust.ID), shown: j.cust.ID, kind: "system",
-			channel: "app", dedup: dedup, customer: asMap(j.cust)}); started != nil {
+			channel: "app", dedup: dedup, customer: customer}); started != nil {
 			// It may have started all the same, and only its record failed.
 			if run, err = s.appRunOf(ctx, a.Tenant, dedup); err == nil && run == uuid.Nil {
 				return s.settleApp(ctx, a, j, bizapps.Result{}, &bizapps.Trouble{Kind: bizapps.Down, Why: "the workflow could not start: " + plainError(started)}, card)
@@ -1117,8 +1230,12 @@ func (s *Server) myAppRequest(ctx context.Context, person uuid.UUID, id string) 
 		return uuid.Nil, nil, errAppRequestGone
 	}
 	var tenant uuid.UUID
+	var by *uuid.UUID // of a business: what one of its people asked is theirs to go on with
+	if in := appInsideOf(ctx); in != nil && !in.owner {
+		by = &in.user
+	}
 	if err := db.InPersonTx(ctx, s.Store.Pool, person, func(tx pgx.Tx) error {
-		return tx.QueryRow(ctx, `SELECT tenant_id FROM app_requests WHERE id = $1 AND person_id = $2`, req, person).Scan(&tenant)
+		return tx.QueryRow(ctx, `SELECT tenant_id FROM app_requests WHERE id = $1 AND person_id = $2 AND ($3::uuid IS NULL OR asked_by IS NULL OR asked_by = $3)`, req, person, by).Scan(&tenant)
 	}); errors.Is(err, pgx.ErrNoRows) {
 		return uuid.Nil, nil, errAppRequestGone
 	} else if err != nil {
@@ -1146,12 +1263,12 @@ func (s *Server) confirmApp(ctx context.Context, who appWho, id string) (appCard
 	}
 	card := newAppCard(a)
 	if a.Status != "live" {
-		return card.off(a), nil
+		return s.offApp(ctx, who.person, a, card), nil
 	}
 	if !s.appUseAllowed(who, a) {
 		return card, errAppBusy
 	}
-	account, err := s.appWalletAccount(ctx, who, a)
+	account, err := s.appOwnOf(ctx, who, a)
 	if err != nil {
 		return card, err
 	}
@@ -1291,16 +1408,21 @@ func (s *Server) saidApp(w http.ResponseWriter, r *http.Request, who appWho, car
 
 // listMyApps is GET /v1/me/apps: the apps the person added.
 func (s *Server) listMyApps(w http.ResponseWriter, r *http.Request) {
-	apps, err := s.personApps(r.Context(), principalFrom(r.Context()).UserID)
+	apps, err := s.personApps(r.Context(), appInsideOr(r.Context()))
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	person := principalFrom(r.Context()).UserID
+	person := appInsideOr(r.Context())
+	// Of a business: what waits for them; for an owner, for anyone of it.
+	var mine *uuid.UUID
+	if in := appInsideOf(r.Context()); in != nil && !in.owner {
+		mine = &in.user
+	}
 	waits := map[uuid.UUID]int{}
 	if err := db.InPersonTx(r.Context(), s.Store.Pool, person, func(tx pgx.Tx) error {
 		rows, err := tx.Query(r.Context(), `SELECT tenant_id, count(*) FROM app_requests WHERE person_id = $1 AND created_at > now() - interval '8 days' AND state IN ('asking', 'needs', 'paying')
-			AND `+appStateNow+` IN ('asking', 'needs', 'paying') AND (state <> 'paying' OR EXISTS (SELECT 1 FROM app_payments y WHERE y.request_id = app_requests.id AND y.state = 'asked')) GROUP BY tenant_id`, person)
+			AND `+appStateNow+` IN ('asking', 'needs', 'paying') AND (state <> 'paying' OR EXISTS (SELECT 1 FROM app_payments y WHERE y.request_id = app_requests.id AND y.state = 'asked')) AND ($2::uuid IS NULL OR asked_by = $2) GROUP BY tenant_id`, person, mine)
 		if err != nil {
 			return err
 		}
@@ -1318,10 +1440,15 @@ func (s *Server) listMyApps(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	taken, err := s.appOwnWords(r.Context())
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
 	out := []appOut{}
 	for i := range apps {
 		o := apps[i].out()
-		o.Waits = waits[apps[i].Tenant]
+		o.Waits, o.OwnWord = waits[apps[i].Tenant], slices.Contains(taken, o.Handle)
 		out = append(out, o)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"apps": out})
@@ -1330,20 +1457,26 @@ func (s *Server) listMyApps(w http.ResponseWriter, r *http.Request) {
 // findMyApp is GET /v1/me/apps/find?handle=: one app by its whole word, so
 // nobody is offered a look-alike; limited, so the words cannot be walked.
 func (s *Server) findMyApp(w http.ResponseWriter, r *http.Request) {
-	person := principalFrom(r.Context()).UserID
+	person := appInsideOr(r.Context())
 	a, err := s.lookForApp(r.Context(), person, strings.ToLower(strings.TrimPrefix(strings.TrimSpace(r.URL.Query().Get("handle")), "/")))
 	if err != nil {
 		s.personFail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"app": a.out()})
+	var card appCard
+	out, err := s.appToAdd(r.Context(), a, &card)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"app": out})
 }
 
 // myAppOf is the app in the address, added: from the person's own list, so
 // one that is closed, or whose business is suspended, can still be looked at
 // and removed; else by a word it had before.
 func (s *Server) myAppOf(r *http.Request) (*personApp, error) {
-	ctx, person, handle := r.Context(), principalFrom(r.Context()).UserID, strings.ToLower(chi.URLParam(r, "handle"))
+	ctx, person, handle := r.Context(), appInsideOr(r.Context()), strings.ToLower(chi.URLParam(r, "handle"))
 	apps, err := s.personApps(ctx, person)
 	if err != nil {
 		return nil, err
@@ -1366,8 +1499,8 @@ func (s *Server) getMyApp(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out := a.out()
-	if a.Added && out.Accounts {
-		person := principalFrom(r.Context()).UserID
+	if a.Added && out.Accounts && !a.Barred {
+		person := appInsideOr(r.Context())
 		if err := s.appDoorTx(r.Context(), person, a.Tenant, "app.look", nil, func(tx pgx.Tx) error {
 			err := tx.QueryRow(r.Context(), `SELECT linked_at FROM app_customers WHERE person_id = $1 AND tenant_id = $2`, person, a.Tenant).Scan(&out.LinkedAt)
 			if errors.Is(err, pgx.ErrNoRows) {
@@ -1408,7 +1541,7 @@ func goodSees(a *personApp, sees []string) ([]string, error) {
 			out = append(out, x)
 		}
 	}
-	if len(out) != len(sees) || slices.ContainsFunc(out, func(x string) bool { return !slices.Contains(a.Doc.Sees, x) }) {
+	if len(out) != len(sees) || slices.ContainsFunc(out, func(x string) bool { return !slices.Contains(a.Doc.SeenOf(a.Shop), x) }) {
 		return nil, customerSendErr{http.StatusConflict, "What this app asks to see has changed. Look again."}
 	}
 	return out, nil
@@ -1422,6 +1555,8 @@ func (s *Server) addMyApp(w http.ResponseWriter, r *http.Request) {
 		Handle    string   `json:"handle"`
 		Sees      []string `json:"sees"`
 		Reminders *bool    `json:"reminders"`
+		// People is who of a business uses it, beside its owners.
+		People []appPersonOn `json:"people"`
 	}
 	if err := decodeBody(r, &req); err != nil {
 		s.fail(w, r, err)
@@ -1436,12 +1571,18 @@ func (s *Server) addMyApp(w http.ResponseWriter, r *http.Request) {
 		s.personFail(w, r, customerSendErr{http.StatusConflict, a.Doc.Name + " is not answering now, so it cannot be added."})
 		return
 	}
+	fresh := !a.Added
+	if fresh {
+		if err := a.notForMe(who.space); err != nil {
+			s.personFail(w, r, err)
+			return
+		}
+	}
 	sees, err := goodSees(a, req.Sees)
 	if err != nil {
 		s.personFail(w, r, err)
 		return
 	}
-	fresh := !a.Added
 	if fresh {
 		apps, err := s.personApps(ctx, who.person)
 		if err != nil {
@@ -1453,8 +1594,16 @@ func (s *Server) addMyApp(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if who.inside() {
+		// Who uses it is looked at before anything is kept: refused, it is not
+		// half added.
+		if err := s.tenantTx(ctx, who.space, func(tx pgx.Tx) error { return goodAppPeopleTx(ctx, tx, who.space, req.People) }); err != nil {
+			s.personFail(w, r, err)
+			return
+		}
+	}
 	a.Sees, a.Reminders, a.Added = sees, req.Reminders == nil || *req.Reminders, true
-	account, err := s.appWalletAccount(ctx, who, a)
+	account, err := s.appOwnOf(ctx, who, a)
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -1463,8 +1612,8 @@ func (s *Server) addMyApp(w http.ResponseWriter, r *http.Request) {
 	var conn *appConnRow
 	err = s.appDoorTx(ctx, who.person, a.Tenant, "app.add", map[string]any{"sees": sees}, func(tx pgx.Tx) error {
 		// Pressed twice, one of them added it: the company is told once.
-		if err := tx.QueryRow(ctx, `INSERT INTO person_apps (person_id, tenant_id, sees, words, reminders) VALUES ($1, $2, $3, $4, $5)
-			ON CONFLICT (person_id, tenant_id) DO UPDATE SET sees = $3, words = $4, reminders = $5 RETURNING xmax = 0`, who.person, a.Tenant, sees, appSeesWords(a, sees), a.Reminders).Scan(&fresh); err != nil {
+		if err := tx.QueryRow(ctx, `INSERT INTO person_apps (person_id, tenant_id, sees, words, reminders, for_business) VALUES ($1, $2, $3, $4, $5, $6)
+			ON CONFLICT (person_id, tenant_id) DO UPDATE SET sees = $3, words = $4, reminders = $5 RETURNING xmax = 0`, who.person, a.Tenant, sees, appSeesWords(a, sees), a.Reminders, who.inside()).Scan(&fresh); err != nil {
 			return err
 		}
 		var err error
@@ -1473,8 +1622,8 @@ func (s *Server) addMyApp(w http.ResponseWriter, r *http.Request) {
 		}
 		// What they are shown as they add it, a day it closes among it, they
 		// are not told again.
-		if _, err := tx.Exec(ctx, `INSERT INTO app_customers (tenant_id, person_id, customer_id, closing_told) VALUES ($1, $2, $3, (SELECT closes_on::text || CASE WHEN closes_on <= $4::date + 7 THEN '/2' ELSE '/1' END FROM business_apps WHERE tenant_id = $1))
-			ON CONFLICT (tenant_id, person_id) DO UPDATE SET removed_at = NULL, closing_told = CASE WHEN app_customers.removed_at IS NULL THEN app_customers.closing_told ELSE EXCLUDED.closing_told END, added_at = CASE WHEN app_customers.removed_at IS NULL THEN app_customers.added_at ELSE now() END`, a.Tenant, who.person, cust.ID, s.appToday()); err != nil {
+		if _, err := tx.Exec(ctx, `INSERT INTO app_customers (tenant_id, person_id, customer_id, for_business, closing_told) VALUES ($1, $2, $3, $5, (SELECT closes_on::text || CASE WHEN closes_on <= $4::date + 7 THEN '/2' ELSE '/1' END FROM business_apps WHERE tenant_id = $1))
+			ON CONFLICT (tenant_id, person_id) DO UPDATE SET removed_at = NULL, closing_told = CASE WHEN app_customers.removed_at IS NULL THEN app_customers.closing_told ELSE EXCLUDED.closing_told END, added_at = CASE WHEN app_customers.removed_at IS NULL THEN app_customers.added_at ELSE now() END`, a.Tenant, who.person, cust.ID, s.appToday(), who.inside()); err != nil {
 			return err
 		}
 		conn, err = loadAppConn(ctx, tx, a.Tenant)
@@ -1483,6 +1632,13 @@ func (s *Server) addMyApp(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		s.personFail(w, r, err)
 		return
+	}
+	if who.inside() {
+		// Who uses it is the business's own, kept in its own records.
+		if err := s.addedInside(r, a, req.People, fresh); err != nil {
+			s.personFail(w, r, err)
+			return
+		}
 	}
 	if fresh && a.Doc.On.Added {
 		s.tellApp(ctx, who.person, a, conn, bizapps.KindAdded, cust)
@@ -1497,9 +1653,11 @@ func (s *Server) openApp(ctx context.Context, who appWho, a *personApp) (appCard
 		return s.askApp(ctx, who, a, a.Doc.Home.Command, nil)
 	}
 	if a.Status != "live" {
-		return newAppCard(a).off(a), nil
+		return s.offApp(ctx, who.person, a, newAppCard(a)), nil
 	}
-	return newAppCard(a).pick(a, nil), nil
+	card := newAppCard(a)
+	card.Slow = a.Held
+	return card.pick(a, nil), nil
 }
 
 // tellApp tells the company's system that a person added or removed its
@@ -1549,7 +1707,7 @@ func (s *Server) tellAppAs(ctx context.Context, id, person uuid.UUID, a *personA
 // patchMyApp is PATCH /v1/me/apps/{handle} {sees, reminders, offers,
 // day_limit_kobo}.
 func (s *Server) patchMyApp(w http.ResponseWriter, r *http.Request) {
-	ctx, person := r.Context(), principalFrom(r.Context()).UserID
+	ctx, person := r.Context(), appInsideOr(r.Context())
 	var req struct {
 		Sees      *[]string `json:"sees"`
 		Reminders *bool     `json:"reminders"`
@@ -1628,6 +1786,11 @@ func (s *Server) dropApp(ctx context.Context, who appWho, a *personApp) error {
 				return err
 			}
 		}
+		// Its agreements first, then what waits to be paid: the order in which
+		// both are locked everywhere.
+		if err := endAgreementsTx(ctx, tx, bizapps.EndedRemoved, `person_id = $2 AND tenant_id = $3`, who.person, a.Tenant); err != nil {
+			return err
+		}
 		if let, err = letAppPayGo(ctx, tx, `person_id = $1 AND tenant_id = $2`, who.person, a.Tenant); err != nil {
 			return err
 		}
@@ -1645,6 +1808,11 @@ func (s *Server) dropApp(ctx context.Context, who appWho, a *personApp) error {
 		return err
 	}
 	s.wakeLetGo(ctx, a.Tenant, let)
+	if who.inside() {
+		if err := s.removedInside(ctx, who, a); err != nil {
+			s.Logger.Warn("apps: who used a removed app", "err", err)
+		}
+	}
 	if tells {
 		s.tellAppAs(ctx, id, who.person, a, conn, bizapps.KindRemoved, cust)
 	}
@@ -1732,7 +1900,7 @@ func (s *Server) reportMyApp(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "A note is up to 500 characters.")
 		return
 	}
-	a, err := s.lookForApp(ctx, person, strings.ToLower(chi.URLParam(r, "handle")))
+	a, err := s.lookForApp(ctx, appInsideOr(ctx), strings.ToLower(chi.URLParam(r, "handle")))
 	if err != nil {
 		s.personFail(w, r, err)
 		return
@@ -1789,9 +1957,23 @@ func (s *Server) sentToMyApp(w http.ResponseWriter, r *http.Request) {
 		Trouble string         `json:"trouble,omitempty"`
 		At      time.Time      `json:"at"`
 		Values  []bizapps.Pair `json:"values,omitempty"`
+		// By is who of the business asked; Amount what was paid for it, and
+		// Approved who of its owners let it be.
+		By       string `json:"by,omitempty"`
+		Amount   int64  `json:"amount_kobo,omitempty"`
+		Approved string `json:"approved_by,omitempty"`
 	}
 	out := []sent{}
-	account, err := s.appWalletAccount(ctx, who, a)
+	var mine *uuid.UUID
+	if in := appInsideOf(ctx); in != nil && !in.owner {
+		mine = &in.user
+	}
+	names, err := s.insideNames(ctx, who)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	account, err := s.appOwnOf(ctx, who, a)
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -1802,7 +1984,7 @@ func (s *Server) sentToMyApp(w http.ResponseWriter, r *http.Request) {
 		if cust, err = s.appCustomerTx(ctx, tx, who, a, account); err != nil {
 			return err
 		}
-		rows, err := tx.Query(ctx, `SELECT id, command, `+appStateNow+`, created_at, input, asked, COALESCE(trouble, ''), kind, said FROM app_requests WHERE person_id = $1 AND tenant_id = $2 AND (kind IN ('command', 'added', 'removed', 'link', 'unlinked') OR said IS NOT NULL) ORDER BY created_at DESC LIMIT 50`, who.person, a.Tenant)
+		rows, err := tx.Query(ctx, `SELECT id, command, `+appStateNow+`, created_at, input, asked, COALESCE(trouble, ''), kind, said, asked_by FROM app_requests WHERE person_id = $1 AND tenant_id = $2 AND ($3::uuid IS NULL OR asked_by = $3) AND (kind IN ('command', 'added', 'removed', 'link', 'unlinked') OR said IS NOT NULL) ORDER BY created_at DESC LIMIT 50`, who.person, a.Tenant, mine)
 		if err != nil {
 			return err
 		}
@@ -1812,10 +1994,11 @@ func (s *Server) sentToMyApp(w http.ResponseWriter, r *http.Request) {
 			asked map[string]any
 			kind  string
 			said  *bool
+			by    *uuid.UUID
 		}
 		got, err := pgx.CollectRows(rows, func(x pgx.CollectableRow) (row, error) {
 			var v row
-			return v, x.Scan(&v.ID, &v.Command, &v.State, &v.At, &v.env, &v.asked, &v.Trouble, &v.kind, &v.said)
+			return v, x.Scan(&v.ID, &v.Command, &v.State, &v.At, &v.env, &v.asked, &v.Trouble, &v.kind, &v.said, &v.by)
 		})
 		if err != nil {
 			return err
@@ -1829,8 +2012,14 @@ func (s *Server) sentToMyApp(w http.ResponseWriter, r *http.Request) {
 				g.Title = c.Label()
 			case bizapps.KindAdded:
 				g.Title = "You added it"
+				if who.inside() {
+					g.Title = "It was added"
+				}
 			case bizapps.KindRemoved:
 				g.Title = "You removed it"
+				if who.inside() {
+					g.Title = "It was removed"
+				}
 			case bizapps.KindLink:
 				g.Title = "Your account there"
 			case bizapps.KindUnlinked:
@@ -1854,6 +2043,9 @@ func (s *Server) sentToMyApp(w http.ResponseWriter, r *http.Request) {
 				s.openAppAsked(ctx, tx, a.Tenant, g.asked, j)
 				g.Values = append(appPairs(fields, in, j.labels), askedPairs(j.asked)...)
 			}
+			if g.by != nil {
+				g.By = names[*g.by]
+			}
 			out = append(out, g.sent)
 		}
 		return nil
@@ -1861,6 +2053,17 @@ func (s *Server) sentToMyApp(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		s.personFail(w, r, err)
 		return
+	}
+	if who.inside() {
+		paid, err := s.paidInside(ctx, who.space, a.Tenant)
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		for i := range out {
+			x := paid[out[i].ID]
+			out[i].Amount, out[i].Approved = x.amount, x.approved
+		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"customer": cust, "sent": out})
 }
@@ -2014,7 +2217,7 @@ func (s *Server) openAppRequest(w http.ResponseWriter, r *http.Request) {
 // and made anew, so nothing hidden in it reaches the person. 404 once the
 // answer is let go (7 days), or the company has it no more.
 func (s *Server) appPhoto(w http.ResponseWriter, r *http.Request) {
-	img, err := s.appPhotoOf(r.Context(), principalFrom(r.Context()).UserID, chi.URLParam(r, "token"))
+	img, err := s.appPhotoOf(r.Context(), appInsideOr(r.Context()), chi.URLParam(r, "token"))
 	if err != nil {
 		s.personFail(w, r, err)
 		return

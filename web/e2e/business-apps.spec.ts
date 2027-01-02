@@ -202,7 +202,7 @@ for (const [size, viewport] of [["a phone", { width: 360, height: 800 }], ["a co
       ["Build", ["Commands", "Home card", "Connection"]],
       ["About it", []],
       ["Share", ["Link and QR code", "In Discover"]],
-      ["Use", ["People", "Payments", "Activity"]],
+      ["Use", ["People", "Payments", "Repeated payments", "Activity"]],
       ["Versions", []],
     ];
     const tab = async (name: string) => {
@@ -256,7 +256,7 @@ for (const [size, viewport] of [["a phone", { width: 360, height: 800 }], ["a co
     await page.getByTestId("app-request").getByRole("button").click();
     await expect(page.getByText("Your system took longer than 8 seconds.")).toBeVisible();
     await look(page, `activity-${at}`);
-    // All five are in sight, and every one of the ten places is under them.
+    // All five are in sight, and every one of its places is under them.
     await nav.scrollIntoViewIfNeeded();
     for (const [g, under] of GROUPS) {
       await expect(nav.getByRole("link", { name: g, exact: true })).toBeInViewport({ ratio: 1 });
@@ -869,6 +869,52 @@ test("a company asks to be paid: from the wallet, checked, then its word; by ban
   await look(page, "pay-day");
   await page.getByTestId("app-day-save").click();
   await expect(page.getByTestId("app-day-limit")).toContainText("₦20,000");
+});
+
+for (const [size, viewport] of [["a phone", { width: 360, height: 800 }], ["a computer", { width: 1440, height: 900 }]] as const)
+  test(`an app whose system confirms nothing: why, until when, and asked again, on ${size}`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    const up = await page.request.post("/v1/signup", { headers: H, data: { tenant: `Gorro ${letters()}`, email: `${letters()}-${Math.random().toString(36).slice(2, 8)}@apps.test`, name: "Ada Obi", password: "correct horse battery" } });
+    expect(up.status()).toBe(201);
+    const now = new Date().toISOString();
+    const one = (n: number, what: string, kobo: number) => ({ payment: `pay_${n}`, request: `req_${n}`, customer: "tc_1", ref: `sv_20${n}`, for: what, until: now, tries: 31 - n, why: "It answered 500", refunds: [], created_at: now, amount_kobo: kobo, state: "paid", paid_kobo: kobo, paid_at: now, how: "wallet" });
+    let open = [one(1, "Rent savings", 500_000), one(2, "Ajo, January", 1_200_000), one(3, "Loan repayment", 2_100_000)];
+    await page.route("**/v1/app", (r) => r.fulfill(json(live({ document: { ...DOC, pays: true }, ...(open.length ? { not_confirming: { since: now, unanswered: open.length, stops_at: "2027-01-08T09:00:00Z" } } : {}) }))));
+    await page.route(/\/v1\/app\/payments\?/, (r) => r.fulfill(json({ more: false, unanswered: open.length, payments: open })));
+    await page.route("**/v1/app/payments/ask", (r) => ((open = []), r.fulfill(json({ asked: 3 }))));
+    await page.goto("/app?tab=payments");
+    await expect(page.getByTestId("app-held")).toContainText("3 payments wait for it");
+    await expect(page.getByTestId("app-held")).toContainText("If it confirms none by Friday 8 January, your app stops.");
+    await expect(page.getByTestId("app-payment")).toHaveCount(3);
+    await expect(page.getByTestId("app-slow")).toContainText("You can still pay.");
+    await look(page, `maker-slow-${viewport.width}`);
+    await page.getByTestId("app-ask-again").click();
+    await expect(page.getByTestId("app-held")).toHaveCount(0);
+    await expect(page.getByText("Your system confirmed them all.")).toBeVisible();
+  });
+
+test("a company slow to confirm payments, and one that was stopped for it, in the chat", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  const help = { phone: "+2348031234567" };
+  const base = { v: 1, handle: "gorro", name: "Gorro", colour: "purple", help };
+  const slow = { ...base, view: "pay", command: "save", title: "Save money", request: "r9", state: "asked", slow: true, pay: { from_wallet: true, id: "ap1", amount_kobo: 500_000, for: "Rent savings", to: "Gorro Savings Limited", until: new Date(Date.now() + 1_200_000).toISOString() } };
+  const home = { ...base, view: "answer", command: "balance", slow: true, answer: { type: "home", title: "", tiles: [{ label: "Savings", value: "₦45,000" }] } };
+  const stopped = { ...base, view: "trouble", trouble: "unheard", pairs: [{ label: "Phone", value: "+2348031234567" }, { label: "Paid, not confirmed", value: "₦5,000" }] };
+  await page.route("**/v1/me", (r) => r.fulfill(json(PERSON)));
+  await page.route("**/v1/me/**", (r) => r.fulfill(json({ error: "not found" }, 404)));
+  await page.route("**/v1/me/invitations", (r) => r.fulfill(json({ invitations: [] })));
+  await page.route(/\/v1\/me\/(chats|conversations)(\?|$)/, (r) => r.fulfill(json({ chats: [], unread: 0, requests: 0 })));
+  await page.route("**/v1/me/chat/actions", (r) => r.fulfill(json({ topics: [] })));
+  await page.route("**/v1/me/apps", (r) => r.fulfill(json({ apps: [] })));
+  await page.route(/\/v1\/me\/taskiem-chat(\?|$)/, (r) => r.fulfill(json({ messages: [slow, home, stopped].map((c, i) => ({ id: `m${i}`, channel: "web", inbound: false, kind: "app", text: JSON.stringify(c), created_at: new Date().toISOString() })) })));
+  await page.goto("/you/taskiem");
+  await expect(page.getByTestId("app-slow")).toHaveCount(2);
+  await expect(page.getByTestId("app-slow").first()).toContainText("You can still pay. It may take longer");
+  await expect(page.getByRole("button", { name: /^Pay ₦5,000/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Not now/ })).toBeVisible();
+  await expect(page.getByText("Gorro has not confirmed payments for a week, so we stopped its app.")).toBeVisible();
+  await expect(page.getByRole("link", { name: "My receipts" })).toBeVisible();
+  await look(page, "slow");
 });
 
 test("Payments in Your app: what came, and what its system has not answered", async ({ page }) => {

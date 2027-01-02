@@ -51,6 +51,7 @@ void main() {
     expect(routeOf('/money?period=week'), (tab: tabWallet, screen: RouteScreen.money, id: ''), reason: 'Money over the Wallet tab');
     // The pages a notification opens whole, not their area.
     expect(routeOf('/bills'), (tab: tabWallet, screen: RouteScreen.page, id: '/bills'));
+    expect(routeOf('/apps/swiftgo'), (tab: tabChats, screen: RouteScreen.page, id: '/apps/swiftgo'));
     expect(routeOf('/money/owed'), (tab: tabWallet, screen: RouteScreen.page, id: '/money/owed'));
     expect(routeOf('/money/transactions'), (tab: tabWallet, screen: RouteScreen.page, id: '/money/transactions'));
     expect(routeOf('/ratings'), (tab: tabToday, screen: RouteScreen.page, id: '/ratings'));

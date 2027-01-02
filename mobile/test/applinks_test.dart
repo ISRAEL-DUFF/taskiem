@@ -122,6 +122,9 @@ void main() {
     expect(youRouteOf('/you/orders/b1/MK-1042'), (page: YouPage.order, id: 'b1', ref: 'MK-1042', tool: null));
     expect(youRouteOf('/you/discover/b1'), (page: YouPage.business, id: 'b1', ref: '', tool: null));
     expect(youRouteOf('/you/taskiem'), (page: YouPage.taskiem, id: '', ref: '', tool: null));
+    expect(youRouteOf('/you/apps/gorro'), (page: YouPage.app, id: 'gorro', ref: '', tool: null));
+    expect(youRouteOf('/you/repeated-payments/a1'), (page: YouPage.repeat, id: 'a1', ref: '', tool: null));
+    expect(youRouteOf('/you/apps/gorro/sent'), isNull);
     // From notifications: a payment's receipt, and "Not me".
     expect(youRouteOf('/you/payments/p1'), (page: YouPage.payment, id: 'p1', ref: '', tool: null));
     expect(youRouteOf('/you/settings/secure'), (page: YouPage.secure, id: '', ref: '', tool: null));

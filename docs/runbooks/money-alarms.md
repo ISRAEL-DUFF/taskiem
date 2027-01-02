@@ -64,11 +64,11 @@ Close the alarm once every payment is explained, saying how.
 
 ### A company that does not answer for a payment
 
-A person paid in a company's [app](../contracts/app-v1.md#being-paid), and the company's system did not say for 24 hours that it has the payment. The money is in the company's own wallet; Taskiem holds none of it. The person was told to talk to the company, with their receipt; the company's people were told after 15 minutes.
+A person paid in a company's [app](../contracts/app-v1.md#being-paid), and the company's system did not say for 24 hours that it has the payment. The money is in the company's own wallet; Taskiem holds none of it. The company's people were told after 15 minutes. New payments to the app are held off by themselves, and Taskiem keeps asking its system for 30 days. After a week with no answer at all the app stops by itself, and a second alarm says so.
 
 1. Look at the app in **Business apps**: is it closed, or has its system not answered for days?
-2. Reach the company with the payment's number (`pay_…`) and its own (`ref`). It does what was paid for and tells the person, or sends the money back (`POST /v1/app/payments/{payment}/refund`). Taskiem does not tell it again by itself.
-3. It keeps happening, or nobody answers: **stop the app** in **Business apps**, so that nobody else pays it.
+2. Reach the company with the payment's number (`pay_…`) and its own (`ref`). It does what was paid for and tells the person, or sends the money back (`POST /v1/app/payments/{payment}/refund`, all of it). **Ask it again now** under **Your app → Payments** asks its system at once; payments open by themselves once all are answered.
+3. The app has stopped, and the company's system works again: **open the app again** in **Business apps**. Its system is asked at once about every payment it owes an answer for, and the week starts again.
 4. Close the alarm with what the company did.
 
 ## What is not covered

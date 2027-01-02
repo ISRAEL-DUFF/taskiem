@@ -232,11 +232,11 @@ Future<T> _asking<T>(String key, Future<T> Function() ask) async {
 Future<void> pressAppShare(BuildContext context, Auth auth, {String? chat, String? group, required String message, required int button, DateTime Function()? now}) async {
   final going = 'press $message $button';
   if (_going.contains(going)) return;
-  Future<PersonApp?> press() => _asking(going, () => AppsApi(auth).pressShare(chat: chat, group: group, message: message, button: button));
+  Future<PersonApp?> press() => _asking(going, () => AppsApi(auth.you).pressShare(chat: chat, group: group, message: message, button: button));
   try {
     var add = await press();
     if (add != null) {
-      if (!context.mounted || await addApp(context, auth, add) == null) return;
+      if (!context.mounted || await addApp(context, auth.you, add) == null) return;
       add = await press();
     }
     if (add == null && context.mounted) await tkPush<void>(context, YouTaskiemScreen(auth: auth, now: now));
@@ -288,9 +288,9 @@ Future<bool> addOfferedApp(BuildContext context, Auth auth, String handle, {Pref
   final going = 'add $handle';
   if (_going.contains(going)) return false;
   try {
-    final app = await _asking(going, () => AppsApi(auth).find(handle));
+    final app = await _asking(going, () => AppsApi(auth.you).find(handle));
     if (!context.mounted) return false;
-    if (!app.added && await addApp(context, auth, app) == null) return false;
+    if (!app.added && await addApp(context, auth.you, app) == null) return false;
     if (context.mounted) unawaited(tkPush<void>(context, YouTaskiemScreen(auth: auth, prefs: prefs, now: now)));
     return true;
   } on Object catch (e) {

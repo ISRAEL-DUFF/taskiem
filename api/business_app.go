@@ -64,8 +64,15 @@ func (s *Server) businessAppRoutes(r chi.Router) {
 	r.With(s.need(PermAppAnswer), s.tenantWide).Post("/app/answers/{request}", s.answerAppLater)
 	r.With(s.need(PermAppAnswer), s.tenantWide).Post("/app/tell", s.tellAppPerson)
 	r.With(edit, s.tenantWide).Get("/app/payments", s.businessAppPayments)
+	r.With(edit, s.tenantWide).Post("/app/payments/ask", s.askAppPayments)
 	r.With(s.need(PermAppAnswer), s.tenantWide).Get("/app/payments/{payment}", s.businessAppPayment)
 	r.With(s.need(PermAppAnswer), s.tenantWide).Post("/app/payments/{payment}/refund", s.refundAppPayment)
+	r.With(s.need(PermAppAnswer), s.tenantWide).Post("/app/collect", s.collectAgreed)
+	r.With(edit, s.tenantWide).Get("/app/agreements", s.businessAgreements)
+	r.With(s.need(PermAppAnswer), s.tenantWide).Post("/app/agreements/price", s.priceAgreements)
+	r.With(s.need(PermAppAnswer), s.tenantWide).Post("/app/agreements/price/keep", s.keepAgreementPrice)
+	r.With(s.need(PermAppAnswer), s.tenantWide).Get("/app/agreements/{agreement}", s.businessAgreement)
+	r.With(s.need(PermAppAnswer), s.tenantWide).Post("/app/agreements/{agreement}/end", s.endBusinessAgreement)
 	r.With(publish, s.tenantWide).Put("/app/connection", s.putBusinessAppConnection)
 	r.With(publish, s.tenantWide).Post("/app/publish", s.publishBusinessApp)
 	r.With(publish, s.tenantWide).Post("/app/pause", s.pauseBusinessApp)
@@ -463,17 +470,22 @@ type businessAppOut struct {
 	// Git is where the app is written, when a repository leads it.
 	Git        *appGit    `json:"git,omitempty"`
 	Connection *appHealth `json:"connection,omitempty"`
-	CheckedAs  *string    `json:"checked_as,omitempty"`
-	CheckedAt  *time.Time `json:"checked_at,omitempty"`
-	StoppedAt  *time.Time `json:"stopped_at,omitempty"`
-	StopNote   *string    `json:"stopped_note,omitempty"`
-	Hosts      []string   `json:"hosts"`
-	Tools      []appTool  `json:"tools"`
-	People     int        `json:"people"`
-	PlanOK     bool       `json:"plan_ok"`
-	Colours    []string   `json:"colours"`
-	Sees       []string   `json:"sees"`
-	CanPublish bool       `json:"can_publish"`
+	// NotConfirming: its system confirms no payment now, and who pays in it is
+	// told that it is slow (person_apps_hold.go).
+	NotConfirming *appSilentOut `json:"not_confirming,omitempty"`
+	CheckedAs     *string       `json:"checked_as,omitempty"`
+	CheckedAt     *time.Time    `json:"checked_at,omitempty"`
+	StoppedAt     *time.Time    `json:"stopped_at,omitempty"`
+	StopNote      *string       `json:"stopped_note,omitempty"`
+	Hosts         []string      `json:"hosts"`
+	Tools         []appTool     `json:"tools"`
+	People        int           `json:"people"`
+	PlanOK        bool          `json:"plan_ok"`
+	Colours       []string      `json:"colours"`
+	Sees          []string      `json:"sees"`
+	CanPublish    bool          `json:"can_publish"`
+	// CanAnswer: they may see one person's payments, price them and end them.
+	CanAnswer bool `json:"can_answer"`
 }
 
 type appGit struct {
@@ -484,7 +496,7 @@ type appGit struct {
 // businessAppStands is the business's app as its page shows it.
 func (s *Server) businessAppStands(ctx context.Context, p *Principal) (businessAppOut, error) {
 	out := businessAppOut{Status: "none", Problems: []bizapps.Problem{}, Hosts: []string{}, Tools: []appTool{}, Colours: bizapps.Colours, Sees: bizapps.Sees,
-		CanPublish: p.Can(PermAppPublish), PlanOK: s.Billing.Require(ctx, p.TenantID, billing.FeatureBusinessApp) == nil}
+		CanPublish: p.Can(PermAppPublish), CanAnswer: p.Can(PermAppAnswer), PlanOK: s.Billing.Require(ctx, p.TenantID, billing.FeatureBusinessApp) == nil}
 	var doc *bizapps.Document
 	err := s.tenantTx(ctx, p.TenantID, func(tx pgx.Tx) error {
 		var err error
@@ -504,6 +516,9 @@ func (s *Server) businessAppStands(ctx context.Context, p *Principal) (businessA
 		out.Status, out.Rev, out.Document, out.CheckedAs, out.CheckedAt, out.StoppedAt, out.StopNote = a.Status, a.Rev, a.Draft, a.CheckedAs, a.CheckedAt, a.StoppedAt, a.StoppedNote
 		if out.InChats, out.OnWhatsApp = a.InChats, a.OnWhatsApp; a.ClosesOn != nil && a.Status != "closed" {
 			out.ClosesOn = a.ClosesOn.Format(time.DateOnly)
+		}
+		if out.NotConfirming, err = s.appSilentTx(ctx, tx, p.TenantID); err != nil {
+			return err
 		}
 		if path, repo, err := appInGit(ctx, tx, p.TenantID); err != nil {
 			return err
@@ -1288,6 +1303,9 @@ func (s *Server) tryBusinessApp(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case !ok:
 		writeErr(w, http.StatusUnprocessableEntity, "Your app has no such command.")
+		return
+	case c.Plan != "":
+		writeErr(w, http.StatusUnprocessableEntity, "This one asks people to agree to a repeated payment. See it on the right of its page.")
 		return
 	case c.Workflow != "":
 		writeErr(w, http.StatusUnprocessableEntity, "A workflow answers this one. Try it from Workflows.")

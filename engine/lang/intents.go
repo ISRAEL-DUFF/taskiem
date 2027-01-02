@@ -183,6 +183,8 @@ type YouIntent string
 const (
 	YouBalance       YouIntent = "balance"
 	YouAccountNumber YouIntent = "account_number"
+	// YouSkip skips the repeated payment they were told of.
+	YouSkip YouIntent = "skip_payment"
 )
 
 // What a person pays from their wallet on You, said with what follows
@@ -193,7 +195,7 @@ const (
 )
 
 // YouIntents are every YouIntent of whole messages.
-var YouIntents = []YouIntent{YouBalance, YouAccountNumber}
+var YouIntents = []YouIntent{YouBalance, YouAccountNumber, YouSkip}
 
 // YouPayIntents are every YouIntent said with what follows.
 var YouPayIntents = []YouIntent{YouPayShare, YouPayOrder}

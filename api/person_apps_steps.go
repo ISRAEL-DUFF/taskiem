@@ -69,6 +69,9 @@ func (s *Server) AppAction(ctx context.Context, c app.Call) (map[string]any, err
 	if c.Action == "payment" {
 		return s.appStepPayment(ctx, c)
 	}
+	if c.Action == "collect" {
+		return s.appStepCollect(ctx, c)
+	}
 	f, err := s.appRunRequest(ctx, c)
 	if err != nil {
 		return nil, err
@@ -140,7 +143,14 @@ func (s *Server) appRunRequest(ctx context.Context, c app.Call) (*appRunFor, err
 	if person == nil || space == nil {
 		return left(gone)
 	}
-	f.who = appWho{person: *person, space: *space, lang: s.chooseLang(ctx, *space, webAddr(*person), "").Tag}
+	if err := s.tenantTx(ctx, c.Tenant, func(tx pgx.Tx) error {
+		var err error
+		f.who, err = s.appWhoAsked(ctx, tx, c.Tenant, f.req, *person, *space)
+		return err
+	}); err != nil {
+		return nil, err
+	}
+	f.who.lang = s.chooseLang(ctx, *space, webAddr(f.who.reader()), "").Tag
 	apps, err := s.personApps(ctx, *person)
 	if err != nil {
 		return nil, err
@@ -182,11 +192,11 @@ func (s *Server) appStepCall(ctx context.Context, c app.Call, f *appRunFor) (map
 		}
 		j.id = id
 	}
-	var account *bizapps.Account
+	var account *appOwn
 	in := func(fn func(pgx.Tx) error) error { return s.tenantTx(ctx, c.Tenant, fn) }
 	if !f.left {
 		var err error
-		if account, err = s.appWalletAccount(ctx, f.who, f.a); err != nil {
+		if account, err = s.appOwnOf(ctx, f.who, f.a); err != nil {
 			return nil, err
 		}
 		in = func(fn func(pgx.Tx) error) error {
@@ -606,4 +616,40 @@ func (s *Server) appRunAsks(ctx context.Context, a *personApp, req uuid.UUID, ca
 		return false, nil
 	}
 	return true, nil
+}
+
+// appStepCollect asks for one payment of a repeated payment whose payments
+// the company starts (person_apps_repeat_routes.go).
+func (s *Server) appStepCollect(ctx context.Context, c app.Call) (map[string]any, error) {
+	in := appCollectIn{}
+	in.Agreement, _ = c.Input["agreement"].(string)
+	in.Ref, _ = c.Input["ref"].(string)
+	in.For, _ = c.Input["for"].(string)
+	in.On, _ = c.Input["on"].(string)
+	var ok bool
+	if in.AmountKobo, ok = wholeNumber(c.Input["amount_kobo"]); !ok {
+		return nil, appStepErr("the amount is a whole number of kobo")
+	}
+	if c.Environment != "prod" {
+		return nil, appStepErr("a repeated payment is asked for only by a workflow that is live")
+	}
+	var out bizRepeatOut
+	err := s.tenantTx(ctx, c.Tenant, func(tx pgx.Tx) error {
+		var err error
+		out, err = s.collectTx(ctx, tx, c.Tenant, in)
+		return err
+	})
+	var said customerSendErr
+	if errors.As(err, &said) {
+		return nil, appStepErr("%s", said.msg)
+	}
+	if err != nil {
+		return nil, err
+	}
+	raw, err := json.Marshal(out)
+	if err != nil {
+		return nil, err
+	}
+	m := map[string]any{}
+	return m, json.Unmarshal(raw, &m)
 }

@@ -19,6 +19,7 @@ import { Icon } from "../icons";
 import { naira } from "../lib/invoices";
 import { Sheet, useSheetHold } from "../kit";
 import type { Payment } from "../lib/payments";
+import { youMoneyOn } from "../lib/youMoney";
 import { WALLET_PAY_WORDS, walletPayBody, walletPayDuePath, walletPayKey, walletPayKeyAfter, walletPayLookAgain, walletPayNewAmount, walletPayRetry, type WalletPays } from "../lib/walletPay";
 import { OWN_BANK_NOTE, ownBankPayee, type CardBankAccount } from "../lib/invoicebank";
 import { PayCheck, PayRefusal, payWords, Sent, usePayConfirm } from "./PaySheet";
@@ -81,7 +82,7 @@ function WalletPayFlow({ held, inline = false, onClose }: { held: Held; inline?:
   const cancel = () => {
     const x = prepared;
     onClose();
-    if (x) void post(`/v1/me/payments/${encodeURIComponent(x.id)}/cancel`).catch(() => undefined);
+    if (x) void post(`/v1/payments/${encodeURIComponent(x.id)}/cancel`).catch(() => undefined);
   };
   const done = () => {
     onClose();
@@ -90,13 +91,14 @@ function WalletPayFlow({ held, inline = false, onClose }: { held: Held; inline?:
   const changed = !!prepared && walletPayLookAgain(pay.error);
   const x = prepared ?? sent;
   if (!x) return null;
-  const title = prepared ? "Check and pay" : "Paid from your wallet";
+  const shop = !youMoneyOn();
+  const title = prepared ? "Check and pay" : sent?.status === "waiting_ok" ? "Sent to be approved" : shop ? "Paid from the business wallet" : "Paid from your wallet";
   const body = (
     <>
       <HoldWhile busy={pay.busy} />
       {x.pays && (
         <p className="wallet-pay-what" data-testid="wallet-pay-what">
-          <span className="tk-kicker">From your wallet</span>
+          <span className="tk-kicker">{shop ? "From the business wallet" : "From your wallet"}</span>
           <strong>{x.pays.title}</strong>
         </p>
       )}
@@ -219,7 +221,10 @@ export function WalletPay({
     setNewAmount(undefined);
     setAsked(amount);
     try {
-      const r = await postOnce<{ payment: Payment }>("/v1/me/payments", key, walletPayBody(pays, amount));
+      const r = await ("app" in pays && !youMoneyOn()
+        ? // A business's app, paid from the business's own wallet.
+          post<{ payment: Payment }>(`/v1/business/app-payments/${encodeURIComponent(pays.app.payment_id)}/pay`)
+        : postOnce<{ payment: Payment }>("/v1/me/payments", key, walletPayBody(pays, amount)));
       setKey(walletPayKeyAfter(key));
       const h: Held = { payment: r.payment, onPaid, onChanged, ownBank, to };
       if (host && !inline) host(h);

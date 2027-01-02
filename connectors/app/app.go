@@ -40,7 +40,7 @@ type Ops interface {
 }
 
 // Actions are the connector's actions.
-var Actions = []string{"call", "ask_pin", "ask_to_pay", "payment"}
+var Actions = []string{"call", "ask_pin", "ask_to_pay", "payment", "collect"}
 
 // New returns the connector; ops nil makes every action fail plainly.
 func New(ops Ops) *connector.Connector {

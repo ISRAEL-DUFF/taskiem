@@ -129,9 +129,11 @@ type Reply struct {
 	Ask *Ask    `json:"ask,omitempty"`
 	Pin *PinAsk `json:"pin,omitempty"`
 	// Pay asks for a payment; Answer beside it says what it does (pay.go).
-	Pay  *PayAsk `json:"pay,omitempty"`
-	Wait *Wait   `json:"wait,omitempty"`
-	Link bool    `json:"link,omitempty"`
+	Pay *PayAsk `json:"pay,omitempty"`
+	// Agree asks them to agree to a repeated payment (repeat.go).
+	Agree *AgreeAsk `json:"agree,omitempty"`
+	Wait  *Wait     `json:"wait,omitempty"`
+	Link  bool      `json:"link,omitempty"`
 	// Linked answers a request of kind link.
 	Linked *LinkReply `json:"linked,omitempty"`
 	// Listed answers a request of kind choices.
@@ -172,7 +174,7 @@ func (r Reply) Empty() bool { return r == Reply{} }
 
 // Ends reports whether the reply ends the request.
 func (r Reply) Ends() bool {
-	return r.Ask == nil && r.Pin == nil && r.Pay == nil && r.Wait == nil && !r.Link
+	return r.Ask == nil && r.Pin == nil && r.Pay == nil && r.Agree == nil && r.Wait == nil && !r.Link
 }
 
 // Sorry is a no, with a reason and what else the person can do.
@@ -266,6 +268,8 @@ func ReadReply(raw []byte, doc *Document, links []string) (Reply, error) {
 		r.ask(out.Ask)
 	case read("pin", &out.Pin) && out.Pin != nil:
 		r.pin(out.Pin)
+	case read("agree", &out.Agree) && out.Agree != nil:
+		r.agree(out.Agree)
 	case read("wait", &out.Wait) && out.Wait != nil:
 		r.wait(out.Wait)
 	case read("link", &out.Link) && out.Link && (r.doc == nil || !r.doc.Accounts):
@@ -472,7 +476,7 @@ func (r *reader) buttons(at string, bs []Button) []Button {
 				continue
 			}
 			o.Command = b.Command
-			if len(b.Input) > 0 && c.Workflow == "" {
+			if len(b.Input) > 0 && c.Calls() {
 				fs, _ := c.Fields()
 				for k := range b.Input {
 					if !slices.ContainsFunc(fs, func(f field) bool { return f.Name == k }) {

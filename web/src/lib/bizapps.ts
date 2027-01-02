@@ -1,14 +1,25 @@
+import type { AppAgreement, AppRepeatMoment } from "./apprepeat";
 import { naira } from "./invoices";
 import { clock } from "./linkchat";
 import { get } from "../api";
 import type { JSONSchema } from "../api";
 import type { PinKey } from "./lockpin";
 import type { Suggestion, SuggestionGroup } from "./mentions";
+import { youMoneyOn } from "./youMoney";
 
 // Business apps (docs/spec/business-apps.md): what a company hooked to
 // Taskiem, as its people have it (/v1/me/apps…, api/person_apps.go), and
 // what a chat message of kind "app" holds (api/person_apps_chat.go). The
-// phone app's biz_apps.dart and biz_app_card.dart are the same.
+// phone app's biz_apps.dart and biz_app_card.dart are the same. In a
+// business (§14.6) the same apps are the business's, for whoever of it is
+// signed in: the same calls at /v1/business/.
+
+/** Where the apps are read and asked: the person's own on You, else the business's. */
+export const appsAt = (...path: string[]) => [youMoneyOn() ? "/v1/me" : "/v1/business", ...path.map(encodeURIComponent)].join("/");
+/** Their pages: Your apps on You, Apps in a business. */
+export const appsPage = (...path: string[]) => [youMoneyOn() ? "/you/apps" : "/apps", ...path.map(encodeURIComponent)].join("/");
+/** Only an owner of the business adds, changes and removes its apps. */
+export const ONLY_OWNERS = "Only an owner can change this.";
 
 export interface AppCommand {
   name: string;
@@ -49,9 +60,34 @@ export interface PersonApp {
   day_limit_kobo?: number;
   added_at?: string | null;
   closes_on?: string;
+  /** Its system confirms no payment for anyone now; they can still pay. */
+  slow?: boolean;
   /** How many things wait for them there: a question, a PIN, a yes, a payment. */
   waits?: number;
   help?: AppHelp;
+  /** Who may add it: people, businesses. */
+  for?: string[];
+  /** In a business: the owner has not chosen them to use it. */
+  barred?: boolean;
+  /** In a business: a tool or page of its own has this name, and /name opens that. */
+  own_word?: boolean;
+  /** What the company is told the business is called, before it is added. */
+  known_as?: { name: string; phone?: string };
+}
+
+/** One of a business's people, and whether they use an app. */
+export interface AppPerson {
+  id: string;
+  name: string;
+  role: string;
+  owner: boolean;
+  uses: boolean;
+  /** They may use what needs the company's own PIN. */
+  pin: boolean;
+}
+export interface AppPeople {
+  people: AppPerson[];
+  asks_pin: boolean;
 }
 
 export interface AppButton {
@@ -159,6 +195,14 @@ export interface AppPay {
   payment?: string;
   late?: boolean;
   back_kobo?: number;
+  /** A business's, paid from its Taskiem wallet; may_pay: by who reads it. */
+  shop?: boolean;
+  may_pay?: boolean;
+  asked_by?: string;
+  paid_by?: string;
+  /** The owners whose OK it waits for, and who gave it. */
+  waits_for?: string[];
+  approved_by?: string;
 }
 
 export interface AppCard {
@@ -193,8 +237,11 @@ export interface AppCard {
   pin?: AppPin;
   /** The code the company sent, to bring an account. */
   code?: { sent_to?: string; digits: number; pairs?: { label: string; value: string }[]; wrong?: boolean; tries_left?: number };
-  /** Of view pay. Its state: asked, paying, telling, checking, later, paid, untold, declined, cancelled or expired. */
+  /** Of view pay. Its state: asked, approval (an owner's OK is waited for), paying, telling, checking, later, paid, untold, declined, cancelled or expired. */
   pay?: AppPay;
+  /** Of views agree and repeat: what they are asked to agree to, or agreed; and what a repeat card was sent for. */
+  agree?: AppAgreement;
+  repeat?: AppRepeatMoment;
   /** Of waiting for a later answer, with the company's word for giving up. */
   until?: string;
   stop?: string;
@@ -202,6 +249,8 @@ export interface AppCard {
   tell?: { kind: string; yes?: string; no?: string; said?: boolean };
   /** The last day the app answers (2027-01-31), once its company said so. */
   closes_on?: string;
+  /** Of its home card, and a payment that is asked for: its system confirms no payment for anyone now. They can pay, and it may take longer. */
+  slow?: boolean;
   /** Of view full: never kept in the chat. */
   full?: AppFull;
   words?: string;
@@ -228,6 +277,7 @@ export const appCloses = (c: Pick<AppCard, "closes_on" | "view">, now = new Date
 /** The word at the end of a payment's card. */
 export const appPayStamp = (state = ""): { word: string; tone: string } | undefined =>
   ({
+    approval: { word: "Waiting", tone: "warn" },
     paying: { word: "On its way", tone: "warn" },
     telling: { word: "Paid", tone: "ok" },
     checking: { word: "Checking", tone: "warn" },
@@ -245,22 +295,31 @@ export const appPayFacts = (p: AppPay, said: boolean): { label: string; value: s
   { label: "For", value: p.for },
   { label: "To", value: p.to },
   { label: "Fee", value: "Free" },
+  ...(p.shop ? [{ label: "From", value: "Business wallet" }, ...appPayWho(p)] : []),
 ];
+
+/** Who of the business asked for it, and who approved it. */
+export const appPayWho = (p: AppPay): { label: string; value: string }[] => [
+  ...(p.asked_by ? [{ label: "Asked by", value: p.asked_by }] : []),
+  ...(p.paid_by && p.paid_by !== p.asked_by ? [{ label: "Paid by", value: p.paid_by }] : []),
+  ...(p.approved_by ? [{ label: "Approved by", value: p.approved_by }] : []),
+];
+
+/** "Amaka or Tunde": any one of them will do. */
+export const orWords = (names: string[]) => (names.length < 2 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} or ${names[names.length - 1]}`);
 
 /** Where a payment made has got to. */
 export function appPaySteps(c: Pick<AppCard, "name" | "state" | "note">, p: AppPay): NonNullable<AppAnswer["steps"]> {
-  if (!["telling", "checking", "later", "untold"].includes(c.state ?? "")) return [];
+  if (!["telling", "later", "untold"].includes(c.state ?? "")) return [];
   const at = p.paid_at ? clock(p.paid_at) : "";
   const last =
     c.state === "later"
       ? { title: c.note || `${c.name} is working on it`, sub: "We tell you when it answers.", state: "now" }
       : c.state === "untold"
-        ? { title: `${c.name} has not said it has it`, sub: `We asked for a day. Your money is with ${c.name}: talk to it, with your receipt.`, state: "now" }
-        : c.state === "checking"
-          ? { title: `${c.name} has not said it has it yet`, sub: "We keep asking. You will not pay twice.", state: "now" }
-          : { title: `Asking ${c.name} to confirm`, state: "now" };
+        ? { title: `${c.name} has not said it has it`, sub: `It has not answered us. Your money is with ${c.name}: talk to it, with your receipt.`, state: "now" }
+        : { title: `Asking ${c.name} to confirm`, state: "now" };
   return [
-    { title: "You paid", sub: [at, p.how === "transfer" ? "By bank transfer" : "From your wallet"].filter(Boolean).join(" · "), state: "done" },
+    { title: p.shop ? `${p.paid_by || "You"} paid` : "You paid", sub: [at, p.how === "transfer" ? "By bank transfer" : p.shop ? "From the business wallet" : "From your wallet"].filter(Boolean).join(" · "), state: "done" },
     { title: `${c.name} has been paid`, sub: at || undefined, state: "done" },
     last,
   ];
@@ -270,11 +329,11 @@ export function appPaySteps(c: Pick<AppCard, "name" | "state" | "note">, p: AppP
 export function appPaySays(c: Pick<AppCard, "name" | "state" | "note">, p: AppPay): string {
   switch (c.state) {
     case "paying":
-      return "Your payment is on its way.";
+      return p.shop ? "The payment is on its way." : "Your payment is on its way.";
     case "paid":
       return `${naira(p.amount_kobo)} paid for ${p.for}${p.back_kobo ? `, ${p.back_kobo >= p.amount_kobo ? "all of it" : naira(p.back_kobo)} sent back` : ""}`;
     case "declined":
-      return `You said not now. ${c.note || "Nothing was paid."}`;
+      return `${p.shop ? "Not now was said to this." : "You said not now."} ${c.note || "Nothing was paid."}`;
     case "cancelled":
       return `${c.name} is not asking for this any more. ${c.note || "Nothing was paid."}`;
     case "expired":
@@ -316,6 +375,30 @@ export function parseAppCard(text: string): AppCard | null {
   } catch {
     return null;
   }
+}
+
+/** What a card says to one of a business's people who cannot use the app
+ * there, or to a person whose app is for businesses only. */
+export function appNotYours(c: Pick<AppCard, "name" | "trouble">): { icon: string; bold: string; says: string; ask: boolean } {
+  switch (c.trouble) {
+    case "businesses":
+      return { icon: "storefront", bold: `${c.name} is for businesses only.`, says: "Add it in your business’s Taskiem chat.", ask: false };
+    case "people":
+      return { icon: "members", bold: `${c.name} is for people only.`, says: "Use it on your own side, under You.", ask: false };
+    case "owner":
+      return { icon: "lock", bold: `${c.name} isn’t added here yet.`, says: "Only the owner can add it.", ask: true };
+    case "pin":
+      return { icon: "lock", bold: `This needs the ${c.name} PIN.`, says: "The owner chooses who can use it.", ask: true };
+    default:
+      return { icon: "lock", bold: `You can’t use ${c.name} here yet.`, says: "Your business has it, and the owner chooses who uses it.", ask: true };
+  }
+}
+
+/** Who uses an app, in a line: "You, Amaka and Tunde". */
+export function appUsersWords(people: AppPerson[], me?: string): string {
+  const names = people.filter((p) => p.uses).map((p) => (p.id === me ? "You" : (p.name.split(" ")[0] ?? p.name)));
+  const some = names.length > 4 ? [...names.slice(0, 3), `${names.length - 3} more`] : names;
+  return some.length < 2 ? (some[0] ?? "") : `${some.slice(0, -1).join(", ")} and ${some[some.length - 1]}`;
 }
 
 const SEES: [string, string][] = [
@@ -373,6 +456,8 @@ export function appTroubleWords(c: Pick<AppCard, "name" | "trouble" | "note">): 
       return `${c.name} has paused its app.`;
     case "closed":
       return `${c.name} has closed its app.`;
+    case "unheard":
+      return `${c.name} has not confirmed payments for a week, so we stopped its app.`;
     case "stopped":
       return `Taskiem has paused ${c.name}.${c.note ? ` ${c.note}` : ""}`;
     default:
@@ -387,7 +472,7 @@ export const appTryAgain = (c: Pick<AppCard, "trouble" | "command">) => !!c.comm
  * slow while a transfer to the number shown may come, else not. */
 export type AppPace = "quick" | "slow" | "";
 export const appPace = (c: Pick<AppCard, "view" | "state">, numberShown: boolean): AppPace =>
-  (c.view === "waiting" && c.state === "working") || appPayMoves(c) ? "quick" : numberShown && c.view === "pay" && c.state === "asked" ? "slow" : "";
+  (c.view === "waiting" && c.state === "working") || appPayMoves(c) ? "quick" : c.view === "pay" && (c.state === "approval" || (numberShown && c.state === "asked")) ? "slow" : "";
 /** Until the next look, in ms: rarer the longer it takes, but never given up. */
 export const appNextLook = (pace: Exclude<AppPace, "">, looks: number): number =>
   pace === "quick" ? (looks < 10 ? 4000 : looks < 40 ? 15_000 : 60_000) : looks < 20 ? 15_000 : 60_000;
@@ -414,7 +499,7 @@ export const appStands = (a: PersonApp) => ({ paused: `Paused by ${a.name}`, clo
 export const appWaits = (a: Pick<PersonApp, "waits">) => (!a.waits || a.waits < 1 ? "" : a.waits === 1 ? "Waits for you" : `${a.waits} wait for you`);
 
 /** What became of something asked. */
-export function appSentWords(state: string, trouble = ""): string {
+export function appSentWords(state: string, trouble = "", shop = false): string {
   if (state === "trouble" && (trouble === "refused" || trouble === "nonsense")) return "It answered something we could not show";
   if (state === "trouble" && trouble === "unfinished") return "It did not finish";
   return (
@@ -424,12 +509,12 @@ export function appSentWords(state: string, trouble = ""): string {
       trouble: "It did not answer",
       unknown: "Not known yet",
       working: "Being done",
-      asking: "Waiting for your yes",
-      needs: "Waiting for you",
+      asking: shop ? "Waiting for a yes" : "Waiting for your yes",
+      needs: shop ? "Waiting for an answer" : "Waiting for you",
       paying: "It asked to be paid",
       waiting: "It answers later",
       overdue: "It has not answered yet",
-      cancelled: "You stopped it",
+      cancelled: shop ? "Stopped" : "You stopped it",
       expired: "It waited too long",
     }[state] ?? "Not done"
   );
@@ -457,12 +542,13 @@ export function linkHost(link: string): string {
 /** A short title with a figure in it is what the card is about. */
 export const isFigure = (s: string) => s.length <= 16 && /\d/.test(s) && !/[A-Za-z]{4}/.test(s);
 
-export const appPath = (handle: string, ...rest: string[]) => ["/v1/me/apps", handle, ...rest].map((x, i) => (i === 0 ? x : encodeURIComponent(x))).join("/");
+export const appPath = (handle: string, ...rest: string[]) => appsAt("apps", handle, ...rest);
 
 /** "/gorro " and the start of a command, for an app that was added. */
 export function appInside(before: string, mine: PersonApp[]): { app: PersonApp; rest: string } | null {
   const m = /^\/([a-z][a-z0-9-]*) (\S*)$/i.exec(before);
-  const app = m && mine.find((a) => a.handle === m[1]?.toLowerCase());
+  // Its own tool or page by that name comes first: the app opens from the list.
+  const app = m && mine.find((a) => a.handle === m[1]?.toLowerCase() && !a.own_word && !a.barred);
   return m && app ? { app, rest: (m[2] ?? "").toLowerCase() } : null;
 }
 
@@ -472,7 +558,7 @@ export function appsNamed(word: string, mine: PersonApp[], found?: PersonApp | n
   const q = word.toLowerCase();
   const got = mine.filter((a) => a.handle.startsWith(q) || a.name.toLowerCase().startsWith(q));
   if (found && !got.some((a) => a.handle === found.handle)) got.push(found);
-  return got.slice(0, 5).map((a) => ({ kind: "app", id: a.handle, name: a.name, colour: a.colour, sub: `${a.about}${a.added ? "" : " · Not added yet"}`, body: `/${a.handle}` }));
+  return got.slice(0, 5).map((a) => ({ kind: "app", id: a.handle, name: a.name, colour: a.colour, sub: `${a.own_word ? a.company : a.about}${a.barred ? " · Ask the owner" : a.added ? "" : " · Not added yet"}`, body: `/${a.handle}` }));
 }
 
 /** What an app does, each said in the chat as its `body`. */
@@ -486,8 +572,8 @@ export function appCommands(a: PersonApp, rest: string): SuggestionGroup[] {
   return items.length > 0 ? [{ label: a.name, items }] : [];
 }
 
-export const readApps = () => get<{ apps: PersonApp[] }>("/v1/me/apps").then((r) => r.apps ?? []);
-export const findApp = (handle: string) => get<{ app: PersonApp }>(`/v1/me/apps/find?handle=${encodeURIComponent(handle)}`).then((r) => r.app);
+export const readApps = () => get<{ apps: PersonApp[] }>(appsAt("apps")).then((r) => r.apps ?? []);
+export const findApp = (handle: string) => get<{ app: PersonApp }>(`${appsAt("apps", "find")}?handle=${encodeURIComponent(handle)}`).then((r) => r.app);
 
 const APPS_LATER = "taskiem-apps-not-now";
 /** The apps said not now to, in this browser. */

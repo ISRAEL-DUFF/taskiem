@@ -13,6 +13,7 @@ import '../kit/open_money.dart';
 import '../kit/sheet.dart' show TkKitField;
 import 'approve.dart' show TkTextBox;
 import 'biz_app_card.dart' show AppJson;
+import 'biz_app_inside.dart' show appsInside;
 import 'biz_apps.dart';
 import 'my_chat.dart' show sayFailure;
 import 'words.dart' show clock, naira;
@@ -29,7 +30,21 @@ class AppPay {
       paidAt = DateTime.tryParse(_s(j['paid_at'])),
       byBank = j['how'] == 'transfer',
       payment = _s(j['payment']),
-      backKobo = j['back_kobo'] is int ? j['back_kobo'] as int : 0;
+      backKobo = j['back_kobo'] is int ? j['back_kobo'] as int : 0,
+      shop = j['shop'] == true,
+      mayPay = j['may_pay'] == true,
+      askedBy = _s(j['asked_by']),
+      paidBy = _s(j['paid_by']),
+      approvedBy = _s(j['approved_by']),
+      waitsFor = [for (final x in j['waits_for'] is List ? j['waits_for'] as List : const []) if (x is String) x];
+
+  /// A business's, paid from its wallet; [mayPay]: by who reads it.
+  final bool shop, mayPay;
+
+  /// Who of the business asked, sent it and approved it, and the owners
+  /// whose OK it waits for.
+  final String askedBy, paidBy, approvedBy;
+  final List<String> waitsFor;
   final String id, what;
 
   /// The registered name of who is paid, as Taskiem checked it.
@@ -44,19 +59,24 @@ class AppPay {
   String get amount => naira(amountKobo);
 
   /// What Taskiem says of it, under the company's own words ([said]).
-  List<(String, String)> facts({required bool said}) => [if (said) ('To pay', amount), ('For', what), ('To', to), ('Fee', 'Free')];
+  List<(String, String)> facts({required bool said}) => [if (said) ('To pay', amount), ('For', what), ('To', to), ('Fee', 'Free'), if (shop) ('From', 'Business wallet'), if (shop) ...people];
+
+  /// Who of the business had a part in it.
+  List<(String, String)> get people => [if (askedBy.isNotEmpty) ('Asked by', askedBy), if (paidBy.isNotEmpty && paidBy != askedBy) ('Paid by', paidBy), if (approvedBy.isNotEmpty) ('Approved by', approvedBy)];
+
+  /// Whose OK it waits for: "Amaka or Tunde", any one of them.
+  String get owners => waitsFor.isEmpty ? 'the owner' : waitsFor.length == 1 ? waitsFor.first : '${waitsFor.sublist(0, waitsFor.length - 1).join(', ')} or ${waitsFor.last}';
 
   /// Where it has got to once it is paid, until the company answers.
   List<({String title, String sub, String state})> steps(String name, String state, String note) {
-    if (!const ['telling', 'checking', 'later', 'untold'].contains(state)) return const [];
+    if (!const ['telling', 'later', 'untold'].contains(state)) return const [];
     final at = paidAt == null ? '' : clock(paidAt!);
     return [
-      (title: 'You paid', sub: [if (at.isNotEmpty) at, byBank ? 'By bank transfer' : 'From your wallet'].join(' · '), state: 'done'),
+      (title: shop && paidBy.isNotEmpty ? '$paidBy paid' : 'You paid', sub: [if (at.isNotEmpty) at, byBank ? 'By bank transfer' : shop ? 'From the business wallet' : 'From your wallet'].join(' · '), state: 'done'),
       (title: '$name has been paid', sub: at, state: 'done'),
       switch (state) {
         'later' => (title: note.isEmpty ? '$name is working on it' : note, sub: 'We tell you when it answers.', state: 'now'),
-        'untold' => (title: '$name has not said it has it', sub: 'We asked for a day. Your money is with $name: talk to it, with your receipt.', state: 'now'),
-        'checking' => (title: '$name has not said it has it yet', sub: 'We keep asking. You will not pay twice.', state: 'now'),
+        'untold' => (title: '$name has not said it has it', sub: 'It has not answered us. Your money is with $name: talk to it, with your receipt.', state: 'now'),
         _ => (title: 'Asking $name to confirm', sub: '', state: 'now'),
       },
     ];
@@ -65,9 +85,9 @@ class AppPay {
   /// The line under it; [note] is what became of money that came for one that
   /// is over.
   String says(String name, String state, [String note = '']) => switch (state) {
-    'paying' => 'Your payment is on its way.',
+    'paying' => shop ? 'The payment is on its way.' : 'Your payment is on its way.',
     'paid' => '$amount paid for $what${backKobo == 0 ? '' : ', ${backKobo >= amountKobo ? 'all of it' : naira(backKobo)} sent back'}',
-    'declined' => 'You said not now. ${note.isEmpty ? 'Nothing was paid.' : note}',
+    'declined' => '${shop ? 'Not now was said to this.' : 'You said not now.'} ${note.isEmpty ? 'Nothing was paid.' : note}',
     'cancelled' => '$name is not asking for this any more. ${note.isEmpty ? 'Nothing was paid.' : note}',
     'expired' => 'The time to pay this is over. Ask again if you still want it.',
     _ => backKobo == 0 ? '' : '${naira(backKobo)} was sent back.',
@@ -76,6 +96,7 @@ class AppPay {
   /// The word at its end, and how it is coloured.
   static (String, String)? stamp(String state) => switch (state) {
     'paying' => ('On its way', 'warn'),
+    'approval' => ('Waiting', 'warn'),
     'telling' || 'later' || 'paid' => ('Paid', 'good'),
     'checking' => ('Checking', 'warn'),
     'untold' => ('Not confirmed', 'warn'),
@@ -129,8 +150,8 @@ class _AppDaySheetState extends State<AppDaySheet> with TkSending {
 
   @override
   Widget build(BuildContext context) => TkFormSheet(
-    title: 'Most you can pay ${widget.app.name} in a day',
-    sub: 'Your own daily limit counts too. At ₦0, it can be paid nothing from your wallet.',
+    title: appsInside(widget.auth) ? 'The most to pay ${widget.app.name} in a day' : 'Most you can pay ${widget.app.name} in a day',
+    sub: appsInside(widget.auth) ? 'This is for the whole business. Your usual limits and approvals count too. At ₦0, it can be paid nothing from the business wallet.' : 'Your own daily limit counts too. At ₦0, it can be paid nothing from your wallet.',
     fit: true,
     action: busy ? 'Saving…' : 'Save',
     onAction: busy || _kobo == null ? null : _save,

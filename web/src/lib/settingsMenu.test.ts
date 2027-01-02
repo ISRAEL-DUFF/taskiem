@@ -18,7 +18,7 @@ describe("Settings' own menu", () => {
   it("shows each page only to those who may open it, and no empty group", () => {
     const groups = settingsGroups(me({ roles: ["staff"] }), none);
     expect(groups.map((g) => g.label)).toEqual(["Every day"]);
-    expect(labels(groups)).toEqual(["Notifications", "Voice", "Saved accounts"]);
+    expect(labels(groups)).toEqual(["Notifications", "Apps", "Voice", "Saved accounts"]);
   });
 
   it("leaves Schools to its own page once it is on", () => {

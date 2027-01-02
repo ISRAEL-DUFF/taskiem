@@ -25,7 +25,7 @@ const appPageForms = [
   'payroll', 'payroll/staff', 'payroll/runs/[^/]+', 'payroll/team', 'payroll/account-changes', 'payroll/settings', 'payroll/schedules', //
   'payroll/me', 'payroll/me/payslips/[^/]+',
   'you', 'you/chats', 'you/chats/[^/]+', 'you/orders', 'you/orders/[^/]+/[^/]+', 'you/discover', 'you/discover/[^/]+', //
-  'you/people/[^/]+', 'you/people/requests/[^/]+', 'you/groups/[^/]+', 'you/help', 'you/help/[^/]+',
+  'you/people/[^/]+', 'you/people/requests/[^/]+', 'you/groups/[^/]+', 'you/help', 'you/help/[^/]+', 'you/apps', 'you/apps/[^/]+', 'you/repeated-payments', 'you/repeated-payments/[^/]+',
 ];
 final _opens = RegExp('^/(${appPageForms.join('|')})/?\$');
 

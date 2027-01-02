@@ -412,6 +412,10 @@ func closeAppTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, by string) err
 			return err
 		}
 	}
+	// Nobody is paid again and again through an app that is no more.
+	if err := endAgreementsTx(ctx, tx, bizapps.EndedClosed, `tenant_id = $2`, tenant); err != nil {
+		return err
+	}
 	_, err := tx.Exec(ctx, `UPDATE business_apps SET status = 'closed', some_version = NULL, some_share = 0, some_at = NULL, updated_by = $2 WHERE tenant_id = $1`, tenant, by)
 	return err
 }
@@ -604,7 +608,9 @@ func (s *Server) tellAppClosing(ctx context.Context, d appClosingDue) (bool, err
 			return err
 		}))
 	}
-	s.tellYou(ctx, d.Person, title, "Open Taskiem to read it.", "/you/taskiem", "app:"+a.Handle)
-	s.chatLater(ctx, who, d.Tenant, m, "")
+	s.tellAppReaders(ctx, d.Tenant, who, title, a.Handle)
+	if !who.inside() {
+		s.chatLater(ctx, who, d.Tenant, m, "")
+	}
 	return true, nil
 }
