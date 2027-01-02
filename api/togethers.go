@@ -1135,9 +1135,9 @@ func togetherPart(left int64, amounts []int64) []int64 {
 	}
 	for i, a := range amounts {
 		// Through 128 bits: two large amounts multiplied pass 64.
-		hi, lo := bits.Mul64(uint64(left%sum), uint64(a))
+		hi, lo := bits.Mul64(uint64(left%sum), uint64(a)) //nolint:gosec // both are kobo, never below zero
 		q, _ := bits.Div64(hi, lo, uint64(sum))
-		out[i] = left/sum*a + int64(q)
+		out[i] = left/sum*a + int64(q) //nolint:gosec // q is at most a
 		given += out[i]
 	}
 	for i := 0; given < left; i = (i + 1) % len(out) {

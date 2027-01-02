@@ -29,6 +29,7 @@ import '../kit/page.dart' show TkPageScreen;
 import '../kit/sheet.dart';
 import '../theme/theme.dart';
 import 'pay_sheet.dart' show PaymentSheet, openPay;
+import 'together.dart' show TogetherHome, togetherCareful, togetherKept;
 import 'words.dart' show naira;
 import 'you_wallet.dart' show youRefusalTitle;
 
@@ -45,6 +46,7 @@ class WalletPays {
       share = null,
       what = what ?? 'Order $reference',
       app = null,
+      together = null,
       to = '';
 
   /// An invoice the business sent, in the person's chat with it.
@@ -54,6 +56,7 @@ class WalletPays {
       share = null,
       what = what ?? 'An invoice',
       app = null,
+      together = null,
       to = '';
 
   /// A share card in a people chat ([chat]: the person's copy) or a group.
@@ -64,6 +67,7 @@ class WalletPays {
       share = YouCreatePaymentRequestShare(chatId: chat, groupId: group, messageId: message),
       what = what ?? 'Your share',
       app = null,
+      together = null,
       to = '';
 
   /// What a company's app asked for ([payment]); [to] is its registered
@@ -72,7 +76,29 @@ class WalletPays {
     : order = null,
       invoice = null,
       share = null,
+      together = null,
       app = YouCreatePaymentRequestApp(paymentId: payment);
+
+  /// [home]'s share of a bill the group pays together (pay-together.md
+  /// §5.4): what to know first, and where the money is kept.
+  WalletPays.together({required Together bill, required TogetherHome home})
+    : order = null,
+      invoice = null,
+      share = null,
+      app = null,
+      together = YouCreatePaymentRequestTogether(groupId: bill.groupId, id: bill.id, unitId: home.unit),
+      what = '${home.mine ? 'Your share' : 'Share for ${home.name}'}: ${bill.title}',
+      to = '' {
+    lines.add(('Goes to', bill.payee?.name ?? ''));
+    notes.addAll([for (final w in togetherCareful(bill)) (words: w, care: true), (words: togetherKept(bill), care: false)]);
+  }
+
+  final YouCreatePaymentRequestTogether? together;
+
+  /// More to say of it as it is confirmed: a line each in its details, and
+  /// notes under them ([care]: to look at first).
+  final List<(String, String)> lines = [];
+  final List<({String words, bool care})> notes = [];
 
   final YouCreatePaymentRequestApp? app;
 
@@ -101,7 +127,7 @@ class WalletPays {
 
   /// The request: what is paid, the amount the person saw (409
   /// `amount_changed` when it is not what is due now), from a card.
-  YouCreatePaymentRequest body(int? amountKobo) => YouCreatePaymentRequest(order: order, invoice: invoice, share: share, app: app, amountKobo: amountKobo, from: 'card');
+  YouCreatePaymentRequest body(int? amountKobo) => YouCreatePaymentRequest(order: order, invoice: invoice, share: share, app: app, together: together, amountKobo: amountKobo, from: 'card');
 }
 
 /// A refusal of paying something from the wallet, titled by its code
@@ -237,7 +263,7 @@ class _WalletPayPageState extends State<WalletPayPage> {
   @override
   Widget build(BuildContext context) {
     final p = _payment;
-    if (p != null) return PaymentSheet(key: ValueKey(p.id), auth: widget.auth, payment: p, fresh: true, to: widget.what.to);
+    if (p != null) return PaymentSheet(key: ValueKey(p.id), auth: widget.auth, payment: p, fresh: true, to: widget.what.to, lines: widget.what.lines, notes: widget.what.notes);
     return TkOpen(child: Builder(builder: _page));
   }
 

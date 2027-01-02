@@ -305,7 +305,7 @@ func (s *Server) togetherLine(ctx context.Context, n togetherNews) error {
 			return err
 		}
 		if g.open() != nil {
-			return nil
+			return nil //nolint:nilerr // an ended group is told nothing more
 		}
 		return groupEventOfTx(ctx, tx, g.ID, ev)
 	})

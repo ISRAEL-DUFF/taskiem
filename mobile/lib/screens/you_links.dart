@@ -22,6 +22,8 @@ import '../chat/people_standing.dart' show YourStandingScreen;
 import '../chat/your_orders.dart' show YourOrderPage, YourOrdersTab, aboutOrderDraft;
 import '../kit/mobile.dart' show tkPush;
 import '../chat/you_taskiem.dart' show YouTaskiemScreen;
+import '../chat/together.dart' show TogetherBook;
+import '../chat/together_page.dart' show showTogether;
 import '../chat/you_wallet.dart' show YouWalletPage;
 import 'secure_account.dart' show SecureAccountScreen;
 
@@ -47,7 +49,12 @@ Future<void> openYouPage(
   switch (r.page) {
     case YouPage.group:
       showTab?.call(youTabChats);
-      await group(r.id);
+      if (r.ref.isEmpty) return group(r.id);
+      // A bill the group pays together (pay-together.md §9), over the group.
+      unawaited(group(r.id));
+      final book = TogetherBook(auth, r.id);
+      await showTogether(context, book, r.ref, now: now);
+      book.dispose();
     case YouPage.groupInvites:
       // Requests holds the invites to groups.
       showTab?.call(youTabChats);

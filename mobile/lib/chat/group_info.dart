@@ -43,6 +43,7 @@ import 'people.dart';
 import 'people_find.dart' show LinkOnGreen, OpenPeopleChat, chatWithPerson;
 import 'people_standing.dart' show appealWords;
 import 'pick_problem.dart';
+import 'together_page.dart' show TogetherFlatsPage;
 import 'words.dart';
 
 /// The group's info.
@@ -73,6 +74,7 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
   void initState() {
     super.initState();
     unawaited(d.readMembers());
+    d.togethers.wantUnits();
   }
 
   void _jump(String message) {
@@ -112,6 +114,20 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
     }
     if (f == null || !mounted) return;
     _say(await d.setPhoto(f), 'Photo changed');
+  }
+
+  Future<void> _onlyAdmins(GroupUnits u, bool on) async {
+    try {
+      d.togethers.putUnits(
+        await d.api.putGroupUnits(
+          id: d.id,
+          body: PutGroupUnitsRequest(building: u.building == true, onlyAdminsAsk: on, units: [for (final x in u.units) PutGroupUnitsRequestUnitsItem(id: x.id, label: x.label)]),
+        ),
+      );
+      if (mounted) showTkToast(context, on ? 'Only admins may ask' : 'Anyone here may ask');
+    } on Object catch (e) {
+      if (mounted) showTkToast(context, sayFailure(e), error: true);
+    }
   }
 
   Future<void> _editInfo() async {
@@ -192,7 +208,7 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
   Widget _page(BuildContext context) {
     final look = TkLook.of(context);
     return ListenableBuilder(
-      listenable: d,
+      listenable: Listenable.merge([d, d.togethers]),
       builder: (context, _) {
         final g = d.group;
         if (g == null) return const TkPageScreen(title: 'Group info', children: [TkLoading(label: 'Loading…')]);
@@ -203,6 +219,7 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
           if (a.role != b.role) return a.role == 'admin' ? -1 : 1;
           return a.name.toLowerCase().compareTo(b.name.toLowerCase());
         });
+        final units = d.togethers.units;
         Widget toggle(String icon, String title, String sub, bool on, ValueChanged<bool>? onChanged) => TkListRow(
           title: title,
           sub: sub,
@@ -318,6 +335,23 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
                     ], (v) => PutGroupRequest(adminsOnlyEdit: v == 'admins')),
                   ),
                   toggle('b-check-ring', 'Approve new members', 'Joining by link waits for an admin', g.approveJoins, (v) async => _say(await d.edit(PutGroupRequest(approveJoins: v)), 'Saved')),
+                ],
+              ),
+            if (open && units?.building is bool)
+              TkSection(
+                title: 'Pay together',
+                inset: 56,
+                children: [
+                  TkListRow(
+                    title: units!.building == true ? 'Flats' : 'Who shares a bill',
+                    sub: units.building == true ? 'Each has one share of a bill' : 'Each person has one share',
+                    subLines: 2,
+                    titleLines: 2,
+                    icon: units.building == true ? 'b-home' : 'b-group',
+                    trailing: units.building == true ? TkEndWords('${units.units.length}', ink: look.accent) : const TkGoes(),
+                    onTap: () => tkPush<void>(context, TogetherFlatsPage(book: d.togethers, name: g.name, members: () => d.members ?? const [], admin: admin)),
+                  ),
+                  if (admin) toggle('b-lock', 'Only admins may ask', 'For money from the group', units.onlyAdminsAsk, (v) => unawaited(_onlyAdmins(units, v))),
                 ],
               ),
             if (d.members != null)

@@ -1106,6 +1106,9 @@ class _PeopleChatScreenState extends State<PeopleChatScreen> with Polling {
         if (card != null) await d.sendCard(card);
       case PeopleShare.together:
         await startBasket(context, d.auth, chatId: d.id);
+      // A group's alone.
+      case PeopleShare.pay:
+        break;
     }
   }
 
@@ -1471,8 +1474,13 @@ class PeopleBubble extends StatelessWidget {
     this.spans,
     this.previewPath,
     this.onApp,
+    this.slip,
   });
   final PeopleLine line;
+
+  /// A card the group draws itself (a bill it pays together), given the
+  /// time and what goes over it.
+  final Widget Function(Widget time, List<Widget> over)? slip;
 
   /// Where its link card's picture is (the chat's previews route).
   final String? previewPath;
@@ -1552,6 +1560,8 @@ class PeopleBubble extends StatelessWidget {
             if (head != null) Padding(padding: const EdgeInsets.fromLTRB(4, 0, 4, 3), child: head),
             if (c == null)
               PlaceSlip(name: place!.label ?? '', onOpen: () => openPlace(place), time: stamp, over: over, words: words)
+            else if (this.slip != null)
+              this.slip!(stamp, over)
             else if (c.app != null)
               AppShareView(card: c.app!, onPress: busy ? null : onApp, time: stamp, over: over)
             else if (c.type == 'saved' && c.saved != null)

@@ -1107,9 +1107,14 @@ String labelWords(String w) {
 /// first. A payment not sent yet has Pay (the passkey) and Cancel. Closes
 /// with the payment once sent.
 class PaymentSheet extends StatelessWidget {
-  const PaymentSheet({super.key, required this.auth, required this.payment, this.fresh = false, this.onBack, this.said = '', this.saidIn = 'message', this.saveNumber, this.saveBank, this.onChanged, this.to = ''});
+  const PaymentSheet({super.key, required this.auth, required this.payment, this.fresh = false, this.onBack, this.said = '', this.saidIn = 'message', this.saveNumber, this.saveBank, this.onChanged, this.to = '', this.lines = const [], this.notes = const []});
   final Auth auth;
   final Payment payment;
+
+  /// More to say of what it pays as it is confirmed: lines in its details,
+  /// and notes under them ([care]: to look at first, in amber).
+  final List<(String, String)> lines;
+  final List<({String words, bool care})> notes;
 
   /// Prepared again to another account of its Smarto (Change): the new
   /// payment, which the sheet now confirms, and its card's words.
@@ -1428,6 +1433,7 @@ class _PaymentSheetState extends State<_PaymentSheet> {
       if (!prepared && p.route == 'wallet') ('How', 'Taskiem wallet'),
       if (fee != null) ('Fee', naira(fee)),
       if (note.isNotEmpty) ('Narration', note),
+      if (prepared) ..._page.lines,
       // What a payment from the wallet pays (an order, an invoice, a
       // share): said in its place of a label.
       if (p.pays != null) ('For', p.pays!.title) else if (p.purpose != 'other' || note.isEmpty) ('Label', labelWords(purposeWords(p))),
@@ -1447,6 +1453,7 @@ class _PaymentSheetState extends State<_PaymentSheet> {
       if (p.firstPayment == true) _warn('b-alert', look.orangeInk, 'First payment to this account. Check the account number and name with them before you pay.'),
       if (guess.isNotEmpty && prepared) _warn('b-alert', look.orangeInk, 'The number looks like a $guess number; this buys ${p.bill!.biller}. Check the network before you pay.'),
       if (again && prepared) _warn('b-refund', look.orangeInk, '${_c.againWords ?? 'You paid them $amount in the last day'}. Pay again only if this is a second payment.'),
+      for (final n in _page.notes) n.care ? _warn('b-alert', look.orangeInk, n.words) : _warn('b-lock', t.muted, n.words),
       if (ownBank && prepared) _warn('b-bank', t.muted, 'A bank transfer: the invoice is marked paid and you get a receipt as soon as it goes through.'),
     ];
     final details = TkReceiptLines(lines);

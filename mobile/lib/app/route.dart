@@ -66,14 +66,15 @@ YouRoute? _youRouteOf(String path) {
       if (parts.length != 3) return null;
       final id = part(2);
       return id == null ? r(YouPage.chats) : r(YouPage.person, id);
-    // A group (/you/groups/{id}, a push of kind group) and the invites
+    // A group (/you/groups/{id}, a push of kind group; ?pay={bill}: one it
+    // pays together, over it) and the invites
     // waiting (/you/groups/invites, a push of kind group_invite).
     case 'groups':
       if (parts.length == 2) return r(YouPage.chats);
       if (parts.length != 3) return null;
       if (parts[2] == 'invites') return r(YouPage.groupInvites);
       final id = part(2);
-      return id == null ? r(YouPage.chats) : r(YouPage.group, id);
+      return id == null ? r(YouPage.chats) : r(YouPage.group, id, ok.hasMatch(uri.queryParameters['pay'] ?? '') ? uri.queryParameters['pay']! : '');
     // Your standing with Taskiem's moderators (a push of kind you, tag
     // standing: people-chatting, "safety and moderation").
     case 'settings':

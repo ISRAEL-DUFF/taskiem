@@ -146,15 +146,16 @@ String youRefusalTitle(ApiError e) => switch (e.body['code']) {
 /// change to Your bank account, a higher daily limit), the PIN sheet (or a
 /// passkey from it, or a passkey alone when the PIN cannot), asked for
 /// [operation] on the person's own money, and [call] again with it. Null
-/// when the person closed the sheet.
-Future<T?> youProved<T>(BuildContext context, Auth auth, String operation, String line, Future<T> Function(String? pin, Map<String, dynamic>? passkey) call) async {
+/// when the person closed the sheet. [target]: the one thing it is for (a
+/// bill their group paid together).
+Future<T?> youProved<T>(BuildContext context, Auth auth, String operation, String line, Future<T> Function(String? pin, Map<String, dynamic>? passkey) call, {String target = ''}) async {
   try {
     return await call(null, null);
   } on ApiError catch (e) {
     if (e.status != 403 || e.body['code'] != 'step_up' || !context.mounted) rethrow;
     final methods = ((e.body['methods'] as List?) ?? const []).whereType<String>().toSet();
     final money = auth.you;
-    Future<T> byPasskey() async => call(null, await passkeyProof(money, operation, ''));
+    Future<T> byPasskey() async => call(null, await passkeyProof(money, operation, target));
     if (!methods.contains('pin')) {
       if (methods.contains('passkey')) return await byPasskey();
       rethrow;

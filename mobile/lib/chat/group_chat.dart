@@ -31,6 +31,7 @@ import '../api/transport.dart';
 import '../app/auth.dart';
 import '../app/notify.dart' show PhoneNotifications;
 import 'attach_tray.dart' show AttachColour, AttachItem;
+import '../kit/forms.dart' show FormProblem;
 import '../kit/icon.dart';
 import '../kit/kit.dart';
 import '../kit/look.dart' show TkCallout, TkSquare;
@@ -68,6 +69,10 @@ import 'people_standing.dart';
 import 'pick_problem.dart';
 import 'saved_card.dart';
 import 'thread.dart';
+import 'together.dart';
+import 'together_ask.dart';
+import 'together_card.dart';
+import 'together_page.dart';
 import 'unsent.dart';
 import 'words.dart';
 import 'save_as.dart' show photoAccountItems, saveFromWords, saveNamed;
@@ -324,6 +329,7 @@ class GroupChatData extends ChangeNotifier {
     if (!_slow.due(live)) return;
     _group();
     _pull(first: false);
+    unawaited(togethers.poll());
   }
 
   Future<void> refresh() => Future.wait([_group(), _pull(first: false), readMembers()]);
@@ -613,6 +619,23 @@ class GroupChatData extends ChangeNotifier {
     }
   }
 
+  /// Sends [f] in the group and waits for it (the photo of a bill the group
+  /// pays together): the id of its message.
+  Future<String> sendNow(PickedFile f) async {
+    final j = await auth.transport.upload('$base/files', bytes: f.bytes, filename: f.name, type: f.type, fields: {'client_id': newClientId(now(), ++_localN)});
+    final sent = GroupMessage.fromJson((j as Map).cast<String, dynamic>());
+    unawaited(files.keep(sent.id, Uint8List.fromList(f.bytes)));
+    if (!_disposed) {
+      _put(sent);
+      _changed();
+      unawaited(_group());
+    }
+    return sent.id;
+  }
+
+  /// The bills the group pays together, and its flats.
+  late final togethers = TogetherBook(auth, id, live: live);
+
   Future<bool> _sendOne(String what, SendGroupMessageRequest Function(String client) body) async {
     final client = _clientFor(what);
     try {
@@ -877,6 +900,7 @@ class GroupChatData extends ChangeNotifier {
     _events?.cancel();
     live?.removeListener(_changed);
     _unsent.leave(_unsentTold);
+    togethers.dispose();
     files.dispose();
     super.dispose();
   }
@@ -1064,7 +1088,8 @@ class _GroupChatScreenState extends State<GroupChatScreen> with Polling {
   }
 
   Future<void> _tools() async {
-    final kind = await showPeopleShareMenu(context, together: d.group != null && d.group!.canPost && !d.group!.left);
+    final post = d.group != null && d.group!.canPost && !d.group!.left;
+    final kind = await showPeopleShareMenu(context, together: post, pay: post);
     if (kind == null || !mounted) return;
     switch (kind) {
       case PeopleShare.photo:
@@ -1096,7 +1121,68 @@ class _GroupChatScreenState extends State<GroupChatScreen> with Polling {
         if (card != null) await d.sendCard(card);
       case PeopleShare.together:
         await startBasket(context, d.auth, groupId: d.id);
+      case PeopleShare.pay:
+        await _askTogether();
     }
+  }
+
+  Future<void> _askTogether() async {
+    final g = d.group!;
+    if (d.members == null) await d.readMembers();
+    if (!mounted) return;
+    await askTogether(
+      context,
+      TogetherPlace(
+        auth: d.auth,
+        group: d.id,
+        name: g.name,
+        book: d.togethers,
+        members: () => d.members ?? const [],
+        admin: isAdminOf(g),
+        pickPhoto: (camera) => camera ? widget.pickers.camera() : widget.pickers.photo(),
+        sendPhoto: (f) async {
+          final problem = fileProblem(f, doorFiles);
+          if (problem != null) throw FormProblem(problem);
+          return d.sendNow(f);
+        },
+        now: d.now,
+      ),
+    );
+  }
+
+  /// A bill the group pays together, or the card that asks which flat is
+  /// whose: each drawn as it is now, not as it was sent.
+  Widget Function(Widget time, List<Widget> over)? _togetherSlip(GroupMessage m) {
+    final c = m.card;
+    if (c == null || m.deleted == true) return null;
+    if (c.type == 'units') return (time, over) => TogetherUnitsSlip(book: d.togethers, from: m.sender, time: time, over: over);
+    final bill = c.togetherId;
+    if (c.type != 'together' || bill == null) return null;
+    return (time, over) => TogetherSlip(
+      book: d.togethers,
+      id: bill,
+      title: c.title,
+      time: time,
+      over: over,
+      now: d.now,
+      onPhoto: (m) => unawaited(d.jump(m)),
+      onChoose: (b) => unawaited(showTogetherChoices(context, d.togethers, b)),
+      onOpen: () => _openTogether(bill),
+    );
+  }
+
+  Future<void> _openTogether(String bill) {
+    final here = ModalRoute.of(context);
+    return showTogether(
+      context,
+      d.togethers,
+      bill,
+      now: d.now,
+      onPhoto: (m) {
+        Navigator.of(context).popUntil((r) => r == here);
+        unawaited(d.jump(m));
+      },
+    );
   }
 
   Future<void> _file(PickedFile f) async {
@@ -1203,7 +1289,7 @@ class _GroupChatScreenState extends State<GroupChatScreen> with Polling {
       reply: write && live ? () => setState(() => _reply = m) : null,
       words: live && m.card == null ? m.body : '',
       edit: edit ? () => _startEdit(m) : null,
-      forward: live && m.card?.type != 'split' && m.card?.type != 'app',
+      forward: live && !const {'split', 'app', 'together', 'units'}.contains(m.card?.type),
       star: live ? () => d.star(m) : null,
       starred: m.starred == true,
       info: m.mine && live ? () => showReadBy(context, d, m) : null,
@@ -1344,7 +1430,8 @@ class _GroupChatScreenState extends State<GroupChatScreen> with Polling {
       busy: _paying == m.id,
       spans: (words, style) => mentionSpans(words, style, names: names, mine: _myNames, ink: look.limeInk, mark: look.lime.withValues(alpha: 0.35)),
       onApp: m.card?.app == null || m.deleted == true || x.local ? null : (i) => pressAppShare(context, d.auth, group: d.id, message: m.id, button: i, now: d.now),
-      onOpenCard: m.card == null || m.card!.type == 'split'
+      slip: _togetherSlip(m),
+      onOpenCard: m.card == null || const {'split', 'together', 'units'}.contains(m.card!.type)
           ? null
           : m.card!.type == 'saved'
           ? (m.card!.saved == null ? null : () => saveSavedCard(context, d.auth, m.card!.saved!))

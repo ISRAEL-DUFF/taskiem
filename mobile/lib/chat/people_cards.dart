@@ -590,19 +590,21 @@ Future<void> shareWithPeople(BuildContext context, Auth auth, SendPeopleMessageR
 // --- what to share, from a people chat ---
 
 /// What the + of a people chat offers.
-enum PeopleShare { photo, file, place, business, product, order, delivery, split, together }
+enum PeopleShare { photo, file, place, business, product, order, delivery, split, together, pay }
 
 /// The + by the box of a people chat: a photo or a file, a card of a
 /// business you chat with, one of its products, one of your orders or
 /// its delivery, or your share of something paid.
 ///
 /// [together]: "Order together" is offered (a group one may post in, or
-/// a people chat no longer a request: 5b C).
-Future<PeopleShare?> showPeopleShareMenu(BuildContext context, {bool together = false}) => showTkOpenSheet<PeopleShare>(context, (_) => _ShareMenu(together: together));
+/// a people chat no longer a request: 5b C). [pay]: "Pay together" too (a
+/// group: docs/spec/pay-together.md).
+Future<PeopleShare?> showPeopleShareMenu(BuildContext context, {bool together = false, bool pay = false}) =>
+    showTkOpenSheet<PeopleShare>(context, (_) => _ShareMenu(together: together, pay: pay));
 
 class _ShareMenu extends StatelessWidget {
-  const _ShareMenu({this.together = false});
-  final bool together;
+  const _ShareMenu({this.together = false, this.pay = false});
+  final bool together, pay;
 
   @override
   Widget build(BuildContext context) {
@@ -639,6 +641,7 @@ class _ShareMenu extends StatelessWidget {
               inset: 56,
               children: [
                 if (together) row(PeopleShare.together, 'b-cart', 'Order together', 'A shared basket from one business: each adds their own'),
+                if (pay) row(PeopleShare.pay, 'b-group', 'Pay together', 'One bill, shared between you'),
                 row(PeopleShare.split, 'b-money', 'Your share', 'Ask them for their share of something you paid'),
               ],
             ),

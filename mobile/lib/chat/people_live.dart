@@ -177,6 +177,11 @@ class PeopleLive extends ChangeNotifier {
   final _events = StreamController<PeopleLiveEvent>.broadcast();
 
   final _baskets = StreamController<Basket>.broadcast();
+  final _togethers = StreamController<Together>.broadcast();
+
+  /// Bills a group pays together that changed (docs/spec/pay-together.md):
+  /// the `together` event.
+  Stream<Together> get togethers => _togethers.stream;
 
   /// Shared baskets that changed, or whose order moved (ordering
   /// together, 5b C): the `basket` event.
@@ -353,6 +358,8 @@ class PeopleLive extends ChangeNotifier {
           }));
         case 'basket':
           _baskets.add(Basket.fromJson(json()['basket'] as Map<String, dynamic>));
+        case 'together':
+          _togethers.add(Together.fromJson(json()['together'] as Map<String, dynamic>));
         case 'group_invite':
           final d = json();
           final inv = d['invite'];
@@ -389,6 +396,7 @@ class PeopleLive extends ChangeNotifier {
     _events.close();
     _groupEvents.close();
     _baskets.close();
+    _togethers.close();
     super.dispose();
   }
 }
