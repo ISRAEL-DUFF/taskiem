@@ -164,8 +164,10 @@ func (s *Server) tellAppPerson(w http.ResponseWriter, r *http.Request) {
 		}
 		// Other people see phones: never what it is about.
 		s.background(ctx, "app told", func(ctx context.Context) {
-			s.tellYou(ctx, who.person, a.Doc.Name+" has a message for you", "Open Taskiem to read it.", "/you/taskiem", "app:"+a.Handle)
-			s.chatLater(ctx, who, tenant, m, "tg.app.message")
+			s.tellAppReaders(ctx, tenant, who, a.Doc.Name+" has a message for you", a.Handle)
+			if !who.inside() {
+				s.chatLater(ctx, who, tenant, m, "tg.app.message")
+			}
 		})
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -240,11 +242,11 @@ func (s *Server) sayAppAsk(ctx context.Context, who appWho, id string, yes bool)
 	card := newAppCard(a)
 	switch {
 	case a.Status != "live":
-		return card.off(a), nil
+		return s.offApp(ctx, who.person, a, card), nil
 	case !s.appUseAllowed(who, a):
 		return card, errAppBusy
 	}
-	account, err := s.appWalletAccount(ctx, who, a)
+	account, err := s.appOwnOf(ctx, who, a)
 	if err != nil {
 		return card, err
 	}
@@ -274,7 +276,7 @@ func (s *Server) sayAppAsk(ctx context.Context, who appWho, id string, yes bool)
 		if j.conn, err = loadAppConn(ctx, tx, a.Tenant); err != nil {
 			return err
 		}
-		_, err = tx.Exec(ctx, `UPDATE app_requests SET state = 'working', said = $2, tries = tries + 1, ended_at = now() WHERE id = $1`, req, yes)
+		_, err = tx.Exec(ctx, `UPDATE app_requests SET state = 'working', said = $2, tries = tries + 1, ended_at = now(), asked_by = COALESCE($3, asked_by) WHERE id = $1`, req, yes, uuidOrNil(who.by))
 		return err
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -362,6 +364,7 @@ func (s *Server) tellAppRun(ctx context.Context, tenant, req, run, person uuid.U
 	}
 	var a *personApp
 	var failed *appPayRow
+	var who appWho
 	err = s.tenantTx(ctx, tenant, func(tx pgx.Tx) error {
 		var state string
 		if err := tx.QueryRow(ctx, `SELECT state FROM app_requests WHERE id = $1 FOR UPDATE SKIP LOCKED`, req).Scan(&state); errors.Is(err, pgx.ErrNoRows) || err == nil && state != "working" {
@@ -380,13 +383,24 @@ func (s *Server) tellAppRun(ctx context.Context, tenant, req, run, person uuid.U
 				return err
 			}
 		}
+		var space *uuid.UUID
+		if err := tx.QueryRow(ctx, `SELECT taskiem_app_request_space($1, $2)`, tenant, req).Scan(&space); err != nil {
+			return err
+		}
+		if who.person = person; space != nil {
+			if who, err = s.appWhoAsked(ctx, tx, tenant, req, person, *space); err != nil {
+				return err
+			}
+		}
 		return s.keepAppAnswer(ctx, tx, tenant, &appJob{id: req, cust: bizapps.Customer{ID: customer}}, end, reply, t, 0)
 	})
 	if err != nil || a == nil {
 		return false, err
 	}
 	s.alarmPaidRun(ctx, failed, a.Doc.Name)
-	s.tellYou(ctx, person, a.Doc.Name+" answered you", "Open Taskiem to read it.", "/you/taskiem", "app:"+a.Handle)
-	s.chatRequestLater(ctx, person, tenant, req, "tg.app.answered")
+	s.tellAppReaders(ctx, tenant, who, a.Doc.Name+" answered you", a.Handle)
+	if !who.inside() {
+		s.chatRequestLater(ctx, person, tenant, req, "tg.app.answered")
+	}
 	return true, nil
 }

@@ -189,7 +189,7 @@ func TestOpenAPIMatchesSource(t *testing.T) {
 			t.Errorf("%s (%s): x-taskiem-all-environments is %v, the code says %v", key, meta.Handler, op.AllEnvironments, meta.TenantWide)
 		}
 		sec := securityFor(meta.Auth, op.Method)
-		if keysRefusedInHandler[key] {
+		if keysRefusedInHandler[key] || strings.HasPrefix(op.Path, "/v1/business/app") {
 			sec = strings.Replace(sec, "apiKey | ", "", 1)
 		}
 		if got := securityOf(op.Security); got != sec {
@@ -220,7 +220,9 @@ func securityOf(reqs []map[string][]string) string {
 }
 
 // keysRefusedInHandler are routes the router admits API keys to whose
-// handler refuses them itself: people decide them, keys do not.
+// handler refuses them itself: people decide them, keys do not. So do all of
+// /v1/business/app…: an app inside a business is told who of it asked
+// (insideAppRoutes, business_apps_inside.go).
 var keysRefusedInHandler = map[string]bool{
 	"POST /v1/schools/approvals/{id}": true, // decideSchoolApproval (schools_cash.go)
 	"POST /v1/schools/plans/{id}":     true, // decideSchoolPlan (schools_family.go)

@@ -634,12 +634,20 @@ func TestBusinessAppPersonGone(t *testing.T) {
 	saysApp(t, tolu, "/gorro balance", "answer")
 	w.srv.WaitBackground()
 	ctx := context.Background()
+	// What they agreed to pay again and again ends with them too.
+	w.exec(t, `INSERT INTO app_agreements (id, tenant_id, person_id, customer_id, request_id, handle, app_name, company, ref, what_for, starts, amount_kobo, every, months, state, until, agreed_at, agreed_with, joined_on, ends_on)
+		SELECT gen_random_uuid(), tenant_id, person_id, customer_id, id, 'gorro', 'Gorro', 'Gorro', 'm-1', 'Plan', 'date', 1000, 'month', 12, 'active', now(), now(), 'pin', now(), now() + interval '300 days' FROM app_requests WHERE person_id IS NOT NULL LIMIT 1`)
+	w.exec(t, `INSERT INTO app_agreement_payments (id, tenant_id, agreement_id, person_id, seq, on_day, amount_kobo, what_for, next_at) SELECT gen_random_uuid(), tenant_id, id, person_id, 1, now(), 1000, 'Plan', now() FROM app_agreements`)
 	tolu.must(202, "POST", "/v1/me/delete/start", map[string]any{"via": "sms"})
 	tolu.must(200, "POST", "/v1/me/delete", map[string]any{"confirm": true, "code": w.sms.code(t, "+2348031119070")})
 	var apps, kept, here int
 	if err := w.env.DB.Admin.QueryRow(ctx, `SELECT (SELECT count(*) FROM person_apps), (SELECT count(*) FROM app_requests WHERE person_id IS NOT NULL OR input IS NOT NULL OR answer IS NOT NULL),
 		(SELECT count(*) FROM app_customers WHERE removed_at IS NULL OR home IS NOT NULL)`).Scan(&apps, &kept, &here); err != nil || apps+kept+here != 0 {
 		t.Fatalf("kept: %d apps, %d requests, %d customers: %v", apps, kept, here, err)
+	}
+	if n := w.count(t, `SELECT (SELECT count(*) FROM app_agreements WHERE state = 'ended' AND ended_why = 'removed' AND person_id IS NULL) + (SELECT count(*) FROM app_agreement_payments WHERE state = 'cancelled' AND next_at IS NULL AND person_id IS NULL)
+		+ (SELECT count(*) FROM app_agreement_events WHERE what = 'ended')`); n != 3 {
+		t.Fatalf("their repeated payment did not end: %d of 3", n)
 	}
 	w.srv.WaitBackground()
 	if seen, _ := w.gorro.Seen(); seen[len(seen)-1].Kind != bizapps.KindRemoved {

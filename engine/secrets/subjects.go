@@ -274,11 +274,23 @@ func (v *Vault) Erase(ctx context.Context, tenant uuid.UUID, subject, by string)
 // pseudonymisation key. It never changes, and the same person is another
 // id at every other business, so two of them learn nothing by comparing.
 func (v *Vault) CustomerID(ctx context.Context, tx pgx.Tx, tenant, person uuid.UUID) (string, error) {
+	return v.knownAs(ctx, tx, tenant, "taskiem/customer/v1", "cus_", person[:])
+}
+
+// CustomerMemberID is one of the people of a business that is a customer, as
+// another business's own system knows them: mem_ and 20 letters and digits.
+// The same person is another id as a customer of their own, and for another
+// business they work in, so nothing ties those together.
+func (v *Vault) CustomerMemberID(ctx context.Context, tx pgx.Tx, tenant, business, person uuid.UUID) (string, error) {
+	return v.knownAs(ctx, tx, tenant, "taskiem/customer-member/v1", "mem_", append(business[:], person[:]...))
+}
+
+func (v *Vault) knownAs(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, what, prefix string, whom []byte) (string, error) {
 	key, err := v.pseudonymKey(ctx, tx, tenant)
 	if err != nil {
 		return "", err
 	}
-	m := hmac.New(sha256.New, append([]byte("taskiem/customer/v1\x00"), key...))
-	m.Write(person[:])
-	return "cus_" + strings.ToLower(base32.StdEncoding.WithPadding(base32.NoPadding).EncodeToString(m.Sum(nil)))[:20], nil
+	m := hmac.New(sha256.New, append([]byte(what+"\x00"), key...))
+	m.Write(whom)
+	return prefix + strings.ToLower(base32.StdEncoding.WithPadding(base32.NoPadding).EncodeToString(m.Sum(nil)))[:20], nil
 }

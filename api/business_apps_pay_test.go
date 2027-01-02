@@ -156,7 +156,7 @@ func TestBusinessAppPay(t *testing.T) {
 // The done-when of phase A3: a server stopped between paid and told loses
 // nothing, and the company hears of one payment once, however often it is
 // told. Until then the card says so; and somebody looks at 15 minutes and
-// at a day.
+// at a day, and it is asked on.
 func TestBusinessAppPaidUntilAnswered(t *testing.T) {
 	w := newAppWorld(t)
 	w.twoWay(t, "+2348031119094")
@@ -241,7 +241,7 @@ func TestBusinessAppPaidUntilAnswered(t *testing.T) {
 	w.paid(t, tolu, prepareApp(t, tolu, card)["id"].(string))
 	w.settle(t)
 	due("25 hours")
-	if now := payCard(t, tolu, card); now["state"] != "untold" {
+	if now := payCard(t, tolu, card); now["state"] != "checking" || !strings.Contains(now["words"].(string), "We keep asking") {
 		t.Fatalf("after a day: %v", now)
 	}
 	if n := w.count(t, `SELECT count(*) FROM money_alarms WHERE kind = 'app_untold' AND ref = $1`, id); n != 1 {

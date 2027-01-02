@@ -12254,6 +12254,14 @@
       "text": "Start something ga-emere gị azụmahịa nke gị, ya na mkparịta ụka ya: chọta Start something na menu Taskiem.",
       "reviewed": false
     },
+    "you.chat.skipped": {
+      "text": "A wụpụla ya. Ọ dịghị ihe a ga-ewepụ na {day}, anyị agwala {app}. Ị nwere ike iweghachi ya na kaadị ya.",
+      "reviewed": false
+    },
+    "you.chat.skip_none": {
+      "text": "Ọ dịghị otu ịkwụ ụgwọ a ga-awụpụ ugbu a. Lee ihe i kwetara n'okpuru Repeated payments, na You.",
+      "reviewed": false
+    },
     "you.chat.orders": {
       "text": "Ihe ị zụrụ dị n'okpuru Orders, na You: nke ọ bụla na-ekwu ebe ọ ruru.",
       "reviewed": false
@@ -12417,6 +12425,10 @@
     },
     "you.pays.app_day": {
       "text": "I kwere ka a kwụọ {app} ruo {limit} n'otu ụbọchị, ma ọ natala {today} taa. Ọ dịghị ihe e zipụrụ. Ị nwere ike ịgbanwe ya na peeji {app}.",
+      "reviewed": false
+    },
+    "you.pays.app_over_day": {
+      "text": "I kwere ka a kwụọ {app} ruo {limit} n'otu ụbọchị, nke a bụ {amount}. Ị nwere ike ịgbanwe ya na peeji {app}.",
       "reviewed": false
     },
     "you.pays.changed_amount": {
@@ -14955,6 +14967,134 @@
     },
     "you.pin_typed": {
       "text": "Nke ahụ yiri PIN. Ejighị anyị ya, ezigaghị anyị ya onye ọ bụla, edebeghịkwa anyị ya. A naghị ede PIN na mkparịta ụka: naanị na ibe PIN na-emepe mgbe achọrọ ya.",
+      "reviewed": false
+    },
+    "tg.app.slow_pay": {
+      "text": "{name} na-egbu oge ikwenye ịkwụ ụgwọ ugbu a. Ị ka nwere ike ịkwụ. O nwere ike iwe ogologo oge, anyị ga-agwakwa gị mgbe {name} kwenyere.",
+      "reviewed": false
+    },
+    "tg.app.slow": {
+      "text": "Ọ na-egbu oge ikwenye ịkwụ ụgwọ ugbu a. Ị ka nwere ike ịkwụ.",
+      "reviewed": false
+    },
+    "tg.app.waits": {
+      "text": "{name} enweghị ike ikwenye ịkwụ ụgwọ ugbu a. Nke a ga-eche ruo mgbe o nwere ike.",
+      "reviewed": false
+    },
+    "tg.app.agree": {
+      "text": "Ekwetara m",
+      "reviewed": false
+    },
+    "tg.app.agree_to": {
+      "text": "Kweta {amount}",
+      "reviewed": false
+    },
+    "tg.app.not_agree": {
+      "text": "Ekwetaghị m",
+      "reviewed": false
+    },
+    "tg.app.skip": {
+      "text": "Mafere nke a",
+      "reviewed": false
+    },
+    "tg.app.undo": {
+      "text": "Megharịa ya",
+      "reviewed": false
+    },
+    "tg.app.add_money": {
+      "text": "Tinye ego",
+      "reviewed": false
+    },
+    "tg.app.plan": {
+      "text": "Hụ atụmatụ ahụ",
+      "reviewed": false
+    },
+    "tg.app.agreed": {
+      "text": "Ekwetala",
+      "reviewed": false
+    },
+    "tg.app.today": {
+      "text": "Taa",
+      "reviewed": false
+    },
+    "tg.app.not_paid": {
+      "text": "Akwụbeghị",
+      "reviewed": false
+    },
+    "tg.app.next": {
+      "text": "Nke na-esote",
+      "reviewed": false
+    },
+    "tg.app.until": {
+      "text": "Ruo",
+      "reviewed": false
+    },
+    "tg.app.each": {
+      "text": "Nke ọ bụla",
+      "reviewed": false
+    },
+    "tg.app.day": {
+      "text": "N’ụbọchị",
+      "reviewed": false
+    },
+    "tg.app.starts": {
+      "text": "Site n’ụbọchị",
+      "reviewed": false
+    },
+    "tg.app.has": {
+      "text": "Obere akpa ego gị nwere",
+      "reviewed": false
+    },
+    "tg.app.pays_now": {
+      "text": "Ị na-akwụ ugbu a",
+      "reviewed": false
+    },
+    "tg.app.new_price": {
+      "text": "Ọnụ ahịa ọhụrụ",
+      "reviewed": false
+    },
+    "tg.app.up_to": {
+      "text": "Ruo {amount}",
+      "reviewed": false
+    },
+    "tg.app.promise": {
+      "text": "Anyị na-agwa gị otu ụbọchị tupu nke ọ bụla. Ị nwere ike ịmafe otu, ma ọ bụ kwụsị oge ọ bụla.",
+      "reviewed": false
+    },
+    "tg.app.promise_ask": {
+      "text": "{name} na-arịọ maka ịkwụ ụgwọ nke ọ bụla. Anyị na-ajụ ihe karịrị {amount}.",
+      "reviewed": false
+    },
+    "tg.app.promise_price": {
+      "text": "Ọ dịghị ihe na-agbanwe ma ọ bụrụ na ị kwetaghị. Ọ bụrụ na ị kwetaghị, ịkwụ ụgwọ gị ga-akwụsị mgbe {day} gachara.",
+      "reviewed": false
+    },
+    "tg.app.need_more": {
+      "text": "Ị chọrọ {amount} ọzọ na obere akpa ego gị tupu mgbe ahụ.",
+      "reviewed": false
+    },
+    "wa.app.agree_title": {
+      "text": "Kweta ịkwụ {name} ụgwọ",
+      "reviewed": false
+    },
+    "wa.app.agree_later": {
+      "text": "Ịkwụ ụgwọ ndị na-esote na-aga n’onwe ha, na-enweghị PIN gị.",
+      "reviewed": false
+    },
+    "wa.app.agree_form": {
+      "text": "{for}. Lelee ya ma kweta na fọm.",
+      "reviewed": false
+    },
+    "wa.app.agree_there": {
+      "text": "Ị ga-ekweta nke a na {name} na Taskiem. {why}",
+      "reviewed": false
+    },
+    "wa.app.plan_there": {
+      "text": "Ịkwụ ụgwọ gị na-emegharị nye {name}: hụ nke ọ bụla, ma ọ bụ kwụsị ha.",
+      "reviewed": false
+    },
+    "wa.app.add_there": {
+      "text": "Tinye ego n’obere akpa ego gị na Taskiem. Anyị onwe anyị ga-anwale ịkwụ ụgwọ ahụ ọzọ.",
       "reviewed": false
     }
   }

@@ -35,7 +35,7 @@ class TagBox {
   /// Business apps "/" and a word finds (the Taskiem chat on You,
   /// biz_apps.dart), and one that was picked: to add, or its words to say.
   final AppPicks? apps;
-  final void Function(PersonApp? add, String words)? onApp;
+  final void Function(PersonApp? app, String words)? onApp;
 
   final TextEditingController text;
   final TagSources Function() sources;
@@ -241,7 +241,7 @@ class TagBox {
       // An app by its whole word first; one of the tools before the start of one.
       final whole = RegExp(r'^/\S*$').hasMatch(text.text);
       final named = whole ? apps?.named(q.query) ?? const <TagSuggestion>[] : const <TagSuggestion>[];
-      if (named.isNotEmpty && (named.any((a) => a.id == q.query.toLowerCase()) || !(toolCalled?.call(q.query) ?? false))) {
+      if (named.isNotEmpty && (named.any((a) => a.id == q.query.toLowerCase() && apps?.of(a.id)?.ownWord != true) || !(toolCalled?.call(q.query) ?? false))) {
         return [(label: 'Apps', items: named)];
       }
       if (RegExp(r'^/\S*$').hasMatch(text.text) && (toolCalled?.call(q.query) ?? false)) return const [];
@@ -439,7 +439,7 @@ class TagBox {
     }
     if (s.kind == 'app' || s.kind.startsWith('app-')) {
       final a = s.kind == 'app' ? apps?.of(s.id) : null;
-      if (a != null && a.added) {
+      if (a != null && a.added && !a.ownWord && !a.barred) {
         // What it does, next.
         text.value = TextEditingValue(text: '/${a.handle} ', selection: TextSelection.collapsed(offset: a.handle.length + 2));
         typed();

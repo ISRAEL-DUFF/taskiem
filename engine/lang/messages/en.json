@@ -14109,6 +14109,16 @@
       "reviewed": true,
       "context": "The person pressed Start something on You, where no link can be given: where to find it"
     },
+    "you.chat.skipped": {
+      "text": "Skipped. Nothing will be taken on {day}, and we have told {app}. You can undo it on its card.",
+      "reviewed": true,
+      "context": "On You, they wrote 'skip it' of a repeated payment to a company's app they were told of; day is its day, app the app's name"
+    },
+    "you.chat.skip_none": {
+      "text": "There is no one payment to skip now. See what you agreed to under Repeated payments, on You.",
+      "reviewed": true,
+      "context": "On You, they wrote 'skip it' and no repeated payment waits, or more than one does; Repeated payments is a page's name"
+    },
     "you.chat.orders": {
       "text": "Your orders are under Orders, on You: each one says where it is.",
       "reviewed": true,
@@ -14313,6 +14323,11 @@
       "text": "You let {app} be paid up to {limit} in a day, and it has had {today} today. Nothing was sent. You can change it on {app}'s page.",
       "reviewed": true,
       "context": "On You, paying what a company's app asked for: over the most this person lets the app be paid in a day; limit and today are amounts of money"
+    },
+    "you.pays.app_over_day": {
+      "text": "You let {app} be paid up to {limit} in a day, and this is {amount}. You can change it on {app}'s page.",
+      "reviewed": true,
+      "context": "On You, agreeing to a repeated payment in a company's app: one payment is more than this person lets the app be paid in a day; limit and amount are amounts of money"
     },
     "you.pays.changed_amount": {
       "text": "It is {amount} now, not {was}: nothing was sent. Start again to pay it.",
@@ -17173,6 +17188,166 @@
       "text": "That looked like a PIN. We did not use it, send it to anyone or keep it. A PIN is never typed in the chat: only on the PIN page that opens when one is needed.",
       "reviewed": true,
       "context": "the person's own Taskiem chat, web and phone: a PIN was written in it"
+    },
+    "tg.app.slow_pay": {
+      "text": "{name} is slow to confirm payments right now. You can still pay. It may take longer, and we'll tell you when {name} confirms it.",
+      "reviewed": true,
+      "context": "Telegram and WhatsApp, a business app's card that asks for a payment or a yes: its system confirms nobody's payments now, and they may pay all the same; name is the app's name"
+    },
+    "tg.app.slow": {
+      "text": "Slow to confirm payments right now. You can still pay.",
+      "reviewed": true,
+      "context": "Telegram and WhatsApp, under a business app's home card: its system confirms nobody's payments now"
+    },
+    "tg.app.waits": {
+      "text": "{name} can't confirm payments right now. This waits until it can.",
+      "reviewed": true,
+      "context": "Telegram and WhatsApp, a repeated payment that waits: the company's system confirms nobody's payments now; name is the app's name"
+    },
+    "tg.app.agree": {
+      "text": "Agree",
+      "reviewed": true,
+      "context": "Telegram and WhatsApp, a repeated payment: button"
+    },
+    "tg.app.agree_to": {
+      "text": "Agree to {amount}",
+      "reviewed": true,
+      "context": "Telegram and WhatsApp, a repeated payment: button: a new price"
+    },
+    "tg.app.not_agree": {
+      "text": "Don’t agree",
+      "reviewed": true,
+      "context": "Telegram and WhatsApp, a repeated payment: button: a new price"
+    },
+    "tg.app.skip": {
+      "text": "Skip this one",
+      "reviewed": true,
+      "context": "Telegram and WhatsApp, a repeated payment: button: the one payment is not made"
+    },
+    "tg.app.undo": {
+      "text": "Undo",
+      "reviewed": true,
+      "context": "Telegram and WhatsApp, a repeated payment: button: a skipped payment is made after all"
+    },
+    "tg.app.add_money": {
+      "text": "Add money",
+      "reviewed": true,
+      "context": "Telegram and WhatsApp, a repeated payment: button: to the wallet"
+    },
+    "tg.app.plan": {
+      "text": "See the plan",
+      "reviewed": true,
+      "context": "Telegram and WhatsApp, a repeated payment: button: what was agreed, each payment, and how to stop it"
+    },
+    "tg.app.agreed": {
+      "text": "Agreed",
+      "reviewed": true,
+      "context": "Telegram and WhatsApp, a repeated payment: a stamp on a picture"
+    },
+    "tg.app.today": {
+      "text": "Today",
+      "reviewed": true,
+      "context": "Telegram and WhatsApp, a repeated payment: before what is paid today"
+    },
+    "tg.app.not_paid": {
+      "text": "Not paid yet",
+      "reviewed": true,
+      "context": "Telegram and WhatsApp, a repeated payment: before the first amount, when it was not paid"
+    },
+    "tg.app.next": {
+      "text": "Next",
+      "reviewed": true,
+      "context": "Telegram and WhatsApp, a repeated payment: before a day"
+    },
+    "tg.app.until": {
+      "text": "Until",
+      "reviewed": true,
+      "context": "Telegram and WhatsApp, a repeated payment: before a day"
+    },
+    "tg.app.each": {
+      "text": "Each one",
+      "reviewed": true,
+      "context": "Telegram and WhatsApp, a repeated payment: before an amount and how often"
+    },
+    "tg.app.day": {
+      "text": "On",
+      "reviewed": true,
+      "context": "Telegram and WhatsApp, a repeated payment: before a day"
+    },
+    "tg.app.starts": {
+      "text": "From",
+      "reviewed": true,
+      "context": "Telegram and WhatsApp, a repeated payment: before the day a new price starts"
+    },
+    "tg.app.has": {
+      "text": "Your wallet has",
+      "reviewed": true,
+      "context": "Telegram and WhatsApp, a repeated payment: before an amount"
+    },
+    "tg.app.pays_now": {
+      "text": "You pay now",
+      "reviewed": true,
+      "context": "Telegram and WhatsApp, a repeated payment: before the price they have"
+    },
+    "tg.app.new_price": {
+      "text": "New price",
+      "reviewed": true,
+      "context": "Telegram and WhatsApp, a repeated payment: over an amount"
+    },
+    "tg.app.up_to": {
+      "text": "Up to {amount}",
+      "reviewed": true,
+      "context": "Telegram and WhatsApp, a repeated payment: the most one payment may be"
+    },
+    "tg.app.promise": {
+      "text": "We tell you a day before each one. You can skip one, or stop at any time.",
+      "reviewed": true,
+      "context": "Telegram and WhatsApp, a repeated payment: under what they are asked to agree to"
+    },
+    "tg.app.promise_ask": {
+      "text": "{name} asks for each payment. We refuse more than {amount}.",
+      "reviewed": true,
+      "context": "Telegram and WhatsApp, a repeated payment: under what they are asked to agree to; {name} is a company"
+    },
+    "tg.app.promise_price": {
+      "text": "Nothing changes unless you agree. If you don’t, your payments end after {day}.",
+      "reviewed": true,
+      "context": "Telegram and WhatsApp, a repeated payment: a new price"
+    },
+    "tg.app.need_more": {
+      "text": "You need {amount} more in your wallet by then.",
+      "reviewed": true,
+      "context": "Telegram and WhatsApp, a repeated payment: the day before a payment"
+    },
+    "wa.app.agree_title": {
+      "text": "Agree to pay {name}",
+      "reviewed": true,
+      "context": "Telegram and WhatsApp, a repeated payment: a form’s title; {name} is a company"
+    },
+    "wa.app.agree_later": {
+      "text": "Later payments go by themselves, without your PIN.",
+      "reviewed": true,
+      "context": "Telegram and WhatsApp, a repeated payment: in the form, over the PIN"
+    },
+    "wa.app.agree_form": {
+      "text": "{for}. Check it and agree in the form.",
+      "reviewed": true,
+      "context": "Telegram and WhatsApp, a repeated payment: under it the button tg.app.pin_button"
+    },
+    "wa.app.agree_there": {
+      "text": "You agree to this with {name} in Taskiem. {why}",
+      "reviewed": true,
+      "context": "Telegram and WhatsApp, a repeated payment: {why} is a sentence, or empty; under it the button wa.app.open_taskiem"
+    },
+    "wa.app.plan_there": {
+      "text": "Your repeated payments to {name}: see each one, or stop them.",
+      "reviewed": true,
+      "context": "Telegram and WhatsApp, a repeated payment: under it the button wa.app.open_taskiem"
+    },
+    "wa.app.add_there": {
+      "text": "Add money to your wallet in Taskiem. We try the payment again by ourselves.",
+      "reviewed": true,
+      "context": "Telegram and WhatsApp, a repeated payment: under it the button wa.app.open_taskiem"
     }
   }
 }

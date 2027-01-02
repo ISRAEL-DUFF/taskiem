@@ -253,6 +253,9 @@ func (w *Worker) Run(ctx context.Context) error {
 		return (n.Payload == w.Queue || n.Payload == "") && !w.Store.sentHere(n.PID)
 	})
 	if err != nil {
+		if ctx.Err() != nil {
+			return nil // told to stop while it was starting: no failure
+		}
 		return err
 	}
 	defer stop()

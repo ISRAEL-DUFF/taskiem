@@ -190,6 +190,7 @@ func (s *Server) refundAppPayment(w http.ResponseWriter, r *http.Request) {
 	}
 	var out appPaymentOut
 	var id uuid.UUID
+	heard := false
 	err := s.tx(r, func(tx pgx.Tx) error {
 		y, err := appPaymentOf(ctx, tx, tenant, chi.URLParam(r, "payment"), " FOR UPDATE")
 		if err != nil {
@@ -225,6 +226,17 @@ func (s *Server) refundAppPayment(w http.ResponseWriter, r *http.Request) {
 		if err := auditTx(r, tx, "app.payment.refund", bizapps.PaymentID(y.ID), map[string]any{"amount_kobo": amount, "ref": in.Ref}); err != nil {
 			return err
 		}
+		// All of it sent back is an answer to it: nobody waits for another.
+		if y.ToldAt == nil && y.Run == nil && amount == left {
+			if _, err := tx.Exec(ctx, `UPDATE app_payments SET told_at = now(), why = NULL WHERE id = $1`, y.ID); err != nil {
+				return err
+			}
+			if err := s.keepAppPaidAnswer(ctx, tx, y, bizapps.Reply{Sorry: &bizapps.Sorry{Text: "We are sending this money back to you."}}, 0); err != nil {
+				return err
+			}
+			now := time.Now()
+			y.ToldAt, heard = &now, true
+		}
 		out, err = appPaymentOutTx(ctx, tx, y)
 		return err
 	})
@@ -242,6 +254,13 @@ func (s *Server) refundAppPayment(w http.ResponseWriter, r *http.Request) {
 	}
 	if id != uuid.Nil {
 		s.background(ctx, "app refund", func(ctx context.Context) {
+			if heard {
+				// Its money back is no word from its system for the others; but
+				// with nobody left waiting, it is not slow.
+				if err := s.lookAppHold(ctx, tenant); err != nil {
+					s.warn("apps: whether a company confirms payments; looked at again soon", "tenant", tenant, "err", err)
+				}
+			}
 			if err := s.sendAppRefund(ctx, tenant, id); err != nil {
 				s.warn("apps: sending money back; tried again soon", "tenant", tenant, "refund", id, "err", err)
 			}
@@ -313,7 +332,7 @@ func (s *Server) sendAppRefund(ctx context.Context, tenant, id uuid.UUID) error 
 	}
 	space := uuid.Nil
 	if x.Person != nil {
-		if space, err = s.moneySpaceOf(ctx, *x.Person); err != nil {
+		if space, _, err = s.appSpaceOf(ctx, tenant, *x.Person); err != nil {
 			return err
 		}
 	}

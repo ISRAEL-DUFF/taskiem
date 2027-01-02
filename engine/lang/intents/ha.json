@@ -376,6 +376,12 @@
       "lambar walat ɗina",
       "lambar walat dina",
       "ba ni lambar asusuna"
+    ],
+    "skip_payment": [
+      "tsallake shi",
+      "tsallake wannan",
+      "tsallake wannan biya",
+      "ka tsallake shi"
     ]
   },
   "you_pay": {

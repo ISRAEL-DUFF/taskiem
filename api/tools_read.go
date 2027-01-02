@@ -72,7 +72,7 @@ func toolInfoOf(t toolRow, fields []whatsapp.Field) understand.ToolInfo {
 // modelTools are the business's tools the person in the chat may use, as
 // the model is told them; none without run.start.
 func (s *Server) modelTools(ctx context.Context, c *chat) []understand.ToolInfo {
-	if c.p != nil && c.p.you {
+	if c.onlyApp != nil || c.p != nil && c.p.you {
 		return s.appModelTools(ctx, c) // the apps the person added
 	}
 	if c.p == nil || !c.p.Can(PermRunStart) {
@@ -119,7 +119,7 @@ func (s *Server) hasModelTools(ctx context.Context, c *chat) bool {
 // knownTool reports whether the model's tool (and its pick) are the
 // person's own to use.
 func (s *Server) knownTool(ctx context.Context, c *chat, res understand.Result) bool {
-	if c.p != nil && c.p.you {
+	if c.onlyApp != nil || c.p != nil && c.p.you {
 		_, _, ok := s.chatAppNamed(ctx, c, res.ID)
 		return ok
 	}
@@ -148,7 +148,7 @@ func (s *Server) chatToolNamed(ctx context.Context, c *chat, command string) (to
 // waToolProposed does what the model read: one tool, its values shown
 // before anything runs; or two, to pick by number.
 func (s *Server) waToolProposed(ctx context.Context, c *chat, res understand.Result) error {
-	if c.p != nil && c.p.you {
+	if c.onlyApp != nil || c.p != nil && c.p.you {
 		return s.waAppProposed(ctx, c, res)
 	}
 	t, ok := s.chatToolNamed(ctx, c, res.ID)

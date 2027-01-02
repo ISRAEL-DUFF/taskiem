@@ -3,7 +3,7 @@ import { post } from "../api";
 import { SchemaForm } from "../forms/SchemaForm";
 import { Icon } from "../icons";
 import { KitField, Sheet } from "../kit";
-import { appPath, linkHost, parseAppCard, type AppCard, type AppPin } from "../lib/bizapps";
+import { appPath, appsAt, linkHost, parseAppCard, type AppCard, type AppPin } from "../lib/bizapps";
 import { lockPin } from "../lib/lockpin";
 import { inTelegram } from "../lib/miniapp";
 import type { TaskiemMessage } from "../lib/taskiemchat";
@@ -23,7 +23,7 @@ export const appCardOf = (m: TaskiemMessage[]): AppCard | null => {
   return last ? parseAppCard(last.text) : null;
 };
 
-export const requestPath = (c: AppCard, what: string) => `/v1/me/app-requests/${encodeURIComponent(c.request ?? "")}/${what}`;
+export const requestPath = (c: AppCard, what: string) => appsAt("app-requests", c.request ?? "", what);
 
 const left = (n?: number) => (n === undefined ? "" : n === 1 ? " 1 try left." : ` ${n} tries left.`);
 

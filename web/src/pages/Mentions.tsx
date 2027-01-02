@@ -216,7 +216,7 @@ export function useMentions(
   };
   // An app by its word first: one of the tools before the start of one.
   const appsHere = q?.mark === "/" && !q.kind && !q.smarto && !q.app && /^\/\S*$/.test(text) ? (sources.apps?.named(q.query) ?? []) : [];
-  const appFirst = appsHere.length > 0 && (appsHere.some((a) => a.id === q?.query.toLowerCase()) || !sources.toolCalled?.(q?.query ?? ""));
+  const appFirst = appsHere.length > 0 && (appsHere.some((a) => a.id === q?.query.toLowerCase() && !sources.apps?.of(a.id)?.own_word) || !sources.toolCalled?.(q?.query ?? ""));
   const groups: SuggestionGroup[] = q?.app
     ? (sources.apps?.commands(text) ?? [])
     : appFirst
@@ -316,7 +316,7 @@ export function useMentions(
     }
     if (s.kind === "app" || s.kind === "app-home" || s.kind === "app-command") {
       const a = s.kind === "app" ? sources.apps?.of(s.id) : undefined;
-      if (a?.added) {
+      if (a?.added && !a.own_word && !a.barred) {
         // What it does, next.
         const words = `/${a.handle} `;
         flushSync(() => setText(words));

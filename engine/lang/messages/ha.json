@@ -12255,6 +12255,14 @@
       "text": "Start something zai yi muku kasuwancin ku, tare da hirar sa: nemi Start something a menu na Taskiem.",
       "reviewed": false
     },
+    "you.chat.skipped": {
+      "text": "An tsallake. Ba za a cire komai ba a {day}, kuma mun gaya wa {app}. Kuna iya mayar da shi a katinsa.",
+      "reviewed": false
+    },
+    "you.chat.skip_none": {
+      "text": "Babu wani biya guda da za a tsallake yanzu. Duba abin da kuka amince da shi a ƙarƙashin Repeated payments, a You.",
+      "reviewed": false
+    },
     "you.chat.orders": {
       "text": "Odar ku suna ƙarƙashin Orders, a You: kowanne yana faɗin inda ya kai.",
       "reviewed": false
@@ -12418,6 +12426,10 @@
     },
     "you.pays.app_day": {
       "text": "Kun bar a biya {app} har {limit} a rana, kuma ta karɓi {today} yau. Ba a aika komai ba. Kuna iya canza shi a shafin {app}.",
+      "reviewed": false
+    },
+    "you.pays.app_over_day": {
+      "text": "Kun bar a biya {app} har {limit} a rana, wannan kuma {amount} ne. Kuna iya canza shi a shafin {app}.",
       "reviewed": false
     },
     "you.pays.changed_amount": {
@@ -14955,6 +14967,134 @@
     },
     "you.pin_typed": {
       "text": "Wannan ya yi kama da PIN. Ba mu yi amfani da shi ba, ba mu aika wa kowa ba, ba mu ajiye shi ba. Ba a rubuta PIN a hira: sai a shafin PIN da ke buɗewa idan ana buƙata.",
+      "reviewed": false
+    },
+    "tg.app.slow_pay": {
+      "text": "{name} na jinkirin tabbatar da biyan kuɗi yanzu. Har yanzu za ka iya biya. Zai iya ɗaukar lokaci, kuma za mu faɗa maka idan {name} ta tabbatar.",
+      "reviewed": false
+    },
+    "tg.app.slow": {
+      "text": "Yana jinkirin tabbatar da biyan kuɗi yanzu. Har yanzu za ka iya biya.",
+      "reviewed": false
+    },
+    "tg.app.waits": {
+      "text": "{name} ba ta iya tabbatar da biyan kuɗi yanzu. Wannan zai jira har sai ta iya.",
+      "reviewed": false
+    },
+    "tg.app.agree": {
+      "text": "Na yarda",
+      "reviewed": false
+    },
+    "tg.app.agree_to": {
+      "text": "Yarda da {amount}",
+      "reviewed": false
+    },
+    "tg.app.not_agree": {
+      "text": "Ban yarda ba",
+      "reviewed": false
+    },
+    "tg.app.skip": {
+      "text": "Tsallake wannan",
+      "reviewed": false
+    },
+    "tg.app.undo": {
+      "text": "Soke tsallakewa",
+      "reviewed": false
+    },
+    "tg.app.add_money": {
+      "text": "Ƙara kuɗi",
+      "reviewed": false
+    },
+    "tg.app.plan": {
+      "text": "Duba tsarin",
+      "reviewed": false
+    },
+    "tg.app.agreed": {
+      "text": "An yarda",
+      "reviewed": false
+    },
+    "tg.app.today": {
+      "text": "Yau",
+      "reviewed": false
+    },
+    "tg.app.not_paid": {
+      "text": "Ba a biya ba",
+      "reviewed": false
+    },
+    "tg.app.next": {
+      "text": "Na gaba",
+      "reviewed": false
+    },
+    "tg.app.until": {
+      "text": "Har zuwa",
+      "reviewed": false
+    },
+    "tg.app.each": {
+      "text": "Kowane ɗaya",
+      "reviewed": false
+    },
+    "tg.app.day": {
+      "text": "A ranar",
+      "reviewed": false
+    },
+    "tg.app.starts": {
+      "text": "Daga ranar",
+      "reviewed": false
+    },
+    "tg.app.has": {
+      "text": "Walat ɗinka yana da",
+      "reviewed": false
+    },
+    "tg.app.pays_now": {
+      "text": "Kana biya yanzu",
+      "reviewed": false
+    },
+    "tg.app.new_price": {
+      "text": "Sabon farashi",
+      "reviewed": false
+    },
+    "tg.app.up_to": {
+      "text": "Har zuwa {amount}",
+      "reviewed": false
+    },
+    "tg.app.promise": {
+      "text": "Muna sanar da kai kwana ɗaya kafin kowane. Kana iya tsallake ɗaya, ko ka daina a kowane lokaci.",
+      "reviewed": false
+    },
+    "tg.app.promise_ask": {
+      "text": "{name} yana neman kowane biya. Muna ƙin abin da ya wuce {amount}.",
+      "reviewed": false
+    },
+    "tg.app.promise_price": {
+      "text": "Babu abin da zai canza sai ka yarda. Idan ba ka yarda ba, biyanka zai ƙare bayan {day}.",
+      "reviewed": false
+    },
+    "tg.app.need_more": {
+      "text": "Kana buƙatar ƙarin {amount} a walat ɗinka kafin lokacin.",
+      "reviewed": false
+    },
+    "wa.app.agree_title": {
+      "text": "Yarda ka biya {name}",
+      "reviewed": false
+    },
+    "wa.app.agree_later": {
+      "text": "Biya na gaba suna tafiya da kansu, ba tare da PIN ɗinka ba.",
+      "reviewed": false
+    },
+    "wa.app.agree_form": {
+      "text": "{for}. Duba shi ka yarda a fom.",
+      "reviewed": false
+    },
+    "wa.app.agree_there": {
+      "text": "Ana yarda da wannan tare da {name} a Taskiem. {why}",
+      "reviewed": false
+    },
+    "wa.app.plan_there": {
+      "text": "Biyan da kake maimaitawa ga {name}: duba kowane, ko ka dakatar da su.",
+      "reviewed": false
+    },
+    "wa.app.add_there": {
+      "text": "Ƙara kuɗi a walat ɗinka a Taskiem. Mu da kanmu za mu sake gwada biyan.",
       "reviewed": false
     }
   }

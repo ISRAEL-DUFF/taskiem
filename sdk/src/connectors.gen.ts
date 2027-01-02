@@ -131,6 +131,19 @@ export interface AppCallInput {
   /** What it is asked with */
   with?: Value;
 }
+export interface AppCollectInput {
+  /** Taskiem's number for what they agreed to (agr_…), on your app's page under Repeated payments */
+  agreement: Val<string>;
+  /** How much */
+  amount_kobo: Val<number>;
+  /** What this one is for, when it is not the agreement's own words */
+  for?: Val<string>;
+  idempotency_key?: Val<string>;
+  /** The day, as 2027-02-15: from tomorrow, at most 14 days ahead. Tomorrow when left out */
+  on?: Val<string>;
+  /** Your own number for this payment: the same one again is one payment */
+  ref: Val<string>;
+}
 export interface AppPaymentInput {
   /** Taskiem's number for the payment (pay_…) */
   payment: Val<string>;
@@ -142,6 +155,8 @@ export const app = {
   ask_to_pay: (input: AppAskToPayInput, extra?: ConnectorExtra): StepSpec => connector("app@1", "ask_to_pay", input, extra),
   /** Ask your system (idempotent_write) */
   call: (input: AppCallInput, extra?: ConnectorExtra): StepSpec => connector("app@1", "call", input, extra),
+  /** Ask for one of their repeated payments (idempotent_write) */
+  collect: (input: AppCollectInput, extra?: ConnectorExtra): StepSpec => connector("app@1", "collect", input, extra),
   /** Look up a payment in your app (read) */
   payment: (input: AppPaymentInput, extra?: ConnectorExtra): StepSpec => connector("app@1", "payment", input, extra),
 };
@@ -4103,7 +4118,7 @@ export const CONNECTOR_HELPERS: Record<string, string> = {
 export const CONNECTOR_ACTIONS: Record<string, readonly string[]> = {
   "africastalking@1": ["fetch_messages", "get_airtime_status", "get_balance", "send_airtime", "send_sms"],
   "anchor@1": ["book_transfer", "get_balance", "get_transfer", "get_transfer_by_reference", "list_banks", "transfer", "verify_account"],
-  "app@1": ["ask_pin", "ask_to_pay", "call", "payment"],
+  "app@1": ["ask_pin", "ask_to_pay", "call", "collect", "payment"],
   "bills@1": ["finish_bill_payment"],
   "breet@1": ["add_bank", "generate_address", "get_balances", "get_deposit", "get_withdrawal", "list_assets", "list_banks", "verify_bank_account", "withdraw_crypto", "withdraw_to_bank"],
   "brevo@1": ["add_to_list", "create_or_update_contact", "get_account", "list_lists", "send_campaign", "send_email", "send_sms"],

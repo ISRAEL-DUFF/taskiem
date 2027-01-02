@@ -26,6 +26,7 @@ import '../app/notify.dart' show PhoneNotifications, PushNote, youChatOf;
 import '../app/presence.dart';
 import '../chat/people_cards.dart' show PayoutAccountPage;
 import '../chat/payroll_team.dart' show openMyPay;
+import '../chat/biz_app_repeat.dart' show AgreementsPage;
 import '../chat/biz_apps_page.dart' show AppsPage;
 import '../chat/saved_accounts.dart' show SavedAccountsPage;
 import '../chat/people_chat.dart' show PeopleChatData, PeopleChatScreen;
@@ -1096,6 +1097,13 @@ class YouSettingsScreen extends StatelessWidget {
                   icon: 'b-store',
                   square: look.violet,
                   onTap: () => tkPush<void>(context, AppsPage(auth: auth, now: now)),
+                ),
+                TkListRow(
+                  title: 'Repeated payments',
+                  sub: 'What you agreed to pay again and again',
+                  icon: 'b-calendar',
+                  square: look.blue,
+                  onTap: () => tkPush<void>(context, AgreementsPage(auth: auth, now: now)),
                 ),
               ],
             ),

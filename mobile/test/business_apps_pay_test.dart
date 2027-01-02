@@ -208,6 +208,20 @@ void main() {
     await drain(t);
   });
 
+  testWidgets('a company slow to confirm payments: it says so, and can be paid', (t) async {
+    final w = _World();
+    w.card
+      ..['slow'] = true
+      ..remove('answer');
+    await w.open(t);
+    expect(_says('Gorro is slow to confirm payments right now.'), findsOneWidget);
+    expect(_says('You can still pay. It may take longer, and we’ll tell you when Gorro confirms it.'), findsOneWidget);
+    expect(find.text('Pay ₦5,000'), findsOneWidget);
+    expect(find.text('Not now'), findsOneWidget);
+    await looks(t, 'app-pay-slow');
+    await drain(t);
+  });
+
   testWidgets('its answer is on the same card; and part of it sent back is said', (t) async {
     final w = _World()
       ..paid('paid', {'type': 'progress', 'title': '₦5,000', 'sub': 'Saved for Rent', 'state': {'text': 'Saved', 'tone': 'good'}, 'progress': {'value': '₦45,000', 'target': '₦100,000', 'percent': 45}, 'buttons': [{'label': 'See my savings', 'token': 'q9.0'}]})

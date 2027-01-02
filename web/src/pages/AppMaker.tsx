@@ -44,8 +44,11 @@ import { useStepUp } from "../stepup";
 import { toast } from "../toast";
 import { ErrorBox, errorText, Field, fmtTime, Items, Modal, PageHeader, Row, Skeleton, useAction, useLoad } from "../ui";
 import { AppButtons, AppFacts, AppHead, AppMark } from "./BizAppCard";
+import { AppSlow } from "./BizAppPay";
 import { AppBegin } from "./AppStart";
 import { DiscoverListingTab } from "./AppDiscover";
+import { PlansTab } from "./AppPlans";
+import { isRepeatPage, RepeatPage } from "./AppRepeats";
 import { ShareTab } from "./AppShare";
 import { PublishTo, VersionsTab } from "./AppVersions";
 import { SlipAct } from "./ChatBuySlip";
@@ -65,12 +68,14 @@ const UNSAVED = "Leave without saving? Your unsaved changes will be lost.";
 
 export function AppMakerPage() {
   const app = useLoad(() => get<BizApp>("/v1/app"), []);
+  const [params] = useSearchParams();
   const [now, setNow] = useState<BizApp>();
   // Why the workflows it was made with are still drafts, until they are looked at.
   const [drafts, setDrafts] = useState<string>();
   const a = now ?? app.data;
   if (!a) return app.error ? <ErrorBox error={app.error} /> : <Skeleton rows={5} />;
   if (a.status === "none" || !a.document) return <AppBegin onMade={(made, waiting) => (setNow(made), setDrafts(waiting))} />;
+  if (isRepeatPage(params)) return <RepeatPage a={a} d={a.document} params={params} onNow={setNow} />;
   return <Maker a={a} doc={a.document} onNow={setNow} drafts={drafts} />;
 }
 
@@ -192,9 +197,11 @@ function Maker({ a, doc: d, onNow, drafts }: { a: BizApp; doc: AppDoc; onNow: (a
   );
   const live = a.live?.handle ?? d.handle;
   const tabProblems = a.problems.filter((p) => problemTab(p.path) === tab);
+  const wide = tab !== "share" && tab !== "discover" && tab !== "people" && tab !== "payments" && tab !== "versions" && tab !== "activity" && tab !== "plans" && !closed;
+  // What people see of it, beside the payments it has not answered for.
+  const heldPay = tab === "payments" && !!a.not_confirming;
   const group = appGroupOf(tab);
   const problems = (tabs: readonly AppTab[]) => (closed ? 0 : a.problems.filter((p) => tabs.includes(problemTab(p.path))).length);
-  const wide = tab !== "share" && tab !== "discover" && tab !== "people" && tab !== "payments" && tab !== "versions" && tab !== "activity" && !closed;
   return (
     <>
       {step.modal}
@@ -217,6 +224,14 @@ function Maker({ a, doc: d, onNow, drafts }: { a: BizApp; doc: AppDoc; onNow: (a
         </p>
       </div>
       <Stands a={a} versions={tab === "versions"} onLeave={leave("versions")} />
+      {a.not_confirming && !a.stopped_at && tab !== "payments" && (
+        <div className="am-note bad" role="status">
+          <Icon name="clock" />
+          <p>
+            Your system is not confirming payments: {a.not_confirming.unanswered === 1 ? "1 waits" : `${a.not_confirming.unanswered} wait`} for it. <Link to="?tab=payments" onClick={leave("payments")}>See why</Link>
+          </p>
+        </div>
+      )}
       {drafts && a.status === "draft" && (
         <div className="am-note" role="status">
           <Icon name="workflows" />
@@ -262,20 +277,22 @@ function Maker({ a, doc: d, onNow, drafts }: { a: BizApp; doc: AppDoc; onNow: (a
       {/* On the sheet of a command while one is open: the page is under it. */}
       {to === undefined && editing === undefined && <ErrorBox error={act.error} />}
       {editing === undefined && newest}
-      <div className={wide ? "am-two" : undefined}>
+      <div className={wide || heldPay ? "am-two" : undefined}>
         <div className="am-main">
           {!closed && tab !== "commands" && <ToPutRight problems={tabProblems} />}
           {tab === "commands" && <CommandsTab a={a} d={d} save={save} busy={act.busy} closed={closed} locked={closed || kept} open={editing} onOpen={(i) => (act.clear(), setEditing(i))} wrong={<><ErrorBox error={act.error} />{newest}</>} />}
           {tab === "home" && <HomeTab key={a.rev} a={a} d={d} save={save} busy={act.busy || kept} />}
           {tab === "connection" && <ConnectionTab key={a.rev} a={a} d={d} save={save} busy={act.busy || kept} onNow={onNow} newKey={key} onKey={setKey} onTouched={touched} />}
           {tab === "trust" && <TrustTab key={a.rev} a={a} d={d} save={save} busy={act.busy || kept} onNow={onNow} onTouched={touched} />}
+          {tab === "plans" && <PlansTab key={a.rev} a={a} d={d} save={save} busy={act.busy} locked={closed || kept} onTouched={touched} onClean={() => setDirty(false)} />}
           {tab === "share" && <ShareTab a={a} onNow={onNow} />}
           {tab === "discover" && <DiscoverListingTab a={a} onTouched={touched} onClean={() => setDirty(false)} />}
           {tab === "people" && <PeopleTab />}
-          {tab === "payments" && <PaymentsTab pays={!!d.pays} />}
+          {tab === "payments" && <PaymentsTab pays={!!d.pays} a={a} onLook={() => void refresh().catch(() => undefined)} />}
           {tab === "versions" && <VersionsTab key={`${a.live?.version}-${a.some?.version}-${a.some_to}-${a.waiting?.version}`} a={a} onNow={onNow} />}
           {tab === "activity" && <ActivityTab d={d} />}
         </div>
+        {heldPay && <SlowSeen d={d} />}
         {wide && <TryIt a={a} d={d} raw={tab === "connection"} onTried={() => void refresh().catch(() => undefined)} />}
       </div>
       {/* Not under the sheet that confirms it is them: both would hold the keyboard. */}
@@ -400,8 +417,8 @@ function CommandsTab({ a, d, save, busy, closed, locked, open, onOpen: setOpen, 
               <button type="button" disabled={locked} onClick={() => setOpen(i)}>
                 <strong>{c.name || "No word yet"}</strong>
                 <span className="am-does">{c.about || c.title}</span>
-                <span className="am-by">{c.workflow ? (tool?.name ?? "A workflow") : "Your system"}</span>
-                <span className={`am-chip ${faults.length ? "bad" : reads ? "good" : "warn"}`}>{faults.length ? "To put right" : reads ? "Answers at once" : "Asks yes"}</span>
+                <span className="am-by">{c.plan ? "A repeated payment" : c.workflow ? (tool?.name ?? "A workflow") : "Your system"}</span>
+                <span className={`am-chip ${faults.length ? "bad" : reads ? "good" : "warn"}`}>{faults.length ? "To put right" : reads ? "Answers at once" : c.plan ? "Asks their PIN" : "Asks yes"}</span>
               </button>
               {!closed && <ToPutRight problems={faults} />}
             </li>
@@ -478,7 +495,7 @@ function CommandSheet({
   const [word, setWord] = useState<string | undefined>(c?.name);
   const [about, setAbout] = useState(c?.about ?? "");
   const [says, setSays] = useState((c?.says ?? []).join("\n"));
-  const [by, setBy] = useState(c?.workflow ?? "");
+  const [by, setBy] = useState(c?.plan ? `plan:${c.plan}` : (c?.workflow ?? ""));
   const [reads, setReads] = useState(c?.answers_at_once ?? false);
   const [fields, setFields] = useState(() => formFields(c?.input));
   const sure = useConfirm();
@@ -487,6 +504,7 @@ function CommandSheet({
   const close = () => (touched && !window.confirm(UNSAVED) ? undefined : onClose());
   const name = word ?? commandNameFrom(title);
   const tool = a.tools.find((t) => t.id === by);
+  const plan = by.startsWith("plan:") ? by.slice(5) : "";
   const set = (key: number, x: Partial<(typeof fields)[number]>) => setFields((fs) => fs.map((f) => (f.key === key ? { ...f, ...x } : f)));
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -500,7 +518,7 @@ function CommandSheet({
         title: title.trim(),
         about: about.trim(),
         ...(words.length ? { says: words } : {}),
-        ...(by ? { workflow: by } : { input: formInput(fields, !!a.live), ...(reads ? { answers_at_once: true } : {}) }),
+        ...(plan ? { plan } : by ? { workflow: by } : { input: formInput(fields, !!a.live), ...(reads ? { answers_at_once: true } : {}) }),
       },
       rev,
     );
@@ -529,11 +547,16 @@ function CommandSheet({
                 {t.name} (a workflow)
               </option>
             ))}
-            {by && !tool && <option value={by}>A workflow that is gone</option>}
+            {(d.plans ?? []).map((p) => (
+              <option key={p.name} value={`plan:${p.name}`}>
+                {p.for || p.name} (a repeated payment)
+              </option>
+            ))}
+            {by && !tool && !d.plans?.some((p) => p.name === plan) && <option value={by}>{plan ? "A repeated payment" : "A workflow"} that is gone</option>}
           </select>
         </Field>
         {by ? (
-          <p className="hint">{tool?.problem ?? (tool?.reads ? "It only reads, so it is answered at once." : "It does something, so people are asked for a yes first. Its questions are the workflow’s own.")}</p>
+          <p className="hint">{plan ? "People are shown what they agree to, and agree with their Taskiem PIN." : tool?.problem ?? (tool?.reads ? "It only reads, so it is answered at once." : "It does something, so people are asked for a yes first. Its questions are the workflow’s own.")}</p>
         ) : (
           <>
             <label className="inline">
@@ -910,6 +933,7 @@ function TrustTab({ a, d, save, busy, onNow, onTouched }: { a: BizApp; d: AppDoc
             </label>
           ))}
         </fieldset>
+        <WhoFor d={f} set={(who) => (setF({ ...f, for: who }), onTouched())} />
         <fieldset className="am-fields">
           <legend>What it sees of a person</legend>
           <p className="hint">People agree to each when they add your app, and can take any back later, so your system must do without one it is not sent. Ask only for what your service needs. Your system always gets an id of its own for each person.</p>
@@ -1034,7 +1058,7 @@ function PeopleTab() {
       )}
       <section aria-labelledby="am-who-h" className="am-part">
         <h2 id="am-who-h">Who</h2>
-        <p className="hint">By the id your own system knows them by. Their names and numbers are theirs, and go only to your system.</p>
+        <p className="hint">By the id your own system knows them by. Who pays you again and again is under Repeated payments, by name when they share it with you.</p>
         {x.people.length === 0 ? (
           <p className="hint">Nobody has added it yet.</p>
         ) : (
@@ -1058,8 +1082,26 @@ function PeopleTab() {
 // --- activity ---
 
 /** What people paid in the app, and what their payments still wait for. */
-function PaymentsTab({ pays }: { pays: boolean }) {
-  const [open, setOpen] = useState(false);
+/** "Friday 8 January". */
+const stopDay = (at: string) => new Date(at).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
+
+/** What people see while the app's system confirms nothing. */
+function SlowSeen({ d }: { d: AppDoc }) {
+  return (
+    <aside className="am-try" aria-labelledby="am-held-h">
+      <h2 id="am-held-h">What people see when they try to pay</h2>
+      <article className="tk-approval tk-slip ba-card">
+        <AppHead c={{ name: d.name, colour: d.colour ?? "" }} />
+        <AppSlow name={d.name} />
+      </article>
+      <p className="hint">They can still pay, or choose Not now.</p>
+    </aside>
+  );
+}
+
+function PaymentsTab({ pays, a, onLook }: { pays: boolean; a: BizApp; onLook: () => void }) {
+  const held = a.not_confirming;
+  const [open, setOpen] = useState(!!held);
   const [older, setOlder] = useState<AppPayment[]>([]);
   const [more, setMore] = useState<boolean>();
   const act = useAction();
@@ -1075,9 +1117,42 @@ function PaymentsTab({ pays }: { pays: boolean }) {
   }, [open]);
   const all = [...(first.data?.payments ?? []), ...older];
   const waiting = first.data?.unanswered ?? 0;
+  const askAgain = () =>
+    void act.run(async () => {
+      await post<{ asked: number }>("/v1/app/payments/ask");
+      const p = await get<Page>(path());
+      toast(p.unanswered === 0 ? "Your system confirmed them all." : p.unanswered < waiting ? `Your system confirmed ${waiting - p.unanswered}. ${p.unanswered} still wait.` : "Your system still does not confirm them.", p.unanswered < waiting ? "success" : "error");
+      onLook();
+      first.reload();
+    }, false);
   return (
     <>
+      {held && (
+        <div className="am-note bad" role="status" data-testid="app-held">
+          <Icon name="clock" />
+          <div>
+            <h2>{held.stops_at ? "Your system is not confirming payments" : "Your app has stopped"}</h2>
+            <p>
+              {held.unanswered === 1 ? "1 payment waits" : `${held.unanswered} payments wait`} for it. The money is in your wallet.{" "}
+              {held.stops_at ? "People can still pay, and we tell them it may take longer. This ends with the first payment your system confirms." : "Confirm them, and talk to us to open your app again."}
+            </p>
+            {held.stops_at && (
+              <p>
+                <strong>If it confirms none by {stopDay(held.stops_at)}, your app stops.</strong>
+              </p>
+            )}
+          </div>
+        </div>
+      )}
       {waiting > 0 && (
+        <div className="am-waiting">
+          <h2>Waiting for your system</h2>
+          <button type="button" className="primary" disabled={act.busy} onClick={askAgain} data-testid="app-ask-again">
+            {act.busy ? "Asking…" : "Ask it again now"}
+          </button>
+        </div>
+      )}
+      {waiting > 0 && !held && (
         <p className="notice" data-testid="app-unanswered">
           {waiting === 1 ? "One payment was" : `${waiting} payments were`} made and your system has not said it has {waiting === 1 ? "it" : "them"}. The money is in your wallet; the {waiting === 1 ? "person waits" : "people wait"} for your answer.
         </p>
@@ -1110,7 +1185,12 @@ function PaymentsTab({ pays }: { pays: boolean }) {
                     <div className="sub">
                       Your number: <code>{p.ref}</code>
                     </div>
-                    {paid && !p.answered_at && p.why && <div className="sub">{p.why}</div>}
+                    {paid && !p.answered_at && p.tries > 0 && (
+                      <div className="sub">
+                        Asked {p.tries === 1 ? "once" : `${p.tries} times`}
+                        {p.why && `. ${p.why}`}
+                      </div>
+                    )}
                     {p.refunds.map((r) => (
                       <div key={r.ref} className="sub">
                         {appRefundWords(r, naira(r.amount_kobo))}
@@ -1246,6 +1326,84 @@ function Asked({ id }: { id: string }) {
   );
 }
 
+/** Who can add it: people, each with their own account, and businesses, one
+ * account for the whole shop (docs/spec/business-apps.md §14.6). Turning
+ * businesses on says what changes for the company's system. */
+function WhoFor({ d, set }: { d: AppDoc; set: (who: string[]) => void }) {
+  const who = d.for?.length ? d.for : ["people"];
+  const shops = who.includes("businesses");
+  const row = (id: string, title: string, sub: string) => (
+    <div className="am-for">
+      <span id={`app-for-${id}`}>
+        <b>{title}</b>
+        <span className="ba-row-sub">{sub}</span>
+      </span>
+      <button
+        type="button"
+        role="switch"
+        className="tk-switch"
+        aria-checked={who.includes(id)}
+        aria-labelledby={`app-for-${id}`}
+        // At least one of the two stays on.
+        disabled={who.length === 1 && who[0] === id}
+        onClick={() => set(["people", "businesses"].filter((x) => who.includes(x) !== (x === id)))}
+        data-testid={`app-for-${id}`}
+      >
+        <span aria-hidden="true" />
+      </button>
+    </div>
+  );
+  return (
+    <>
+      <fieldset className="am-fields">
+        <legend>Who can add your app?</legend>
+        {row("people", "People", "On their own side, each with their own account.")}
+        {row("businesses", "Businesses can use this too", "A shop adds it for its staff, with one account for the shop.")}
+      </fieldset>
+      {shops && (
+        <section className="am-changes" aria-labelledby="am-changes-h" data-testid="app-for-changes">
+          <h2 id="am-changes-h">What changes for your system</h2>
+          <dl>
+            <dt>The customer is the shop</dt>
+            <dd>One number for it, whoever asks. Its name and phone, if you ask for them.</dd>
+            <dt>You are told who asked</dt>
+            <dd>The name of the staff member, and nothing else of theirs.</dd>
+            {d.pays && (
+              <>
+                <dt>Payments may take longer</dt>
+                <dd>Some wait for an owner to approve. You hear only once it is paid.</dd>
+              </>
+            )}
+            {d.pin && (
+              <>
+                <dt>Your own PIN</dt>
+                <dd>The same for everyone at the shop.</dd>
+              </>
+            )}
+          </dl>
+          <Raw label="What your system gets when a shop asks" value={shopAsks(d)} />
+          {who.includes("people") && (
+            <div className="am-note">
+              <p>Nothing changes for people who have your app already.</p>
+            </div>
+          )}
+        </section>
+      )}
+    </>
+  );
+}
+
+/** An example of what comes when a shop asks, as the contract has it. */
+function shopAsks(d: AppDoc) {
+  const sees = d.sees ?? [];
+  return {
+    kind: "command",
+    command: d.commands[0]?.name ?? "send",
+    customer: { id: "cus_4mz8…", type: "business", ...(sees.includes("name") && { name: "Mama Bee Foods" }), ...(sees.includes("phone") && { phone: "+2348031234567" }) },
+    asked_by: { id: "mem_7kq2…", name: "Tunde Bello" },
+  };
+}
+
 /** What came back and could not be shown, kept as it came. */
 const notShown = (v: unknown) => (v && typeof v === "object" && "not_shown" in v ? String((v as { not_shown: unknown }).not_shown) : undefined);
 
@@ -1280,7 +1438,7 @@ const seen = (el: HTMLElement | null) => {
 
 /** What a person would see, asked of the business's test system. */
 function TryIt({ a, d, raw, onTried }: { a: BizApp; d: AppDoc; raw: boolean; onTried: () => void }) {
-  const own = d.commands.filter((c) => !c.workflow && c.name);
+  const own = d.commands.filter((c) => !c.workflow && !c.plan && c.name);
   const first = own.find((c) => c.name === d.home?.command) ?? own[0];
   const [pick, setPick] = useState<string>();
   const [input, setInput] = useState<Record<string, unknown>>();

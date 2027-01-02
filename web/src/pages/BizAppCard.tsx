@@ -11,6 +11,8 @@ import {
   appTellLine,
   appInside,
   appPath,
+  appsAt,
+  appsPage,
   appSeesWords,
   appsNamed,
   appOld,
@@ -40,10 +42,13 @@ import { inTelegram } from "../lib/miniapp";
 import type { SuggestionGroup } from "../lib/mentions";
 import type { TaskiemMessage } from "../lib/taskiemchat";
 import { toast } from "../toast";
+import { pageLink, youMoneyOn } from "../lib/youMoney";
 import { ErrorBox, errorText, useAction } from "../ui";
 import { VoiceTextarea } from "../voiceType";
 import { AppFormSheet } from "./BizAppForm";
+import { AddShopAppSheet, NotYours, useAppOwner } from "./BizAppInside";
 import { AppPayCard } from "./BizAppPay";
+import { AddMoneySheet, AgreeSheet, AppAgreeCard, type AgreeAsk } from "./BizAppRepeat";
 import { AppAskSheet, AppCodeSheet, AppPinSheet, appCardOf, bringAccount, requestPath } from "./BizAppTurns";
 import { SlipAct, SlipActs } from "./ChatBuySlip";
 import { ShareCardSheet } from "./ForwardSheet";
@@ -84,7 +89,7 @@ function whenWords(at: string): string {
 
 const said = (m: { messages: TaskiemMessage[] }) => m.messages;
 
-export type AppSheetOf = { k: "add"; app: PersonApp } | { k: "form" | "ask" | "pin" | "code" | "full"; card: AppCard } | { k: "share"; name: string; token: string } | { k: "report"; app: Pick<PersonApp, "handle" | "name"> };
+export type AppSheetOf = { k: "add"; app: PersonApp } | { k: "form" | "ask" | "pin" | "code" | "full"; card: AppCard } | { k: "agree"; ask: AgreeAsk } | { k: "money" } | { k: "share"; name: string; token: string } | { k: "report"; app: Pick<PersonApp, "handle" | "name"> };
 
 export interface AppActs {
   /** What the server answered, for the conversation. */
@@ -97,7 +102,7 @@ export interface AppActs {
 /** A photo of an answer: fetched by Taskiem, and left out when it cannot be. */
 function AppPhoto({ p }: { p?: AppPhotoOf }) {
   const [gone, setGone] = useState(false);
-  const path = p?.token ? `/v1/me/app-photos/${encodeURIComponent(p.token)}` : "";
+  const path = p?.token ? appsAt("app-photos", p.token) : "";
   // Inside Telegram a picture's own request cannot say who asks.
   const [read, setRead] = useState("");
   useEffect(() => {
@@ -323,7 +328,13 @@ export function AppHead({ c, big = false, line, end }: { c: Pick<AppCard, "name"
   );
 }
 
-export function AppChatCard({ card: c, onSaid, onChanged, onSheet, onLook }: { card: AppCard; /** In no chat: looking asks the company again, so only when pressed. */ onLook?: () => Promise<void> } & AppActs) {
+export function AppChatCard(p: { card: AppCard; /** In no chat: looking asks the company again, so only when pressed. */ onLook?: () => Promise<void> } & AppActs) {
+  const c = p.card;
+  if (c.agree && (c.view === "agree" || (c.view === "repeat" && c.repeat))) return <AppAgreeCard c={c} g={c.agree} r={c.view === "repeat" ? c.repeat : undefined} onChanged={p.onChanged} onSheet={p.onSheet} />;
+  return <AppCardOf {...p} />;
+}
+
+function AppCardOf({ card: c, onSaid, onChanged, onSheet, onLook }: { card: AppCard; /** In no chat: looking asks the company again, so only when pressed. */ onLook?: () => Promise<void> } & AppActs) {
   const [busy, setBusy] = useState(false);
   const [removed, setRemoved] = useState(false);
   // Said yes to, before the cards are read again: yes is not offered twice.
@@ -334,6 +345,7 @@ export function AppChatCard({ card: c, onSaid, onChanged, onSheet, onLook }: { c
   // An account number was shown for its payment: the money may come.
   const [number, setNumber] = useState(false);
   const moving = c.view === "waiting" && c.state === "working";
+  const owner = useAppOwner();
   const pace = appPace(c, number);
   const box = useRef<HTMLElement>(null);
   useLookAgain(box, pace, !!onLook || (!pace && !(c.view === "pay" && c.state === "asked")), onChanged);
@@ -358,7 +370,7 @@ export function AppChatCard({ card: c, onSaid, onChanged, onSheet, onLook }: { c
   const press = (b: AppButton) =>
     b.token && b.share
       ? onSheet({ k: "share", name: c.name, token: b.token })
-      : b.token && void run(() => post<{ messages: TaskiemMessage[] }>(`/v1/me/app-buttons/${encodeURIComponent(b.token ?? "")}`).then(said));
+      : b.token && void run(() => post<{ messages: TaskiemMessage[] }>(appsAt("app-buttons", b.token ?? "")).then(said));
   const yes = async () => {
     if (await run(() => post<{ messages: TaskiemMessage[] }>(requestPath(c, "confirm")).then(said))) setChose("yes");
     onChanged();
@@ -404,7 +416,7 @@ export function AppChatCard({ card: c, onSaid, onChanged, onSheet, onLook }: { c
       return [];
     });
   const open = (label = "Open") => !inTelegram() && (
-    <Link className="tk-slip-act" to={`/you/apps/${encodeURIComponent(c.handle)}`}>
+    <Link className="tk-slip-act" to={appsPage(c.handle)}>
       {label}
       <span className="sr-only"> {c.name}</span>
     </Link>
@@ -413,6 +425,12 @@ export function AppChatCard({ card: c, onSaid, onChanged, onSheet, onLook }: { c
     <article ref={box} className="tk-approval tk-slip ba-card" aria-label={`${c.name}${c.title ? `, ${c.title}` : ""}`} data-testid="app-card" data-view={c.view} data-state={c.state}>
       {c.view !== "full" && <AppPhoto p={c.answer?.photo} />}
       {inside}
+      {c.slow && c.view !== "pay" && (
+        <p className="ba-closes" data-testid="app-slow">
+          <Icon name="clock" />
+          Slow to confirm payments right now
+        </p>
+      )}
       {appCloses(c) && (
         <p className="ba-closes">
           <Icon name="clock" />
@@ -546,7 +564,7 @@ export function AppChatCard({ card: c, onSaid, onChanged, onSheet, onLook }: { c
             </div>
           )}
           <AppButtons all={(a.buttons ?? []).filter((b) => !b.token || !appOld(c))} onButton={press} busy={busy} />
-          {!inTelegram() && <p className="ba-sub ba-from">
+          {!inTelegram() && owner && <p className="ba-sub ba-from">
             <span role="status">{muted ? `${c.name} is muted` : `${c.name} sent you this`}</span>
             <SlipAct quiet disabled={busy} what={c.name} onClick={() => mute(!muted)} testid="app-mute">
               {muted ? "Undo" : "Mute"}
@@ -591,7 +609,7 @@ export function AppChatCard({ card: c, onSaid, onChanged, onSheet, onLook }: { c
     case "pay":
       if (c.pay)
         return frame(
-          <AppPayCard c={chose === "no" && c.state === "asked" ? { ...c, state: "declined" } : c} p={c.pay} busy={busy} onButton={press} onNumber={() => setNumber(true)} onNotNow={() => void no()} onChanged={onChanged} call={call(false)} />,
+          <AppPayCard c={chose === "no" && c.state === "asked" ? { ...c, state: "declined" } : c} p={c.pay} busy={busy} onButton={press} onNumber={() => setNumber(true)} onNotNow={() => void no()} onChanged={onChanged} call={call} />,
         );
       return frame(<p className="ba-says">{c.words}</p>);
     case "ask": {
@@ -737,20 +755,32 @@ export function AppChatCard({ card: c, onSaid, onChanged, onSheet, onLook }: { c
     }
     case "trouble": {
       const retry = appTryAgain(c);
+      const unheard = c.trouble === "unheard";
       const when = c.last_at ? whenWords(c.last_at) : "";
       return frame(
         <>
-          <AppHead c={c} />
+          <AppHead c={c} line={unheard ? "Stopped by Taskiem" : undefined} />
           <p className="ba-note">
-            <Icon name="clock" />
+            <Icon name={unheard ? "lock" : "clock"} />
             <span>
               {appTroubleWords(c)}
               {c.last && when && ` What you see below is from ${when}.`}
             </span>
           </p>
           {c.last && <AppFacts a={c.last} />}
-          {(retry || h.phone || h.email) && (
-            <div className={`tk-slip-acts${retry && (h.phone || h.email) ? "" : " ba-one"}`}>
+          {unheard && (
+            <>
+              <p className="ba-sub">What you have there stays with {c.name}. Talk to them about your money.</p>
+              <Pairs pairs={c.pairs ?? []} />
+            </>
+          )}
+          {(retry || unheard || h.phone || h.email) && (
+            <div className={`tk-slip-acts${(retry || unheard) && (h.phone || h.email) ? "" : " ba-one"}`}>
+              {unheard && (
+                <Link className="tk-slip-act quiet" to={pageLink("/payments")}>
+                  My receipts
+                </Link>
+              )}
               {call(retry)}
               {retry && (
                 <SlipAct disabled={busy} onClick={() => ask(c.handle, c.command ?? "", c.values)}>
@@ -788,7 +818,7 @@ export function AppChatCard({ card: c, onSaid, onChanged, onSheet, onLook }: { c
       return frame(
         <>
           <AppHead c={c} big line={c.app?.about} />
-          <p className="ba-sub">You have not added {c.name}. Look at what it sees first.</p>
+          <p className="ba-sub">{youMoneyOn() ? `You have not added ${c.name}.` : `${c.name} is not added to ${c.app?.known_as?.name || "your business"} yet.`} Look at what it sees first.</p>
           <div className="tk-slip-acts ba-one">
             <SlipAct disabled={busy} onClick={add}>
               Add {c.name}
@@ -796,11 +826,13 @@ export function AppChatCard({ card: c, onSaid, onChanged, onSheet, onLook }: { c
           </div>
         </>,
       );
+    case "not_yours":
+      return frame(<NotYours c={c} />);
     case "remove":
       return frame(
         <>
           <AppHead c={c} big />
-          {removeAsk()}
+          {owner ? removeAsk() : <p className="ba-sub">Only an owner of the business can remove it.</p>}
         </>,
       );
     case "closing":
@@ -817,10 +849,12 @@ export function AppChatCard({ card: c, onSaid, onChanged, onSheet, onLook }: { c
               <p className="ba-sub">
                 You can use it until then. What you have with {c.name} stays with {c.name}.
               </p>
-              <div className={`tk-slip-acts${h.phone || h.email ? "" : " ba-one"}`}>
-                <SlipAct quiet disabled={busy} what={`: ${c.name}`} onClick={() => setLeaving(true)}>
-                  Remove it
-                </SlipAct>
+              <div className={`tk-slip-acts${owner && (h.phone || h.email) ? "" : " ba-one"}`}>
+                {owner && (
+                  <SlipAct quiet disabled={busy} what={`: ${c.name}`} onClick={() => setLeaving(true)}>
+                    Remove it
+                  </SlipAct>
+                )}
                 {call(false, `Talk to ${c.name}`)}
               </div>
             </>
@@ -867,6 +901,8 @@ export function AppChatCard({ card: c, onSaid, onChanged, onSheet, onLook }: { c
 /** The sheet over the chat: Add, a command's form, or Report. */
 export function AppSheets({ sheet, onSheet, onSaid, onChanged }: { sheet: AppSheetOf; onSheet: (s: AppSheetOf | undefined) => void; onSaid: (m: TaskiemMessage[]) => void; onChanged: () => void }) {
   const close = () => onSheet(undefined);
+  if (sheet.k === "agree") return <AgreeSheet ask={sheet.ask} onClose={close} onDone={onChanged} />;
+  if (sheet.k === "money") return <AddMoneySheet onClose={close} />;
   if (sheet.k === "share") return <ShareCardSheet card={{ type: "app", app: sheet.token }} sub={`${sheet.name} will not see your chats.`} onClose={close} />;
   if (sheet.k === "report") return <AppReportSheet app={sheet.app} onClose={close} />;
   if (sheet.k === "ask") return <AppAskSheet card={sheet.card} onClose={close} onSaid={onSaid} onChanged={onChanged} />;
@@ -887,8 +923,9 @@ export function AppSheets({ sheet, onSheet, onSaid, onChanged }: { sheet: AppShe
     );
   if (sheet.k === "full") return <AppFullSheet card={sheet.card} onClose={close} onSheet={onSheet} onSaid={onSaid} />;
   if (sheet.k !== "add") return <AppFormSheet card={sheet.card} onClose={close} onSaid={onSaid} />;
+  const Add = youMoneyOn() ? AddAppSheet : AddShopAppSheet;
   return (
-    <AddAppSheet
+    <Add
       app={sheet.app}
       onClose={close}
       onReport={() => onSheet({ k: "report", app: sheet.app })}
@@ -910,7 +947,7 @@ function AppFullSheet({ card: c, onClose, onSheet, onSaid }: { card: AppCard; on
     if (b.token && b.share) return onSheet({ k: "share", name: c.name, token: b.token });
     if (b.token)
       void act.run(async () => {
-        const got = await post<{ messages: TaskiemMessage[] }>(`/v1/me/app-buttons/${encodeURIComponent(b.token ?? "")}`).then(said);
+        const got = await post<{ messages: TaskiemMessage[] }>(appsAt("app-buttons", b.token ?? "")).then(said);
         onSaid(got);
         const next = appCardOf(got);
         if (next?.view === "pin" || next?.view === "code") onSheet({ k: next.view, card: next });
@@ -956,6 +993,7 @@ export function AppAbout({ app: a, reminders, onReminders }: { app: PersonApp; r
       {row("approvals", a.checked_at ? "Checked by Taskiem" : "Who runs it", a.company)}
       {row("members", `What ${a.name} will see`, appSeesWords(a.asks))}
       {row("eye-off", `What ${a.name} never sees`, "Your chats, contacts and wallet balance, or anything you do with anyone else")}
+      {a.slow && row("clock", "Slow to confirm payments right now", "You can still pay in it")}
       {a.closes_on && row("clock", `Closes on ${appDay(a.closes_on)}`, "You can use it until then")}
       {row("storefront", `${a.name} runs this, not Taskiem`, `What you have there is with ${a.name}`)}
       <li>
@@ -972,7 +1010,7 @@ export function AppAbout({ app: a, reminders, onReminders }: { app: PersonApp; r
   );
 }
 
-export const addApp = (a: PersonApp, reminders: boolean) => post<{ messages: TaskiemMessage[] }>("/v1/me/apps", { handle: a.handle, sees: a.asks ?? [], reminders }).then(said);
+export const addApp = (a: PersonApp, reminders: boolean) => post<{ messages: TaskiemMessage[] }>(appsAt("apps"), { handle: a.handle, sees: a.asks ?? [], reminders }).then(said);
 
 export function AddAppSheet({ app: a, onClose, onReport, onAdded }: { app: PersonApp; onClose: () => void; onReport: () => void; onAdded: (m: TaskiemMessage[]) => void }) {
   const [reminders, setReminders] = useState(true);

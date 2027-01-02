@@ -662,6 +662,12 @@ func (s *Server) youStepUpOptions(w http.ResponseWriter, r *http.Request) {
 		// A payment or purchase from the wallet (you_pay.go), confirmed as
 		// any payment is: its own challenge, for that payment only, of the
 		// person's own money space.
+		if strings.HasPrefix(in.Target, "agreement:") {
+			if scope = s.agreementScope(w, r, p.UserID, in.Target); scope == "" {
+				return
+			}
+			break
+		}
 		id, err := uuid.Parse(strings.TrimPrefix(in.Target, "payment:"))
 		if err != nil || !strings.HasPrefix(in.Target, "payment:") {
 			s.payFail(w, r, refusePay(http.StatusBadRequest, "target", "Name the payment: payment:<id>."))

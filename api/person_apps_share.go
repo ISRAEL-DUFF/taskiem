@@ -77,7 +77,7 @@ func (s *Server) choicesOfApp(ctx context.Context, who appWho, a *personApp, com
 	if raw, _ := json.Marshal(in); len(raw) > 8<<10 {
 		return nil, customerSendErr{http.StatusBadRequest, "The form is too long."}
 	}
-	account, err := s.appWalletAccount(ctx, who, a)
+	account, err := s.appOwnOf(ctx, who, a)
 	if err != nil {
 		return nil, err
 	}
@@ -269,6 +269,9 @@ func (s *Server) pressAppShare(w http.ResponseWriter, r *http.Request) {
 	var se customerSendErr
 	if errors.As(err, &se) && se.code == http.StatusNotFound || err == nil && a.Status != "live" {
 		err = customerSendErr{http.StatusConflict, c.Name + " is not on Taskiem now."}
+	}
+	if err == nil {
+		err = a.notForMe(who.space)
 	}
 	if err != nil {
 		s.personFail(w, r, err)

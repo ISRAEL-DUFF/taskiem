@@ -341,6 +341,19 @@ func (s *Server) ClosingSweep(ctx context.Context) error {
 		}
 		s.tellRunners(ctx, tenant, uuid.Nil, name+" is removed from Taskiem", "Everything in it is being removed today, except the money records the law has a business keep. Your own account stays as it is.")
 	}
+	// Other companies' apps it added: no longer theirs to ask for it, and
+	// each that asked to hear is told it left.
+	leaving := s.leavingApps(ctx, tenant)
+	if err := db.InPersonTx(ctx, s.Store.Pool, tenant, func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, `SELECT taskiem_person_apps_forget($1)`, tenant)
+		return err
+	}); err != nil {
+		s.Logger.Error("a closed business's apps were not let go", "tenant", tenant, "err", err)
+		return hold("the apps it uses could not be let go", time.Hour)
+	}
+	for _, tell := range leaving {
+		tell(ctx)
+	}
 	if s.Tables != nil {
 		if err := s.Tables.DeleteProject(ctx, tenant); err != nil {
 			s.Logger.Error("a closed business's data tables were not deleted", "tenant", tenant, "err", err)

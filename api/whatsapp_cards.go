@@ -56,6 +56,12 @@ func (c appCard) forWhatsApp(a *personApp) (appCard, bool) {
 	if c.Pin != nil {
 		words = append(words, c.Pin.For)
 	}
+	if c.Agree != nil {
+		words = append(words, c.Agree.For)
+		if c.Agree.Price != nil {
+			words = append(words, c.Agree.Price.Why)
+		}
+	}
 	for _, p := range c.Pairs {
 		words = append(words, p.Label, p.Value)
 	}
@@ -78,6 +84,16 @@ func (c appCard) forWhatsApp(a *personApp) (appCard, bool) {
 		x := *c.Pay
 		x.For = bizapps.HideNumbers(x.For)
 		c.Pay = &x
+	}
+	if c.Agree != nil {
+		x := *c.Agree
+		x.For = bizapps.HideNumbers(x.For)
+		if x.Price != nil {
+			y := *x.Price
+			y.Why = bizapps.HideNumbers(y.Why)
+			x.Price = &y
+		}
+		c.Agree = &x
 	}
 	return c, true
 }
@@ -301,6 +317,11 @@ func (k *waCardOf) acts() (out []waAct, menu bool) {
 			return append(out, k.company(false)...), true
 		}
 		return []waAct{{id: "l:" + id, title: k.t("tg.app.look")}}, false
+	case "agree", "repeat":
+		for _, x := range k.agreeActs() {
+			out = append(out, waAct{id: x.op + ":" + id, title: x.words})
+		}
+		return out, false
 	case "pick":
 		for i, o := range c.Options {
 			if k.lends(o.Command) || len(out) == whatsapp.MaxListRows {
@@ -447,7 +468,7 @@ func (d waDoor) press(ctx context.Context, c *chat, p *Principal, who appWho, op
 		return true, nil, d.card(ctx, c.addr, p, l, got, "")
 	case "y", "t", "o", "c":
 		return d.mayGoOn(ctx, c, p, op, rest)
-	case "m", "s", "r", "w":
+	case "m", "s", "r", "w", actAgree, actAdd, actPlan, actReceipt:
 	default:
 		return false, nil, nil
 	}
@@ -480,6 +501,36 @@ func (d waDoor) press(ctx context.Context, c *chat, p *Principal, who appWho, op
 		}
 	case "w":
 		return true, nil, s.waPayApp(ctx, d.wa, c.addr, p, l, m, k)
+	case actAdd:
+		return true, nil, s.waOpenTaskiem(ctx, d.wa, c.addr, l, tr(l, "wa.app.add_there"), "/you/wallet")
+	case actPlan:
+		if k.Agree != nil {
+			return true, nil, s.waOpenTaskiem(ctx, d.wa, c.addr, l, tr(l, "wa.app.plan_there", "name", whatsapp.SafeText(k.Name)), "/you/repeated-payments/"+k.Agree.ID.String())
+		}
+	case actReceipt:
+		if k.Agree == nil {
+			break
+		}
+		y := k.Agree.First
+		if k.Repeat != nil {
+			y = k.Repeat.Payment
+		}
+		if y != nil && y.Payment != nil {
+			return true, nil, s.waOpenTaskiem(ctx, d.wa, c.addr, l, tr(l, "wa.app.receipt", "amount", invoicing.Naira(y.AmountKobo), "name", whatsapp.SafeText(k.Name)), "/you/payments/"+y.Payment.String())
+		}
+	case actAgree:
+		a, err := s.addedApp(ctx, p.UserID, k.Handle)
+		if err != nil {
+			return true, nil, err
+		}
+		if done, _, err := d.gone(ctx, c, a); done || err != nil {
+			return true, nil, err
+		}
+		x, ok := k.forWhatsApp(a)
+		if !ok || x.Agree == nil {
+			return true, nil, s.waRefusedHere(l, k.Name)
+		}
+		return true, nil, d.waAgree(ctx, c.addr, p, waCardOf{doorCard{s: s, p: p, l: l, m: m, c: &x, a: a}, d.wa, c.addr})
 	}
 	return true, nil, s.waOpenTaskiem(ctx, d.wa, c.addr, l, tr(l, "wa.app.all", "name", whatsapp.SafeText(k.Name)), "/you/taskiem")
 }

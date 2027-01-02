@@ -39,10 +39,22 @@ func TestContractPage(t *testing.T) {
 			t.Errorf("the page's document and the schema: %v", p)
 		}
 	}
-	if doc == nil || len(answers) != 16 {
-		t.Fatalf("the page has a document: %v, and %d answers, want 16", doc != nil, len(answers))
+	if doc == nil || len(answers) != 18 {
+		t.Fatalf("the page has a document: %v, and %d answers, want 18", doc != nil, len(answers))
 	}
 	for _, a := range answers {
+		if strings.Contains(string(a), `{"plans"`) {
+			// A part of a document: its plans, and the command that offers one.
+			var part bizapps.Document
+			if err := json.Unmarshal(a, &part); err != nil {
+				t.Fatal(err)
+			}
+			doc.Plans, doc.Commands = part.Plans, append(doc.Commands, part.Commands...)
+			if p := doc.Problems(); len(p) != 0 {
+				t.Errorf("the page's plans: %v", p)
+			}
+			continue
+		}
 		_, err := bizapps.ReadReply(a, doc, nil)
 		if err != nil {
 			_, err = bizapps.ReadLink(a, doc, nil)

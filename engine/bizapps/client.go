@@ -93,6 +93,10 @@ type Result struct {
 func (c *Caller) Do(ctx context.Context, q Call) (Result, error) {
 	var res Result
 	q.Request.V, q.Request.Request = 1, q.ID
+	if q.Request.Customer.Type == "" {
+		q.Request.Customer.Type = CustomerPerson
+	}
+	q.Request.AskedBy = q.Request.Customer.By
 	if q.Request.Input == nil {
 		q.Request.Input = map[string]any{}
 	}

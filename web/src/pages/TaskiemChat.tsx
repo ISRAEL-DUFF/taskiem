@@ -9,7 +9,7 @@ import { SaleChatCard } from "./ChatSaleCard";
 import { parseSaleCard } from "../lib/salecard";
 import { useSavedPicks } from "./SavedPicks";
 import { SmartoChatCard, smartoSheetOf, SmartoSheets, type SmartoSheetOf } from "./SmartoCard";
-import { findApp, parseAppCard } from "../lib/bizapps";
+import { appPath, appsPage, findApp, parseAppCard, type PersonApp } from "../lib/bizapps";
 import { parseSmarto, saysSmarto } from "../lib/smarto";
 import { AppChatCard, AppMark, AppSheets, useAppPicks, type AppSheetOf } from "./BizAppCard";
 import { useLocation, useNavigate, Link, useSearchParams } from "react-router-dom";
@@ -302,13 +302,15 @@ export function TaskiemPane({
   const savedPicks = useSavedPicks("all");
   // The Smarto sheet open over the chat (SmartoCard.tsx).
   const [smarto, setSmarto] = useState<SmartoSheetOf>();
-  // Business apps, asked as /gorro (BizAppCard.tsx): the person's own, on You.
-  const apps = useAppPicks(you);
+  // Business apps, asked as /gorro (BizAppCard.tsx): the person's own on You, else the business's.
+  const apps = useAppPicks(true);
   const readTheirApps = apps.reload;
   // For their tiles in the tools.
   useEffect(() => readTheirApps(), [readTheirApps]);
   const go = useNavigate();
   const [appSheet, setAppSheet] = useState<AppSheetOf>();
+  /** One whose word opens something of the business's own. */
+  const openApp = (a: PersonApp) => void post<{ messages: TaskiemMessage[] }>(appPath(a.handle, "open")).then((r) => appSaid(r.messages), (e: unknown) => toast(errorText(e), "error"));
   const appSaid = (got: TaskiemMessage[]) => setMessages((cur) => mergeTaskiem(cur ?? [], got));
   // Save as… on a message (saved objects S1, part 4): in a business, its
   // saved things for whoever may manage them; else one's own.
@@ -334,14 +336,14 @@ export function TaskiemPane({
     // A tool saved a change: its diary line, and the cards it settles.
     onDiary: () => (afterDiary.current(), alerts.reload()),
     appTiles:
-      you && apps.mine.length > 0
+      apps.mine.length > 0
         ? [
             ...apps.mine.slice(0, 5).map((a) => ({
               key: `app:${a.handle}`,
               title: a.name,
               line: a.about,
               mark: <AppMark name={a.name} colour={a.colour} size={40} />,
-              onPick: () => say({ text: `/${a.handle}` }),
+              onPick: () => (a.own_word ? openApp(a) : say({ text: `/${a.handle}` })),
             })),
             {
               key: "app:all",
@@ -352,7 +354,7 @@ export function TaskiemPane({
                   <Icon name="grid" />
                 </span>
               ),
-              onPick: () => go("/you/apps"),
+              onPick: () => go(appsPage()),
             },
           ]
         : undefined,
@@ -439,8 +441,8 @@ export function TaskiemPane({
       saveNamed: (name) => saveAs.named(name),
       // "/smarto": a row picked is said; New Smarto opens its sheet at once.
       onSmarto: (words) => (words === "/smarto new" ? setSmarto({ open: "new", title: "" }) : say({ text: words })),
-      apps: you ? apps : undefined,
-      onApp: (add, words) => (add ? setAppSheet({ k: "add", app: add }) : say({ text: words })),
+      apps,
+      onApp: (app, words) => (app?.own_word ? openApp(app) : app && !app.added ? setAppSheet({ k: "add", app }) : say({ text: words })),
     },
     onSend: (s) => {
       if (!s.file && briefs && asksBriefing(s.text)) showBriefing();
@@ -533,9 +535,9 @@ export function TaskiemPane({
   const mentions = useRef(c.mentions);
   mentions.current = c.mentions;
   useEffect(() => {
-    const handle = you ? params.get("app") : null;
+    const handle = params.get("app");
     if (!handle) return;
-    setParams({}, { replace: true });
+    setParams(you ? {} : { with: "taskiem" }, { replace: true });
     findApp(handle).then(
       (a) => {
         if (!a.added) return setAppSheet({ k: "add", app: a });
@@ -601,7 +603,7 @@ export function TaskiemPane({
   useEffect(() => {
     if (cameAt.current === came) return;
     cameAt.current = came;
-    if (you) refresh();
+    refresh();
   }, [came]);
   const loadOlder = async () => {
     const first = messages?.[0];

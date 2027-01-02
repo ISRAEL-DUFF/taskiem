@@ -28,7 +28,7 @@ import 'app/shortcuts.dart';
 import 'app/sound.dart' show chime;
 import 'app/store.dart' show LocalStore;
 import 'api/api.g.dart';
-import 'chat/you_taskiem.dart' show YouTaskiemScreen;
+import 'chat/biz_app_inside.dart' show openAppLink;
 import 'chat/bills_page.dart' show openBill;
 import 'voice/voice_list.dart';
 import 'voice/voice_mic.dart' show VoiceMicButton;
@@ -779,11 +779,11 @@ class _HomeState extends State<_Home> with WidgetsBindingObserver {
       unawaited(tkPush<void>(context, PersonLinkScreen(auth: _chats.auth, code: person, openChat: _openPerson)));
       return;
     }
-    // A business app's link (business-apps §8): the person's own Taskiem
-    // chat, over the business.
+    // A business app's link (business-apps §8, §14.6): the business's Taskiem
+    // chat or the person's own, over the business.
     final app = appLinkOf(path);
     if (app != null) {
-      unawaited(tkPush<void>(context, YouTaskiemScreen(auth: _chats.auth, prefs: _chats.prefs, app: app)));
+      unawaited(openAppLink(context, _chats.auth, app, prefs: _chats.prefs, shopChat: (app) => _OpenTaskiem(chats: _chats, app: app)));
       return;
     }
     // A group's link (people-chatting §9): the group, then Join, over the
@@ -1118,8 +1118,11 @@ class _OpenState extends State<_Open> {
 
 /// Taskiem's conversation, open: its data lives while it is open.
 class _OpenTaskiem extends StatefulWidget {
-  const _OpenTaskiem({required this.chats, this.openTool});
+  const _OpenTaskiem({required this.chats, this.openTool, this.app});
   final ChatsData chats;
+
+  /// An app's word from its link, said as it opens.
+  final String? app;
   final ToolToOpen? openTool;
 
   @override
@@ -1139,6 +1142,7 @@ class _OpenTaskiemState extends State<_OpenTaskiem> {
   Widget build(BuildContext context) => TaskiemScreen(
     data: _data,
     openTool: widget.openTool,
+    app: widget.app,
     onOpenCustomer: (id) => Navigator.of(context).pushReplacement(TkRoute<void>(
       // In this one's place at once; Back slides it out as any chat.
       transitionDuration: Duration.zero,

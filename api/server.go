@@ -670,6 +670,8 @@ func (s *Server) Handler() http.Handler {
 			s.youChatRoutes(r)
 			// The companies' apps a person added to that chat (person_apps.go).
 			s.personAppRoutes(r)
+			// And those a business added to its own (business_apps_inside.go).
+			s.insideAppRoutes(r)
 			r.Delete("/me/whatsapp/pin", s.removeWhatsAppPin)
 			r.Get("/me/telegram", s.getTelegram)
 			r.Post("/me/telegram", s.startTelegramLink)

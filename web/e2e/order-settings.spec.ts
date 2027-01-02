@@ -98,6 +98,25 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
+test("an orders list that answers after the page is left does not bring the person back", async ({ page }) => {
+  await signUp(page);
+  await standIn(page, ONE);
+  let answer = () => {};
+  const held = new Promise<void>((resolve) => (answer = resolve));
+  await page.route(/\/v1\/orders\/queue/, async (route) => {
+    await held;
+    await route.continue();
+  });
+  await page.goto("/orders");
+  await page.getByRole("link", { name: "Settings", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Orders settings", level: 1 })).toBeVisible();
+  const late = page.waitForResponse(/\/v1\/orders\/queue/);
+  answer();
+  await (await late).finished();
+  await page.waitForTimeout(500);
+  await expect(page).toHaveURL(/\/orders\/settings$/);
+});
+
 test("one place: reached from the queue, auto-accept saved at once, a refusal put back", async ({ page }) => {
   await signUp(page);
   const s = await standIn(page, ONE);

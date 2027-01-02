@@ -263,3 +263,22 @@ Future<PayBillNowRequestFingerprint> billFingerprintProof(Auth auth, String bill
   }
   return PayBillNowRequestFingerprint(keyId: id, challenge: c.challenge, signature: sig);
 }
+
+/// A yes to a repeated payment of a business app's (business-apps.md §14.5),
+/// or to its [priceKobo], given with this phone's fingerprint: the server's
+/// words for that yes, signed after it; what /agree and /price take. Throws
+/// as [payByFingerprint] does.
+Future<Map<String, dynamic>> agreementFingerprintProof(Auth auth, String agreement, {int? priceKobo, required String prompt}) async {
+  final user = _userOf(auth);
+  final id = await payKeyHere(auth);
+  if (user == null || id == null) throw ApiError(403, {'code': 'no_fingerprint', 'error': 'Your fingerprint is not on for this phone.'});
+  final c = (await auth.transport.send('POST', '${!auth.isYou && !auth.personal ? '/v1/business' : '/v1/me'}/app-agreements/${Uri.encodeComponent(agreement)}/fingerprint', body: {'key_id': id, 'price_kobo': ?priceKobo}))! as Map;
+  final String sig;
+  try {
+    sig = await payKeys.sign(payKeyAlias(user), c['challenge'] as String, prompt: prompt);
+  } on FingerprintGone {
+    await turnOffFingerprintHere(auth);
+    rethrow;
+  }
+  return {'key_id': id, 'challenge': c['challenge'], 'signature': sig};
+}

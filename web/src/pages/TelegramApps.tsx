@@ -11,6 +11,7 @@ import { applyTheme } from "../theme";
 import { ErrorBox, PageHeader, Skeleton, useLoad } from "../ui";
 import { NoVoice } from "../voice";
 import { AppChatCard, AppMark, AppName, AppSheets, type AppSheetOf } from "./BizAppCard";
+import { AgreementPage } from "./BizAppRepeat";
 import { DiscoverAppPage, DiscoverAppsPage } from "./DiscoverApps";
 
 // A person's apps inside Telegram (docs/spec/business-apps.md §6.7): what a
@@ -20,7 +21,7 @@ import { DiscoverAppPage, DiscoverAppsPage } from "./DiscoverApps";
 // is no session, and a PIN typed here is never a message in the chat.
 
 /** The addresses of these pages (App.tsx). */
-export const TELEGRAM_APPS = /^\/tg\/(apps|find(\/[a-z0-9]+)?|app\/[a-z0-9]+|card\/[0-9a-f-]{36})\/?$/i;
+export const TELEGRAM_APPS = /^\/tg\/(apps|find(\/[a-z0-9]+)?|app\/[a-z0-9]+|plan\/[0-9a-f-]{36}|card\/[0-9a-f-]{36})\/?$/i;
 
 function start() {
   if (inTelegram()) return;
@@ -67,6 +68,7 @@ export function TelegramApps() {
           <Route path="/tg/apps" element={<Apps />} />
           <Route path="/tg/find" element={<Inside><DiscoverAppsPage /></Inside>} />
           <Route path="/tg/find/:handle" element={<Inside><DiscoverAppPage /></Inside>} />
+          <Route path="/tg/plan/:id" element={<Inside><AgreementPage /></Inside>} />
           <Route path="/tg/app/:handle" element={<OneApp />} />
           <Route path="/tg/card/:id" element={<OneCard />} />
         </Routes>

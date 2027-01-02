@@ -180,6 +180,7 @@ export function Settings() {
       {!columns && (
         <Items label="More settings">
           <Item testid="settings-saved" to="/settings/saved" icon="bank" title="Saved accounts" sub="Accounts your business pays or shares, saved once and called up by name, like @bayo." />
+          <Item testid="settings-apps" to="/apps" icon="storefront" title="Apps" sub="Other companies’ apps your business uses in its Taskiem chat, and who can use each." />
           <Item testid="settings-voice" to="/settings/voice" icon="mic" title="Voice" sub="Talking to Taskiem: whether the microphone is on, what is recorded at once, and how long recordings are kept." />
           {(can("order.handle") || can("storefront.manage")) && (
             <Item testid="settings-customer-chats" to="/settings/customers" icon="chat" title="Customer chats" sub="Your chat link and its QR code, whether you take chats, and what happens when nobody answers." />

@@ -117,6 +117,13 @@ func TestAppInDiscover(t *testing.T) {
 	if got := toJSON(tolu.must(200, "POST", "/v1/discover/home", nil)); !strings.Contains(got, `"apps":[{`) {
 		t.Fatalf("the first screen: %s", got)
 	}
+	// One for businesses only is not found on a person's own side.
+	only := `UPDATE business_app_versions SET document = jsonb_set(document, '{for}', $2) WHERE tenant_id = $1`
+	w.exec(t, only, w.tenant, `["businesses"]`)
+	if got := appsFound(t, tolu, nil); strings.Contains(got, `"handle":"gorro"`) {
+		t.Fatalf("for businesses only, found: %s", got)
+	}
+	w.exec(t, only, w.tenant, `["people","businesses"]`)
 	one := toJSON(tolu.must(200, "GET", "/v1/discover/apps/gorro", nil))
 	if !strings.Contains(one, "Gorro Savings Limited") || !strings.Contains(one, `"asks":["name","phone"]`) || !strings.Contains(one, "Your Gorro") || strings.Contains(one, "gorro.example") {
 		t.Fatalf("one: %s", one)

@@ -2,10 +2,13 @@ import { useState } from "react";
 import { Link, Navigate, useLocation, useNavigate, useParams } from "react-router-dom";
 import { ApiError, del, get, patch } from "../api";
 import { Icon } from "../icons";
-import { appPath, appSentWords, appDay, appStands, appTroubleWords, appWaits, readApps, type AppCard, type PersonApp } from "../lib/bizapps";
+import { appPath, appsPage, appSentWords, appDay, appStands, appTroubleWords, appWaits, readApps, type AppCard, type PersonApp } from "../lib/bizapps";
 import { ErrorBox, fmtTime, Item, Items, PageHeader, Row, Skeleton, useAction, useLoad } from "../ui";
 import { AppMark, AppName, AppReportSheet } from "./BizAppCard";
+import { AskOwner, useAppOwner, useAppPeople } from "./BizAppInside";
 import { AppDaySheet } from "./BizAppPay";
+import { repeatsPage } from "./BizAppRepeat";
+import { youMoneyOn } from "../lib/youMoney";
 import { naira } from "../lib/invoices";
 import { AppCodeSheet, appCardOf, bringAccount } from "./BizAppTurns";
 import { useConfirm } from "./ConfirmSheet";
@@ -22,19 +25,22 @@ export function YourAppsCard() {
       <h2 id="you-apps-h">Your apps</h2>
       <Items label="Your apps">
         <Item to="/you/apps" icon="storefront" title="Your apps" sub="Companies you use from your Taskiem chat, and what each one sees." testid="you-apps-row" />
+        <Item to="/you/repeated-payments" icon="calendar" title="Repeated payments" sub="What you agreed to pay companies every month, and how to stop it." testid="you-repeats-row" />
       </Items>
     </section>
   );
 }
 
 export function YourAppsPage() {
+  const you = youMoneyOn();
+  const title = you ? "Your apps" : "Apps";
   const apps = useLoad(readApps, []);
   return (
     <>
       <p className="crumbs">
-        <Link to="/you/settings">Back to Settings</Link>
+        {you ? <Link to="/you/settings">Back to Settings</Link> : <Link to="/settings">Back to Settings</Link>}
       </p>
-      <PageHeader title="Your apps" description="Companies you use from your Taskiem chat. Type / and the name there." />
+      <PageHeader title={title} description={you ? "Companies you use from your Taskiem chat. Type / and the name there." : "Other companies your business uses from its Taskiem chat. Type / and the name there."} />
       <ErrorBox error={apps.error} />
       {!apps.data && !apps.error && <Skeleton rows={2} />}
       {apps.data?.length === 0 && (
@@ -44,10 +50,10 @@ export function YourAppsPage() {
         </div>
       )}
       {!!apps.data?.length && (
-        <ul className="items" aria-label="Your apps">
+        <ul className="items" aria-label={title}>
           {apps.data.map((a) => (
             <li key={a.handle} data-testid="your-app" data-handle={a.handle}>
-              <Link className="item" to={`/you/apps/${encodeURIComponent(a.handle)}`}>
+              <Link className="item" to={appsPage(a.handle)}>
                 <AppMark name={a.name} colour={a.colour} size={40} />
                 <span className="grow">
                   <span className="item-top">
@@ -55,7 +61,7 @@ export function YourAppsPage() {
                       <AppName name={a.name} checked={!!a.checked_at} />
                     </span>
                   </span>
-                  <span className="sub">{appStands(a) || appWaits(a) || `${a.about} · /${a.handle}`}</span>
+                  <span className="sub">{(a.barred && "The owner has not chosen you to use it") || appStands(a) || appWaits(a) || `${a.about} · /${a.handle}`}</span>
                 </span>
                 <Icon name="chevron" className="go" />
               </Link>
@@ -68,6 +74,11 @@ export function YourAppsPage() {
 }
 
 /** What an app may see of a person: its words here, and its picture. */
+/** The same of a business. */
+const SHOP_SEEN: Record<string, [string, string]> = {
+  name: ["Your business’s name", "storefront"],
+  phone: ["Your business’s phone number", "phone"],
+};
 const SEEN: Record<string, [string, string]> = {
   name: ["Your name", "members"],
   phone: ["Your phone number", "phone"],
@@ -86,6 +97,10 @@ export function YourAppPage() {
   // Bringing the account they have there: its code, then what came of it.
   const [code, setCode] = useState<AppCard>();
   const a = app.data;
+  const shop = !youMoneyOn();
+  const owner = useAppOwner();
+  const seen = shop ? SHOP_SEEN : SEEN;
+  const people = useAppPeople(a);
   const gone = app.error instanceof ApiError && (app.error.status === 404 || app.error.status === 409);
   const remove = async () => {
     if (!a) return;
@@ -96,15 +111,15 @@ export function YourAppPage() {
       cancel: "Keep it",
       danger: true,
     });
-    if (yes && (await act.run(() => del(appPath(a.handle)), `Removed ${a.name}`))) nav("/you/apps");
+    if (yes && (await act.run(() => del(appPath(a.handle)), `Removed ${a.name}`))) nav(appsPage());
   };
   const contact = a?.help?.phone ? `tel:${a.help.phone}` : a?.help?.email ? `mailto:${a.help.email}` : undefined;
   return (
     <>
       <p className="crumbs">
-        <Link to="/you/apps">Back to Your apps</Link>
+        <Link to={appsPage()}>{shop ? "Back to Apps" : "Back to Your apps"}</Link>
       </p>
-      {gone ? <p className="notice">You have not added this app, or it was removed.</p> : <ErrorBox error={app.error} />}
+      {gone ? <p className="notice">{shop ? "Your business has not added this app, or it was removed." : "You have not added this app, or it was removed."}</p> : <ErrorBox error={app.error} />}
       {!a && !app.error && <Skeleton rows={3} />}
       {a && (
         <>
@@ -119,24 +134,31 @@ export function YourAppPage() {
             </div>
           </header>
           {a.note && <p className="notice">{a.note}</p>}
+          {a.barred && (
+            <div className="notice" data-testid="app-barred">
+              <p>The owner has not chosen you to use {a.name} here.</p>
+              <AskOwner path={appPath(a.handle, "ask-owner")} />
+            </div>
+          )}
           <section className="card" data-testid="app-page">
             <ul className="items" aria-label={a.name}>
+              {people.row}
               {(a.asks ?? []).length === 0 && <Row icon="members" title="What it sees" sub={<div className="sub">None of your details</div>} />}
               {(a.asks ?? []).map((k) => {
                 const on = !!a.sees?.includes(k);
                 return (
                   <Row
                     key={k}
-                    icon={SEEN[k]?.[1] ?? "members"}
-                    title={SEEN[k]?.[0] ?? k}
+                    icon={seen[k]?.[1] ?? "members"}
+                    title={seen[k]?.[0] ?? k}
                     testid="app-sees"
                     side={
                       <input
                         type="checkbox"
                         role="switch"
-                        aria-label={`${a.name} sees: ${SEEN[k]?.[0] ?? k}`}
+                        aria-label={`${a.name} sees: ${seen[k]?.[0] ?? k}`}
                         checked={on}
-                        disabled={act.busy}
+                        disabled={act.busy || !owner}
                         onChange={() =>
                           void act.run(async () => {
                             // Only what it asks for now, or it is refused.
@@ -159,7 +181,7 @@ export function YourAppPage() {
                     role="switch"
                     aria-label={`Messages from ${a.name}`}
                     checked={!!a.reminders}
-                    disabled={act.busy}
+                    disabled={act.busy || !owner}
                     onChange={(e) => {
                       const reminders = e.target.checked;
                       void act.run(async () => {
@@ -169,7 +191,7 @@ export function YourAppPage() {
                     }}
                   />
                 }
-                sub={<div className="sub">{a.reminders ? "Reminders and news of what you have there" : `Muted: ${a.name} cannot write to you`}</div>}
+                sub={<div className="sub">{a.reminders ? "Reminders and news of what you have there" : `Muted: ${a.name} cannot write to ${shop ? "the business" : "you"}`}</div>}
               />
               {a.reminders && (
                 <Row
@@ -182,7 +204,7 @@ export function YourAppPage() {
                       role="switch"
                       aria-label={`Offers from ${a.name}`}
                       checked={!!a.offers}
-                      disabled={act.busy}
+                      disabled={act.busy || !owner}
                       onChange={(e) => {
                         const offers = e.target.checked;
                         void act.run(async () => {
@@ -196,19 +218,22 @@ export function YourAppPage() {
                 />
               )}
               {a.pays && (
-                <Row icon="wallet" title="Most you can pay it in a day" testid="app-day-limit" sub={<div className="sub">{naira(a.day_limit_kobo ?? 0)}, from your wallet</div>}>
-                  <button type="button" className="small" onClick={() => setDay(true)}>
-                    Change<span className="sr-only"> the most you can pay {a.name} in a day</span>
-                  </button>
+                <Row icon="wallet" title={shop ? "The most in a day" : "Most you can pay it in a day"} testid="app-day-limit" sub={<div className="sub">{naira(a.day_limit_kobo ?? 0)}{shop ? " for the business" : ", from your wallet"}</div>}>
+                  {owner && (
+                    <button type="button" className="small" onClick={() => setDay(true)}>
+                      Change<span className="sr-only"> the most you can pay {a.name} in a day</span>
+                    </button>
+                  )}
                 </Row>
               )}
-              <Item to={`/you/apps/${encodeURIComponent(a.handle)}/sent`} icon="file" title={`What went to ${a.name}`} sub="The last things asked, and when" />
+              {a.pays && <Item to={repeatsPage()} icon="calendar" title="Repeated payments" sub={shop ? "What the business agreed to pay again and again" : "What you agreed to pay again and again"} />}
+              {!shop && <Item to={`/you/apps/${encodeURIComponent(a.handle)}/sent`} icon="file" title={`What went to ${a.name}`} sub="The last things asked, and when" />}
               {a.accounts && (
                 <Row
                   icon="members"
                   title={`Your ${a.name} account`}
                   testid="app-account"
-                  sub={<div className="sub">{a.linked_at ? `Brought in: ${fmtTime(a.linked_at)}` : "If you had one before Taskiem, bring it here"}</div>}
+                  sub={<div className="sub">{a.linked_at ? `Brought in: ${fmtTime(a.linked_at)}` : shop ? "If the business had one before Taskiem, bring it here" : "If you had one before Taskiem, bring it here"}</div>}
                 >
                   <button type="button" className="small" disabled={act.busy} onClick={() => void act.run(async () => setCode(appCardOf(await bringAccount(a.handle)) ?? undefined), false)}>
                     {act.busy ? "Asking…" : a.linked_at ? "Bring another" : "Bring it"}
@@ -233,11 +258,14 @@ export function YourAppPage() {
               <button type="button" onClick={() => setReporting(true)}>
                 Report {a.name}
               </button>
-              <button type="button" className="danger" disabled={act.busy} onClick={() => void remove()}>
-                Remove {a.name}
-              </button>
+              {owner && (
+                <button type="button" className="danger" disabled={act.busy} onClick={() => void remove()}>
+                  Remove {a.name}
+                </button>
+              )}
             </div>
           </section>
+          {shop && !a.barred && <UsedFor app={a} owner={owner} />}
           {code?.view === "code" ? (
             <AppCodeSheet card={code} onClose={() => setCode((x) => (x?.view === "code" ? undefined : x))} onSaid={(m) => setCode(appCardOf(m) ?? undefined)} onChanged={() => app.reload()} />
           ) : (
@@ -247,6 +275,7 @@ export function YourAppPage() {
               </p>
             )
           )}
+          {people.sheet}
           {day && <AppDaySheet app={a} onClose={() => setDay(false)} onSaved={() => app.reload()} />}
           {reporting && <AppReportSheet app={a} onClose={() => setReporting(false)} />}
         </>
@@ -258,7 +287,44 @@ export function YourAppPage() {
 
 interface Sent {
   customer: { id?: string; account?: string; name?: string; phone?: string; email?: string; wallet_account?: { number: string; bank?: string; name?: string } };
-  sent: { id: string; title: string; state: string; trouble?: string; at: string; values?: { label: string; value: string }[] }[];
+  sent: { id: string; title: string; state: string; trouble?: string; at: string; values?: { label: string; value: string }[]; by?: string; amount_kobo?: number; approved_by?: string }[];
+}
+
+/** What the business used an app for: who asked, what was paid, and who
+ * approved it. An owner sees everyone's, others their own. */
+function UsedFor({ app: a, owner }: { app: PersonApp; owner: boolean }) {
+  const got = useLoad(() => get<Sent>(appPath(a.handle, "sent")), [a.handle]);
+  return (
+    <section className="card" aria-labelledby="app-used">
+      <h2 id="app-used">What it was used for</h2>
+      <ErrorBox error={got.error} />
+      {!got.data && !got.error && <Skeleton rows={2} />}
+      {got.data?.sent.length === 0 && <p className="hint">Nothing yet.</p>}
+      <ul className="items" aria-label="What it was used for">
+        {got.data?.sent.map((x) => (
+          <Row
+            key={x.id}
+            letter={x.by}
+            icon={x.by ? undefined : "storefront"}
+            title={x.title}
+            testid="app-used-for"
+            side={x.amount_kobo ? <strong>{naira(x.amount_kobo)}</strong> : undefined}
+            sub={
+              <>
+                <div className="sub">{[x.by, x.approved_by && `${x.approved_by} approved`, fmtTime(x.at), x.state !== "done" && appSentWords(x.state, x.trouble, true)].filter(Boolean).join(" · ")}</div>
+                {x.values?.map((v) => (
+                  <div key={v.label} className="sub">
+                    {v.label}: {v.value}
+                  </div>
+                ))}
+              </>
+            }
+          />
+        ))}
+      </ul>
+      <p className="hint">{owner ? "What was typed is kept here for 7 days." : "What you asked for yourself. An owner sees everyone’s."}</p>
+    </section>
+  );
 }
 
 export function AppSentPage() {

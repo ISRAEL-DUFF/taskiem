@@ -242,6 +242,7 @@ var customerPII = []pii.Path{
 	{Segments: []string{"customer", "phone"}, Category: "phone"},
 	{Segments: []string{"customer", "email"}, Category: "email"},
 	{Segments: []string{"customer", "wallet_account", "number"}, Category: "account_number"},
+	{Segments: []string{"customer", "asked_by", "name"}, Category: "name"},
 }
 
 // startForCustomer starts a customers' tool's run, once (dedup), checked

@@ -12528,6 +12528,14 @@
       "text": "Start something go make business for you, with im own chat: find Start something for Taskiem menu.",
       "reviewed": false
     },
+    "you.chat.skipped": {
+      "text": "We don skip am. Nothing go comot on {day}, and we don tell {app}. You fit undo am for the card.",
+      "reviewed": false
+    },
+    "you.chat.skip_none": {
+      "text": "No one payment dey to skip now. See wetin you agree to under Repeated payments, for You.",
+      "reviewed": false
+    },
     "you.chat.orders": {
       "text": "Your orders dey under Orders, for You: each one dey talk where e reach.",
       "reviewed": false
@@ -12691,6 +12699,10 @@
     },
     "you.pays.app_day": {
       "text": "You allow make {app} collect reach {limit} for one day, and e don collect {today} today. Nothing go. You fit change am for {app} page.",
+      "reviewed": false
+    },
+    "you.pays.app_over_day": {
+      "text": "You allow make {app} collect reach {limit} for one day, and this one na {amount}. You fit change am for {app} page.",
       "reviewed": false
     },
     "you.pays.changed_amount": {
@@ -15288,6 +15300,149 @@
     },
     "you.pin_typed": {
       "text": "That one look like PIN. We no use am, we no send am to anybody, we no keep am. You no dey type PIN inside chat: only for the PIN page wey dey open when e need am.",
+      "reviewed": false
+    },
+    "tg.app.slow_pay": {
+      "text": "{name} dey slow to confirm payment now. You still fit pay. E fit take longer, and we go tell you when {name} confirm am.",
+      "reviewed": false
+    },
+    "tg.app.slow": {
+      "text": "E dey slow to confirm payment now. You still fit pay.",
+      "reviewed": false
+    },
+    "tg.app.waits": {
+      "text": "{name} no fit confirm payment now. Dis one go wait till e fit.",
+      "reviewed": false
+    },
+    "tg.app.agree": {
+      "text": "I agree",
+      "reviewed": false
+    },
+    "tg.app.agree_to": {
+      "text": "Agree to {amount}",
+      "reviewed": false,
+      "same": true
+    },
+    "tg.app.not_agree": {
+      "text": "I no agree",
+      "reviewed": false
+    },
+    "tg.app.skip": {
+      "text": "Skip this one",
+      "reviewed": false,
+      "same": true
+    },
+    "tg.app.undo": {
+      "text": "Undo am",
+      "reviewed": false
+    },
+    "tg.app.add_money": {
+      "text": "Add money",
+      "reviewed": false,
+      "same": true
+    },
+    "tg.app.plan": {
+      "text": "See the plan",
+      "reviewed": false,
+      "same": true
+    },
+    "tg.app.agreed": {
+      "text": "Agreed",
+      "reviewed": false,
+      "same": true
+    },
+    "tg.app.today": {
+      "text": "Today",
+      "reviewed": false,
+      "same": true
+    },
+    "tg.app.not_paid": {
+      "text": "Dem never pay am",
+      "reviewed": false
+    },
+    "tg.app.next": {
+      "text": "Next",
+      "reviewed": false,
+      "same": true
+    },
+    "tg.app.until": {
+      "text": "Until",
+      "reviewed": false,
+      "same": true
+    },
+    "tg.app.each": {
+      "text": "Each one",
+      "reviewed": false,
+      "same": true
+    },
+    "tg.app.day": {
+      "text": "On",
+      "reviewed": false,
+      "same": true
+    },
+    "tg.app.starts": {
+      "text": "From",
+      "reviewed": false,
+      "same": true
+    },
+    "tg.app.has": {
+      "text": "Your wallet get",
+      "reviewed": false
+    },
+    "tg.app.pays_now": {
+      "text": "You dey pay now",
+      "reviewed": false
+    },
+    "tg.app.new_price": {
+      "text": "New price",
+      "reviewed": false,
+      "same": true
+    },
+    "tg.app.up_to": {
+      "text": "Up to {amount}",
+      "reviewed": false,
+      "same": true
+    },
+    "tg.app.promise": {
+      "text": "We go tell you one day before each one. You fit skip one, or stop any time.",
+      "reviewed": false
+    },
+    "tg.app.promise_ask": {
+      "text": "{name} go ask for each payment. We no go allow pass {amount}.",
+      "reviewed": false
+    },
+    "tg.app.promise_price": {
+      "text": "Nothing go change unless you agree. If you no agree, your payments go end after {day}.",
+      "reviewed": false
+    },
+    "tg.app.need_more": {
+      "text": "You need {amount} more inside your wallet before then.",
+      "reviewed": false
+    },
+    "wa.app.agree_title": {
+      "text": "Agree to pay {name}",
+      "reviewed": false,
+      "same": true
+    },
+    "wa.app.agree_later": {
+      "text": "Later payments go dey go by themselves, without your PIN.",
+      "reviewed": false
+    },
+    "wa.app.agree_form": {
+      "text": "{for}. Check am and agree inside the form.",
+      "reviewed": false
+    },
+    "wa.app.agree_there": {
+      "text": "Na inside Taskiem you go agree to this with {name}. {why}",
+      "reviewed": false
+    },
+    "wa.app.plan_there": {
+      "text": "Your repeated payments to {name}: see each one, or stop them.",
+      "reviewed": false,
+      "same": true
+    },
+    "wa.app.add_there": {
+      "text": "Add money to your wallet for Taskiem. We go try the payment again by ourselves.",
       "reviewed": false
     }
   }

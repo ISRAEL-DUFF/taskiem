@@ -41,15 +41,20 @@ var waAppWait = 8 * time.Second
 // waAppForm is what a form is for, and what it has so far.
 type waAppForm struct {
 	// For: "command" (a command's fields), "answer" (one more question),
-	// "pin" (the company's) or "pay".
+	// "pin" (the company's), "pay", or "agree" (to a repeated payment).
 	For     string `json:"for"`
 	Handle  string `json:"handle"`
 	Command string `json:"command,omitempty"`
 	// Request is the company's request that asked, of answer, pin and pay.
 	Request string `json:"request,omitempty"`
 	// Payment is the person's own prepared payment, of pay.
-	Payment string         `json:"payment,omitempty"`
-	Values  map[string]any `json:"values,omitempty"`
+	Payment string `json:"payment,omitempty"`
+	// Agreement is the repeated payment, of agree; PriceKobo its new price,
+	// when that is what is agreed to; Card the card it was asked on.
+	Agreement string         `json:"agreement,omitempty"`
+	PriceKobo int64          `json:"price_kobo,omitempty"`
+	Card      string         `json:"card,omitempty"`
+	Values    map[string]any `json:"values,omitempty"`
 	// Labels are the words of what was chosen from the company's lists.
 	Labels map[string]string `json:"labels,omitempty"`
 	// Pages are what each page sent asks for, by its screen.
@@ -489,7 +494,11 @@ func (s *Server) waPayCheck(ctx context.Context, p *Principal, c appCard, l lang
 	if x.Route == "wallet" {
 		lines = append(lines, bizapps.Pair{Label: tr(l, "wa.app.fee"), Value: tr(l, "wa.app.free")})
 	}
-	return whatsapp.AppCheck{Title: amount, Lines: waLines(lines), Label: tr(l, "wa.app.taskiem_pin"), Help: tr(l, "wa.app.taskiem_pin_help"),
+	said := waLines(lines)
+	if c.Slow {
+		said += "\n\n" + tr(l, "tg.app.slow_pay", "name", whatsapp.SafeText(c.Name))
+	}
+	return whatsapp.AppCheck{Title: amount, Lines: said, Label: tr(l, "wa.app.taskiem_pin"), Help: tr(l, "wa.app.taskiem_pin_help"),
 		Button: tr(l, "tg.app.pay", "amount", amount), Digits: whatsapp.PinLength}, x, nil
 }
 
@@ -896,6 +905,9 @@ func (s *Server) waAppPin(ctx context.Context, p *Principal, who appWho, st waAp
 	if st.For == "pay" {
 		return s.waAppPaid(ctx, p, who, st, pin, again)
 	}
+	if st.For == "agree" {
+		return s.waAppAgreed(ctx, p, who, st, pin, again)
+	}
 	card, err := s.pinApp(ctx, who, st.Request, func(key bizapps.PinKey, number string) (string, error) { return bizapps.LockPIN(pin, key, number) })
 	if err != nil {
 		return waAppNext{}, err
@@ -981,6 +993,9 @@ func (s *Server) waAppEnded(ctx context.Context, d waDoor, row flowRow, p *Princ
 		}
 		if next.screen == whatsapp.ScreenAppCheck || st.Request != "" {
 			m.Buttons = []whatsapp.Button{{ID: appPrefix + "q:" + st.Request, Title: tr(who.lang, "wa.app.open_form")}}
+		}
+		if st.For == "agree" {
+			m.Buttons = []whatsapp.Button{{ID: appPrefix + actAgree + ":" + st.Card, Title: tr(who.lang, "wa.app.open_form")}}
 		}
 		if next.screen == whatsapp.ScreenAppDetails && next.said == "" {
 			m = whatsapp.Message{Text: tr(who.lang, "wa.app.not_fit"), Buttons: []whatsapp.Button{{ID: appPrefix + "x:" + st.Handle + ":" + st.Command, Title: tr(who.lang, "tg.app.again")}}}
