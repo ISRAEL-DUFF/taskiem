@@ -12,10 +12,12 @@ import 'package:flutter_svg/flutter_svg.dart' show SvgPicture;
 
 import '../api/transport.dart' show ApiError;
 import '../app/auth.dart';
+import '../app/links.dart' show callPhone, mailTo;
 import '../app/passkey.dart' show PasskeyCancelled, passkeyProof;
 import '../app/pay_key.dart';
 import '../kit/polling.dart' show appInFront;
 import '../kit/icon.dart';
+import '../kit/modal.dart' show openOrSay;
 import '../kit/kit.dart' show TkAppLook, TkErrorBox, TkTextButton;
 import '../kit/list.dart' show TkEmpty, TkLoading;
 import '../kit/mobile.dart';
@@ -96,8 +98,9 @@ class AppRepeatMoment {
   final int? walletKobo;
 }
 
-/// A new price the company asks for.
-typedef AppPrice = ({int amountKobo, DateTime from, DateTime before, String why, bool? agreed, bool started});
+/// A new price the company asks for. [kept]: it took a higher one back, and
+/// this is what they pay, as before; [over]: it is not asked for any more.
+typedef AppPrice = ({int amountKobo, DateTime from, DateTime before, String why, bool? agreed, bool started, bool kept, bool over});
 
 /// What they agreed to, or are asked to.
 class AppAgreement {
@@ -123,12 +126,14 @@ class AppAgreement {
       agreedAt = _day(j['agreed_at']),
       agreedWith = _s(j['agreed_with']),
       paidKobo = _n(j['paid_kobo']),
+      paidTimes = _n(j['paid_times']),
+      lastPaid = _day(j['last_paid']),
       endedAt = _day(j['ended_at']),
       endedWhy = _s(j['ended_why']),
       shop = j['shop'] == true,
       mayAgree = j['shop'] != true || j['may_agree'] == true,
       price = switch (_map(j['price'])) {
-        final AppJson p => (amountKobo: _n(p['amount_kobo']), from: _day(p['from']) ?? DateTime(0), before: _day(p['before']) ?? DateTime(0), why: _s(p['why']), agreed: p['agreed'] is bool ? p['agreed'] as bool : null, started: p['started'] == true),
+        final AppJson p => (amountKobo: _n(p['amount_kobo']), from: _day(p['from']) ?? DateTime(0), before: _day(p['before']) ?? DateTime(0), why: _s(p['why']), agreed: p['agreed'] is bool ? p['agreed'] as bool : null, started: p['started'] == true, kept: p['kept'] == true, over: p['over'] == true),
         null => null,
       },
       payments = [for (final p in j['payments'] is List ? j['payments'] as List : const []) if (_map(p) case final m?) AppRepeat(m)];
@@ -146,7 +151,10 @@ class AppAgreement {
   /// Asked, and its system confirms no payment now: they may agree, and the
   /// first payment may take longer.
   final bool slow;
-  final int amountKobo, paidKobo;
+  final int amountKobo, paidKobo, paidTimes;
+
+  /// The day of the last one that was paid.
+  final DateTime? lastPaid;
   final AppRepeat? first, now, next;
 
   /// The next one that will be paid: one skipped is not.
@@ -404,7 +412,7 @@ class _AppAgreeCardState extends State<AppAgreeCard> {
   /// It waits for a yes, which may be given elsewhere: by another owner, or
   /// on another phone.
   bool get _toAnswer =>
-      c.view == 'agree' && g.state == 'asked' || c.repeat?.moment == 'price' && g.state == 'agreed' && g.price != null && g.price!.agreed == null;
+      c.view == 'agree' && g.state == 'asked' || c.repeat?.moment == 'price' && g.state == 'agreed' && g.price != null && !g.price!.over && g.price!.agreed == null;
 
   /// A payment on its way is looked at again until it is there, while it is
   /// seen; what waits for a yes, once when the app comes back to the front.
@@ -559,6 +567,7 @@ class _AppAgreeCardState extends State<AppAgreeCard> {
   (List<Widget>, List<TkSlipAnswer>) _became(AppRepeatMoment r) {
     final d = r.payment, p = g.price;
     if (r.moment == 'price' && p != null) return _priced(p);
+    if (r.moment == 'ended' && g.endedWhy == 'company') return _theyEnded();
     if (r.moment == 'ended' || d == null) return ([_head(g.what), _line('${g.shop ? 'These' : 'Your'} payments have ended. ${g.ended}. Nothing more is taken.')], [_plan()]);
     final of = r.moment == 'notice' ? d.what : g.what;
     switch (d.state) {
@@ -609,6 +618,27 @@ class _AppAgreeCardState extends State<AppAgreeCard> {
     return ([_head(g.what), _line('${d.amount} for ${d.day} will not be taken.')], [_plan()]);
   }
 
+  /// The company ended it: what was paid, and whom to ask why.
+  (List<Widget>, List<TkSlipAnswer>) _theyEnded() {
+    final h = c.help, last = g.lastPaid;
+    final call = h.phone.isNotEmpty
+        ? () => unawaited(openOrSay(context, () => callPhone(h.phone), 'The phone could not be opened. Their number is ${h.phone}.'))
+        : () => unawaited(openOrSay(context, () => mailTo(h.email), 'Your email could not be opened. Their address is ${h.email}.'));
+    final talks = h.phone.isNotEmpty || h.email.isNotEmpty;
+    return (
+      [
+        _head(g.what),
+        _says('b-alert', TkTheme.tokens(context).muted, '${g.app} ended ${g.shop ? 'the' : 'your'} ${g.every}ly payments.', 'Nothing more will be taken from ${g.shop ? 'the business' : 'your'} wallet.'),
+        if (g.paidTimes > 0) _pairs([(g.shop ? 'Paid' : 'You paid', '${g.paidTimes == 1 ? 'Once' : '${g.paidTimes} times'}, ${naira(g.paidKobo)}'), if (last != null) ('Last one', appDay(last))]),
+        _line('Your plan at ${g.app} may end too. Ask them.'),
+      ],
+      [
+        slipAnswer('See payments', _busy ? null : () => unawaited(tkPush<void>(context, AgreementPage(auth: widget.auth, id: g.id, name: g.app, now: widget.now))), quiet: talks, said: 'See payments to ${g.app}'),
+        if (talks) slipAnswer('Talk to ${g.app}', call),
+      ],
+    );
+  }
+
   TkSlipAnswer _add() => slipAnswer('Add money', _tap(() async {
     await _addMoney(context, widget.auth);
     return null;
@@ -616,11 +646,17 @@ class _AppAgreeCardState extends State<AppAgreeCard> {
 
   (List<Widget>, List<TkSlipAnswer>) _priced(AppPrice p) {
     final n = naira(p.amountKobo), less = p.amountKobo <= g.amountKobo;
-    final waits = !less && p.agreed == null && g.state == 'agreed', open = waits && g.mayAgree;
+    final waits = !less && !p.over && p.agreed == null && g.state == 'agreed', open = waits && g.mayAgree;
     // To one who cannot answer, said as what will be.
     final you = g.shop ? 'The business pays' : 'You pay', your = g.shop ? 'the' : 'your', yours = g.shop ? 'These' : 'Your';
+    if (p.kept) {
+      return (
+        [_head('The old price stays'), ..._figure('${g.asks ? 'Up to ' : ''}$n a ${g.every}', 'The new price is off.'), _line(p.over ? '$you ${g.amount} now.' : '$you what ${g.shop ? 'it' : 'you'} paid before. There is nothing to do.')],
+        [_plan()],
+      );
+    }
     // Once it started, both are the same.
-    final was = p.amountKobo == g.amountKobo ? '' : ' $you ${g.amount} now.';
+    final was = p.over || p.amountKobo == g.amountKobo ? '' : ' $you ${g.amount} now.';
     return (
       [
         _head('New price'),
@@ -633,6 +669,8 @@ class _AppAgreeCardState extends State<AppAgreeCard> {
               ? 'An owner answers this. If nobody agrees, the payments end after ${appDay(p.before)}.'
               : p.started
               ? 'This is what ${g.shop ? 'the business pays' : 'you pay'} now.'
+              : p.over
+              ? 'This price is off. $you ${g.amount}.'
               : less
               ? '$you less, so there is nothing to agree to.'
               : p.agreed == true
@@ -644,7 +682,7 @@ class _AppAgreeCardState extends State<AppAgreeCard> {
       ],
       [
         if (open) slipAnswer('Don’t agree', _tap(() => _api.newPrice(g.id, p.amountKobo, agree: false)), quiet: true, said: 'Don’t agree to $n, ${g.app}'),
-        if (open || p.agreed == false && g.state == 'agreed' && g.mayAgree) slipAnswer('Agree to $n', _tap(() => agreeToPay(context, widget.auth, g, widget.now()))) else _plan(),
+        if (open || !p.over && p.agreed == false && g.state == 'agreed' && g.mayAgree) slipAnswer('Agree to $n', _tap(() => agreeToPay(context, widget.auth, g, widget.now()))) else _plan(),
       ],
     );
   }

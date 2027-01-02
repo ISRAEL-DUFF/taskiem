@@ -46,6 +46,7 @@ import { AppSlow } from "./BizAppPay";
 import { AppBegin } from "./AppStart";
 import { DiscoverListingTab } from "./AppDiscover";
 import { PlansTab } from "./AppPlans";
+import { isRepeatPage, RepeatPage } from "./AppRepeats";
 import { ShareTab } from "./AppShare";
 import { PublishTo, VersionsTab } from "./AppVersions";
 import { SlipAct } from "./ChatBuySlip";
@@ -65,12 +66,14 @@ const UNSAVED = "Leave without saving? Your unsaved changes will be lost.";
 
 export function AppMakerPage() {
   const app = useLoad(() => get<BizApp>("/v1/app"), []);
+  const [params] = useSearchParams();
   const [now, setNow] = useState<BizApp>();
   // Why the workflows it was made with are still drafts, until they are looked at.
   const [drafts, setDrafts] = useState<string>();
   const a = now ?? app.data;
   if (!a) return app.error ? <ErrorBox error={app.error} /> : <Skeleton rows={5} />;
   if (a.status === "none" || !a.document) return <AppBegin onMade={(made, waiting) => (setNow(made), setDrafts(waiting))} />;
+  if (isRepeatPage(params)) return <RepeatPage a={a} d={a.document} params={params} onNow={setNow} />;
   return <Maker a={a} doc={a.document} onNow={setNow} drafts={drafts} />;
 }
 
@@ -1031,7 +1034,7 @@ function PeopleTab() {
       )}
       <section aria-labelledby="am-who-h" className="am-part">
         <h2 id="am-who-h">Who</h2>
-        <p className="hint">By the id your own system knows them by. Their names and numbers are theirs, and go only to your system.</p>
+        <p className="hint">By the id your own system knows them by. Who pays you again and again is under Repeated payments, by name when they share it with you.</p>
         {x.people.length === 0 ? (
           <p className="hint">Nobody has added it yet.</p>
         ) : (

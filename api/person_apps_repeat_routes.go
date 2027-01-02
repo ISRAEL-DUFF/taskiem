@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
-	"encoding/json"
 	"errors"
 	"net/http"
 	"strconv"
@@ -452,14 +451,19 @@ const errNoAgreement = "No repeated payment of yours has that number."
 
 // bizAgreementOut is a repeated payment as the company reads it.
 type bizAgreementOut struct {
-	Agreement  string `json:"agreement"`
-	Ref        string `json:"ref"`
-	Plan       string `json:"plan,omitempty"`
-	Customer   string `json:"customer"`
+	Agreement string `json:"agreement"`
+	Ref       string `json:"ref"`
+	Plan      string `json:"plan,omitempty"`
+	Customer  string `json:"customer"`
+	// Name and Phone, where the person lets the company see them.
+	Name       string `json:"name,omitempty"`
+	Phone      string `json:"phone,omitempty"`
 	For        string `json:"for"`
 	By         string `json:"by"`
 	AmountKobo int64  `json:"amount_kobo"`
 	Every      string `json:"every"`
+	// Business: who pays is a business, and the name is its own.
+	Business bool `json:"business,omitempty"`
 	// Status: active or ended.
 	Status   string     `json:"status"`
 	AgreedAt *time.Time `json:"agreed_at"`
@@ -468,12 +472,16 @@ type bizAgreementOut struct {
 	EndedAt  *time.Time `json:"ended_at,omitempty"`
 	EndedWhy string     `json:"ended_why,omitempty"`
 	// Price is a new one the person was asked about.
-	Price     *appPriceOut      `json:"price,omitempty"`
-	PaidKobo  int64             `json:"paid_kobo"`
-	PaidTimes int               `json:"paid_times"`
-	Payments  []bizRepeatOut    `json:"payments,omitempty"`
-	Next      *bizRepeatOut     `json:"next,omitempty"`
-	Untold    *bizAgreeTroubled `json:"untold,omitempty"`
+	Price *appPriceOut `json:"price,omitempty"`
+	// AskedAt is when they were told of it.
+	AskedAt   *time.Time     `json:"price_asked_at,omitempty"`
+	PaidKobo  int64          `json:"paid_kobo"`
+	PaidTimes int            `json:"paid_times"`
+	Payments  []bizRepeatOut `json:"payments,omitempty"`
+	Next      *bizRepeatOut  `json:"next,omitempty"`
+	// Before is the last payment that is over.
+	Before *bizRepeatOut     `json:"before,omitempty"`
+	Untold *bizAgreeTroubled `json:"untold,omitempty"`
 }
 
 // bizAgreeTroubled is what the company's system has not said it heard.
@@ -496,6 +504,8 @@ type bizRepeatOut struct {
 	Why string `json:"why,omitempty"`
 	// Payment is the payment's number, once it is paid (/v1/app/payments).
 	Payment string `json:"payment,omitempty"`
+	// Tries is how many times it was tried, when more than once.
+	Tries int `json:"tries,omitempty"`
 }
 
 func (g *agreementRow) bizRepeat(d *repeatRow) bizRepeatOut {
@@ -511,6 +521,9 @@ func (g *agreementRow) bizRepeat(d *repeatRow) bizRepeatOut {
 	if d.State == "paid" && d.Payment != nil {
 		o.Payment = bizapps.PaymentID(*d.Payment)
 	}
+	if d.Tries > 1 {
+		o.Tries = d.Tries
+	}
 	return o
 }
 
@@ -521,6 +534,7 @@ func bizAgreementTx(ctx context.Context, tx pgx.Tx, g *agreementRow, all bool) (
 		AgreedAt: g.AgreedAt, Last: dayOut(*g.EndsOn), EndedAt: g.EndedAt, EndedWhy: deref(g.EndedWhy)}
 	if g.State == "active" && g.Price != nil {
 		o.Price = &appPriceOut{AmountKobo: *g.Price, From: dayOut(*g.PriceFrom), Why: deref(g.PriceWhy), Agreed: g.PriceOK, Before: dayOut(g.PriceFrom.AddDate(0, 0, -1))}
+		o.AskedAt = g.PriceTold
 	}
 	rows, err := tx.Query(ctx, `SELECT `+repeatCols+` FROM app_agreement_payments d WHERE d.agreement_id = $1 ORDER BY d.seq DESC, d.created_at DESC`, g.ID)
 	if err != nil {
@@ -547,6 +561,9 @@ func bizAgreementTx(ctx context.Context, tx pgx.Tx, g *agreementRow, all bool) (
 		if d.ClosedAt == nil {
 			next := x
 			o.Next = &next
+		} else if o.Before == nil && d.State != "cancelled" {
+			before := x
+			o.Before = &before
 		}
 		if all {
 			o.Payments = append(o.Payments, x)
@@ -586,51 +603,6 @@ func (s *Server) bizFail(w http.ResponseWriter, r *http.Request, err error) {
 	s.fail(w, r, err)
 }
 
-// businessAgreements is GET /v1/app/agreements: the newest first, 50 at a
-// time (before: the last one's number); status=active or ended for those
-// only.
-func (s *Server) businessAgreements(w http.ResponseWriter, r *http.Request) {
-	ctx, tenant := r.Context(), principalFrom(r.Context()).TenantID
-	before, status := uuid.Max, r.URL.Query().Get("status")
-	if v := r.URL.Query().Get("before"); v != "" {
-		id, ok := bizapps.ParseAgreementID(v)
-		if !ok {
-			writeErr(w, http.StatusBadRequest, "before is a repeated payment's number")
-			return
-		}
-		before = id
-	}
-	if status != "" && status != "active" && status != "ended" {
-		writeErr(w, http.StatusBadRequest, "status is active or ended")
-		return
-	}
-	out, more, active := []bizAgreementOut{}, false, 0
-	err := s.tx(r, func(tx pgx.Tx) error {
-		rows, err := tx.Query(ctx, `SELECT `+agreementCols+` FROM app_agreements g WHERE g.tenant_id = $1 AND g.id < $2 AND g.state IN ('active', 'ended') AND ($3 = '' OR g.state = $3) ORDER BY g.id DESC LIMIT 51`, tenant, before, status)
-		if err != nil {
-			return err
-		}
-		list, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (agreementRow, error) { return scanAgreement(r) })
-		if err != nil {
-			return err
-		}
-		more = len(list) > 50
-		for i := range list[:min(len(list), 50)] {
-			o, err := bizAgreementTx(ctx, tx, &list[i], false)
-			if err != nil {
-				return err
-			}
-			out = append(out, o)
-		}
-		return tx.QueryRow(ctx, `SELECT count(*) FROM app_agreements WHERE tenant_id = $1 AND state = 'active'`, tenant).Scan(&active)
-	})
-	if err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"agreements": out, "more": more, "active": active})
-}
-
 // businessAgreement is GET /v1/app/agreements/{agreement}.
 func (s *Server) businessAgreement(w http.ResponseWriter, r *http.Request) {
 	s.sayBizAgreement(w, r, chi.URLParam(r, "agreement"))
@@ -644,7 +616,11 @@ func (s *Server) sayBizAgreement(w http.ResponseWriter, r *http.Request, number 
 		if err != nil {
 			return err
 		}
-		out, err = bizAgreementTx(ctx, tx, &g, true)
+		if out, err = bizAgreementTx(ctx, tx, &g, true); err != nil {
+			return err
+		}
+		known, err := appKnownTx(ctx, tx, g.Tenant, []string{g.Customer}, "")
+		out.knownAs(known[g.Customer])
 		return err
 	}); err != nil {
 		s.bizFail(w, r, err)
@@ -813,86 +789,4 @@ func (s *Server) collectTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, in 
 		return no(http.StatusConflict, "That payment was asked for just now.")
 	}
 	return g.bizRepeat(&d), err
-}
-
-// priceAgreements is POST /v1/app/agreements/price {plan | agreement,
-// amount_kobo, from, why}: a new price, for everyone on a plan or for one
-// person, from a day at least a week ahead. A higher one needs each
-// person's yes; a lower one does not.
-func (s *Server) priceAgreements(w http.ResponseWriter, r *http.Request) {
-	ctx, tenant := r.Context(), principalFrom(r.Context()).TenantID
-	var in struct {
-		Plan       string `json:"plan"`
-		Agreement  string `json:"agreement"`
-		AmountKobo int64  `json:"amount_kobo"`
-		From       string `json:"from"`
-		Why        string `json:"why"`
-	}
-	if err := decodeBody(r, &in); err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	bad := func(msg string) { writeErr(w, http.StatusUnprocessableEntity, msg) }
-	from, err := time.Parse(time.DateOnly, in.From)
-	why, ok := bizapps.CleanWhy(in.Why)
-	now := s.appNow()
-	switch {
-	case (in.Plan == "") == (in.Agreement == ""):
-		bad("Name a plan, for everyone on it, or one agreement.")
-		return
-	case in.AmountKobo < bizapps.MinPayKobo || in.AmountKobo > bizapps.MaxPayKobo:
-		bad("amount_kobo is a whole number of kobo, from 100 (₦1).")
-		return
-	case err != nil:
-		bad("from is the day the new price starts, as 2027-05-15.")
-		return
-	case from.Before(dayOf(now).AddDate(0, 0, bizapps.RepeatPriceNotice)):
-		bad("Start the new price at least " + strconv.Itoa(bizapps.RepeatPriceNotice) + " days from now, so people can read of it first.")
-		return
-	case !ok:
-		bad("why is why the price changes, in up to 60 letters.")
-		return
-	}
-	asked, lower := 0, 0
-	err = s.tx(r, func(tx pgx.Tx) error {
-		cond, arg := `g.plan = $2`, any(in.Plan)
-		if in.Agreement != "" {
-			g, err := companyAgreement(ctx, tx, tenant, in.Agreement, "")
-			if err != nil {
-				return err
-			}
-			if g.State != "active" {
-				return customerSendErr{http.StatusConflict, "This has ended, so its price cannot change."}
-			}
-			cond, arg = `g.id = $2`, g.ID
-		}
-		// The price they have: one agreed to and not started is theirs too,
-		// and is replaced. The round tells each of them.
-		rows, err := tx.Query(ctx, `UPDATE app_agreements g SET price_kobo = $3, price_from = $4, price_why = NULLIF($5, ''), price_ok = CASE WHEN $3 <= g.amount_kobo THEN true END, price_told_at = NULL, look_at = now()
-			WHERE g.tenant_id = $1 AND `+cond+` AND g.state = 'active' AND g.ends_on >= $4 AND ($3 <> g.amount_kobo OR g.price_kobo IS NOT NULL)
-				AND (g.price_kobo, g.price_from) IS DISTINCT FROM ($3, $4) RETURNING g.price_ok IS TRUE`, tenant, arg, in.AmountKobo, from, why)
-		if err != nil {
-			return err
-		}
-		list, err := pgx.CollectRows(rows, pgx.RowTo[bool])
-		if err != nil {
-			return err
-		}
-		for _, l := range list {
-			if l {
-				lower++
-			} else {
-				asked++
-			}
-		}
-		raw, _ := json.Marshal(in)
-		var detail map[string]any
-		_ = json.Unmarshal(raw, &detail)
-		return auditTx(r, tx, "app.agreement_price", "app", detail)
-	})
-	if err != nil {
-		s.bizFail(w, r, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"asked": asked, "lower": lower})
 }

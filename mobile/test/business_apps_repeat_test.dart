@@ -154,6 +154,22 @@ void main() {
     await drain(t);
   });
 
+  testWidgets('the company keeps the old price, and ends one', (t) async {
+    final w = _World([
+      {'view': 'repeat', 'agree': _plan({..._agreed, 'price': {'amount_kobo': 1800000, 'from': '2027-05-15', 'before': '2027-05-14', 'over': true}}), 'repeat': {'moment': 'price'}},
+      {'view': 'repeat', 'agree': _plan({..._agreed, 'price': {'amount_kobo': 1500000, 'from': '2027-04-20', 'before': '2027-04-20', 'agreed': true, 'started': true, 'kept': true}}), 'repeat': {'moment': 'price'}},
+      {'view': 'repeat', 'help': {'phone': '+2348030000000'}, 'agree': _plan({..._agreed, 'state': 'ended', 'ended_why': 'company', 'ended_at': '2027-04-20T08:00:00Z', 'next': null, 'paid_times': 3, 'paid_kobo': 4500000, 'last_paid': '2027-03-15'}), 'repeat': {'moment': 'ended'}},
+    ], at: '2027-04-20T10:00:00+01:00');
+    await w.open(t, height: 1000);
+    for (final s in ['This price is off. You pay ₦15,000.', 'The old price stays', 'You pay what you paid before.', 'FitZone ended your monthly payments. Nothing more will be taken from your wallet.', '3 times, ₦45,000', '15 March', 'Your plan at FitZone may end too. Ask them.', 'Talk to FitZone', 'See payments']) {
+      expect(_says(s), findsOneWidget, reason: s);
+    }
+    expect(_says('Agree to'), findsNothing);
+    await expectPressable(t);
+    await looks(t, 'app-repeat-company');
+    await drain(t);
+  });
+
   testWidgets('all of them, and one: each payment, and stopped', (t) async {
     final w = _World(const [], at: '2027-02-14T09:30:00+01:00');
     final fit = _plan({..._agreed, 'now': _pay('d1', '2027-02-15', state: 'told', more: {'can_skip': true}), 'payments': [_pay('d1', '2027-02-15', state: 'told', more: {'can_skip': true}), _pay('d0', '2027-01-15', state: 'paid', more: {'payment': 'p1'})]});

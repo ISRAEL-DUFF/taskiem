@@ -88,7 +88,7 @@ func init() {
 	} {
 		alwaysOn[r] = "the business's own Taskiem subscription, not its customers' invoices"
 	}
-	for _, r := range []string{"POST /v1/app/agreements/price", "POST /v1/me/app-agreements/{id}/price", "POST /v1/business/app-agreements/{id}/price"} {
+	for _, r := range []string{"POST /v1/app/agreements/price", "POST /v1/app/agreements/price/keep", "POST /v1/me/app-agreements/{id}/price", "POST /v1/business/app-agreements/{id}/price"} {
 		alwaysOn[r] = "a new price of a repeated payment in the business's app, not of its goods"
 	}
 	for _, r := range []string{

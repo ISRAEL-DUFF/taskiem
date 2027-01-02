@@ -113,6 +113,8 @@ export interface BizApp {
   colours: string[];
   sees: string[];
   can_publish: boolean;
+  /** They may see one person's repeated payments, price them and end them. */
+  can_answer?: boolean;
   /** Its file in Git, when it is kept there. */
   git?: { path: string; repo: string };
 }

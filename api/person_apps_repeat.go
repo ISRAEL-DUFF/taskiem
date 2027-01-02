@@ -68,15 +68,18 @@ type agreementRow struct {
 	// started.
 	PriceWas *int64
 	Since    *time.Time
+	// SayKept: the company keeps the old price after all, and the person is
+	// to be told.
+	SayKept bool
 }
 
 const agreementCols = `g.id, g.tenant_id, g.person_id, g.customer_id, g.request_id, g.command, g.language, g.plan, g.handle, g.app_name, g.company, g.ref, g.what_for, g.starts, g.amount_kobo, g.every, g.months, g.pay_day, g.first_is, g.first_kobo,
-	g.state, g.created_at, g.until, g.agreed_at, g.agreed_with, g.joined_on, g.ends_on, g.ended_at, g.ended_why, g.price_kobo, g.price_from, g.price_why, g.price_ok, g.price_told_at, g.price_was_kobo, g.price_since`
+	g.state, g.created_at, g.until, g.agreed_at, g.agreed_with, g.joined_on, g.ends_on, g.ended_at, g.ended_why, g.price_kobo, g.price_from, g.price_why, g.price_ok, g.price_told_at, g.price_was_kobo, g.price_since, g.say_kept`
 
 func scanAgreement(row pgx.Row) (agreementRow, error) {
 	var g agreementRow
 	err := row.Scan(&g.ID, &g.Tenant, &g.Person, &g.Customer, &g.Request, &g.Command, &g.Language, &g.Plan, &g.Handle, &g.App, &g.Company, &g.Ref, &g.For, &g.By, &g.AmountKobo, &g.Every, &g.Months, &g.Day, &g.First, &g.FirstKobo,
-		&g.State, &g.Created, &g.Until, &g.AgreedAt, &g.With, &g.Joined, &g.EndsOn, &g.EndedAt, &g.EndedWhy, &g.Price, &g.PriceFrom, &g.PriceWhy, &g.PriceOK, &g.PriceTold, &g.PriceWas, &g.Since)
+		&g.State, &g.Created, &g.Until, &g.AgreedAt, &g.With, &g.Joined, &g.EndsOn, &g.EndedAt, &g.EndedWhy, &g.Price, &g.PriceFrom, &g.PriceWhy, &g.PriceOK, &g.PriceTold, &g.PriceWas, &g.Since, &g.SayKept)
 	return g, err
 }
 
@@ -226,8 +229,10 @@ type appAgreeOut struct {
 	With      string     `json:"agreed_with,omitempty"`
 	PaidKobo  int64      `json:"paid_kobo,omitempty"`
 	PaidTimes int        `json:"paid_times,omitempty"`
-	EndedAt   *time.Time `json:"ended_at,omitempty"`
-	EndedWhy  string     `json:"ended_why,omitempty"`
+	// LastPaid is the day of the last one that was paid.
+	LastPaid string     `json:"last_paid,omitempty"`
+	EndedAt  *time.Time `json:"ended_at,omitempty"`
+	EndedWhy string     `json:"ended_why,omitempty"`
 	// Price is a new one the company asks for.
 	Price *appPriceOut `json:"price,omitempty"`
 	// Payments, the latest first: on its own page only.
@@ -245,6 +250,10 @@ type appPriceOut struct {
 	Before string `json:"before"`
 	// Started: it is what they pay now (on the card that asked for it).
 	Started bool `json:"started,omitempty"`
+	// Kept: the company asked for another and took it back, and this is the
+	// price they pay as before. Over: this one is not asked for any more.
+	Kept bool `json:"kept,omitempty"`
+	Over bool `json:"over,omitempty"`
 }
 
 // appRepeatOut is one payment.
@@ -341,6 +350,7 @@ func (g *agreementRow) shows(o *appAgreeOut, list []paidRepeat, now time.Time, a
 		last = max(last, d.Seq)
 		if d.State == "paid" {
 			o.PaidTimes++
+			o.LastPaid = dayOut(d.On)
 			if d.paid != nil {
 				o.PaidKobo += *d.paid
 			}
@@ -772,6 +782,10 @@ func setAgreementLook(ctx context.Context, tx pgx.Tx, g *agreementRow) error {
 	var at *time.Time
 	if g.By == bizapps.ByAsk {
 		t := dayAt(g.Ends(*g.Joined).AddDate(0, 0, 1), 0)
+		at = &t
+	}
+	if g.SayKept {
+		t := time.Now()
 		at = &t
 	}
 	if g.Price != nil {

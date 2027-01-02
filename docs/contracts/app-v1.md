@@ -425,9 +425,11 @@ POST /v1/app/collect
 
 ### Changing the price, and ending
 
-- `POST /v1/app/agreements/price` with `{"plan": "monthly", "amount_kobo": 1800000, "from": "2027-05-01", "why": "Two new trainers"}`, or one `agreement` in place of `plan`; at least 7 days ahead. Each person is asked. Those who do not agree pay the old price until then, and their payments end. A lower price needs no yes. Changing the plan itself changes it only for who joins after.
+- `POST /v1/app/agreements/price` with `{"plan": "monthly", "amount_kobo": 1800000, "from": "2027-05-01", "why": "Two new trainers", "who": "now"}`, or one `agreement` in place of `plan`; at least 7 days ahead. Each person is asked. Those who do not agree pay the old price until then, and their payments end. A lower price needs no yes. Changing the plan itself changes it only for who joins after.
+- There, `who` is `now` (who pays already, when left out), `joiners` (who joins from now on: no `from`, and the plan is published with that price) or `both`. The last two need a `plan` and a key that may publish the app.
+- `POST /v1/app/agreements/price/keep` with a `plan` or an `agreement` takes back a higher price that has not started: everyone who was asked is told that the old price stays, those who agreed too. A lower one stays.
 - `POST /v1/app/agreements/{agreement}/end` ends one; the person is told.
-- `GET /v1/app/agreements` lists them, 50 at a time (`status`, `before`), and `GET /v1/app/agreements/{agreement}` is one with its payments. They are also under **Your app → Repeated payments**.
+- `GET /v1/app/agreements` lists them, 50 at a time (`before`; `status`: `active`, `unpaid` or `ended`; `plan`, with `answer`: `waiting`, `agreed` or `no`; `q`: a name, a phone or your number), with the `plans` people pay now and how many agreed to a new price, and `GET /v1/app/agreements/{agreement}` is one with its payments. `name` and `phone` are there when your app asks to see them and the person shares them. All of this is also under **Your app → Repeated payments**.
 
 ## Businesses as customers
 

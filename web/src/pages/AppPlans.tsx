@@ -3,12 +3,12 @@ import { Link } from "react-router-dom";
 import { get } from "../api";
 import { Icon } from "../icons";
 import { commandNameFrom, problemsAt, type AppDoc, type AppDocCommand, type BizApp } from "../lib/appmaker";
-import { bizAgreementWords, ordinal, planAgreement, planFirst, planLine, WEEKDAYS, type AppPlan, type BizAgreement } from "../lib/apprepeat";
-import { appDay } from "../lib/bizapps";
+import { ordinal, planAgreement, planFirst, planLine, WEEKDAYS, type AppPlan, type BizRepeats } from "../lib/apprepeat";
 import { lagosDay } from "../lib/bookings";
 import { naira, toKobo } from "../lib/invoices";
 import { useLeaveWarning } from "../lib/leave";
-import { ErrorBox, Field, Items, Row, Skeleton, useAction, useLoad } from "../ui";
+import { Field, useLoad } from "../ui";
+import { PlanStands, WhoPays } from "./AppRepeats";
 import { AgreeAsked } from "./BizAppRepeat";
 import { useConfirm } from "./ConfirmSheet";
 
@@ -24,6 +24,9 @@ export function PlansTab({ a, d, save, busy, locked, onTouched, onClean }: { a: 
   /** The one open: its place, or -1 for a new one. */
   const [open, setOpen] = useState<number>();
   const plans = d.plans ?? [];
+  const pays = useLoad(() => get<BizRepeats>("/v1/app/agreements?status=unpaid"), []).data?.plans ?? [];
+  // One no longer offered, that people still pay.
+  const gone = pays.filter((p) => !plans.some((x) => x.name === p.plan));
   if (open !== undefined)
     return (
       <PlanForm
@@ -48,16 +51,26 @@ export function PlansTab({ a, d, save, busy, locked, onTouched, onClean }: { a: 
           Your app does not take payments yet. Turn on “People can pay us in it” under <Link to="?tab=connection">Connection</Link> first.
         </p>
       )}
-      <ul className="am-commands am-plans" aria-label="Repeated payments">
+      <div className="rp-top">
+        <h2 id="rp-plans-h">Plans</h2>
+        {!locked && d.pays && plans.length < 12 && (
+          <button type="button" onClick={() => setOpen(-1)}>
+            New plan
+          </button>
+        )}
+      </div>
+      {plans.length + gone.length === 0 && <p className="hint">None yet. Make one, and give it a word people type to join.</p>}
+      <ul className="rp-plans" aria-labelledby="rp-plans-h">
         {plans.map((p, i) => {
           const faults = problemsAt(a.problems, `/plans/${i}`);
           return (
             <li key={p.name} data-testid="app-plan">
-              <button type="button" onClick={() => setOpen(i)}>
+              <button type="button" className="rp-plan" onClick={() => setOpen(i)}>
                 <strong>{p.for || p.name}</strong>
-                <span className="am-does">{planLine(p)}</span>
+                <span className="rp-sub">{planLine(p)}</span>
                 {faults.length > 0 && <span className="am-chip bad">To put right</span>}
               </button>
+              <PlanStands p={pays.find((x) => x.plan === p.name)} of={p.for || p.name} can={!!a.can_answer} />
               {faults.map((f, n) => (
                 <p key={n} className="am-problems one">
                   {f.message}
@@ -66,13 +79,17 @@ export function PlansTab({ a, d, save, busy, locked, onTouched, onClean }: { a: 
             </li>
           );
         })}
+        {gone.map((p) => (
+          <li key={p.plan}>
+            <span className="rp-plan">
+              <strong>{p.for}</strong>
+              <span className="rp-sub">{p.amount_kobo ? `${naira(p.amount_kobo)} a ${p.every} · ` : ""}not offered any more</span>
+            </span>
+            <PlanStands p={p} of={p.for} can={!!a.can_answer} />
+          </li>
+        ))}
       </ul>
-      {!locked && d.pays && plans.length < 12 && (
-        <button type="button" className="link am-add" onClick={() => setOpen(-1)}>
-          <Icon name="plus" /> Add a repeated payment
-        </button>
-      )}
-      <Agreed />
+      <WhoPays can={!!a.can_answer} />
     </>
   );
 }
@@ -302,65 +319,5 @@ function PlanForm({ a, d, at, save, busy, locked, onTouched, onClose }: { a: Biz
         )}
       </aside>
     </div>
-  );
-}
-
-/** Who agreed, the newest first. */
-function Agreed() {
-  const [older, setOlder] = useState<BizAgreement[]>([]);
-  const [more, setMore] = useState<boolean>();
-  const act = useAction();
-  type Page = { agreements: BizAgreement[]; more: boolean; active: number };
-  const first = useLoad(() => get<Page>("/v1/app/agreements"), []);
-  const all = [...(first.data?.agreements ?? []), ...older];
-  return (
-    <section aria-labelledby="am-agreed-h">
-      <h2 id="am-agreed-h">Who agreed{first.data && first.data.active > 0 ? ` (${first.data.active} now)` : ""}</h2>
-      <ErrorBox error={first.error ?? act.error} />
-      {!first.data && !first.error && <Skeleton rows={3} />}
-      {first.data && all.length === 0 && <p className="hint">Nobody yet.</p>}
-      {all.length > 0 && (
-        <Items label="Who agreed">
-          {all.map((g) => (
-            <Row
-              key={g.agreement}
-              icon={g.status === "ended" ? "close" : g.next?.status === "unpaid" ? "warn" : "calendar"}
-              title={g.for}
-              testid="app-agreed"
-              side={<strong>{g.by === "ask" ? `Up to ${naira(g.amount_kobo)}` : naira(g.amount_kobo)}</strong>}
-              sub={
-                <>
-                  <div className="sub">{bizAgreementWords(g)}</div>
-                  <div className="sub">
-                    Agreed {appDay(lagosDay(g.agreed_at))} · Paid {g.paid_times === 1 ? "once" : `${g.paid_times} times`}, {naira(g.paid_kobo)}
-                  </div>
-                  <div className="sub">
-                    Your number: <code>{g.ref}</code>
-                  </div>
-                  <div className="sub">
-                    Ours: <code className="am-number">{g.agreement}</code>
-                  </div>
-                  {g.untold && <div className="sub">Your system has not answered us about it{g.untold.why ? `: ${g.untold.why}` : ""}</div>}
-                </>
-              }
-            />
-          ))}
-        </Items>
-      )}
-      {(more ?? first.data?.more) && (
-        <button
-          disabled={act.busy}
-          onClick={() =>
-            void act.run(async () => {
-              const p = await get<Page>(`/v1/app/agreements?before=${encodeURIComponent(all.at(-1)?.agreement ?? "")}`);
-              setOlder((o) => [...o, ...p.agreements]);
-              setMore(p.more);
-            }, false)
-          }
-        >
-          See older
-        </button>
-      )}
-    </section>
   );
 }

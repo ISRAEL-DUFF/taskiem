@@ -608,7 +608,7 @@ func (s *Server) lookAgreement(ctx context.Context, tenant, id uuid.UUID) error 
 			}
 			return s.newPriceTx(ctx, tx, &g)
 		}
-		if g.Price != nil && g.PriceTold == nil {
+		if g.Price != nil && g.PriceTold == nil || g.Price == nil && g.SayKept {
 			price = true
 			_, err := tx.Exec(ctx, `UPDATE app_agreements SET look_at = now() + $2::interval WHERE id = $1`, id, repeatHold.String())
 			return err
@@ -640,7 +640,7 @@ func (s *Server) lookAgreement(ctx context.Context, tenant, id uuid.UUID) error 
 		}
 		return s.tenantTx(ctx, tenant, func(tx pgx.Tx) error {
 			// Another asked for since is told of too.
-			if _, err := tx.Exec(ctx, `UPDATE app_agreements SET price_told_at = now() WHERE id = $1 AND price_kobo = $2 AND price_from = $3`, id, *g.Price, *g.PriceFrom); err != nil {
+			if _, err := tx.Exec(ctx, `UPDATE app_agreements SET price_told_at = CASE WHEN say_kept THEN price_told_at ELSE now() END, say_kept = false WHERE id = $1 AND price_kobo IS NOT DISTINCT FROM $2 AND price_from IS NOT DISTINCT FROM $3`, id, g.Price, g.PriceFrom); err != nil {
 				return err
 			}
 			if err := lockAgreementTx(ctx, tx, &g); err != nil || g.State != "active" {
@@ -733,6 +733,13 @@ func (s *Server) repeatCard(ctx context.Context, g *agreementRow, d *repeatRow, 
 	if d != nil {
 		card.Repeat.Payment = &appRepeatOut{ID: &d.ID}
 	}
+	if moment == "ended" {
+		card.Help = &a.Doc.Help // whom to ask why
+	}
+	if moment == "price" && g.Price == nil {
+		today, yes := dayOut(dayOf(s.appNow())), true
+		card.Agree.Price = &appPriceOut{AmountKobo: g.AmountKobo, From: today, Before: today, Agreed: &yes, Started: true, Kept: true}
+	}
 	if err := s.fillAgreements(ctx, *g.Person, []*appCard{&card}); err != nil {
 		return err
 	}
@@ -761,6 +768,9 @@ func (s *Server) repeatCard(ctx context.Context, g *agreementRow, d *repeatRow, 
 		title, body = a.Doc.Name+" has a new price", "Nothing changes unless you agree. Open Taskiem to read it."
 		if g.Price != nil && *g.Price <= g.AmountKobo {
 			body = "You will pay less. Open Taskiem to read it."
+		}
+		if g.Price == nil {
+			title, body = a.Doc.Name+" keeps the old price", "You pay what you paid before. There is nothing to do."
 		}
 	case "ended":
 		title, body = "Your payments to "+a.Doc.Name+" have ended", "Nothing more will be taken. Open Taskiem to read it."
@@ -802,11 +812,12 @@ func (s *Server) fillAgreements(ctx context.Context, person uuid.UUID, cards []*
 				}
 			}
 		}
-		if c.Repeat != nil && c.Repeat.Moment == "price" && o.Price == nil && c.Agree.Price != nil {
+		if c.Repeat != nil && c.Repeat.Moment == "price" && c.Agree.Price != nil && (o.Price == nil || c.Agree.Price.Kept) {
 			p := *c.Agree.Price // started, or let go: what was asked
 			if p.Started = o.State == "agreed" && p.AmountKobo == o.AmountKobo; p.Started {
 				p.Agreed = &p.Started
 			}
+			p.Over = o.State == "agreed" && !p.Started
 			o.Price = &p
 		}
 		o.Payments = nil
@@ -856,6 +867,9 @@ func (c *appCard) agreeWords() []string {
 	d := c.Repeat.Payment
 	switch {
 	case c.Repeat.Moment == "price" && g.Price != nil:
+		if g.Price.Kept {
+			return []string{c.Name + " keeps the old price. You pay " + invoicing.Naira(g.Price.AmountKobo) + ", as before."}
+		}
 		out := []string{"New price: " + invoicing.Naira(g.Price.AmountKobo) + " from " + appDay(g.Price.From) + "."}
 		if g.Price.Why != "" {
 			out = append(out, c.Name+" says: "+g.Price.Why)
@@ -863,11 +877,21 @@ func (c *appCard) agreeWords() []string {
 		if g.Price.Started {
 			return append(out, "This is what you pay now.")
 		}
+		if g.Price.Over {
+			return append(out, "This price is off. You pay "+each+".")
+		}
 		if g.Price.Agreed == nil && g.State == "agreed" {
 			out = append(out, "Nothing changes unless you agree. If you don't, your payments end after "+appDay(g.Price.Before)+".")
 		}
 		return out
 	case c.Repeat.Moment == "ended" || d == nil:
+		if g.EndedWhy == bizapps.EndedCompany {
+			out := []string{c.Name + " ended your payments for " + g.For + ". Nothing more will be taken from your wallet."}
+			if g.PaidTimes > 0 {
+				out = append(out, "You paid "+timesWords(g.PaidTimes)+", "+invoicing.Naira(g.PaidKobo)+".")
+			}
+			return append(out, "Your plan at "+c.Name+" may end too. Ask them.")
+		}
 		return []string{"Your payments for " + g.For + " have ended. Nothing more is taken."}
 	}
 	amount := invoicing.Naira(d.AmountKobo)

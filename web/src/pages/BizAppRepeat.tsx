@@ -377,12 +377,43 @@ export function AppAgreeCard({ c, g, r, onChanged, onSheet }: { c: AppCard; g: A
 
   const d = r.payment, p = g.price;
   if (r.moment === "price" && p) return frame(priceWaits(g) ? "asked" : "", <PriceSays g={g} p={p} head={head} acts={acts} agree={agree} plan={plan()} busy={busy} onNo={() => run(() => post(agreementPath(g.id, "price"), { agree: false, amount_kobo: p.amount_kobo }))} />);
+  if (r.moment === "ended" && g.ended_why === "company") {
+    const h = c.help;
+    return frame(
+      "ended",
+      <>
+        {head()}
+        <Says icon="info" bold={`${g.app} ended ${g.shop ? "the" : "your"} ${g.every}ly payments.`}>
+          Nothing more will be taken from {g.shop ? "the business" : "your"} wallet.
+        </Says>
+        {!!g.paid_times && (
+          <Pairs
+            pairs={[
+              { label: g.shop ? "Paid" : "You paid", value: `${g.paid_times === 1 ? "Once" : `${g.paid_times} times`}, ${naira(g.paid_kobo ?? 0)}` },
+              ...(g.last_paid ? [{ label: "Last one", value: appDay(g.last_paid) }] : []),
+            ]}
+          />
+        )}
+        <p className="ba-sub">Your plan at {g.app} may end too. Ask them.</p>
+        {acts(
+          <Link className={`tk-slip-act${h?.phone || h?.email ? " quiet" : ""}`} to={agreementPage(g.id)}>
+            See payments<span className="sr-only"> to {g.app}</span>
+          </Link>,
+          (h?.phone || h?.email) && (
+            <a className="tk-slip-act" href={h.phone ? `tel:${h.phone}` : `mailto:${h.email}`}>
+              Talk to {g.app}
+            </a>
+          ),
+        )}
+      </>,
+    );
+  }
   if (r.moment === "ended" || !d)
     return frame(
       "ended",
       <>
         {head()}
-        <p className="ba-sub">Your payments have ended. {endedWords(g)}. Nothing more is taken.</p>
+        <p className="ba-sub">{g.shop ? "These" : "Your"} payments have ended. {endedWords(g)}. Nothing more is taken.</p>
         {acts(plan())}
       </>,
     );
@@ -506,16 +537,27 @@ export function AppAgreeCard({ c, g, r, onChanged, onSheet }: { c: AppCard; g: A
 function PriceSays({ g, p, head, acts, agree, plan, busy, onNo }: { g: AppAgreement; p: AppPrice; head: (line: string) => ReactNode; acts: (...all: ReactNode[]) => ReactNode; agree: () => void; plan: ReactNode; busy: boolean; onNo: () => void }) {
   const n = naira(p.amount_kobo), less = p.amount_kobo < g.amount_kobo;
   const open = priceWaits(g) && mayAgree(g);
+  if (p.kept)
+    return (
+      <>
+        {head("The old price stays")}
+        <Figure of={[`${asksEach(g) ? "Up to " : ""}${n} a ${g.every}`, "The new price is off."]} />
+        <p className="ba-sub">{p.over ? `You pay ${naira(g.amount_kobo)} now.` : "You pay what you paid before. There is nothing to do."}</p>
+        {acts(plan)}
+      </>
+    );
   return (
     <>
       {head("New price")}
-      <Figure of={[`${asksEach(g) ? "Up to " : ""}${n} a ${g.every}`, `From ${appDay(p.from)}.${p.amount_kobo === g.amount_kobo ? "" : ` You pay ${naira(g.amount_kobo)} now.`}`]} />
+      <Figure of={[`${asksEach(g) ? "Up to " : ""}${n} a ${g.every}`, `From ${appDay(p.from)}.${p.over || p.amount_kobo === g.amount_kobo ? "" : ` You pay ${naira(g.amount_kobo)} now.`}`]} />
       {p.why && <Pairs pairs={[{ label: `${g.app} says`, value: p.why }]} />}
       <p className="ba-sub">
         {open
           ? `Nothing changes unless you agree. If you don’t, your payments end after ${appDay(p.before)}.`
           : p.started
             ? "This is what you pay now."
+          : p.over
+            ? `This price is off. You pay ${naira(g.amount_kobo)}.`
           : less
             ? "You pay less, so there is nothing to agree to."
             : p.agreed
@@ -542,6 +584,19 @@ function PriceSays({ g, p, head, acts, agree, plan, busy, onNo }: { g: AppAgreem
       )}
     </>
   );
+}
+
+/** A new price as a person is asked about it: what the company is shown before it asks. */
+export function PriceAsked({ g }: { g: AppAgreement }) {
+  if (!g.price) return null;
+  const acts = (...all: ReactNode[]) => (
+    <div className="tk-slip-acts" aria-hidden="true" inert>
+      {all.filter(Boolean).map((x, i) => (
+        <Fragment key={i}>{x}</Fragment>
+      ))}
+    </div>
+  );
+  return <PriceSays g={g} p={g.price} head={(line) => <AppHead c={{ name: g.app, colour: g.colour ?? "" }} big line={line} />} acts={acts} agree={() => undefined} plan={<span className="tk-slip-act">See the plan</span>} busy={false} onNo={() => undefined} />;
 }
 
 // --- the pages ---

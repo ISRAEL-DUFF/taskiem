@@ -61316,7 +61316,22 @@ paths:
         in: query
         schema:
           type: string
-          description: 'active or ended'
+          description: 'active, unpaid (of those, the last payment that came due was not made) or ended'
+      - name: plan
+        in: query
+        schema:
+          type: string
+          description: 'One plan’s'
+      - name: answer
+        in: query
+        schema:
+          type: string
+          description: 'What was answered to the new price of `plan`: waiting, agreed or no'
+      - name: q
+        in: query
+        schema:
+          type: string
+          description: 'Part of a name or phone they let you see, or your own number'
       responses:
         '200':
           description: 'The repeated payments'
@@ -61336,15 +61351,24 @@ paths:
                   active:
                     type: integer
                     description: 'How many still go'
+                  unpaid:
+                    type: integer
+                    description: 'Of those, how many whose last payment was not made'
+                  ended:
+                    type: integer
+                  plans:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/CompanyPlan'
         default:
           $ref: '#/components/responses/Error'
-  /v1/app/agreements/price:
+  /v1/app/agreements/price/keep:
     post:
-      operationId: priceBusinessAgreements
+      operationId: keepBusinessAgreementPrice
       tags:
       - Tools
-      summary: 'Ask for a new price'
-      description: 'For everyone on a `plan`, or one `agreement`, from a day at least 7 days ahead. Each person is told. A higher price needs each one''s yes: who does not agree pays the old one until the day before, and then it ends. A lower one starts by itself.'
+      summary: 'Keep the old price'
+      description: 'A higher price that was asked for, for everyone on a `plan` or one `agreement`, and has not started is taken back, whatever was answered to it. Who was told of it is told that they pay as before. A lower one stays: it was promised.'
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -61359,8 +61383,51 @@ paths:
             schema:
               type: object
               additionalProperties: false
-              required: [amount_kobo, from]
               properties:
+                plan:
+                  type: string
+                agreement:
+                  type: string
+      responses:
+        '200':
+          description: 'How many keep the old price'
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [kept]
+                properties:
+                  kept:
+                    type: integer
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/app/agreements/price:
+    post:
+      operationId: priceBusinessAgreements
+      tags:
+      - Tools
+      summary: 'Ask for a new price'
+      description: 'For everyone on a `plan`, or one `agreement`, from a day at least 7 days ahead. Each person is told. A higher price needs each one''s yes: who does not agree pays the old one until the day before, and then it ends. A lower one starts by itself. With `who: both` the plan itself changes too, at once, for people who join from now on; `joiners` changes that alone, and needs no `from`. Those two take someone who may publish the app.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: app.answer
+      x-taskiem-all-environments: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [amount_kobo]
+              properties:
+                who:
+                  type: string
+                  enum: [now, joiners, both]
                 plan:
                   type: string
                 agreement:
@@ -61387,6 +61454,9 @@ paths:
                     type: integer
                   lower:
                     type: integer
+                  joiners:
+                    type: boolean
+                    description: 'People who join from now on see it'
         default:
           $ref: '#/components/responses/Error'
   /v1/app/agreements/{agreement}:
@@ -68267,6 +68337,8 @@ components:
             type: string
         can_publish:
           type: boolean
+        can_answer:
+          type: boolean
       required:
       - status
       - rev
@@ -68463,6 +68535,10 @@ components:
           type: integer
         paid_times:
           type: integer
+        last_paid:
+          type: string
+          format: date
+          description: 'The day of the last one that was paid'
         ended_at:
           type: string
           format: date-time
@@ -68538,6 +68614,12 @@ components:
         started:
           type: boolean
           description: 'It is what they pay now (on the card that asked for it)'
+        kept:
+          type: boolean
+          description: 'The company took a higher price back: this is what they pay, as before'
+        over:
+          type: boolean
+          description: 'This price is not asked for any more'
     CompanyAgreement:
       description: 'A repeated payment as the company reads it.'
       type: object
@@ -68552,6 +68634,15 @@ components:
           type: string
         customer:
           type: string
+        name:
+          type: string
+          description: 'Where they let you see it'
+        phone:
+          type: string
+          description: 'Where they let you see it'
+        business:
+          type: boolean
+          description: 'Who pays is a business, and the name is its own'
         for:
           type: string
         by:
@@ -68588,8 +68679,59 @@ components:
             $ref: '#/components/schemas/CompanyAgreementPayment'
         next:
           $ref: '#/components/schemas/CompanyAgreementPayment'
+        before:
+          $ref: '#/components/schemas/CompanyAgreementPayment'
+        price_asked_at:
+          type: string
+          format: date-time
+          description: 'When they were told of the new price'
         untold:
           $ref: '#/components/schemas/CompanyAgreementUntold'
+    CompanyPlan:
+      description: 'A plan that people pay now.'
+      type: object
+      additionalProperties: false
+      required: [plan, for, paying, every, by]
+      properties:
+        plan:
+          type: string
+        for:
+          type: string
+        paying:
+          type: integer
+        amount_kobo:
+          type: integer
+          description: 'What each of them pays; left out when they do not all pay the same'
+        every:
+          type: string
+        by:
+          type: string
+        price:
+          $ref: '#/components/schemas/CompanyPlanPrice'
+    CompanyPlanPrice:
+      description: 'A new price that was asked for, and what they answered.'
+      type: object
+      additionalProperties: false
+      required: [amount_kobo, was_kobo, from, agreed, waiting, 'no']
+      properties:
+        amount_kobo:
+          type: integer
+        was_kobo:
+          type: integer
+        from:
+          type: string
+          format: date
+        why:
+          type: string
+        lower:
+          type: boolean
+          description: 'It is lower, and needs no answer'
+        agreed:
+          type: integer
+        waiting:
+          type: integer
+        'no':
+          type: integer
     CompanyAgreementUntold:
       description: 'The first thing its system has not said it heard.'
       type: object
@@ -68624,6 +68766,9 @@ components:
         payment:
           type: string
           description: 'pay_…, once it is paid'
+        tries:
+          type: integer
+          description: 'How many times it was tried, when more than once'
     AppPayment:
       type: object
       description: 'A payment a business''s app asked a person for (docs/contracts/app-v1.md, Being paid).'

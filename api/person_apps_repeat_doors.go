@@ -35,7 +35,7 @@ const (
 
 // openPrice: a new price waits for their answer.
 func openPrice(c *appCard) bool {
-	return c.View == "repeat" && c.Repeat.Moment == "price" && c.Agree.Price != nil && c.Agree.Price.Agreed == nil &&
+	return c.View == "repeat" && c.Repeat.Moment == "price" && c.Agree.Price != nil && c.Agree.Price.Agreed == nil && !c.Agree.Price.Over &&
 		c.Agree.State == "agreed" && c.Agree.Price.AmountKobo > c.Agree.AmountKobo
 }
 
@@ -147,6 +147,9 @@ func (k *doorCard) agreePicture(x *appcard.Card) bool {
 		return false
 	}
 	if c.Repeat.Moment == "price" && g.Price != nil {
+		if g.Price.Kept || g.Price.Over {
+			return false
+		}
 		x.Line, x.Amount, x.For = k.t("tg.app.new_price"), invoicing.Naira(g.Price.AmountKobo), g.For
 		pair("tg.app.starts", appDay(g.Price.From))
 		if !g.Price.Started {

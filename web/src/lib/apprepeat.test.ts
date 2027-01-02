@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { agreeFacts, agreeFigure, agreementLine, bizAgreementWords, planAgreement, planCovers, planDates, planFirst, planLine, planWords, soon, type AppPlan } from "./apprepeat";
+import { agreeFacts, agreeFigure, agreementLine, bizPaymentWords, bizPays, bizStands, dayBefore, firstPriceDay, homePhone, ownRef, planAgreement, planCovers, planDates, planFirst, planLine, planWords, shortWho, soon, whoPays, type AppPlan } from "./apprepeat";
 
 const month = (amount: number, day = 0, first = ""): AppPlan => ({ name: "m", for: "Monthly plan", by: "date", amount_kobo: amount, every: "month", months: 12, day, first });
 
@@ -56,6 +56,23 @@ it("says when, and how one stands", () => {
   const g = { ...planAgreement(month(1_500_000), { handle: "f", name: "FitZone" }, "2027-01-15"), state: "ended", ended_why: "stopped", ended_at: "2027-02-01T23:30:00Z" };
   expect(agreementLine(g, "2027-02-14")).toBe("You stopped it on 2 February");
   const b = { agreement: "agr_1", ref: "m-1", customer: "tc_1", for: "Gym", by: "date", amount_kobo: 1, every: "month", status: "active", agreed_at: "", last: "2027-12-15", paid_kobo: 0, paid_times: 0 };
-  expect(bizAgreementWords({ ...b, next: { ref: "x", on: "2027-02-15", amount_kobo: 1_500_000, status: "unpaid", why: "no_money" } })).toBe("Not paid yet: too little in their wallet. We try again");
-  expect(bizAgreementWords({ ...b, next: { ref: "x", on: "2027-02-15", amount_kobo: 1_500_000, status: "planned" } })).toBe("Next: ₦15,000 on 15 February");
+  const d = { ref: "x", on: "2027-02-15", amount_kobo: 1_500_000, status: "planned" };
+  const at = (x: object) => bizStands({ ...b, ...x }).words;
+  expect(bizStands({ ...b, next: { ...d, status: "unpaid", why: "no_money" } })).toEqual({ words: "Not paid: too little in the wallet", bad: true });
+  expect([at({ next: d }), at({ next: { ...d, status: "skipped" } }), at({ by: "ask" }), at({}), at({ next: d, before: { ...d, status: "missed" } }), at({ status: "ended", ended_why: "company", ended_at: "2027-02-01T23:30:00Z" })]).toEqual([
+    "Next on 15 February",
+    "Skipped 15 February",
+    "Your system asks for the next",
+    "Until 15 December",
+    "Not paid",
+    "You ended it on 2 February",
+  ]);
+  expect([bizPaymentWords({ ...d, status: "paid", tries: 2 }, "Tolu"), bizPaymentWords({ ...d, status: "skipped" }, "Tolu"), bizPaymentWords({ ...d, status: "skipped" }, "")]).toEqual([{ word: "Paid", tone: "ok", rest: "on the second try" }, { word: "Skipped by Tolu" }, { word: "Skipped by them" }]);
+});
+
+it("says who pays, by what they share", () => {
+  expect([whoPays({ ref: "m-204", name: "Tolu Adeyemi" }), whoPays({ ref: "m-187" }), whoPays({ ref: "app-0193f0c2aa1f" }), ownRef({ ref: "app-0193f0c2aa1f" }), ownRef({ ref: "app-1" })]).toEqual(["Tolu Adeyemi", "Customer m-187", "Customer aa1f", "", "app-1"]);
+  expect([shortWho({ name: "Tolu Adeyemi" }), shortWho({ name: "Bee Stores", business: true }), shortWho({})]).toEqual(["Tolu", "Bee Stores", ""]);
+  expect([bizPays({ by: "date", amount_kobo: 1_500_000, every: "month" }), bizPays({ by: "ask", amount_kobo: 2_000_000, every: "month" })]).toEqual(["₦15,000 a month", "Up to ₦20,000"]);
+  expect([firstPriceDay("2027-02-25"), dayBefore("2027-03-01"), homePhone("+2348034127788"), homePhone("+447700900123")]).toEqual(["2027-03-04", "2027-02-28", "0803 412 7788", "+447700900123"]);
 });

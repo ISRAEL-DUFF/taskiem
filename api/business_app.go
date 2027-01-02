@@ -70,6 +70,7 @@ func (s *Server) businessAppRoutes(r chi.Router) {
 	r.With(s.need(PermAppAnswer), s.tenantWide).Post("/app/collect", s.collectAgreed)
 	r.With(edit, s.tenantWide).Get("/app/agreements", s.businessAgreements)
 	r.With(s.need(PermAppAnswer), s.tenantWide).Post("/app/agreements/price", s.priceAgreements)
+	r.With(s.need(PermAppAnswer), s.tenantWide).Post("/app/agreements/price/keep", s.keepAgreementPrice)
 	r.With(s.need(PermAppAnswer), s.tenantWide).Get("/app/agreements/{agreement}", s.businessAgreement)
 	r.With(s.need(PermAppAnswer), s.tenantWide).Post("/app/agreements/{agreement}/end", s.endBusinessAgreement)
 	r.With(publish, s.tenantWide).Put("/app/connection", s.putBusinessAppConnection)
@@ -483,6 +484,8 @@ type businessAppOut struct {
 	Colours       []string      `json:"colours"`
 	Sees          []string      `json:"sees"`
 	CanPublish    bool          `json:"can_publish"`
+	// CanAnswer: they may see one person's payments, price them and end them.
+	CanAnswer bool `json:"can_answer"`
 }
 
 type appGit struct {
@@ -493,7 +496,7 @@ type appGit struct {
 // businessAppStands is the business's app as its page shows it.
 func (s *Server) businessAppStands(ctx context.Context, p *Principal) (businessAppOut, error) {
 	out := businessAppOut{Status: "none", Problems: []bizapps.Problem{}, Hosts: []string{}, Tools: []appTool{}, Colours: bizapps.Colours, Sees: bizapps.Sees,
-		CanPublish: p.Can(PermAppPublish), PlanOK: s.Billing.Require(ctx, p.TenantID, billing.FeatureBusinessApp) == nil}
+		CanPublish: p.Can(PermAppPublish), CanAnswer: p.Can(PermAppAnswer), PlanOK: s.Billing.Require(ctx, p.TenantID, billing.FeatureBusinessApp) == nil}
 	var doc *bizapps.Document
 	err := s.tenantTx(ctx, p.TenantID, func(tx pgx.Tx) error {
 		var err error

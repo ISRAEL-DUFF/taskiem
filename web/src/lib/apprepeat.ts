@@ -37,6 +37,10 @@ export interface AppPrice {
   before: string;
   /** It is what they pay now (on the card that asked for it). */
   started?: boolean;
+  /** The company took a higher price back: this is what they pay, as before. */
+  kept?: boolean;
+  /** It is not asked for any more. */
+  over?: boolean;
 }
 
 export interface AppAgreement {
@@ -67,6 +71,9 @@ export interface AppAgreement {
   agreed_at?: string;
   agreed_with?: string;
   paid_kobo?: number;
+  paid_times?: number;
+  /** The day of the last one that was paid. */
+  last_paid?: string;
   ended_at?: string;
   ended_why?: string;
   price?: AppPrice;
@@ -188,7 +195,7 @@ export function repeatStands(d: AppRepeat, app: string, shop = false): string {
 }
 
 /** The new price is higher, and waits for their yes. */
-export const priceWaits = (g: AppAgreement) => g.state === "agreed" && !!g.price && g.price.agreed === undefined && g.price.amount_kobo > g.amount_kobo;
+export const priceWaits = (g: AppAgreement) => g.state === "agreed" && !!g.price && !g.price.over && g.price.agreed === undefined && g.price.amount_kobo > g.amount_kobo;
 
 /** The next one that will be paid: one skipped is not. */
 const comingOf = (g: AppAgreement) => (g.now && g.now.state !== "skipped" ? g.now : g.next);
@@ -335,12 +342,28 @@ export function planLine(p: AppPlan): string {
   return p.every === "week" ? `${a} every ${WEEKDAYS[p.day - 1]}` : `${a} every ${p.every}, on the ${ordinal(p.day)}`;
 }
 
+/** One payment, as the company reads it. */
+export interface BizRepeat {
+  ref: string;
+  on: string;
+  amount_kobo: number;
+  status: string;
+  why?: string;
+  /** How many times it was tried, when more than once. */
+  tries?: number;
+}
+
 /** An agreement, as the company reads it (GET /v1/app/agreements). */
 export interface BizAgreement {
   agreement: string;
   ref: string;
   plan?: string;
   customer: string;
+  /** Where they let the company see it. */
+  name?: string;
+  phone?: string;
+  /** Who pays is a business, and the name is its own. */
+  business?: boolean;
   for: string;
   by: string;
   amount_kobo: number;
@@ -351,21 +374,117 @@ export interface BizAgreement {
   ended_at?: string;
   ended_why?: string;
   price?: AppPrice;
+  /** When they were told of the new price. */
+  price_asked_at?: string;
   paid_kobo: number;
   paid_times: number;
-  next?: { ref: string; on: string; amount_kobo: number; status: string; why?: string };
+  next?: BizRepeat;
+  /** The last payment that is over. */
+  before?: BizRepeat;
+  payments?: BizRepeat[];
   untold?: { what: string; why?: string };
 }
 
-/** How one stands, for the company. */
-export function bizAgreementWords(g: BizAgreement): string {
+/** A new price of a plan, and what people answered. */
+export interface BizPlanPrice {
+  amount_kobo: number;
+  was_kobo: number;
+  from: string;
+  why?: string;
+  lower?: boolean;
+  agreed: number;
+  waiting: number;
+  no: number;
+}
+
+/** A plan that people pay now. */
+export interface BizPlan {
+  plan: string;
+  for: string;
+  paying: number;
+  /** What each pays; none when they do not all pay the same. */
+  amount_kobo?: number;
+  every: string;
+  by: string;
+  price?: BizPlanPrice;
+}
+
+export interface BizRepeats {
+  agreements: BizAgreement[];
+  more: boolean;
+  active: number;
+  unpaid?: number;
+  ended?: number;
+  plans?: BizPlan[];
+}
+
+/** "46 people", "1 person". */
+export const peopleCount = (n: number) => (n === 1 ? "1 person" : `${n.toLocaleString("en-NG")} people`);
+
+/** The company's own number for it; none when Taskiem made one, for a company with no system. */
+export const ownRef = (g: Pick<BizAgreement, "ref">) => (/^app-[0-9a-f]{12}$/.test(g.ref) ? "" : g.ref);
+
+/** Who pays: their name, or the company's number for them. */
+export const whoPays = (g: Pick<BizAgreement, "ref" | "name">) => g.name || `Customer ${ownRef(g) || g.ref.slice(-4)}`;
+
+/** How a button speaks of them: "Tolu", a business by its whole name, or nothing. */
+export const shortWho = (g: Pick<BizAgreement, "name" | "business">) => (g.business ? (g.name ?? "") : (g.name?.trim().split(/\s+/)[0] ?? ""));
+
+/** What one pays: "₦15,000 a month", "Up to ₦20,000". */
+export const bizPays = (g: Pick<BizAgreement, "by" | "amount_kobo" | "every">) => (g.by === "ask" ? `Up to ${naira(g.amount_kobo)}` : `${naira(g.amount_kobo)} a ${g.every}`);
+
+const notPaid = (why?: string) => `Not paid${why === "no_money" ? ": too little in the wallet" : ""}`;
+
+/** How one stands, for the company; bad when its last payment was not made. */
+export function bizStands(g: BizAgreement): { words: string; bad?: boolean } {
   if (g.status === "ended") {
     const why = { stopped: "They stopped it", removed: "They removed your app", new_price: "They did not agree to the new price", company: "You ended it", closed: "Your app closed" }[g.ended_why ?? ""] ?? "It came to its end";
-    return `${why}${g.ended_at ? ` on ${appDay(lagosDay(g.ended_at))}` : ""}`;
+    return { words: `${why}${g.ended_at ? ` on ${appDay(lagosDay(g.ended_at))}` : ""}` };
   }
-  const n = g.next;
-  if (n?.status === "unpaid") return `Not paid yet${n.why === "no_money" ? ": too little in their wallet" : ""}. We try again`;
-  if (n?.status === "skipped") return `They skipped ${appDay(n.on)}`;
-  if (n?.status === "paying") return "A payment is on its way";
-  return n ? `Next: ${naira(n.amount_kobo)} on ${appDay(n.on)}` : g.by === "ask" ? "Your system asks for the next" : `Until ${appDay(g.last)}`;
+  const n = g.next, b = g.before;
+  if (n?.status === "unpaid") return { words: notPaid(n.why), bad: true };
+  if (n?.status === "skipped") return { words: `Skipped ${appDay(n.on)}` };
+  if (n?.status === "paying") return { words: "A payment is on its way" };
+  if (b?.status === "missed" && n?.status !== "told") return { words: notPaid(b.why), bad: true };
+  return { words: n ? `Next on ${appDay(n.on)}` : g.by === "ask" ? "Your system asks for the next" : `Until ${appDay(g.last)}` };
 }
+
+const TIMES = ["", "", "second", "third", "fourth", "fifth"];
+
+/** One payment in the company's list of them: how it went, and what else to say. */
+export function bizPaymentWords(d: BizRepeat, who: string): { word: string; tone?: "ok" | "warn"; rest?: string } {
+  switch (d.status) {
+    case "paid":
+      return { word: "Paid", tone: "ok", rest: d.tries ? `on the ${TIMES[d.tries] ?? `${d.tries}th`} try` : undefined };
+    case "skipped":
+      return { word: `Skipped by ${who || "them"}` };
+    case "unpaid":
+      return { word: notPaid(d.why), tone: "warn", rest: "we try again" };
+    case "missed":
+      return { word: notPaid(d.why), tone: "warn" };
+    case "paying":
+      return { word: "On its way" };
+    case "cancelled":
+      return { word: "Not taken" };
+  }
+  return { word: "To come" };
+}
+
+/** The first day a new price may start: a week from today. */
+export const PRICE_NOTICE = 7;
+export const firstPriceDay = (today: string) => {
+  const d = new Date(`${today}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + PRICE_NOTICE);
+  return d.toISOString().slice(0, 10);
+};
+export const dayBefore = (day: string) => {
+  const d = new Date(`${day}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() - 1);
+  return d.toISOString().slice(0, 10);
+};
+
+/** A Nigerian number as it is dialled at home: "0803 412 7788"; another country's as given. */
+export const homePhone = (phone: string) => phone.replace(/^\+234(\d{3})(\d{3})(\d{4})$/, "0$1 $2 $3");
+
+/** Where each of the company's screens is. */
+export const repeatAt = (view?: "price" | "answers" | "pays", of = "") => `/app?tab=plans${view ? `&${view}=${encodeURIComponent(of)}` : ""}`;

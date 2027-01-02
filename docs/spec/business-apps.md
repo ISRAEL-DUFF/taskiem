@@ -740,6 +740,39 @@ The limits of [§14.3](#143-limits) count these too. Only the Taskiem wallet pay
 
 *In dark: [24-repeated-company-dark.webp](business-apps/24-repeated-company-dark.webp).*
 
+**The company's screens.** Under the plans is who pays, with no API needed:
+
+| Screen | What it does |
+| --- | --- |
+| Who pays | Found by name, phone or the company's own number; paying, not paid and ended apart. A person's name and phone show only when the app asks for them and the person shares them. Without a name it is "Customer m-187" |
+| A new price | For a plan or one person, at least 7 days ahead, with a reason. For those who pay now, for those who join from now on, or both; the second publishes the plan with that price, so it needs the right to publish. Beside it is the card each person gets |
+| The answers | How many agreed, have not answered or said no, and who. **Keep the old price** takes the new one back: everyone who was asked is told, those who agreed too |
+| One person | What they pay, each payment and how it went, **Change the price** and **End**. Ending takes nothing more and gives no money back; the person is told, with a way to ask the company why |
+
+![Repeated payments: the plans, and who pays](business-apps/28-price-who-pays-light.webp)
+
+*In dark: [28-price-who-pays-dark.webp](business-apps/28-price-who-pays-dark.webp).*
+
+![A new price: from when, why, for whom, and what each of them sees](business-apps/29-price-new-light.webp)
+
+*In dark: [29-price-new-dark.webp](business-apps/29-price-new-dark.webp).*
+
+![What people answered to the new price](business-apps/30-price-answers-light.webp)
+
+*In dark: [30-price-answers-dark.webp](business-apps/30-price-answers-dark.webp).*
+
+![One person's payments](business-apps/31-price-one-person-light.webp)
+
+*In dark: [31-price-one-person-dark.webp](business-apps/31-price-one-person-dark.webp).*
+
+![Ending one person's payments](business-apps/32-price-end-light.webp)
+
+*In dark: [32-price-end-dark.webp](business-apps/32-price-end-dark.webp).*
+
+![The same on a phone, and what a person sees when the company ends it](business-apps/33-price-phone-light.webp)
+
+*In dark: [33-price-phone-dark.webp](business-apps/33-price-phone-dark.webp).*
+
 **Before this is turned on for everyone**, the wallet's provider and a lawyer confirm that a later payment may go without the PIN.
 
 ### 14.6 Inside a business
