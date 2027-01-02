@@ -72,7 +72,7 @@ for (const [size, viewport] of [["a phone", { width: 360, height: 800 }], ["a co
   test(`an app's home and its form, inside Telegram on ${size}`, async ({ page }) => {
     await page.setViewportSize(viewport);
     const tg = await telegram(page);
-    const form = said(1, card("form", { command: "save", title: "Save", form: { type: "object", properties: { amount: { type: "integer", title: "How much", minimum: 100 }, goal: { type: "string", title: "What for", enum: ["Everyday", "Rent"] } }, required: ["amount"] } }));
+    const form = said(1, card("form", { command: "save", title: "Save", form: { type: "object", properties: { amount: { type: "integer", title: "How much", minimum: 100, "x-form": { unit: "naira" } }, goal: { type: "string", title: "What for", enum: ["Everyday", "Rent"] } }, required: ["amount"] } }));
     const sure = said(2, card("confirm", { command: "save", title: "Save", request: "r1", state: "asking", pairs: [{ label: "How much", value: "₦5,000" }] }));
     const done = said(3, card("answer", { command: "save", title: "Save", answer: { type: "progress", title: "₦5,000", sub: "Saved for Rent", state: { text: "Saved", tone: "good" }, progress: { value: "₦40,000", target: "₦100,000", percent: 40 } } }));
     let presses = 0;
@@ -99,7 +99,7 @@ for (const [size, viewport] of [["a phone", { width: 360, height: 800 }], ["a co
     // Its form is the page at once; what it leads to takes its place.
     await page.getByRole("button", { name: "Save", exact: true }).click();
     const sheet = page.getByTestId("app-form");
-    await sheet.getByLabel(/How much/).fill("5000");
+    await sheet.getByLabel(/How much/).fill("5,000");
     await look(page, `form-${at}`);
     await sheet.getByRole("button", { name: "Go on" }).click();
     await page.getByTestId("app-yes").click();

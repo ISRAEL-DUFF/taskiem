@@ -108,9 +108,3 @@ const tkIconPaths = <String, String>{
   'data': 'M3 9a13 13 0 0118 0M6 12.5a8.5 8.5 0 0112 0M9 16a4 4 0 016 0M12 19.5h.01',
   'tv': 'M3 7h18v12H3zM8 3l4 4 4-4M9 22h6',
 };
-
-/// Taskiem's mark in the chat: filled sparks, in the colour around them.
-const tkTaskiemMarkPaths = <String>[
-  'M12 2l1.8 5.6L19.5 9l-5.7 1.5L12 16l-1.8-5.5L4.5 9l5.7-1.4z',
-  'M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z',
-];

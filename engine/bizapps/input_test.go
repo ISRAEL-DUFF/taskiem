@@ -37,3 +37,27 @@ func TestInputWords(t *testing.T) {
 		}
 	}
 }
+
+// A number that is money is said as money.
+func TestInputWordsInNaira(t *testing.T) {
+	raw := json.RawMessage(`{"type":"object","properties":{"amount":{"type":"number","title":"How much","minimum":1000,"x-form":{"unit":"naira"}}}}`)
+	c := bizapps.Command{Name: "save", Input: raw}
+	in := map[string]any{"amount": 5.0}
+	if w := strings.Join(bizapps.InputWords(c.Schema(), in, c.InputProblems(in)), " "); w != "How much: it must be ₦1,000 or more." {
+		t.Fatal(w)
+	}
+	fs, err := c.Fields()
+	if err != nil || len(fs) != 1 || !fs[0].Naira {
+		t.Fatalf("%+v %v", fs, err)
+	}
+	for _, said := range []string{"5,000", "₦5,000", "N5000", "NGN 5,000", "5000 naira"} {
+		if v, err := fs[0].Parse(said); err != nil || v != 5000.0 {
+			t.Errorf("%q: %v %v", said, v, err)
+		}
+	}
+	for _, said := range []string{"naira", "none", "₦"} {
+		if v, err := fs[0].Parse(said); err == nil {
+			t.Errorf("%q was read as %v", said, v)
+		}
+	}
+}

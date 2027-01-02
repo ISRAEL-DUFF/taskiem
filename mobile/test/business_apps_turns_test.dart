@@ -12,6 +12,7 @@ import 'package:taskiem/chat/biz_apps_page.dart';
 import 'package:taskiem/chat/lock_pin.dart';
 import 'package:taskiem/chat/pin_pad.dart';
 import 'package:taskiem/chat/you_taskiem.dart';
+import 'package:taskiem/kit/slip.dart' show TkSlipDone;
 import 'package:taskiem/main.dart';
 import 'package:taskiem/screens/sign_in.dart' show CodeBoxes;
 import 'package:taskiem/theme/theme.dart';
@@ -132,6 +133,8 @@ void main() {
     expect(sent, hasLength(2));
     expect(_says('Sending it to your bank. You can leave this chat.'), findsOneWidget);
     expect(w.api.sent('POST', '/v1/me/app-requests/q1/cancel'), isEmpty);
+    // What is over is a thin line each, no card of its own.
+    expect([for (final x in t.widgetList<TkSlipDone>(find.byType(TkSlipDone))) x.what], ['Which savings? Everyday', 'You entered your PIN', 'You tried your PIN again']);
     await looks(t, 'app-wait');
     await press(t, find.text('Stop it'));
     expect(_says('You stopped this'), findsOneWidget);

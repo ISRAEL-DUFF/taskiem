@@ -129,6 +129,7 @@ func FlowForm(title string, fields []Field, errs map[string]string) (map[string]
 		if label == "" {
 			label = f.Name
 		}
+		label = f.InNaira(label)
 		help := f.Description
 		if r := []rune(label); len(r) > 20 && help == "" {
 			help = label

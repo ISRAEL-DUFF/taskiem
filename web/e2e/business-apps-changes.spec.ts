@@ -134,7 +134,7 @@ test("cards say how things stand, whatever was pressed", async ({ page }) => {
   await expect(card(3)).not.toContainText("Nothing was paid");
   await expect(card(4).getByRole("link", { name: /Read more/ })).toBeVisible();
   await expect(card(4).getByRole("button", { name: /See my fees/ })).toHaveCount(0);
-  await expect(card(5)).toContainText("Not now");
+  await expect(card(5)).toContainText("Account not brought");
   await expect(card(5)).not.toContainText("Done");
 });
 

@@ -1427,7 +1427,7 @@ class _ChatRowMotionState extends State<ChatRowMotion> with TickerProviderStateM
   }
 }
 
-/// Taskiem's avatar: the spark, lime on pine.
+/// Taskiem's avatar: its own mark, lime on pine.
 class _AccentAvatar extends StatelessWidget {
   const _AccentAvatar({this.size = 48});
   final double size;

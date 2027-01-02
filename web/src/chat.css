@@ -356,7 +356,7 @@ img.tk-live-tile { object-fit: cover; }
 .composer-tools { background: var(--panel); color: var(--brand); box-shadow: 0 1px 2px rgba(14, 26, 20, 0.08); }
 :root[data-theme="dark"] .composer-tools { color: var(--text); }
 /* The head: on a phone only search (the board), Order as a pine pill on a
-   computer (DeskBuyer); Taskiem's mark is the spark. */
+   computer (DeskBuyer); Taskiem's mark is the brand's own. */
 .tk-head-order svg { display: none; }
 @media (max-width: 860px) { .tk-head-order { display: none; } }
 .chat-head .chat-avatar.accent svg, .chat-row .chat-avatar.accent svg { width: 20px; height: 20px; color: var(--brand-dark); }
@@ -411,6 +411,8 @@ img.tk-live-tile { object-fit: cover; }
 @media (min-width: 1200px) { .tk-sheet-head .tk-sheet-lead { display: none; } }
 .chat-avatar.accent { background: var(--brand); color: var(--brand-dark); }
 .chat-avatar.accent svg { width: 20px; height: 20px; }
+/* Taskiem's own mark, wherever it writes: it fills the round it stands in. */
+.taskiem-mark { display: block; width: 100%; height: 100%; border-radius: 50%; }
 .composer > .send-button:focus-visible, .composer > .icon-button.primary:focus-visible, .composer-tools:focus-visible { box-shadow: var(--ring); }
 /* The briefing: the live dot in its corner; Got it a quiet line under the
    tiles (the Alerts board, with the person's answer). */
