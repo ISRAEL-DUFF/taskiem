@@ -858,6 +858,7 @@ Taskiem's own part of an answer should take under 0.3 seconds for exact commands
 | A company's own sign-in page as the way to bring an account ([§10.3](#103-tying-to-an-account-they-already-have)) | A code the company sends | When a company asks for it |
 | Pausing by itself a company that keeps not answering for payments ([§14.2](#142-telling-the-company)) | Its people are told after 15 minutes, Taskiem's after a day, and they can stop it | When it is seen to happen |
 | Apps in `evals/understanding` | Tests against the stand-in model | When the founder asks for the real one |
+| A workflow answering with steps, people, progress, a home card, a photo or a longer page | A sentence, a card or a list | [Rich screens for workflow apps](workflow-app-screens.md) |
 
 Lenders can plug in from A3, once [§16.3](#163-services-with-a-licence) is answered. No phase waits for that.
 
