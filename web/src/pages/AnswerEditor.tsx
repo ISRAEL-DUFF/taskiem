@@ -7,6 +7,7 @@ import { Icon } from "../icons";
 import {
   amountOutputs,
   answerMissing,
+  figureOf,
   firstAnswer,
   itemField,
   itemValue,
@@ -285,12 +286,12 @@ function Editor({ a, outputs, name, parts, words, onChange }: { a: Screen; outpu
                   outputs={scalars}
                   value={outName(t.amount ?? t.value)}
                   none="Choose…"
-                  onChange={(n) => set(tiles.map((x, j) => (j === i ? { ...x, value: /_kobo$/.test(n) ? undefined : pickValue({ output: n }), amount: /_kobo$/.test(n) ? pickValue({ output: n }) : undefined } : x)))}
+                  onChange={(n) => set(tiles.map((x, j) => (j === i ? { ...x, ...figureOf(n) } : x)))}
                 />
                 <Remove what={`figure ${i + 1}`} onClick={() => set(tiles.filter((_, j) => j !== i))} />
               </span>
             ))}
-            {tiles.length < 4 && <Add onClick={() => set([...tiles, { label: scalars[0]?.title ?? "", value: pickValue({ output: scalars[0]?.name ?? "" }) }])}>Add a figure</Add>}
+            {tiles.length < 4 && <Add onClick={() => set([...tiles, { label: (scalars[0]?.title ?? "").slice(0, 24), ...figureOf(scalars[0]?.name ?? "") }])}>Add a figure</Add>}
           </fieldset>
         </div>
       );
@@ -420,7 +421,7 @@ export function AnswerEditor({ workflow, answer, outputs, theirs, name, audience
         {answer && (
           <>
             {fields(answer, (x) => onChange({ ...x, ...(answer.full ? { full: answer.full } : {}) }))}
-            {customers && <AnswerMore key={`more-${answer.type}`} workflow={workflow} a={answer} outputs={outputs} name={name} tools={seen?.tools ?? []} sites={seen?.sites ?? []} noFull={noFull} onChange={onChange} part={fields} />}
+            {audience !== "linked" && <AnswerMore staff={!customers} key={`more-${answer.type}`} workflow={workflow} a={answer} outputs={outputs} name={name} tools={seen?.tools ?? []} sites={seen?.sites ?? []} noFull={noFull} onChange={onChange} part={fields} />}
           </>
         )}
       </div>
@@ -455,7 +456,7 @@ export function AnswerEditor({ workflow, answer, outputs, theirs, name, audience
                     <section key={i}>
                       <SeePhoto workflow={workflow} photo={x.photo} />
                       {x.title && <h3>{x.title}</h3>}
-                      <AppFacts a={{ ...x, title: undefined }} />
+                      <AppFacts a={{ ...x, title: undefined }} inWords={!customers} />
                       <AppButtons all={x.buttons ?? []} onButton={() => undefined} />
                     </section>
                   ))}
@@ -466,7 +467,7 @@ export function AnswerEditor({ workflow, answer, outputs, theirs, name, audience
                     <article className="tk-approval tk-slip ba-card" aria-label="The answer">
                       <SeePhoto workflow={workflow} photo={a.photo} waiting={!!answer.photo && !seen?.run_at} />
                       {a.type === "home" && a.title && <div className="ba-title">{a.title}</div>}
-                      <AppFacts a={a} />
+                      <AppFacts a={a} inWords={!customers} />
                       <AppButtons home={a.type === "home"} all={a.buttons ?? []} onButton={() => undefined} first={a.open ? { onClick: () => setOpened(true) } : undefined} />
                     </article>
                   </div>

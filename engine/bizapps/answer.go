@@ -326,6 +326,9 @@ type reader struct {
 	wrong string
 	// section: a part of a longer answer, which may have no title.
 	section bool
+	// staff: for the business's own people, whose own words are not held to
+	// what a customer may be asked or told.
+	staff bool
 }
 
 func (r *reader) fail(format string, args ...any) {
@@ -345,11 +348,13 @@ func (r *reader) text(at, s string, longest int, need bool) string {
 		}
 		return ""
 	}
-	if asksForCode(s) {
-		r.fail("%s asks the person for %s", at, neverAsked)
-		return ""
+	if !r.staff {
+		if asksForCode(s) {
+			r.fail("%s asks the person for %s", at, neverAsked)
+			return ""
+		}
+		s = holdAccount(s)
 	}
-	s = holdAccount(s)
 	if utf8.RuneCountInString(s) > longest {
 		s = strings.TrimSpace(string([]rune(s)[:longest-1])) + "…"
 	}
@@ -366,6 +371,9 @@ func (r *reader) figure(at, label, s string) string {
 	if n := utf8.RuneCountInString(s); n > maxValue {
 		r.fail("%s has %d letters, and a value has %d at most, so that no figure is cut", at, n, maxValue)
 		return ""
+	}
+	if r.staff {
+		return s
 	}
 	if held := holdAccount(label + " " + s); held != label+" "+s {
 		return strings.TrimPrefix(held, label+" ")

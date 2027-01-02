@@ -160,11 +160,12 @@ var (
 // system's answer is held to, its buttons and photo aside: names cut where
 // they are too long, a figure never. why is what does not fit, and the
 // answer is then not for showing. section: a part of a longer answer, which
-// may have no title.
-func Fit(in Answer, section bool) (out *Answer, why string) {
+// may have no title. staff: for the business's own people, who may be told
+// of a BVN to check or an account to pay.
+func Fit(in Answer, section, staff bool) (out *Answer, why string) {
 	buttons, photo := in.Buttons, in.Photo
 	in.Buttons, in.Photo = nil, nil
-	r := reader{section: section}
+	r := reader{section: section, staff: staff}
 	r.answer(&in)
 	if r.wrong != "" {
 		return nil, inPlainParts(r.wrong)
@@ -184,8 +185,8 @@ func inPlainParts(wrong string) string {
 }
 
 // FitPhoto is a photo of a workflow's answer, its words as long as shown.
-func FitPhoto(link, words string) *Photo {
-	r := reader{}
+func FitPhoto(link, words string, staff bool) *Photo {
+	r := reader{staff: staff}
 	if words = r.text("its photo's words", words, maxLine, true); r.wrong != "" {
 		return nil
 	}
@@ -194,15 +195,15 @@ func FitPhoto(link, words string) *Photo {
 
 // FitHead is the title of a workflow's longer answer and the words under
 // it, as long as shown.
-func FitHead(title, sub string) (string, string) {
-	r := reader{}
+func FitHead(title, sub string, staff bool) (string, string) {
+	r := reader{staff: staff}
 	return r.text("its title", title, maxTitle, false), r.text("its words", sub, maxLine, false)
 }
 
 // FitButton is a workflow's button that starts no command, held to what a
 // company's own system's is: links are the web hosts the business proved
 // are its own. why is what it does wrong, for the business.
-func FitButton(b Button, doc *Document, links []string) (out *Button, why string) {
+func FitButton(b Button, doc *Document, links []string, staff bool) (out *Button, why string) {
 	switch {
 	case b.Call != "":
 		if _, err := phone.Normalise(b.Call); err != nil {
@@ -213,7 +214,7 @@ func FitButton(b Button, doc *Document, links []string) (out *Button, why string
 			return nil, "the page it opens is not on a website you have proved is yours"
 		}
 	}
-	r := reader{doc: doc, links: links}
+	r := reader{doc: doc, links: links, staff: staff}
 	bs := r.buttons("the button", []Button{b})
 	if r.wrong != "" || len(bs) != 1 {
 		return nil, inPlainParts(strings.NewReplacer("the button[0].share.", "its card's ", "the button[0].", "its ").Replace(r.wrong))

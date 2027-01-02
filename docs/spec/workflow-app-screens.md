@@ -172,7 +172,8 @@ As built in S4, in the staff chat and in a business's own chat:
 - **The longer answer comes with the card**, so Open does not run the workflow again here, as it does in an app.
 - **No share button.** Its card's buttons work only from the business's app.
 - **A photo has an address of its own**, `GET /v1/runs/{run}/answer/photos/{photo}` and the same under a customer's chat, read by whoever may read the answer. The picture's own address is never given.
-- **In words, on WhatsApp and Telegram**: a tick on each step, a number to call and a page's link written out. A photo and a longer answer are not sent there.
+- **In words, on WhatsApp and Telegram**: a tick on each step, a number to call and a page's link written out, a list's rows' own too. A photo and a longer answer are not sent there. WhatsApp takes three buttons or a list in a message, and cuts its words past 1,024 letters when it has either: what does not fit goes in the next message (`answerMessages`), so nothing is lost. Telegram has it all in one.
+- **The business's own people** are shown its own words: a step that says BVN or an account to pay is drawn as it is, held to the limits of its shape alone. The check of [§6](#6-the-safety-check-first) is for what a customer sees. A tool for them is made with the same **More on it**, without a card to share.
 
 - **Two customers, one workflow, every kind.** Nothing of one is ever shown to the other.
 - **An output that is not public** never appears: in a list, a tile, a section or a button.

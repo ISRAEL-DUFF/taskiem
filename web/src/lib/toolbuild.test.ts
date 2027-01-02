@@ -6,6 +6,7 @@ import {
   buttonWords,
   commandProblem,
   COMMAND,
+  figureOf,
   firstAnswer,
   itemField,
   itemValue,
@@ -162,6 +163,12 @@ describe("firstAnswer, for every screen", () => {
     expect(firstAnswer("people", outs, "Ajo")).toMatchObject({ from: "members", item: { name: "=item.name" } });
     expect(firstAnswer("progress", outs, "Fees")).toMatchObject({ value: "=outputs.paid_kobo", target: "=outputs.fees_kobo", money: true });
     expect(firstAnswer("home", outs, "Home")).toMatchObject({ tiles: [{ label: "Item", value: "=outputs.item" }, { label: "Stage" }, { label: "Paid", amount: "=outputs.paid_kobo" }, { amount: "=outputs.fees_kobo" }] });
+  });
+  it("shows a figure in kobo as money", () => {
+    expect(figureOf("paid_kobo")).toEqual({ amount: "=outputs.paid_kobo" });
+    expect(figureOf("stage")).toEqual({ value: "=outputs.stage" });
+    // Chosen again, the one it was is taken off.
+    expect(JSON.stringify({ label: "x", value: "=outputs.stage", ...figureOf("paid_kobo") })).toBe('{"label":"x","amount":"=outputs.paid_kobo"}');
   });
   it("gives a card eight lines, the amount one of them", () => {
     const many = Array.from({ length: 12 }, (_, i) => out(`v${i}`, "string", `V${i}`));

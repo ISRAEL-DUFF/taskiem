@@ -294,7 +294,8 @@ const custOrdersDef = `{"schema":"wd/v1","id":"wf_orders","version":1,"name":"My
 	  {"name":"cost","type":"string","title":"Cost","description":"For staff","value":"=steps.look.output.cost"}],
 	"tool":{"name":"My orders","command":"my-orders","about":"Your open orders","for":"customers",
 	  "answer":{"type":"list","from":"orders","title":"Your orders","item":{"title":"=item.ref","sub":"=item.state"},
-	    "actions":[{"label":"Track","tool":"track","inputs":{"ref":"=item.ref"}}]}},
+	    "actions":[{"label":"Track","tool":"track","inputs":{"ref":"=item.ref"}},{"label":"Call us","call":"08039998877"}],
+	    "buttons":[{"label":"Any order","tool":"track"},{"label":"Our shop","call":"08031234567"}]}},
 	"steps":[{"id":"look","type":"transform","config":{"output":{"cost":"SECRET-COST","orders":[
 	  {"ref":"A-1","state":"Packed"},{"ref":"A-2","state":"Packed"},{"ref":"A-3","state":"Packed"},{"ref":"A-4","state":"Packed"},
 	  {"ref":"A-5","state":"Packed"},{"ref":"A-6","state":"Packed"},{"ref":"A-7","state":"Packed"},{"ref":"A-8","state":"Packed"},
@@ -341,7 +342,11 @@ func TestCustomerToolsWhatsAppList(t *testing.T) {
 		t.Errorf("an erased number was told: %d", n)
 	}
 	got := w.graph.Sent(tolu)[before:]
-	if len(got) != 1 || len(got[0].List) != 10 || !strings.Contains(got[0].Text, "*Your orders*") || !strings.Contains(got[0].Text, "…and 2 more.") ||
+	// The list, and then the answer's own button.
+	if len(got) != 2 || len(got[1].Buttons) != 1 || got[1].Buttons[0].Title != "Any order" || !strings.Contains(got[0].Text, "Our shop: +2348031234567") {
+		t.Fatalf("its own buttons: %+v", got)
+	}
+	if len(got[0].List) != 10 || !strings.Contains(got[0].Text, "*Your orders*") || !strings.Contains(got[0].Text, "…and 2 more.") ||
 		strings.Contains(got[0].Text, "app") || strings.Contains(toJSON(got[0]), "SECRET") {
 		t.Fatalf("list: %+v", got)
 	}
@@ -355,7 +360,7 @@ func TestCustomerToolsWhatsAppList(t *testing.T) {
 	}
 	// Its customer: the row's button.
 	got = w.sendTo(t, "/channels/whatsapp", pnA, waSecret, tolu, whatsapptest.ListReply(row.ID, row.Title))
-	if len(got) != 1 || !strings.Contains(got[0].Text, "*A-3* · Packed") || len(got[0].Buttons) != 1 || got[0].Buttons[0].Title != "Track" {
+	if len(got) != 1 || !strings.Contains(got[0].Text, "*A-3* · Packed") || !strings.Contains(got[0].Text, "Call us: +2348039998877") || len(got[0].Buttons) != 1 || got[0].Buttons[0].Title != "Track" {
 		t.Fatalf("row chosen: %+v", got)
 	}
 	// Pressed: the track tool, filled in, to yes.

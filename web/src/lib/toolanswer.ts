@@ -3,6 +3,7 @@
 // in words a person reads.
 
 import { ApiError } from "../api";
+import type { AppPersonOf } from "./bizapps";
 
 /** A value as the person sees it before the run (masked). */
 export interface ToolValue {
@@ -94,13 +95,7 @@ export interface ToolWait {
 }
 
 /** One of an answer's people: the business's own word for where they are. */
-export interface AnswerPerson {
-  name: string;
-  sub?: string;
-  state?: string;
-  word?: string;
-  turn?: boolean;
-}
+export type AnswerPerson = AppPersonOf;
 
 /** An answer's path with every kind asked for: a page that does not draw
  * them leaves this out, and is given the plain card. */

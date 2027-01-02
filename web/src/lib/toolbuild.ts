@@ -244,6 +244,13 @@ function moreMissing(a: AnswerPart & { full?: Answer["full"] }): string[] {
   return out;
 }
 
+/** A figure of a home's value: an amount in kobo is money, anything else as
+ * it is. */
+export function figureOf(output: string): { value?: string; amount?: string } {
+  const v = pickValue({ output });
+  return /_kobo$/.test(output) ? { value: undefined, amount: v } : { value: v, amount: undefined };
+}
+
 /** A first answer of a kind, from what the workflow gives back. */
 export function firstAnswer(type: Answer["type"], outputs: Output[], name: string): AnswerPart {
   const scalars = scalarOutputs(outputs);
@@ -276,7 +283,7 @@ export function firstAnswer(type: Answer["type"], outputs: Output[], name: strin
       return { type, title: name, value: ref(value), target: ref(target), ...(value && /_kobo$/.test(value.name) ? { money: true } : {}) };
     }
     case "home":
-      return { type, tiles: scalars.slice(0, 4).map((o) => ({ label: o.title.slice(0, 24), ...(/_kobo$/.test(o.name) ? { amount: ref(o) } : { value: ref(o) }) })) };
+      return { type, tiles: scalars.slice(0, 4).map((o) => ({ label: o.title.slice(0, 24), ...figureOf(o.name) })) };
   }
 }
 

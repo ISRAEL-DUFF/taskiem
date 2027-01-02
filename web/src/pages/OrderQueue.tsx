@@ -8,7 +8,7 @@
 // the keys in the strip under the table (on the ticked ones, else the
 // current row). It reads again every 30 seconds, keeping the ticks.
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { ApiError, get, post } from "../api";
 import { useAuth } from "../auth";
 import {
@@ -65,6 +65,7 @@ interface Sent {
  * window with room for one. */
 export function Queue({ views }: { views?: ReactNode }) {
   const navigate = useNavigate();
+  const { pathname } = useLocation();
   const [params, setParams] = useSearchParams();
   const stage = (params.get("stage") as Stage | null) ?? null;
   const place = params.get("place") ?? "";
@@ -117,6 +118,9 @@ export function Queue({ views }: { views?: ReactNode }) {
             page = await get<QueuePage>(queuePath({ stage: land, place, ...filter, limit }));
             if (n !== seq.current) return;
           }
+          // Another page was asked for, and this one is drawn until that is
+          // ready: landing on a stage would take the person back here.
+          if (window.location.pathname !== pathname) return;
           setStage(land, true);
         }
         loaded.current = page.orders.length;
@@ -133,7 +137,7 @@ export function Queue({ views }: { views?: ReactNode }) {
         else setError(e);
       }
     },
-    [stage, place, filter, needsRider, setStage],
+    [stage, place, filter, needsRider, setStage, pathname],
   );
 
   useEffect(() => {

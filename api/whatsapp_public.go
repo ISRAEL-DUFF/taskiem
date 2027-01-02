@@ -580,8 +580,7 @@ func (s *Server) sendCustomerAnswer(ctx context.Context, wa *whatsapp.Platform, 
 		}
 		m.Text = withReach(m.Text, "", a.Buttons)
 	}
-	_, err := wa.Send(ctx, number, m)
-	return err
+	return s.sendToolAnswer(ctx, wa, l, number, m)
 }
 
 // customerListHead is a customer's list answer's words over its list
@@ -620,7 +619,7 @@ func (s *Server) waPublicRow(ctx context.Context, wa *whatsapp.Platform, number,
 	}
 	r := a.Rows[i]
 	bs := chatButtons(r.Actions)
-	if len(bs) == 0 {
+	if len(bs) == 0 && !reachable(r.Actions) {
 		return say(tr(l, "wa.public.button_gone"))
 	}
 	text := "*" + whatsapp.SafeText(r.Title) + "*"
@@ -630,7 +629,7 @@ func (s *Server) waPublicRow(ctx context.Context, wa *whatsapp.Platform, number,
 	if r.State != nil && r.State.Text != "" {
 		text += "\n" + whatsapp.SafeText(r.State.Text)
 	}
-	return say(text, bs...)
+	return say(withReach(text, "", r.Actions), bs...)
 }
 
 // customerAnswerWords is a customer's answer as a chat message: as a

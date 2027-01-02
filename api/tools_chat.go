@@ -35,14 +35,20 @@ import (
 func (s *Server) chatToolsOf(ctx context.Context, tenant uuid.UUID) ([]toolRow, error) {
 	var out []toolRow
 	err := db0(ctx, s, tenant, func(tx pgx.Tx) error {
-		rows, err := tx.Query(ctx, `SELECT `+toolCols+` FROM workflow_tools WHERE environment = 'prod' AND audience = 'members' ORDER BY name`)
-		if err != nil {
-			return err
-		}
-		out, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (toolRow, error) { return scanTool(row) })
+		var err error
+		out, err = memberToolsTx(ctx, tx)
 		return err
 	})
 	return out, err
+}
+
+// memberToolsTx are the business's tools in prod, for its own people.
+func memberToolsTx(ctx context.Context, tx pgx.Tx) ([]toolRow, error) {
+	rows, err := tx.Query(ctx, `SELECT `+toolCols+` FROM workflow_tools WHERE environment = 'prod' AND audience = 'members' ORDER BY name`)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (toolRow, error) { return scanTool(row) })
 }
 
 // toolCalled finds the tool a message calls, and what follows its words:

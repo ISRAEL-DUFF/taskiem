@@ -60557,7 +60557,7 @@ paths:
                       type: string
                   tools:
                     type: array
-                    description: The business's other customers' tools, which a button may open.
+                    description: The business's other tools for the same people, which a button may open.
                     items:
                       type: object
                       properties:

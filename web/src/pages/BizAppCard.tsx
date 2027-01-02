@@ -30,6 +30,7 @@ import {
   readApps,
   type AppAnswer,
   type AppButton,
+  type AppPersonOf,
   type AppCard,
   type AppPhotoOf,
   type AppProgress,
@@ -126,7 +127,7 @@ export function AppPhoto({ p, at }: { p?: AppPhotoOf; at?: string }) {
 }
 
 /** The facts of an answer, without its head and buttons. */
-export function AppFacts({ a, onButton, busy }: { a: AppAnswer; onButton?: (b: AppButton) => void; busy?: boolean }) {
+export function AppFacts({ a, onButton, busy, inWords }: { a: AppAnswer; onButton?: (b: AppButton) => void; busy?: boolean; /** Its people as the business’s own people see them. */ inWords?: boolean }) {
   const [all, setAll] = useState(false);
   const rows = a.rows ?? [];
   const shown = all ? rows : rows.slice(0, 6);
@@ -151,7 +152,7 @@ export function AppFacts({ a, onButton, busy }: { a: AppAnswer; onButton?: (b: A
           ))}
         </ul>
       )}
-      {!!a.people?.length && <People all={a.people} />}
+      {!!a.people?.length && (inWords ? <PeopleInWords all={a.people} /> : <People all={a.people} />)}
       {a.progress && <Progress p={a.progress} />}
       {a.terms && <Pairs pairs={[a.terms.get, a.terms.give].filter((x) => !!x)} big />}
       {!!a.pairs?.length && <Pairs pairs={a.pairs} />}
@@ -232,6 +233,24 @@ function People({ all }: { all: NonNullable<AppAnswer["people"]> }) {
             </>
           )}
           {(x.turn || x.state) && <span className="sr-only">{[x.turn && "their turn", appPersonWords(x.state)].filter(Boolean).map((w) => `, ${w}`)}</span>}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** Its people, a row each: a face, the name, the business's own word. */
+export function PeopleInWords({ all }: { all: AppPersonOf[] }) {
+  return (
+    <ul className="ta-people">
+      {all.map((p, i) => (
+        <li key={i} className={p.state}>
+          <b aria-hidden="true">{initials(p.name)}</b>
+          <span>
+            {p.turn ? <strong>{p.name}</strong> : p.name}
+            {(p.turn || p.sub) && <small>{[p.turn && "Their turn", p.sub].filter(Boolean).join(" · ")}</small>}
+          </span>
+          {p.word && <i>{p.word}</i>}
         </li>
       ))}
     </ul>

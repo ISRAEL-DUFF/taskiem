@@ -30,6 +30,9 @@ type Person struct {
 	State string `json:"state,omitempty"`
 	// Turn: it is theirs now.
 	Turn bool `json:"turn,omitempty"`
+	// Word is the business's own word for the state ("Paid"), in what its
+	// own people are shown (Taskiem's alone to give).
+	Word string `json:"word,omitempty"`
 }
 
 // Progress is how far along something is.

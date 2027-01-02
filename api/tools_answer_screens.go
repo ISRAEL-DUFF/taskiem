@@ -125,7 +125,7 @@ func (a *madeAnswer) fits(p *toolParts) string {
 		p.leave(x)
 	}
 	note := a.Note
-	if _, why := appScreen(*a, true); why != "" {
+	if _, why := appScreen(*a, true, p.staff); why != "" {
 		a.plainScreen()
 		a.Steps, a.People, a.Progress, a.Tiles = nil, nil, nil, nil
 		note = "Shown as a plain card: " + why + "."
@@ -135,6 +135,9 @@ func (a *madeAnswer) fits(p *toolParts) string {
 		for _, b := range bs {
 			if b.Tool == "" {
 				if b.Share != nil {
+					if p.staff {
+						p.leaveShare(b.Label)
+					}
 					continue
 				}
 				x := p.button(b)
@@ -342,6 +345,11 @@ func withReach(text, link string, bs []answerBtn) string {
 		return strings.TrimRight(before, "\n") + reach + "\n\n" + link
 	}
 	return text + reach
+}
+
+// reachable is whether any of an answer's buttons has a number or a page.
+func reachable(bs []answerBtn) bool {
+	return slices.ContainsFunc(bs, func(b answerBtn) bool { return b.Call != "" || b.Link != "" })
 }
 
 // saidTogether is the parts there are, a dot between them.

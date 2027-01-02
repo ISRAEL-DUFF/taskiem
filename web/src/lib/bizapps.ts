@@ -123,6 +123,15 @@ export interface AppState {
 }
 
 /** What a company answered (engine/bizapps Answer). */
+/** One of an answer's people. */
+export interface AppPersonOf {
+  name: string;
+  sub?: string;
+  state?: string;
+  turn?: boolean;
+  /** The business's own word for the state, where its own people see it. */
+  word?: string;
+}
 export interface AppAnswer {
   type: string;
   title?: string;
@@ -134,7 +143,7 @@ export interface AppAnswer {
   empty?: string;
   steps?: { title: string; sub?: string; state?: string }[];
   tiles?: { label: string; value: string; sub?: string }[];
-  people?: { name: string; sub?: string; state?: string; turn?: boolean }[];
+  people?: AppPersonOf[];
   progress?: AppProgress;
   terms?: { get?: { label: string; value: string }; give?: { label: string; value: string }; document?: { label: string; link: string } };
   buttons?: AppButton[];

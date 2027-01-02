@@ -1,13 +1,13 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { post } from "../api";
-import { initials, isFigure } from "../lib/bizapps";
+import { isFigure } from "../lib/bizapps";
 import { naira } from "../lib/invoices";
-import { answerWords, firstRows, pressable, pressErrorWords, stillGoing, waitLink, type AnswerPerson, type PressedButton, type ToolAnswer, type ToolButton } from "../lib/toolanswer";
+import { answerWords, firstRows, pressable, pressErrorWords, stillGoing, waitLink, type PressedButton, type ToolAnswer, type ToolButton } from "../lib/toolanswer";
 import { madeIcon } from "../lib/tools";
 import { Sheet } from "../kit";
 import { toast } from "../toast";
-import { AppButtons, AppFacts, AppPhoto, Pairs } from "./BizAppCard";
+import { AppButtons, AppFacts, AppPhoto, Pairs, PeopleInWords } from "./BizAppCard";
 import type { OpenTool } from "./MadeToolSheet";
 
 // A tool's answer as the conversation draws it (docs/spec/
@@ -88,24 +88,6 @@ function AnswerButtons({
   );
 }
 
-/** Its people, a row each: a face, the name, the business's own word. */
-function People({ all }: { all: AnswerPerson[] }) {
-  return (
-    <ul className="ta-people">
-      {all.map((p, i) => (
-        <li key={i} className={p.state}>
-          <b aria-hidden="true">{initials(p.name)}</b>
-          <span>
-            {p.turn ? <strong>{p.name}</strong> : p.name}
-            {(p.turn || p.sub) && <small>{[p.turn && "Their turn", p.sub].filter(Boolean).join(" · ")}</small>}
-          </span>
-          {p.word && <i>{p.word}</i>}
-        </li>
-      ))}
-    </ul>
-  );
-}
-
 /** What every kind of an answer shows, without its photo and buttons. */
 function Shown({ a, title, sub, all, customer, onOpenTool }: { a: ToolAnswer; title?: string; sub?: string; /** Of a list, every row and what can be done with each. */ all: boolean; customer?: Customer; onOpenTool?: OpenTool }) {
   const rows = a.rows ?? [];
@@ -113,7 +95,7 @@ function Shown({ a, title, sub, all, customer, onOpenTool }: { a: ToolAnswer; ti
   return (
     <>
       <AppFacts a={{ type: "card", title, sub, text: a.text, state: a.state, tiles: a.tiles, progress: a.progress, steps: a.steps }} />
-      {!!a.people?.length && <People all={a.people} />}
+      {!!a.people?.length && <PeopleInWords all={a.people} />}
       {!!a.lines?.length && (
         <div className="ta-lines">
           <Pairs pairs={a.lines} />

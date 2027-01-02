@@ -38,13 +38,13 @@ type answerPreview struct {
 	// say their state is.
 	Parts []string `json:"parts,omitempty"`
 	Words []string `json:"words,omitempty"`
-	// Tools are the customers' tools its buttons may open; Sites, the
-	// websites they may.
+	// Tools are the tools its buttons may open, of the same people as it is
+	// for; Sites, the websites they may.
 	Tools []answerTool `json:"tools,omitempty"`
 	Sites []string     `json:"sites,omitempty"`
 }
 
-// answerTool is a customers' tool as a button may open it, with the fields
+// answerTool is a tool as a button may open it, with the fields
 // of its form a button may fill in.
 type answerTool struct {
 	Command string            `json:"command"`
@@ -85,8 +85,8 @@ func (s *Server) previewAnswer(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, out)
 		return
 	}
-	if d.Tool.Audience() == wd.ToolForCustomers {
-		if out.Tools, out.Sites, err = s.buttonsOpen(r, wf); err != nil {
+	if to := d.Tool.Audience(); to == wd.ToolForCustomers || to == wd.ToolForMembers {
+		if out.Tools, out.Sites, err = s.buttonsOpen(r, wf, to); err != nil {
 			s.fail(w, r, err)
 			return
 		}
@@ -158,15 +158,21 @@ func (s *Server) addAnswerPhoto(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, map[string]string{"url": m.URLs.Near(800)})
 }
 
-// buttonsOpen are the business's other customers' tools, each with the
-// fields of its form, and the websites it proved: what a button may open.
-func (s *Server) buttonsOpen(r *http.Request, wf uuid.UUID) (tools []answerTool, hosts []string, err error) {
+// buttonsOpen are the business's other tools for the same people (audience),
+// each with the fields of its form, and the websites it proved: what a
+// button may open.
+func (s *Server) buttonsOpen(r *http.Request, wf uuid.UUID, audience string) (tools []answerTool, hosts []string, err error) {
 	ctx, tenant := r.Context(), principalFrom(r.Context()).TenantID
 	err = s.tx(r, func(tx pgx.Tx) error {
 		if hosts, err = provedHosts(ctx, tx, tenant); err != nil {
 			return err
 		}
-		all, err := customerToolsTx(ctx, tx)
+		staff := audience == wd.ToolForMembers
+		list := customerToolsTx
+		if staff {
+			list = memberToolsTx
+		}
+		all, err := list(ctx, tx)
 		if err != nil {
 			return err
 		}
@@ -174,8 +180,19 @@ func (s *Server) buttonsOpen(r *http.Request, wf uuid.UUID) (tools []answerTool,
 			if t.Workflow == wf {
 				continue
 			}
-			_, d, err := s.customerDefinition(ctx, tx, tenant, t)
-			if notOffered(err) {
+			var d *wd.Definition
+			if staff {
+				var def []byte
+				if err := tx.QueryRow(ctx, `SELECT definition FROM workflow_versions WHERE workflow_id = $1 AND version = $2`, t.Workflow, t.Version).Scan(&def); err != nil {
+					return err
+				}
+				if d, err = s.definitionFor(t.Workflow, t.Version, def); err != nil {
+					continue // a version that cannot be read any more
+				}
+			} else {
+				_, d, err = s.customerDefinition(ctx, tx, tenant, t)
+			}
+			if !staff && notOffered(err) {
 				continue
 			}
 			if err != nil {
@@ -212,7 +229,7 @@ func (s *Server) drawnAsSeen(ctx context.Context, tenant uuid.UUID, d *wd.Defini
 	if customers {
 		outputs = wd.PublicOutputs(d, outputs)
 	}
-	a := madeAnswer{Status: "completed"}
+	a := madeAnswer{Status: "completed", audience: d.Tool.Audience()}
 	drawAnswer(&a, d.Tool.Answer, outputs)
 	if a.Title == "" {
 		a.Title = screenTitle(d)
@@ -222,7 +239,7 @@ func (s *Server) drawnAsSeen(ctx context.Context, tenant uuid.UUID, d *wd.Defini
 			out.Note = "Customers are not shown this: " + a.Held + "."
 			return nil
 		}
-	} else {
+	} else if a.audience != wd.ToolForMembers {
 		a.plain()
 	}
 	p, err := s.anyParts(ctx, tenant, a)

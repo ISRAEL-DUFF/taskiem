@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/israel-duff/taskiem/engine/bizapps"
+	"github.com/israel-duff/taskiem/engine/wd"
 )
 
 // A workflow's drawn answer as the app's own
@@ -27,12 +28,20 @@ type toolParts struct {
 	// is one it keeps in Taskiem.
 	hosts []string
 	kept  func(link string) bool
+	// staff: the answer is for the business's own people.
+	staff bool
 	// notes are what the business is told, each a sentence, said once.
 	notes []string
 }
 
 // leave notes what is left out, and why.
 func (p *toolParts) leave(why string) { p.tell("Left out: " + why + ".") }
+
+// leaveShare notes a card to share on an answer for the business's own
+// people: the friend it is sent to would press it in the business's app.
+func (p *toolParts) leaveShare(label string) {
+	p.leave("the button “" + label + "”, since a card to share is for customers")
+}
 
 func (p *toolParts) tell(note string) {
 	if note != "" && !slices.Contains(p.notes, note) {
@@ -64,6 +73,10 @@ func (p *toolParts) button(b answerBtn) *bizapps.Button {
 		return nil
 	}
 	x := bizapps.Button{Label: b.Label, Call: b.Call, Link: b.Link}
+	if b.Share != nil && p.staff {
+		p.leaveShare(b.Label)
+		return nil
+	}
 	if b.Share != nil {
 		x.Share = &bizapps.Share{Title: b.Share.Title, Sub: b.Share.Sub}
 		for _, l := range b.Share.Lines {
@@ -82,7 +95,7 @@ func (p *toolParts) button(b answerBtn) *bizapps.Button {
 			return nil
 		}
 	}
-	out, why := bizapps.FitButton(x, p.doc, p.hosts)
+	out, why := bizapps.FitButton(x, p.doc, p.hosts, p.staff)
 	if why != "" {
 		p.leave("the button “" + b.Label + "”, since " + why)
 	}
@@ -99,7 +112,7 @@ func (p *toolParts) photo(m madeAnswer) *bizapps.Photo {
 		p.leave("its photo, since it is not one you keep in Taskiem, nor on a website you have proved is yours")
 		return nil
 	}
-	return bizapps.FitPhoto(m.Photo.Link, m.Photo.Words)
+	return bizapps.FitPhoto(m.Photo.Link, m.Photo.Words, p.staff)
 }
 
 // full is a workflow's longer answer as the app's own; the short one alone
@@ -107,7 +120,7 @@ func (p *toolParts) photo(m madeAnswer) *bizapps.Photo {
 func (p *toolParts) full(m madeAnswer) *bizapps.Full {
 	out := &bizapps.Full{Title: m.Title}
 	if f := m.Full; f != nil {
-		out.Title, out.Sub = bizapps.FitHead(f.Title, f.Sub)
+		out.Title, out.Sub = bizapps.FitHead(f.Title, f.Sub, p.staff)
 		for i, x := range f.Sections {
 			ans, note := drawnForApp(x, p, true)
 			if note != "" {
@@ -183,7 +196,7 @@ func (s *Server) appParts(ctx context.Context, tenant uuid.UUID, customer string
 // with no app to know its commands from: any tool's button is drawn.
 func (s *Server) anyParts(ctx context.Context, tenant uuid.UUID, m madeAnswer) (*toolParts, error) {
 	p := &toolParts{command: func(tool string) string { return tool }, kept: func(link string) bool { return s.keepsPhoto(ctx, tenant, link) }}
-	p.doc = &bizapps.Document{}
+	p.doc, p.staff = &bizapps.Document{}, m.audience == wd.ToolForMembers
 	if !hasParts(m) {
 		return p, nil
 	}
@@ -216,7 +229,7 @@ func drawnForApp(m madeAnswer, p *toolParts, section bool) (*bizapps.Answer, str
 	for _, x := range m.left {
 		p.leave(x)
 	}
-	ans, why := appScreen(m, section)
+	ans, why := appScreen(m, section, p.staff)
 	if why != "" {
 		m.plainScreen()
 		note = "Shown as a plain card: " + why + "."

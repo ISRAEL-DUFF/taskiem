@@ -8,7 +8,7 @@ import (
 // appScreen is a workflow's steps, people, progress or home as the app's
 // own, held to the same limits as a company's own system's; nil for the
 // other kinds, and with why when it does not fit.
-func appScreen(m madeAnswer, section bool) (*bizapps.Answer, string) {
+func appScreen(m madeAnswer, section, staff bool) (*bizapps.Answer, string) {
 	ans := bizapps.Answer{Type: m.Type, Title: m.Title, Text: m.Text}
 	for _, l := range m.Lines {
 		ans.Pairs = append(ans.Pairs, bizapps.Pair{Label: l.Label, Value: l.Value})
@@ -33,7 +33,13 @@ func appScreen(m madeAnswer, section bool) (*bizapps.Answer, string) {
 	default:
 		return nil, ""
 	}
-	return bizapps.Fit(ans, section)
+	out, why := bizapps.Fit(ans, section, staff)
+	if out != nil && staff {
+		for i := range out.People {
+			out.People[i].Word = m.People[i].Word
+		}
+	}
+	return out, why
 }
 
 // plainScreen makes a screen its plain card, its words kept as an app's

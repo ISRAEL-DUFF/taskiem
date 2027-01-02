@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { Answer, AnswerButton, AnswerPart, AnswerShare, Output } from "@sdk/wd";
 import { uploadFile } from "../api";
 import { Icon } from "../icons";
@@ -26,6 +26,8 @@ interface MoreProps {
   tools: ToolOf[];
   /** The websites the business proved. */
   sites: string[];
+  /** For the business’s own people: nothing to share with a friend. */
+  staff?: boolean;
   /** Said of the longer page before there is one. */
   noFull?: string;
   onChange: (a: Answer) => void;
@@ -35,7 +37,7 @@ interface MoreProps {
 
 type Thing = "photo" | "buttons" | "full";
 
-export function AnswerMore({ workflow, a, outputs, name, tools, sites, noFull, onChange, part }: MoreProps) {
+export function AnswerMore({ workflow, a, outputs, name, tools, sites, staff, noFull, onChange, part }: MoreProps) {
   const scalars = scalarOutputs(outputs);
   // One open at a time; the rest say in a line what they are.
   const [open, setOpen] = useState<Thing>();
@@ -51,6 +53,17 @@ export function AnswerMore({ workflow, a, outputs, name, tools, sites, noFull, o
   const without = (k: Thing) => onChange(Object.fromEntries(Object.entries(a).filter(([x]) => x !== k)) as unknown as Answer);
   const buttons = a.buttons ?? [];
   const setButtons = (next: AnswerButton[]) => (next.length ? onChange({ ...a, buttons: next }) : without("buttons"));
+  // A picture takes a while to send: it goes on the answer as it is by then,
+  // and not where the photo was taken off or changed meanwhile.
+  const now = useRef<{ a: Answer; onChange: MoreProps["onChange"] } | undefined>(undefined);
+  useEffect(() => {
+    now.current = { a, onChange };
+  });
+  useEffect(() => () => void (now.current = undefined), []);
+  const sent = (was: string, url: string) => {
+    const n = now.current;
+    if (n?.a.photo && n.a.photo.value === was) n.onChange({ ...n.a, photo: { ...n.a.photo, value: url } });
+  };
   return (
     <div className="ae-more">
       <h3>More on it</h3>
@@ -63,17 +76,17 @@ export function AnswerMore({ workflow, a, outputs, name, tools, sites, noFull, o
         onAdd={adds("photo", { ...a, photo: { value: "", words: "" } })}
         onRemove={() => without("photo")}
       >
-        {a.photo && <PhotoFields workflow={workflow} photo={a.photo} outputs={scalars} sites={sites} onChange={(photo) => onChange({ ...a, photo })} />}
+        {a.photo && <PhotoFields workflow={workflow} photo={a.photo} outputs={scalars} sites={sites} onSent={sent} onChange={(photo) => onChange({ ...a, photo })} />}
       </More>
       <More
         icon="tap"
         title="Buttons"
-        hint="Up to four: call you, open your website, share it, or open another tool"
+        hint={staff ? "Up to four: call a number, open your website, or open another tool" : "Up to four: call you, open your website, share it, or open another tool"}
         says={buttons.length > 0 && (buttons.map((b) => b.label).filter(Boolean).join(", ") || "A new button")}
         {...fold("buttons")}
         onAdd={adds("buttons", { ...a, buttons: [{ label: "", call: "" }] })}
       >
-        <ButtonRows all={buttons} most={4} outputs={scalars} tools={tools} sites={sites} title={"title" in a && a.title ? a.title : name} onChange={setButtons} />
+        <ButtonRows staff={staff} all={buttons} most={4} outputs={scalars} tools={tools} sites={sites} title={"title" in a && a.title ? a.title : name} onChange={setButtons} />
       </More>
       <More
         icon="eye"
@@ -140,7 +153,7 @@ function More({ icon, title, hint, says, open, onAdd, onOpen, onRemove, children
 
 type Photo = NonNullable<Answer["photo"]>;
 
-function PhotoFields({ workflow, photo, outputs, sites, onChange }: { workflow: string; photo: Photo; outputs: Output[]; sites: string[]; onChange: (p: Photo) => void }) {
+function PhotoFields({ workflow, photo, outputs, sites, onSent, onChange }: { workflow: string; photo: Photo; outputs: Output[]; sites: string[]; /** One is kept: where the photo was when it was chosen, and its address. */ onSent: (was: string, url: string) => void; onChange: (p: Photo) => void }) {
   const given = pickOf(photo.value);
   const [own, setOwn] = useState(!!given && "text" in given);
   const [typed, setTyped] = useState<boolean>();
@@ -154,7 +167,7 @@ function PhotoFields({ workflow, photo, outputs, sites, onChange }: { workflow: 
     uploadFile<{ url: string }>(`/v1/workflows/${encodeURIComponent(workflow)}/answer-photo`, f)
       .then((r) => {
         setTyped(false);
-        onChange({ ...photo, value: r.url });
+        onSent(photo.value, r.url);
       })
       .catch((e: unknown) => setProblem(errorText(e)))
       .finally(() => setBusy(false));
@@ -227,6 +240,7 @@ interface ButtonsProps {
   title: string;
   /** The ones of a card that is shared: a friend's own, so a tool or a page. */
   shared?: boolean;
+  staff?: boolean;
   onChange: (all: AnswerButton[]) => void;
 }
 
@@ -268,7 +282,7 @@ function ButtonRows(p: ButtonsProps) {
   );
 }
 
-function ButtonFields({ b, outputs, tools, sites, title, shared, onButton }: ButtonsProps & { b: AnswerButton; onButton: (b: AnswerButton) => void }) {
+function ButtonFields({ b, outputs, tools, sites, title, shared, staff, onButton }: ButtonsProps & { b: AnswerButton; onButton: (b: AnswerButton) => void }) {
   const does = buttonDoes(b);
   const label = b.label;
   const turn = (d: Does) =>
@@ -290,7 +304,7 @@ function ButtonFields({ b, outputs, tools, sites, title, shared, onButton }: But
         </Field>
         <Field label="What it does">
           <select aria-label="What it does" value={does} onChange={(e) => turn(e.target.value as Does)}>
-            {DOES.filter((d) => !shared || d.value === "tool" || d.value === "link").map((d) => (
+            {DOES.filter((d) => d.value === does || (shared ? d.value === "tool" || d.value === "link" : !staff || d.value !== "share")).map((d) => (
               <option key={d.value} value={d.value}>
                 {d.label}
               </option>
@@ -310,7 +324,7 @@ function ButtonFields({ b, outputs, tools, sites, title, shared, onButton }: But
       )}
       {"tool" in b && (
         <>
-          <Field label="Which one?" hint={tools.length ? undefined : "No other tool is for customers yet."}>
+          <Field label="Which one?" hint={tools.length ? undefined : staff ? "You have no other tool yet." : "No other tool is for customers yet."}>
             <select aria-label="Which one?" value={b.tool} onChange={(e) => onButton({ label, tool: e.target.value })}>
               <option value="">Choose…</option>
               {!tool && b.tool && <option value={b.tool}>/{b.tool}</option>}

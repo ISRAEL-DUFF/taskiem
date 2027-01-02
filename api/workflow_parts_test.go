@@ -269,9 +269,21 @@ func TestAnswerPreviewParts(t *testing.T) {
 	if got["tools"] != nil {
 		t.Errorf("itself: %s", toJSON(got))
 	}
-	got = w.owner.must(200, "POST", at+"/answer-preview", map[string]any{"answer": plain, "outputs": outputsOf(nil), "name": "My order"})
-	if got["tools"] != nil || got["sites"] != nil {
-		t.Errorf("for staff: %s", toJSON(got))
+	// For the business's own people: every kind as they are shown it, with
+	// their own words, a photo, a longer page and their own tools to open.
+	publishFlow(t, w.owner, strings.NewReplacer(`"for":"customers"`, `"for":"members"`, `"command":"track"`, `"command":"staff-track"`, `"id":"wf_track"`, `"id":"wf_stafftrack"`).Replace(custTrackDef))
+	got = w.owner.must(200, "POST", at+"/answer-preview", map[string]any{"outputs": outputsOf(nil), "name": "My order", "answer": map[string]any{"type": "people", "title": "Enter the BVN", "from": "members",
+		"item": map[string]any{"name": "=item.name", "state": "=item.status"}, "states": map[string]any{"Paid": "done"}, "photo": map[string]any{"value": mine, "words": "The cloth"}, "full": full,
+		"buttons": []any{map[string]any{"label": "Track", "tool": "staff-track"}, map[string]any{"label": "Show a friend", "share": map[string]any{"title": "Agbada", "buttons": []any{map[string]any{"label": "Track it", "tool": "track"}}}}}}})
+	raw = toJSON(got)
+	if an, _ := got["answer"].(map[string]any); an["type"] != "people" || an["title"] != "Enter the BVN" || an["open"] != true || !strings.Contains(raw, `"word":"Paid"`) || !strings.Contains(raw, mine) {
+		t.Errorf("for staff: %s", raw)
+	}
+	if tools := toJSON(got["tools"]); !strings.Contains(tools, `"staff-track"`) || strings.Contains(tools, `"track"`) {
+		t.Errorf("the tools staff may open: %s", tools)
+	}
+	if note, _ := got["note"].(string); !strings.Contains(note, "a card to share is for customers") || strings.Contains(toJSON(got["answer"]), "Show a friend") {
+		t.Errorf("a card to share, for staff: %s", raw)
 	}
 }
 

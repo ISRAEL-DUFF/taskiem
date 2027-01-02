@@ -255,7 +255,7 @@ func progressOf(value, target string, money bool, act map[string]any) (*DrawnPro
 	case t <= 0:
 		return nil, "where it goes is " + figureWords(t, money) + ", so there is no way to say how far it is"
 	}
-	return &DrawnProgress{Value: figureWords(v, money), Target: figureWords(t, money), Percent: int(math.Floor(min(max(v/t, 0), 1) * 100))}, ""
+	return &DrawnProgress{Value: figureWords(v, money), Target: figureWords(t, money), Percent: int(math.Floor(min(max(v*100/t, 0), 100)))}, ""
 }
 
 // figureWords is a number in words, money when it is in kobo.

@@ -42,7 +42,7 @@ const fitting = (tag: string) => ({
   steps: [{ id: "look", type: "transform", config: { output: { ref: "=trigger.body.ref" } } }],
 });
 
-async function tool(page: Page, tag: string): Promise<string> {
+async function tool(page: Page, tag: string, who: "customers" | "members" = "customers"): Promise<string> {
   const r = await page.request.post("/v1/workflows", {
     headers: H,
     data: {
@@ -61,7 +61,7 @@ async function tool(page: Page, tag: string): Promise<string> {
           given("paid_kobo", "integer", "Paid so far", { public: true }),
           given("total_kobo", "integer", "To pay", { public: true }),
         ],
-        tool: { name: "My order", command: `my-order-${tag}`, about: "See where your order has reached", for: "customers", answer: { type: "text", text: "=outputs.item" } },
+        tool: { name: "My order", command: `my-order-${tag}`, about: "See where your order has reached", for: who, answer: { type: "text", text: "=outputs.item" } },
         steps: [
           {
             id: "look",
@@ -286,9 +286,12 @@ test("a picture chosen now, or its address on their website", async ({ page }) =
   const url = "https://media.e2e.example/agbada.png";
   const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", "base64");
   let sent = "";
+  let go = () => {};
+  const slow = new Promise<void>((done) => (go = done));
   await page.route(/\/answer-photo/, async (r) => {
     if (r.request().method() === "GET") return r.fulfill({ contentType: "image/png", body: png });
     sent = r.request().headers()["content-type"] ?? "";
+    await slow;
     return r.fulfill({ status: 201, json: { url } });
   });
   await page.route(/\/answer-preview/, async (r) => {
@@ -310,13 +313,56 @@ test("a picture chosen now, or its address on their website", async ({ page }) =
   await address.fill("");
 
   await photo.getByLabel("A picture", { exact: true }).setInputFiles({ name: "agbada.png", mimeType: "image/png", buffer: png });
-  await expect(photo.getByRole("button", { name: "Change it" })).toBeVisible();
-  await expect(photo.locator("img")).toBeVisible();
-  expect(sent).toMatch(/image\/png|multipart/);
+  // What is changed while it is on its way stays changed.
+  await expect.poll(() => sent).toMatch(/image\/png|multipart/);
   await photo.getByLabel("What it shows", { exact: true }).selectOption({ label: "Words I type" });
   await photo.getByLabel("What it shows: the words").fill("A navy blue agbada");
+  await box.getByLabel("Its title", { exact: true }).selectOption({ label: "Stage" });
+  go();
+  await expect(photo.getByRole("button", { name: "Change it" })).toBeVisible();
+  await expect(photo.locator("img")).toBeVisible();
+  await expect(photo.getByLabel("What it shows: the words")).toHaveValue("A navy blue agbada");
+  await expect(box.getByLabel("Its title", { exact: true })).toHaveValue("stage");
   await page.getByRole("button", { name: /^Save/ }).first().click();
   await expect
     .poll(async () => ((await (await page.request.get(`/v1/workflows/${id}/versions/2`)).json()) as { definition?: { tool: { answer: { photo?: unknown } } } }).definition?.tool.answer.photo)
     .toEqual({ value: url, words: "A navy blue agbada" });
+});
+
+test("a tool for the business's own people has all of it too, but nothing to share", async ({ page }) => {
+  await signIn(page);
+  const tag = `m${Math.random().toString(36).slice(2, 6)}`;
+  const id = await tool(page, tag, "members");
+  const other = fitting(tag);
+  await publish(page, { ...other, tool: { ...other.tool, for: "members" } });
+  await page.goto(`/workflows/${id}?tab=settings`);
+  const box = page.getByTestId("use-from-chat");
+  const see = box.getByLabel("The answer", { exact: true });
+
+  // The word for where each one is beside the name, as the chat shows it
+  // (made up, until it has run).
+  await box.getByTestId("tool-says-back").getByRole("radio", { name: /^People/ }).check();
+  await box.getByLabel("What they have done", { exact: true }).fill("status");
+  await expect(see).toContainText("Ada ObiDone");
+
+  // A figure of money is money from the first.
+  await box.getByTestId("tool-says-back").getByRole("radio", { name: /^Home/ }).check();
+  const home = box.getByTestId("tool-home");
+  for (let n = await home.getByRole("button", { name: /^Remove figure/ }).count(); n > 0; n--) await home.getByRole("button", { name: /^Remove figure/ }).first().click();
+  await home.getByRole("button", { name: "Add a figure" }).click();
+  await home.getByLabel("Figure 1: its value").selectOption({ label: "Paid so far" });
+  await expect(see).toContainText("₦");
+
+  await box.getByRole("button", { name: "Add buttons" }).click();
+  const buttons = box.getByRole("region", { name: "Buttons" });
+  await buttons.getByLabel("What it says").fill("Book it");
+  await expect(buttons.getByLabel("What it does").locator("option")).toHaveText(["Calls a number", "Opens a page on my website", "Opens another tool"]);
+  await buttons.getByLabel("What it does").selectOption({ label: "Opens another tool" });
+  await buttons.getByLabel("Which one?").selectOption({ label: `Book ${tag}` });
+  await expect(see).toContainText("Book it");
+  await expect(box.getByRole("button", { name: "Add a longer page" })).toBeVisible();
+  await page.getByRole("button", { name: /^Save/ }).first().click();
+  await expect
+    .poll(async () => ((await (await page.request.get(`/v1/workflows/${id}/versions/2`)).json()) as { definition?: { tool: { answer: unknown } } }).definition?.tool.answer)
+    .toMatchObject({ type: "home", tiles: [{ amount: "=outputs.paid_kobo" }], buttons: [{ label: "Book it", tool: `fit-${tag}` }] });
 });

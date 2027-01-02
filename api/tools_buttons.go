@@ -346,11 +346,12 @@ func (s *Server) pressButtonRoute(w http.ResponseWriter, r *http.Request) {
 }
 
 // chatButtons are an answer's card buttons as a chat's reply buttons
-// (three at most, labels cut to the chat's twenty characters).
+// (labels cut to the chat's twenty characters): all of them, which
+// answerMessages shares out where a message takes three.
 func chatButtons(bs []answerBtn) []whatsapp.Button {
 	var out []whatsapp.Button
 	for _, b := range bs {
-		if b.Token == "" || len(out) == 3 {
+		if b.Token == "" {
 			continue
 		}
 		label := b.Label
