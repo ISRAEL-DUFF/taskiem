@@ -1,6 +1,6 @@
 # Pay together: one bill, shared by a group
 
-Date: 1 January 2027 · Status: **plan; the founder settled Q1, Q2, Q3 and Q5 on 2 January 2027, iswallet's answers awaited** (§3); nothing here is built · Drawings: [`pay-together/`](pay-together/)
+Date: 1 January 2027 · Status: **plan; the founder settled Q1, Q2, Q3 and Q5 on 2 January 2027, iswallet's answers awaited** (§3). **Phases 1 and 2 are built, behind a switch and with test wallets only** (§15, §16) · Drawings: [`pay-together/`](pay-together/)
 
 Builds on: [people chatting](people-chatting.md) and [groups and ordering together](people-chatting-5b.md), [money on You](personal-money.md), [bills](bills-airtime.md), [receiving money with Taskiem](iswallet-account-numbers.md) (decision [0052](../decisions/0052-taskiem-as-a-collection-rail.md)), [the app's look](mobile-app-look.md).
 
@@ -282,7 +282,7 @@ Kept from others: phone numbers, balances, and why someone cannot pay. Audited: 
 | The day before, the day | Units not paid | Their Taskiem chat, and push |
 | A share paid | The asker | Push ("5 of 7 flats have paid") |
 | Complete, bought or sent | Everyone | Push, the card, the token |
-| A yes is needed | Members who can give it | Push, and Waiting for you |
+| A yes is needed | Members who can give it | Push, and the card, which asks them there |
 | Not complete | The asker, then an admin after 2 days | Push |
 | Money back | Each payer | Push, and their Transactions |
 
@@ -299,7 +299,7 @@ Build with the `mobile-screen` skill, from the kit, in light and dark, with pict
 | S4, S8, S9, S11 | New `together_card.dart`, a paper slip in `cards.dart` | More than 8 units: the first 7 faces and "+13". One component for every state |
 | S5 | `pay_from_wallet.dart` | The Confirm page as it is, with the "kept apart" line |
 | S6, S10 | New `together_page.dart` | The Order together page's layout |
-| S7 | `menu_card.dart` in the Taskiem chat | |
+| S7 | A message with a link, in the Taskiem chat | The link opens the bill in its group |
 | S12 | From `group_info.dart` | `TkPageScreen` with sections |
 | Web | `GroupChat.tsx`, new `Together.tsx`, `lib/together.ts` | |
 
@@ -313,7 +313,7 @@ Each is merged by itself behind a switch (`together`, off), and is useful or saf
 | --- | --- | --- |
 | **0. Answers** | Q4 and Q6, Compliance on W1, W2 and W4, a lawyer's word on W2, and the decision written (the next free number in `docs/decisions/`) | The decision is accepted. **Phases 1 to 3 may be built before it, in test mode only** |
 | **1. The group's money** ([built](#15-as-built-phase-1)) | Kind `group`, the wallet, the ledger, in and back and nothing else | In the sandbox: open, pay in from three wallets, give back. Killed at every step, no kobo is lost or doubled |
-| **2. A repair** | Units, S1 to S7, S9 and S10: bank and wallet payees, the quote's photo, two yeses, reminders, phone and web | Seven test people in one group pay one real repair, the asker alone cannot pay themselves, and a second bill left short goes back whole |
+| **2. A repair** ([built](#16-as-built-phase-2), not yet run with seven people) | Units, S1 to S7, S9 and S10: bank and wallet payees, the quote's photo, two yeses, reminders, phone and web | Seven test people in one group pay one real repair, the asker alone cannot pay themselves, and a second bill left short goes back whole |
 | **3. Light** | The meter's part of S2 and S8. Postpaid first. **Prepaid only when W7 is a yes** | Postpaid: one real bill paid. Prepaid: seven people buy one real token, and it is read on the card |
 | **4. Every month** | Series, the record, the PDF (S11, S12), the chat's words | Two months run by themselves, with a unit left out and back |
 | **5. Without a wallet** | A share paid by bank transfer, to a number made for that one payment; then a link for a flat that is not on Taskiem. **In full: [its own plan](pay-together-bank-transfer.md)** | Two people pay from two real banks, one sends too little, one bill goes back to both, and every kobo agrees |
@@ -362,3 +362,18 @@ The group's wallet, its ledger, a share paid in from a member's own wallet, and 
 - **Turning it off** stops opening, asking and paying. Money already in still goes back.
 
 Not in phase 1: telling people (pushes, the card in the chat), the seven days (Q5), and reading the group's wallet against its ledger every day. That last one is to be built before real money is.
+
+## 16. As built: phase 2
+
+A repair, water or security paid together, on the server, the phone and the web. **Still off unless `TASKIEM_TOGETHER=true`, and with test wallets only** (§15).
+
+- **Where.** Server: `api/togethers.go`, `together_units.go`, `together_yes.go`, `together_out.go`, `together_tell.go`; migration 02650. Phone: `mobile/lib/chat/together.dart` (the words and the sharing), `together_card.dart`, `together_ask.dart`, `together_page.dart`. Web: `web/src/lib/together.ts`, `web/src/pages/Together.tsx`. Tests: `api/together_repair_test.go`, `mobile/test/together_test.dart`, `web/src/lib/together.test.ts`, `web/e2e/together.spec.ts`.
+- **The amount** is what the payee gets. To a bank, ₦100 is added for sending it, and what the bank does not take goes back to those who paid. To someone's Taskiem wallet nothing is added.
+- **Flats.** Saved once the group's wallet is open, so the app keeps the answers until then. Any member may open the wallet and say how many flats, the first time. After that only an admin changes them. In a group that is not a building each person is one share and the word is never shown.
+- **The two yeses.** Who asked, and one other whose flat has paid. When the money goes to the one who asked, two others from two flats. Each yes is proved with the PIN or a passkey, made for that bill alone. A no needs no proof, and can be changed until the money is sent.
+- **Not complete.** Two more days (three times at most), share what is missing between those who paid (each pays it themselves), or give it back. Seven days of silence gives it back.
+- **The photo** of the quote is sent to the group first, as a photo, and the bill points at it.
+- **Reminders** are private: a message with a link in the person's own Taskiem chat, and a push. "I can't pay yet" is seen by who asked and by that person, and no one else.
+- **Not as planned.** A yes is asked on the card and by a push, not in Waiting for you.
+
+**Before real money:** Compliance's answer on W1 and W2, a run on iswallet's real sandbox, the group's wallet read against its ledger every day, and the decision record. **Before phase 2 is done as §11 says it:** seven test people paying one repair.
