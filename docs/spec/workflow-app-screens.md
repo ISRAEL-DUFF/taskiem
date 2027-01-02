@@ -1,26 +1,26 @@
 # Rich screens for workflow apps
 
-Status: **plan, nothing built** (1 January 2027). Checked against `main` at `9b9542652`, the merge of [business apps](business-apps.md) ([0101](../decisions/0101-business-apps.md)). The suggestions in [§10](#10-for-the-founder-to-decide) are not yet decided.
+Status: **S1 built** (2 January 2027, [0102](../decisions/0102-rich-screens-for-workflow-apps.md)); **S2 built but its builder**, whose screens are drawn first; S3 and S4 are not. Written against `main` at `9b9542652`, the merge of [business apps](business-apps.md) ([0101](../decisions/0101-business-apps.md)).
 
 Builds on: [business apps](business-apps.md) and its contract [app/v1](../contracts/app-v1.md), [made tools §7](made-tools.md#7-the-answer) ([0073](../decisions/0073-made-tools.md)), [wd/v1](../contracts/wd-v1.md).
 
 ## 1. Summary
 
-A business with no developer should be able to give its customers the same screens as a company with its own system. Today a workflow can answer with three kinds of screen, and a company's system with eight. This plan closes that gap.
+A business with no developer should be able to give its customers the same screens as a company with its own system. When this was written a workflow could answer with three kinds of screen, and a company's system with eight. This plan closes that gap.
 
-The customer's screens are already built. What is missing is a way for a workflow to ask for them, a way to pick them in the builder, and one safety check that workflow answers skip today ([§6](#6-the-safety-check-first)).
+The customer's screens are already built. What is missing is a way for a workflow to ask for them and a way to pick them in the builder. The safety check workflow answers skipped came first ([§6](#6-the-safety-check-first)).
 
 ## 2. The gap today
 
 | What the customer sees | From an own system | From a workflow |
 | --- | --- | --- |
 | A sentence | Yes | Yes |
-| A card with lines and buttons | Yes, 8 lines and 4 buttons | Yes, 6 lines and 3 buttons |
-| A list | Yes, with a value on each row | Yes, without the value |
-| Steps: done, now, next | Yes | No |
-| People, and what each has done | Yes | No |
-| A progress bar | Yes | No |
-| A home card with up to 4 figures | Yes | No, a plain card instead |
+| A card with lines and buttons | Yes, 8 lines and 4 buttons | Yes, the same (S2) |
+| A list | Yes, with a value on each row | Yes, with a value (S2) |
+| Steps: done, now, next | Yes | Yes (S2) |
+| People, and what each has done | Yes | Yes (S2) |
+| A progress bar | Yes | Yes (S2) |
+| A home card with up to 4 figures | Yes | Yes (S2) |
 | Terms, with an **Agree** button | Yes | No |
 | A photo | Yes, from the company's website | No |
 | **Open**, to a longer page | Yes | No |
@@ -109,13 +109,12 @@ A savings group's week:
 
 ## 6. The safety check, first
 
-When a company's own system answers, `bizapps.ReadReply` refuses words that ask the customer for a PIN, a code, a password, a BVN or a card (`asksForCode`), and hides an account number beside banking words (`holdAccount`). **A workflow's answer does not pass through it**: `appToolReply` builds the answer itself. It must, for every kind of answer, before any new kind is added. This was found by reading the code; start with a test that shows it.
+Built, in S1. A company's own system always met it: words that ask the customer for a PIN, a code, a password, a BVN or a card are refused, and an account number beside banking words is hidden. A workflow's answer did not, and a test showed it: "Reply with your PIN" reached the customer's card.
 
-Three things to get right:
-
-- **Words only, for what exists.** `ReadReply` also refuses a card's value over 40 letters and a ninth line. Workflows live today may have those. The check on today's three kinds is for the words; the limits hold for the new kinds, and for the old ones only when a new version is published, in words that say what to shorten.
-- **A run that already did something.** When the answer of a workflow that booked, changed or was paid is refused, the customer is told it was done and that the details cannot be shown. Never that it failed, and never offered again.
-- **Every way out.** `appToolReply` is called from `person_apps.go`, `person_apps_chat.go`, `person_apps_steps.go` and `person_apps_tell.go`. Check inside it, so none is missed. Customers also see a workflow's answer without an app: in a business's chat (`api/tools_customers_door.go`) and its WhatsApp menu (`api/whatsapp_public.go`). Give those the same check.
+- **One place.** `customerAnswer` (`api/tools_customers.go`) draws every answer a customer sees: in an app, in a business's chat and on its WhatsApp number. The check is there (`screenAnswer`, `api/tools_answer_words.go`, over `bizapps.Words`), so a door added later has it too.
+- **Words only, for what exists.** No live answer is cut or refused for its length. When a new version is published, fixed words that ask for a secret, or that are longer than a card shows, are said with what to change (`bizapps.AnswerProblems`).
+- **A run that already did something** is told as done, its details not shown: never that it failed, never offered again, and never raised with the business as a payment that went wrong. One that only reads says it cannot be shown.
+- **The business is told why**, which line and never the words: its owners once a day for each version, and in an app beside what was asked, under **Activity**.
 
 ## 7. Rules that stay
 
@@ -133,9 +132,10 @@ Three things to get right:
 | Part | Where | Change |
 | --- | --- | --- |
 | Definition | `schemas/wd-v1.schema.json`, `engine/wd/tool.go`, `sdk/src/wd.ts` | The new kinds and fields |
-| Checks before publishing | `checkAnswer` in `engine/wd/tool.go` | Each value reads an output that exists, of the right type, and public when customers see it |
-| Drawing from results | `DrawAnswer` in `engine/wd/answerdraw.go`; `madeAnswer` in `api/tools_answer.go`; `ToolAnswer` in `api/openapi/openapi.yaml`, then the phone's `api.g.dart` | Steps, people, progress, tiles, sections, and the fallback card |
-| Into an app's answer | `appToolReply` and `appToolButtons` in `api/person_apps.go` | The safety check, then the new kinds and buttons |
+| Checks before publishing | `checkAnswer` in `engine/wd/tool.go`, `checkScreen` in `engine/wd/screens.go` | Each value reads an output that exists, of the right type, and public when customers see it |
+| Drawing from results | `DrawAnswer` in `engine/wd/answerdraw.go`, `drawScreen` and `Plain` in `engine/wd/screens.go`; `madeAnswer` in `api/tools_answer.go`; `ToolAnswer` in `api/openapi/openapi.yaml`, then the phone's `api.g.dart` | Steps, people, progress, tiles, sections, and the fallback card |
+| Into an app's answer | `appToolReply` and `appToolButtons` in `api/person_apps.go` | The new kinds and buttons |
+| The safety check | `screenAnswer` in `api/tools_answer_words.go` | Every word of the new kinds too |
 | Open | `openAppFull` in `api/person_apps.go` | Refuses a command answered by a workflow today |
 | Photos | `appPhotoOf` in `api/person_apps.go`, `engine/bizapps/full.go` | Only fetches from a website the business proved. Also serve one the business keeps in Taskiem, with the same cleaning and token |
 | Builder | `web/src/pages/UseFromChat.tsx`, `web/src/lib/toolbuild.ts` | The pickers, the matching of words, the picture beside them |
@@ -149,7 +149,7 @@ Three things to get right:
 
 **A phone not yet updated.** The app card needs nothing, since it knows all eight. A staff answer, and one in a business's own chat, of a new kind would reach an older phone as an empty card or "Done". The server gives it there as a plain card until that app is new enough to draw it. This comes with S2, not after.
 
-No change to the database is expected: app answers are already kept whole and sealed, whatever their kind.
+One small change to the database: `workflow_tools` lists the kinds an answer may be (`02580`). App answers are already kept whole and sealed, whatever their kind.
 
 ## 9. Phases and tests
 
@@ -157,8 +157,8 @@ Each phase can be merged by itself and leaves the product working.
 
 | Phase | What | Done when |
 | --- | --- | --- |
-| **S1. The safety check** | [§6](#6-the-safety-check-first) | A workflow that asks a customer for their PIN shows none of those words and its business is told why |
-| **S2. Home, steps, people, progress** | Definition, drawing, the app card, builder, starts, and a plain card everywhere else | A salon opens on a Home card with its figures, made without code |
+| **S1. The safety check** (built) | [§6](#6-the-safety-check-first) | A workflow that asks a customer for their PIN shows none of those words and its business is told why |
+| **S2. Home, steps, people, progress** (built but the builder) | Definition, drawing, the app card, builder, starts, and a plain card everywhere else | A salon opens on a Home card with its figures, made without code |
 | **S3. Photos, Open and more buttons** | The additions of [§3](#3-what-to-build) | A style shows its photo, and a booking opens to its full page |
 | **S4. Everywhere else** | The new kinds drawn in the staff chat and in a business's own chat | Staff see the same steps the customer sees |
 

@@ -155,6 +155,10 @@ func TestBusinessAppFromAStart(t *testing.T) {
 			token = m["token"].(string)
 		}
 	}
+	// The app opens on a home card, its figures each in a place of its own.
+	if a := home["answer"].(map[string]any); a["type"] != "home" || a["title"] != "Next booking" || a["text"] != "Braids" || !strings.Contains(toJSON(a["tiles"]), `{"label":"Time","value":"10:00"}`) || !strings.Contains(toJSON(a["tiles"]), ref) {
+		t.Fatalf("home: %s", toJSON(a))
+	}
 	card := oneCard(t, tolu.must(200, "POST", "/v1/me/app-buttons/"+token, nil), "confirm")
 	if a := toJSON(oneCard(t, tolu.must(200, "POST", "/v1/me/app-requests/"+card["request"].(string)+"/confirm", nil), "answer")["answer"]); !strings.Contains(a, "Your booking is cancelled") {
 		t.Fatalf("cancelled: %s", a)

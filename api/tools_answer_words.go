@@ -54,8 +54,22 @@ func screenAnswer(a *madeAnswer) {
 		r, at := &a.Rows[i], fmt.Sprintf("row %d", i+1)
 		r.Title = w.Say(at, r.Title)
 		r.Sub = w.Say(at, r.Sub)
+		r.Value = w.Beside(at, r.Title, r.Value)
 		state(at, r.State)
 		buttons("a row's button", r.Actions)
+	}
+	for i := range a.Steps {
+		x, at := &a.Steps[i], fmt.Sprintf("step %d", i+1)
+		x.Title, x.Sub = w.Say(at, x.Title), w.Say(at, x.Sub)
+	}
+	for i := range a.People {
+		x, at := &a.People[i], fmt.Sprintf("person %d", i+1)
+		x.Name, x.Sub = w.Say(at, x.Name), w.Say(at, x.Sub)
+	}
+	for i := range a.Tiles {
+		x, at := &a.Tiles[i], fmt.Sprintf("figure %d", i+1)
+		x.Label = w.Say(at, x.Label)
+		x.Value, x.Sub = w.Beside(at, x.Label, x.Value), w.Say(at, x.Sub)
 	}
 	a.Empty = w.Say("what it says when there is nothing", a.Empty)
 	a.Held = w.Why

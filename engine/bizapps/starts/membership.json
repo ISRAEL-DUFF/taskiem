@@ -85,6 +85,12 @@
         "until",
         "ref"
       ],
+      "tiles": [
+        "plan",
+        "until",
+        "status",
+        "ref"
+      ],
       "empty": "You are not a member yet",
       "buttons": [
         {

@@ -1,9 +1,12 @@
 package wd
 
 import (
+	"bytes"
+	"encoding/json"
 	"fmt"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/israel-duff/taskiem/engine/expr"
@@ -45,31 +48,64 @@ const (
 )
 
 // Answer is what a tool's run says when it ends (made tools §7): a text,
-// a card or a list, drawn from the run's outputs by the API, never in the
+// a card, a list, or one of the screens of screens.go, drawn from the run's outputs by the API, never in the
 // run. Its expressions read outputs and, in a list's item and actions,
 // item; nothing else.
 type Answer struct {
-	Type string `json:"type"` // text | card | list
-	// text
+	Type string `json:"type"` // text | card | list | steps | people | progress | home
+	// text (and, on people, progress and home, words under the title)
 	Text string `json:"text,omitempty"`
-	// card (Title too for a list)
+	// card (Title too for the rest but home; Lines for people and progress;
+	// Buttons for all but a list)
 	Title   string       `json:"title,omitempty"`
 	Ref     string       `json:"ref,omitempty"`
 	State   *AnswerState `json:"state,omitempty"`
 	Lines   []AnswerLine `json:"lines,omitempty"`
 	Amount  string       `json:"amount,omitempty"`
 	Buttons []Button     `json:"buttons,omitempty"`
-	// list
+	// list (From and Item for steps and people)
 	From    string      `json:"from,omitempty"`
 	Item    *AnswerItem `json:"item,omitempty"`
 	Empty   string      `json:"empty,omitempty"`
 	Actions []Button    `json:"actions,omitempty"`
+	// steps: every stage in order, and which one it is at
+	Stages []string `json:"stages,omitempty"`
+	Now    string   `json:"now,omitempty"`
+	// people: what the business's own words for a state mean
+	States map[string]string `json:"states,omitempty"`
+	// progress: two numbers, in kobo with Money
+	Value  string `json:"value,omitempty"`
+	Target string `json:"target,omitempty"`
+	Money  bool   `json:"money,omitempty"`
+	// home
+	Tiles []AnswerTile `json:"tiles,omitempty"`
 }
 
-// AnswerState is a card's or a row's state pill.
+// AnswerState is a card's or a row's state pill. A step's and a person's
+// state is one value, written by itself.
 type AnswerState struct {
 	Text string `json:"text"`
 	Tone string `json:"tone,omitempty"`
+	word bool
+}
+
+// UnmarshalJSON reads a pill, or a step's or a person's one value.
+func (s *AnswerState) UnmarshalJSON(raw []byte) error {
+	if bytes.HasPrefix(bytes.TrimSpace(raw), []byte(`"`)) {
+		*s = AnswerState{word: true}
+		return json.Unmarshal(raw, &s.Text)
+	}
+	type pill AnswerState
+	return json.Unmarshal(raw, (*pill)(s))
+}
+
+// MarshalJSON writes it as it was read.
+func (s AnswerState) MarshalJSON() ([]byte, error) {
+	if s.word {
+		return json.Marshal(s.Text)
+	}
+	type pill AnswerState
+	return json.Marshal(pill(s))
 }
 
 // AnswerLine is one labelled line of a card.
@@ -78,11 +114,26 @@ type AnswerLine struct {
 	Value string `json:"value"`
 }
 
-// AnswerItem is how each row of a list answer reads.
+// AnswerItem is how each row of a list answer reads, each step of a list
+// of steps (Title, Sub, State), and each person (Name, Sub, State, Turn).
 type AnswerItem struct {
-	Title string       `json:"title"`
+	Title string       `json:"title,omitempty"`
+	Name  string       `json:"name,omitempty"`
 	Sub   string       `json:"sub,omitempty"`
 	State *AnswerState `json:"state,omitempty"`
+	// Value is a row's figure, at its right, or Amount in kobo.
+	Value  string `json:"value,omitempty"`
+	Amount string `json:"amount,omitempty"`
+	// Turn: it is this person's now.
+	Turn string `json:"turn,omitempty"`
+}
+
+// AnswerTile is one figure of a home card: Value, or Amount in kobo.
+type AnswerTile struct {
+	Label  string `json:"label"`
+	Value  string `json:"value,omitempty"`
+	Amount string `json:"amount,omitempty"`
+	Sub    string `json:"sub,omitempty"`
 }
 
 // Button is a button on an answer (or, later, a message): it fills the
@@ -97,9 +148,14 @@ type Button struct {
 // The answer's limits (made tools §7).
 const (
 	AnswerTextMax    = 1500
-	AnswerCardLines  = 6
-	AnswerCardButton = 3
 	AnswerRowButtons = 2
+	// The ones a company's own system's answer has too: engine/bizapps
+	// reads them here, so that the two doors cannot drift apart.
+	AnswerCardLines  = 8 // with the amount, which is one of them
+	AnswerCardButton = 4
+	AnswerSteps      = 10
+	AnswerPeople     = 30
+	AnswerTiles      = 4
 	// CustomerInputs is how many flat inputs a customers' tool may ask:
 	// its form is WhatsApp's, ten fields at most.
 	CustomerInputs = 10
@@ -109,6 +165,8 @@ var (
 	toolCommand = regexp.MustCompile(`^[a-z][a-z0-9-]{1,23}$`)
 	// answerExprs read only what the completed run gave back.
 	answerExprs = expr.MustNewWithRoots("outputs", "item")
+	// oneOutput is an expression that is one output, as it is.
+	oneOutput = regexp.MustCompile(`^=\s*outputs\.([a-z][a-z0-9_]*)\s*$`)
 )
 
 // IsTool reports whether the definition declares itself a tool.
@@ -240,6 +298,40 @@ func checkAnswer(d *Definition, a *Answer) []Problem {
 			}
 		}
 	}
+	// number checks a value that has to be a number: an output that is
+	// shown as it is, is one.
+	number := func(path, v string, withItem bool) {
+		reads(path, v, withItem)
+		if m := oneOutput.FindStringSubmatch(v); m != nil {
+			if o, ok := outputs[m[1]]; ok && o.Type != "number" && o.Type != "integer" {
+				add(path, "%q is %s, and this is a number", m[1], o.Type)
+			}
+		} else if !strings.HasPrefix(v, "=") && v != "" {
+			if _, err := strconv.ParseFloat(v, 64); err != nil {
+				add(path, "%q is not a number", v)
+			}
+		}
+	}
+	// figure checks a value or, in kobo, an amount.
+	figure := func(path, value, amount string, withItem bool) {
+		if value != "" && amount != "" {
+			add(path, "give a value or an amount, not both")
+		}
+		reads(path+"/value", value, withItem)
+		number(path+"/amount", amount, withItem)
+	}
+	// rows checks the list the answer's rows, steps or people come from.
+	rows := func(what string) {
+		o, ok := outputs[a.From]
+		switch {
+		case !ok:
+			add("/tool/answer/from", "no output is called %q", a.From)
+		case o.Type != "list":
+			add("/tool/answer/from", "%s from an output of type list; %q is %s", what, a.From, o.Type)
+		case customers && !o.Public:
+			add("/tool/answer/from", "%q is not marked public, and a tool for customers shows only public outputs", a.From)
+		}
+	}
 	switch a.Type {
 	case "text":
 		if a.Text == "" {
@@ -256,23 +348,15 @@ func checkAnswer(d *Definition, a *Answer) []Problem {
 		if a.State != nil {
 			reads("/tool/answer/state/text", a.State.Text, false)
 		}
-		if len(a.Lines) > AnswerCardLines {
-			add("/tool/answer/lines", "a card has at most %d lines, not %d", AnswerCardLines, len(a.Lines))
+		if n := len(a.Lines); n > AnswerCardLines || n == AnswerCardLines && a.Amount != "" {
+			add("/tool/answer/lines", "a card has at most %d lines, the amount one of them", AnswerCardLines)
 		}
 		for i, l := range a.Lines {
 			reads(fmt.Sprintf("/tool/answer/lines/%d/value", i), l.Value, false)
 		}
 		buttons("/tool/answer/buttons", a.Buttons, AnswerCardButton, false)
 	case "list":
-		o, ok := outputs[a.From]
-		switch {
-		case !ok:
-			add("/tool/answer/from", "no output is called %q", a.From)
-		case o.Type != "list":
-			add("/tool/answer/from", "a list answer's rows come from an output of type list; %q is %s", a.From, o.Type)
-		case customers && !o.Public:
-			add("/tool/answer/from", "%q is not marked public, and a tool for customers shows only public outputs", a.From)
-		}
+		rows("a list answer's rows come")
 		reads("/tool/answer/title", a.Title, false)
 		if a.Item == nil {
 			add("/tool/answer/item", "a list answer says how each row reads")
@@ -282,8 +366,15 @@ func checkAnswer(d *Definition, a *Answer) []Problem {
 			if a.Item.State != nil {
 				reads("/tool/answer/item/state/text", a.Item.State.Text, true)
 			}
+			figure("/tool/answer/item", a.Item.Value, a.Item.Amount, true)
 		}
 		buttons("/tool/answer/actions", a.Actions, AnswerRowButtons, true)
+	case "steps", "people", "progress", "home":
+		checkScreen(a, add, reads, number, figure, rows)
+		for i, l := range a.Lines {
+			reads(fmt.Sprintf("/tool/answer/lines/%d/value", i), l.Value, false)
+		}
+		buttons("/tool/answer/buttons", a.Buttons, AnswerCardButton, false)
 	}
 	return out
 }

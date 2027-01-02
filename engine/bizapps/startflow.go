@@ -249,9 +249,43 @@ func (f *startFlow) show() {
 	first := func(col, none string) string {
 		return "=size(" + rows + ") > 0 ? " + f.word(rows+"[0]", col) + " : " + none
 	}
+	if len(f.c.Tiles) > 0 {
+		f.home(rows)
+		return
+	}
 	say := map[string]any{"title": first(f.c.Head, f.nothing(f.c.Empty))}
 	f.answer = map[string]any{"type": "card", "title": "=outputs.title"}
 	f.put(say, first)
+	f.say("say", say, "read")
+}
+
+// home draws the row as a home card: its name ("Next booking") and
+// words over its figures. With no row it says so.
+func (f *startFlow) home(rows string) {
+	words := []string{f.word(rows+"[0]", f.c.Head)}
+	for _, col := range append([]string{f.c.Sub, f.c.State}, f.c.Lines...) {
+		if col != "" && !slices.Contains(f.c.Tiles, col) {
+			words = append(words, f.word(rows+"[0]", col))
+		}
+	}
+	f.answer = map[string]any{"type": "home", "text": "=outputs.title"}
+	names := []string{"title"}
+	say := map[string]any{"title": "=size(" + rows + ") > 0 ? [" + strings.Join(words, ", ") + "].filter(x, x != '').join(' · ') : " + f.nothing(f.c.Empty)}
+	var tiles []any
+	for i, col := range f.c.Tiles {
+		n := "tile" + strconv.Itoa(i+1)
+		x, _ := f.t.column(col)
+		say[n], names = "=size("+rows+") > 0 ? "+f.word(rows+"[0]", col)+" : ''", append(names, n)
+		tiles = append(tiles, map[string]any{"label": clip(x.Title, maxLabel), "value": "=outputs." + n})
+	}
+	f.answer["tiles"] = tiles
+	if b := f.buttons("outputs.ref"); len(b) > 0 {
+		f.answer["buttons"] = b
+		if f.t.Whose != WhoseAll {
+			say["ref"], names = "=size("+rows+") > 0 ? "+f.word(rows+"[0]", ColRef)+" : ''", append(names, "ref")
+		}
+	}
+	f.out("say", "string", names...)
 	f.say("say", say, "read")
 }
 

@@ -26,6 +26,13 @@ type DrawnAnswer struct {
 	Buttons []DrawnButton `json:"buttons,omitempty"`
 	Rows    []DrawnRow    `json:"rows,omitempty"`
 	Empty   string        `json:"empty,omitempty"`
+	// The screens of screens.go.
+	Steps    []DrawnStep    `json:"steps,omitempty"`
+	People   []DrawnPerson  `json:"people,omitempty"`
+	Progress *DrawnProgress `json:"progress,omitempty"`
+	Tiles    []DrawnTile    `json:"tiles,omitempty"`
+	// Why a screen came out as a plain card, for the business.
+	Why string `json:"why,omitempty"`
 }
 
 // DrawnState is a card's or a row's state, in words, with its tone.
@@ -56,6 +63,7 @@ type DrawnButton struct {
 type DrawnRow struct {
 	Title   string        `json:"title"`
 	Sub     string        `json:"sub,omitempty"`
+	Value   string        `json:"value,omitempty"`
 	State   *DrawnState   `json:"state,omitempty"`
 	Actions []DrawnButton `json:"actions,omitempty"`
 }
@@ -139,9 +147,18 @@ func DrawAnswer(ans *Answer, outputs map[string]any, words func(string) string) 
 			row := DrawnRow{Actions: buttons(ans.Actions, ia)}
 			if ans.Item != nil {
 				row.Title, row.Sub, row.State = word(ans.Item.Title, ia), word(ans.Item.Sub, ia), state(ans.Item.State, ia)
+				row.Value = word(ans.Item.Value, ia)
+				if ans.Item.Amount != "" {
+					if n, ok := numberOf(ans.Item.Amount, ia); ok {
+						row.Value = nairaWords(int64(n))
+					}
+				}
 			}
 			a.Rows = append(a.Rows, row)
 		}
+	case "steps", "people", "progress", "home":
+		a.Buttons = buttons(ans.Buttons, act)
+		drawScreen(&a, ans, act, word)
 	}
 	return a
 }

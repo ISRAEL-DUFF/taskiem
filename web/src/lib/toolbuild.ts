@@ -185,7 +185,7 @@ export function firstAnswer(
       title: name,
       lines: scalars
         .filter((o) => o !== money)
-        .slice(0, 6)
+        .slice(0, money ? 7 : 8)
         .map((o) => ({ label: o.title, value: pickValue({ output: o.name }) })),
       ...(money ? { amount: pickValue({ output: money.name }) } : {}),
     };

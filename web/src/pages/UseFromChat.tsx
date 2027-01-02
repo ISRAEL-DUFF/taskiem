@@ -40,6 +40,9 @@ const SHAPES: { value: Shape; label: string; hint: string }[] = [
   { value: "list", label: "A list", hint: "A row for each one" },
 ];
 
+/** The screens a workflow may answer with that are not picked here yet. */
+const SCREENS: Partial<Record<Answer["type"], string>> = { home: "a home card", steps: "steps", people: "a list of people", progress: "how far along it is" };
+
 /** A select of outputs: one to show, or none. */
 function OutputSelect({
   label,
@@ -247,7 +250,7 @@ function AnswerEditor({ answer, outputs, name, onChange }: { answer: Answer | un
               </button>
             </span>
           ))}
-          {lines.length < 6 && scalars.length > 0 && (
+          {lines.length + (a.amount ? 1 : 0) < 8 && scalars.length > 0 && (
             <p>
               <button type="button" onClick={() => onChange({ ...a, lines: [...lines, { label: scalars[0]?.title ?? "", value: pickValue({ output: scalars[0]?.name ?? "" }) }] })}>
                 Add a line
@@ -286,6 +289,8 @@ function AnswerEditor({ answer, outputs, name, onChange }: { answer: Answer | un
         </div>
       );
   }
+  if (answer && !SHAPES.some((s) => s.value === answer.type))
+    body = <p className="hint">It answers its customers with {SCREENS[answer.type]}. Choosing one of these replaces it.</p>;
   return (
     <>
       <fieldset className="sf-choices" data-testid="tool-says-back">

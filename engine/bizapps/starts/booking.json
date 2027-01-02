@@ -83,6 +83,11 @@
         "ref",
         "note"
       ],
+      "tiles": [
+        "day",
+        "time",
+        "ref"
+      ],
       "empty": "You have no booking yet",
       "buttons": [
         {

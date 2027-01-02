@@ -164,7 +164,11 @@ type Expect struct {
 	// from its public outputs alone), matched as Outputs: {"text": ...}
 	// for a text answer; {"title", "ref", "state": {"text"}, "lines":
 	// [{"label", "value"}]} for a card; {"title", "rows": [{"title",
-	// "sub"}]} for a list (a list in full, each row by the keys it gives).
+	// "sub", "value"}]} for a list (a list in full, each row by the keys it
+	// gives); {"steps": [{"title", "state"}]}, {"people": [{"name",
+	// "state"}]}, {"progress": {"value", "target", "percent"}} and
+	// {"tiles": [{"label", "value"}]} for the screens, with "type": "card"
+	// and "why" where a value did not fit.
 	// The run must complete, and the workflow declare a tool's answer.
 	Answer any `json:"answer,omitempty"`
 }

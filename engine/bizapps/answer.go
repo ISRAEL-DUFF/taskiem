@@ -14,6 +14,7 @@ import (
 
 	"github.com/israel-duff/taskiem/engine/people"
 	"github.com/israel-duff/taskiem/engine/phone"
+	"github.com/israel-duff/taskiem/engine/wd"
 )
 
 // What a company's system may answer (docs/contracts/app-v1.md, "The
@@ -40,11 +41,11 @@ const (
 	maxText     = 600
 	maxLine     = 80
 	maxValue    = 40
-	maxPairs    = 8
+	maxPairs    = wd.AnswerCardLines
 	MaxRows     = 20
-	maxSteps    = 10
-	maxTiles    = 4
-	maxButtons  = 4
+	maxSteps    = wd.AnswerSteps
+	maxTiles    = wd.AnswerTiles
+	maxButtons  = wd.AnswerCardButton
 	maxLabel    = 24
 )
 
@@ -143,6 +144,9 @@ type Reply struct {
 	// Held is why what a workflow answered is not shown (words.go), Answer
 	// then saying only that it was done: for the business alone.
 	Held string `json:"-"`
+	// Note is why a workflow's screen is a plain card instead, for the
+	// business alone.
+	Note string `json:"-"`
 }
 
 // Called is what a company's system answered one of its own workflows.
@@ -338,7 +342,7 @@ func (r *reader) text(at, s string, longest int, need bool) string {
 		return ""
 	}
 	if asksForCode(s) {
-		r.fail("%s asks the person for %s", at, aSecret)
+		r.fail("%s asks the person for %s", at, neverAsked)
 		return ""
 	}
 	s = holdAccount(s)
@@ -363,7 +367,7 @@ func (r *reader) figure(at, label, s string) string {
 		return strings.TrimPrefix(held, label+" ")
 	}
 	if asksForCode(label + " " + s) {
-		r.fail("%s asks the person for %s", at, aSecret)
+		r.fail("%s asks the person for %s", at, neverAsked)
 		return ""
 	}
 	return s
@@ -541,8 +545,8 @@ var (
 
 var sentences = regexp.MustCompile(`[.!?\n]+`)
 
-// aSecret is what no answer may ask a person for.
-const aSecret = "a PIN, a code, a password, a BVN or a card"
+// neverAsked is what no answer may ask a person for.
+const neverAsked = "a PIN, a code, a password, a BVN or a card"
 
 // asksForCode reports words that ask a person for a secret.
 func asksForCode(s string) bool {

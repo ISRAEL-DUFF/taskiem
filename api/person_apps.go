@@ -881,6 +881,8 @@ func (s *Server) keepAppAnswer(ctx context.Context, tx pgx.Tx, tenant uuid.UUID,
 		kind, why = t.Kind, cutRunes(t.Why, 500)
 	} else if reply.Held != "" {
 		kind, why = bizapps.Nonsense, cutRunes(reply.Held, 500)
+	} else if reply.Note != "" {
+		why = cutRunes(reply.Note, 500)
 	}
 	// One let go meanwhile (its app removed) stays so; and nothing of a person
 	// who deleted their account is kept after it.
@@ -1048,7 +1050,7 @@ func asMap(v any) map[string]any {
 // false while it runs. One that changes things and failed may have done some
 // of it, so nobody is offered to try it again.
 func (s *Server) appToolReply(ctx context.Context, tenant uuid.UUID, customer string, run uuid.UUID, reads bool) (bizapps.Reply, *bizapps.Trouble, bool, error) {
-	m, err := s.customerAnswer(ctx, tenant, run, appRunActor(customer), bizapps.MaxRows)
+	m, err := s.customerScreen(ctx, tenant, run, appRunActor(customer), bizapps.MaxRows)
 	if err != nil {
 		return bizapps.Reply{}, nil, false, err
 	}
@@ -1074,6 +1076,18 @@ func (s *Server) appToolReply(ctx context.Context, tenant uuid.UUID, customer st
 		// It was done: never told as gone wrong, nor offered again.
 		return bizapps.Reply{Answer: &bizapps.Answer{Type: bizapps.TypeText, Text: answerHeldDoneWords}, Held: m.Held}, nil, true, nil
 	}
+	note := m.Note
+	if ans, why := appScreen(m); ans != nil {
+		for _, b := range m.Buttons {
+			if x := button(b); x != nil {
+				ans.Buttons = append(ans.Buttons, *x)
+			}
+		}
+		return bizapps.Reply{Answer: ans}, nil, true, nil
+	} else if why != "" {
+		m.plainScreen()
+		note = "Shown as a plain card: " + why + "."
+	}
 	ans := &bizapps.Answer{Type: bizapps.TypeText, Text: "Done."}
 	state := func(x *answerState) *bizapps.State {
 		if x == nil {
@@ -1088,7 +1102,7 @@ func (s *Server) appToolReply(ctx context.Context, tenant uuid.UUID, customer st
 	case "text":
 		ans.Text = cmp.Or(m.Text, ans.Text)
 	case "card":
-		ans = &bizapps.Answer{Type: bizapps.TypeCard, Title: m.Title, Sub: m.Ref, State: state(m.State)}
+		ans = &bizapps.Answer{Type: bizapps.TypeCard, Title: m.Title, Sub: m.Ref, Text: m.Text, State: state(m.State)}
 		if m.Amount != nil {
 			ans.Pairs = append(ans.Pairs, bizapps.Pair{Label: "Amount", Value: naira(*m.Amount)})
 		}
@@ -1105,14 +1119,14 @@ func (s *Server) appToolReply(ctx context.Context, tenant uuid.UUID, customer st
 	case "list":
 		ans = &bizapps.Answer{Type: bizapps.TypeList, Title: m.Title, Empty: m.Empty}
 		for _, x := range m.Rows {
-			row := bizapps.Row{Title: x.Title, Sub: x.Sub, State: state(x.State)}
+			row := bizapps.Row{Title: x.Title, Sub: x.Sub, Value: x.Value, State: state(x.State)}
 			if len(x.Actions) > 0 {
 				row.Button = button(x.Actions[0])
 			}
 			ans.Rows = append(ans.Rows, row)
 		}
 	}
-	return bizapps.Reply{Answer: ans}, nil, true, nil
+	return bizapps.Reply{Answer: ans, Note: note}, nil, true, nil
 }
 
 // --- yes, no, and buttons ---

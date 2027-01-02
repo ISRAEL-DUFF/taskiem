@@ -3,6 +3,8 @@ package bizapps
 import (
 	"encoding/json"
 	"fmt"
+	"regexp"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -30,7 +32,7 @@ func (w *Words) Beside(at, label, s string) string {
 	read := cleanLine(strings.TrimSpace(label + " " + s))
 	if asksForCode(read) {
 		if w.Why == "" {
-			w.Why = at + " asks the customer for " + aSecret
+			w.Why = at + " asks the customer for " + neverAsked
 		}
 		return ""
 	}
@@ -63,7 +65,7 @@ func AnswerProblems(doc []byte) []Problem {
 			return
 		}
 		if asksForCode(cleanLine(s)) {
-			out = append(out, Problem{Path: "/tool/answer" + path, Message: what + " asks the customer for " + aSecret + ". Customers are never shown that: change the words."})
+			out = append(out, Problem{Path: "/tool/answer" + path, Message: what + " asks the customer for " + neverAsked + ". Customers are never shown that: change the words."})
 		} else if n := utf8.RuneCountInString(s); most > 0 && n > most {
 			out = append(out, Problem{Path: "/tool/answer" + path, Message: fmt.Sprintf("%s has %d letters and a customer's card shows %d: shorten it.", what, n, most)})
 		}
@@ -101,4 +103,31 @@ func AnswerProblems(doc []byte) []Problem {
 		}
 	}
 	return out
+}
+
+// partRe is where in an answer something is, as the contract says it, and
+// partWords how a business that writes no code is told.
+var (
+	partRe    = regexp.MustCompile(`answer\.(tiles|steps|people|pairs)\[(\d+)\](?:\.\w+)?`)
+	partWords = map[string]string{"tiles": "figure", "steps": "step", "people": "person", "pairs": "line"}
+)
+
+// Fit holds an answer Taskiem drew from a workflow to what a company's own
+// system's answer is held to, its buttons aside: names cut where they are
+// too long, a figure never. why is what does not fit, and the answer is
+// then not for showing.
+func Fit(in Answer) (out *Answer, why string) {
+	buttons := in.Buttons
+	in.Buttons = nil
+	r := reader{}
+	r.answer(&in)
+	if r.wrong != "" {
+		return nil, partRe.ReplaceAllStringFunc(r.wrong, func(at string) string {
+			m := partRe.FindStringSubmatch(at)
+			n, _ := strconv.Atoi(m[2])
+			return partWords[m[1]] + " " + strconv.Itoa(n+1)
+		})
+	}
+	in.Buttons = buttons
+	return &in, ""
 }

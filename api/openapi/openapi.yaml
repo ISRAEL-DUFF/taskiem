@@ -68596,6 +68596,9 @@ components:
                   $ref: '#/components/schemas/ToolButton'
         empty:
           type: string
+        note:
+          type: string
+          description: 'For the business alone, in words (decision 0102): why the customer was not shown this answer, or why it is a plain card and not the steps, people, progress or home card its workflow answers with. Never sent to the customer.'
         error:
           type: string
         waiting_for:

@@ -9149,6 +9149,26 @@
       "reviewed": true,
       "context": "Fills {kind} in wd.change.answer_now: an answer that is a list of rows"
     },
+    "wd.change.answer.steps": {
+      "text": "steps, where something has reached",
+      "reviewed": true,
+      "context": "Fills {kind} in wd.change.answer_now: an answer that is the steps of something, done, now and next"
+    },
+    "wd.change.answer.people": {
+      "text": "people, and who has done their part",
+      "reviewed": true,
+      "context": "Fills {kind} in wd.change.answer_now: an answer that is a list of people and what each has done"
+    },
+    "wd.change.answer.progress": {
+      "text": "how far along something is",
+      "reviewed": true,
+      "context": "Fills {kind} in wd.change.answer_now: an answer that is how far along something is, such as fees paid"
+    },
+    "wd.change.answer.home": {
+      "text": "a home card with figures",
+      "reviewed": true,
+      "context": "Fills {kind} in wd.change.answer_now: an answer that is an app's first card, with up to four figures"
+    },
     "wd.tool.called": {
       "text": "Use it from the chat with {command}: {name}",
       "reviewed": true,

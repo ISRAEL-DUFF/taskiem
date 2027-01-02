@@ -1,10 +1,13 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
+	"slices"
+	"strings"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
@@ -39,6 +42,9 @@ type madeAnswer struct {
 	Buttons []answerBtn  `json:"buttons,omitempty"`
 	Rows    []answerRow  `json:"rows,omitempty"`
 	Empty   string       `json:"empty,omitempty"`
+	// Note is, for the business alone, why a customer is not shown this
+	// answer, or why it is a plain card and not the screen it was made as.
+	Note string `json:"note,omitempty"`
 	// Why a failed run failed, in plain words.
 	Error string `json:"error,omitempty"`
 	// WaitingFor is who a run on its way waits for (made tools §7, "Waiting
@@ -50,6 +56,12 @@ type madeAnswer struct {
 	// something. Text then says what a customer may know.
 	Held string `json:"-"`
 	Did  bool   `json:"-"`
+	// The screens of wd/screens.go: drawn in an app; everywhere else the
+	// answer is its plain card (plainAnswer).
+	Steps    []wd.DrawnStep    `json:"-"`
+	People   []wd.DrawnPerson  `json:"-"`
+	Progress *wd.DrawnProgress `json:"-"`
+	Tiles    []wd.DrawnTile    `json:"-"`
 }
 
 // answerWait is one step a run waits on, and who it waits for.
@@ -112,7 +124,9 @@ func (s *Server) runAnswer(w http.ResponseWriter, r *http.Request) {
 // run (by who started it). rows is how many of a list's first rows get
 // their buttons (none past them: they are pressed from a narrower list).
 func (s *Server) answerOf(ctx context.Context, tenant, id uuid.UUID, may func(startedBy, env string) bool, rows int) (madeAnswer, error) {
-	return s.answerAs(ctx, tenant, id, may, rows, false)
+	a, err := s.answerAs(ctx, tenant, id, may, rows, false)
+	a.plain()
+	return a, err
 }
 
 // answerAs draws run id's answer for a member, or for a customer (made
@@ -181,8 +195,13 @@ func (s *Server) answerAs(ctx context.Context, tenant, id uuid.UUID, may func(st
 		outputs = wd.PublicOutputs(d, outputs)
 		audience = wd.ToolForCustomers
 	}
+	all := outputs
 	maskDeclared(d, outputs)
 	drawAnswer(&a, d.Tool.Answer, outputs)
+	a.Title = cmp.Or(a.Title, screenTitle(d))
+	if !customer {
+		a.Note = notShownNote(d, all, a.Note)
+	}
 	if customer {
 		if screenAnswer(&a); a.Held != "" {
 			a = madeAnswer{Status: a.Status, Type: "text", Held: a.Held, Did: changesThings(care)}
@@ -234,6 +253,49 @@ func drawAnswer(a *madeAnswer, ans *wd.Answer, outputs map[string]any) {
 	d := wd.DrawAnswer(ans, outputs, maskWords)
 	a.Type, a.Text, a.Title, a.Ref, a.State, a.Lines = d.Type, d.Text, d.Title, d.Ref, d.State, d.Lines
 	a.Amount, a.Buttons, a.Rows, a.Empty = d.Amount, d.Buttons, d.Rows, d.Empty
+	a.Steps, a.People, a.Progress, a.Tiles, a.Note = d.Steps, d.People, d.Progress, d.Tiles, ""
+	if d.Why != "" {
+		a.Note = "Shown as a plain card: " + d.Why + "."
+	}
+}
+
+// plain makes a screen its plain card, for a place that does not draw it:
+// its words beside the title, and a row's figure on its second line.
+func (a *madeAnswer) plain() {
+	d := wd.DrawnAnswer{Type: a.Type, Title: a.Title, Text: a.Text, Lines: a.Lines, Buttons: a.Buttons, Steps: a.Steps, People: a.People, Progress: a.Progress, Tiles: a.Tiles}.Plain()
+	a.Type, a.Lines, a.Steps, a.People, a.Progress, a.Tiles = d.Type, d.Lines, nil, nil, nil, nil
+	if a.Type == "card" && a.Text != "" {
+		a.Ref, a.Text = cmp.Or(a.Ref, a.Text), ""
+	}
+	for i := range a.Rows {
+		if r := &a.Rows[i]; r.Value != "" {
+			r.Sub, r.Value = strings.Join(slices.DeleteFunc([]string{r.Sub, r.Value}, func(s string) bool { return s == "" }), " · "), ""
+		}
+	}
+}
+
+// screenTitle is the title of a home card, which has none of its own: the
+// tool's name.
+func screenTitle(d *wd.Definition) string {
+	switch d.Tool.Answer.Type {
+	case "text", "card", "list":
+		return ""
+	}
+	return d.Tool.Name
+}
+
+// notShownNote is what the business is told of what a customer sees of
+// this run, when that is not the answer: why it is held back.
+func notShownNote(d *wd.Definition, outputs map[string]any, note string) string {
+	if d.Tool.Audience() != wd.ToolForCustomers {
+		return note
+	}
+	var a madeAnswer
+	drawAnswer(&a, d.Tool.Answer, wd.PublicOutputs(d, outputs))
+	if screenAnswer(&a); a.Held != "" {
+		return "The customer was not shown this answer: " + a.Held + "."
+	}
+	return a.Note
 }
 
 func strOr(s *string) string {

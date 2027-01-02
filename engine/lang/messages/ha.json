@@ -7802,6 +7802,26 @@
       "reviewed": false,
       "context": "Draft, not reviewed: Fills {kind} in wd.change.answer_now: an answer that is a list of rows"
     },
+    "wd.change.answer.steps": {
+      "text": "matakai, inda abu ya kai",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Fills {kind} in wd.change.answer_now: an answer that is the steps of something, done, now and next"
+    },
+    "wd.change.answer.people": {
+      "text": "mutane, da wanda ya yi nasa",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Fills {kind} in wd.change.answer_now: an answer that is a list of people and what each has done"
+    },
+    "wd.change.answer.progress": {
+      "text": "nisan da abu ya kai",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Fills {kind} in wd.change.answer_now: an answer that is how far along something is, such as fees paid"
+    },
+    "wd.change.answer.home": {
+      "text": "katin gida mai adadi",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Fills {kind} in wd.change.answer_now: an answer that is an app's first card, with up to four figures"
+    },
     "wd.tool.called": {
       "text": "Yi amfani da shi a hira da {command}: {name}",
       "reviewed": false,

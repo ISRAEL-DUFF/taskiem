@@ -136,10 +136,11 @@ func (d describer) forWords(audience string) string {
 	return d.t("wd.change.for_members")
 }
 
-// answerKind names an answer's type: words, a card, a list.
+// answerKind names an answer's type: words, a card, a list,
+// steps, people, progress, a home card.
 func (d describer) answerKind(typ string) string {
 	switch typ {
-	case "card", "list":
+	case "card", "list", "steps", "people", "progress", "home":
 		return d.t("wd.change.answer." + typ)
 	}
 	return d.t("wd.change.answer.text")

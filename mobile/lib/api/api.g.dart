@@ -12666,13 +12666,18 @@ class ConfirmMyChatToolResponse {
 }
 
 class ToolAnswer {
-  const ToolAnswer({this.amountKobo, this.buttons, this.empty, this.error, this.lines, this.ref, this.rows, this.state, required this.status, this.text, this.title, this.tool, required this.type, this.waitingFor});
+  const ToolAnswer({this.amountKobo, this.buttons, this.empty, this.error, this.lines, this.note, this.ref, this.rows, this.state, required this.status, this.text, this.title, this.tool, required this.type, this.waitingFor});
 
   final int? amountKobo;
   final List<ToolButton>? buttons;
   final String? empty;
   final String? error;
   final List<ToolAnswerLinesItem>? lines;
+  /// For the business alone, in words (decision 0102): why the customer was not
+  /// shown this answer, or why it is a plain card and not the steps, people,
+  /// progress or home card its workflow answers with. Never sent to the
+  /// customer.
+  final String? note;
   final String? ref;
   final List<ToolAnswerRowsItem>? rows;
   final ToolAnswerState? state;
@@ -12692,6 +12697,7 @@ class ToolAnswer {
         empty: j['empty'] == null ? null : j['empty'] as String,
         error: j['error'] == null ? null : j['error'] as String,
         lines: j['lines'] == null ? null : (j['lines'] as List).map((e) => ToolAnswerLinesItem.fromJson(e as Map<String, dynamic>)).toList(),
+        note: j['note'] == null ? null : j['note'] as String,
         ref: j['ref'] == null ? null : j['ref'] as String,
         rows: j['rows'] == null ? null : (j['rows'] as List).map((e) => ToolAnswerRowsItem.fromJson(e as Map<String, dynamic>)).toList(),
         state: j['state'] == null ? null : ToolAnswerState.fromJson(j['state'] as Map<String, dynamic>),
@@ -12709,6 +12715,7 @@ class ToolAnswer {
         'empty': ?empty,
         'error': ?error,
         'lines': ?lines?.map((e) => e.toJson()).toList(),
+        'note': ?note,
         'ref': ?ref,
         'rows': ?rows?.map((e) => e.toJson()).toList(),
         'state': ?state?.toJson(),

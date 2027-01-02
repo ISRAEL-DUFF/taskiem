@@ -347,10 +347,23 @@ export interface AnswerState {
   tone?: "plain" | "good" | "warn" | "bad";
 }
 
+export interface AnswerLine {
+  label: string;
+  value: AnswerValue;
+}
+
 export type Answer =
   | { type: "text"; text: AnswerValue }
-  | { type: "card"; title: AnswerValue; ref?: AnswerValue; state?: AnswerState; lines?: { label: string; value: AnswerValue }[]; amount?: AnswerValue; buttons?: ToolButton[] }
-  | { type: "list"; from: string; title?: AnswerValue; item: { title: AnswerValue; sub?: AnswerValue; state?: AnswerState }; empty?: string; actions?: ToolButton[] };
+  | { type: "card"; title: AnswerValue; ref?: AnswerValue; state?: AnswerState; lines?: AnswerLine[]; amount?: AnswerValue; buttons?: ToolButton[] }
+  | { type: "list"; from: string; title?: AnswerValue; item: { title: AnswerValue; sub?: AnswerValue; state?: AnswerState; value?: AnswerValue; amount?: AnswerValue }; empty?: string; actions?: ToolButton[] }
+  /** Where something has reached: stages with now, or from a list whose state is done, now or next. */
+  | { type: "steps"; title: AnswerValue; stages?: string[]; now?: AnswerValue; from?: string; item?: { title: AnswerValue; sub?: AnswerValue; state: AnswerValue }; buttons?: ToolButton[] }
+  /** Who has done their part; states says what the business's own words mean. */
+  | { type: "people"; title: AnswerValue; text?: AnswerValue; from: string; item: { name: AnswerValue; sub?: AnswerValue; state?: AnswerValue; turn?: AnswerValue }; states?: Record<string, "done" | "waiting" | "late" | "no">; lines?: AnswerLine[]; buttons?: ToolButton[] }
+  /** How far along something is: two numbers, in kobo with money. */
+  | { type: "progress"; title: AnswerValue; text?: AnswerValue; value: AnswerValue; target: AnswerValue; money?: boolean; lines?: AnswerLine[]; buttons?: ToolButton[] }
+  /** The first card, with up to four figures. */
+  | { type: "home"; text?: AnswerValue; tiles?: { label: string; value?: AnswerValue; amount?: AnswerValue; sub?: AnswerValue }[]; buttons?: ToolButton[] };
 
 export interface Tool {
   name: string;

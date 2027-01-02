@@ -7803,6 +7803,26 @@
       "reviewed": false,
       "context": "Draft, not reviewed: Fills {kind} in wd.change.answer_now: an answer that is a list of rows"
     },
+    "wd.change.answer.steps": {
+      "text": "àwọn ìgbésẹ̀, ibi tí nǹkan dé",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Fills {kind} in wd.change.answer_now: an answer that is the steps of something, done, now and next"
+    },
+    "wd.change.answer.people": {
+      "text": "àwọn ènìyàn, àti ẹni tí ó ti ṣe tirẹ̀",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Fills {kind} in wd.change.answer_now: an answer that is a list of people and what each has done"
+    },
+    "wd.change.answer.progress": {
+      "text": "bí nǹkan ṣe dé ibi tí ó dé",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Fills {kind} in wd.change.answer_now: an answer that is how far along something is, such as fees paid"
+    },
+    "wd.change.answer.home": {
+      "text": "káàdì ilé pẹ̀lú àwọn iye",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Fills {kind} in wd.change.answer_now: an answer that is an app's first card, with up to four figures"
+    },
     "wd.tool.called": {
       "text": "Lò ó nínú ìjíròrò pẹ̀lú {command}: {name}",
       "reviewed": false,

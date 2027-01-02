@@ -6,6 +6,8 @@ import (
 	"regexp"
 	"slices"
 	"unicode/utf8"
+
+	"github.com/israel-duff/taskiem/engine/wd"
 )
 
 // The rest of what an answer may hold (docs/contracts/app-v1.md, "The
@@ -14,7 +16,7 @@ import (
 // and the choices of a form that only the company's system knows.
 
 const (
-	maxPeople  = 30
+	maxPeople  = wd.AnswerPeople
 	maxLines   = 12
 	maxChoice  = 50
 	maxShareBs = 2
