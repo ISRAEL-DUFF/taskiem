@@ -49,11 +49,16 @@ Your guide of 27 October offers three. None fits exactly:
 | `client_end_user` | One person's email and BVN are enough | The money is not that person's |
 | `client_end_business` | | It is for a business's own money, pooled |
 
-We would like to open it with **one member's email and BVN**, with the group's name on it. Is that enough? That member may also have a `client_end_user` wallet of their own. Do you need the other members' details? We can send their names, and each one who pays from a wallet gave their email and BVN when it was opened.
+**The group's wallet needs no account number.** Members pay in from their own wallets. So:
+- **Can we open it with no email and no BVN**, with only `owner_type`, `owner_ref` and the group's name? Your letter of 27 October asks for them before an account number is issued. Your answer 11 of 5 December says email is needed to create the wallet too. Which is right when there is no number?
+- Can such a wallet receive a transfer, pay a bill, make a payout and send a transfer back? When does a payout answer `KYC_REQUIRED`?
+- If we later want `TIER_2`, or a one-time number on it (question 10), can we add one member's email and BVN then? With which call and fields?
+
+If you do need someone's details from the start, we would use **one member's email and BVN**. Is that enough? That member may also have a `client_end_user` wallet of their own. Do you need the other members' details? We can send their names, and each one who pays from a wallet gave their email and BVN when it was opened.
 
 If it is `client_end_user_business`: does a wallet-to-wallet transfer land in the segregated account at once, or after a sweep? Can a bill be paid, or a share returned, before the sweep?
 
-**3. When the member who opened it moves out, can it pass to another member?**
+**3. If a member's details are on it and they move out, can it pass to another member?**
 Same wallet, same `owner_ref`, a new person's email and BVN. If not, we would open a second wallet and move the balance by transfer. Is that allowed, since `owner_ref` and currency allow only one?
 
 **4. Whose money is it while it waits?**

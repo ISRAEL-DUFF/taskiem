@@ -49,13 +49,21 @@ Written out for sending in [the letter to iswallet](../integrations/iswallet-que
 
 | # | Question | Why it matters |
 | --- | --- | --- |
-| W1 | May a **group** have its own wallet, opened with the identity (email, BVN) of the person who asks first? Which `owner_type`? | The money must not sit in anyone's own wallet. `client_end_user_business` exists for "other people's money" and is held apart at the bank, but asks for a business's director |
+| W1 | May a **group** have its own wallet, and which `owner_type`? **With no account number, may it be opened with nobody's email or BVN** (see below)? | The money must not sit in anyone's own wallet. `client_end_user_business` exists for "other people's money" and is held apart at the bank, but asks for a business's director |
 | W2 | In law, **whose money** is it while it waits, and how long may it wait? Is a limit on amount or days needed? | It decides the words on S5 and the 7 days of Q5. A lawyer confirms it with iswallet's compliance |
 | W3 | When the person whose identity opened it **leaves the building**, how is it moved to another? | Buildings change caretakers |
 | W4 | What **tier** does the group's wallet start on? | See the limit below |
 | W5 | How much will the electricity **fee** be, and will it be on the plan (`fee_kobo`)? | None is charged today; one is coming ([21 December](../integrations/iswallet-answers-2026-12-21-bills.md) §3). The ₦100 drawn is an example. Without it the exact light bought is not known before paying |
 | W6 | Is electricity ready for real customers, and its **float** funded and watched? | Airtime and data work. Electricity must be confirmed on a real meter before this ships |
 | W7 | Does a payment now carry the **token**? | On 21 December it did not: "please don't promise customers an on-screen token". **S8 cannot ship without it** |
+
+**Is an email and BVN needed at all?** Not settled, and never tried. iswallet's letters tie them to **issuing an account number**, which the group's wallet does not need until phase 5:
+
+- [27 October](../integrations/iswallet-answers-2026-10-27-account-numbers.md) §4 lists both under "what must be set before this call succeeds", and the call is issuing the number: an email for every wallet, a director's BVN for the two business types.
+- [12 October](../integrations/iswallet-answers-2026-10-12-pgdock.md) §1 shows a business wallet made with only `owner_type`, `owner_ref`, currency and `client_id`.
+- But [5 December](../integrations/iswallet-answers-2026-12-05-bills.md) answer 11 says email is needed "to create the wallet **and** issue" a number, and that `TIER_2` needs a BVN. And `KYC_REQUIRED` is among the refusals of a payout, without saying when.
+
+So: if W1's answer is yes, nobody is asked for anything to start a group's first bill. Someone's details are asked for only when the group needs a higher limit, or a number to pay into by bank.
 
 **The limit that bites.** A new wallet is `TIER_1`: **₦50,000 in one payment, and in a day**. Bills count towards it, as payouts do; wallet to wallet is held to the one-payment limit only. So each ₦6,000 comes in freely, but a ₦60,000 light bill **could not be bought** from a new group wallet. The next tier is ₦200,000 in one payment and ₦300,000 a day for a person's type of wallet, and ₦500,000 and ₦1,000,000 for a business's type ([iswallet's answers §0.3](../integrations/iswallet-answers-2026-10-05.md)).
 
@@ -96,7 +104,7 @@ Each group that pays together gets **a money space of its own**: a tenant of kin
 
 There is no withdraw.
 
-It is opened the first time the group asks for anything. The one asking gives their email and BVN once, sent to iswallet and kept nowhere, as for a person's wallet. They are told in plain words that they open it for the group, and that it is not their money.
+It is opened the first time the group asks for anything. *If iswallet allows it (W1), this asks nobody for an email or BVN.* If it does not, the one asking gives theirs once, sent to iswallet and kept nowhere, as for a person's wallet, and is told in plain words that they open it for the group, and that it is not their money.
 
 Several bills can collect at once in one wallet. Each has **its own ledger** (`together_moves`), and nothing may spend what belongs to another. The rule, checked on every move and daily with the other records ([0087](../decisions/0087-records-checked-every-day.md)):
 
@@ -245,7 +253,7 @@ These are the parts that lose real money if wrong. They are built and tested fir
 | A removed member still sees money matters | They see only bills they paid into, and nothing newer |
 | The group is closed by Taskiem's moderators | Collecting stops. What came in goes back |
 | The group is deleted, or its last member leaves | Refused while money is in it: "₦30,000 is still here. Give it back first" |
-| The person whose BVN opened it deletes their account | Refused until the wallet is moved (W3) or empty |
+| The person whose BVN is on it, if anyone's is, deletes their account | Refused until the wallet is moved (W3) or empty |
 | The wrong light is bought | It cannot be undone. S2 and S5 show the meter's name, and the plan says so to support |
 
 Kept from others: phone numbers, balances, and why someone cannot pay. Audited: opening the wallet, asking, each yes, each choice, each send and return.

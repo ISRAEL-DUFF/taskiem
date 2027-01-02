@@ -72,6 +72,12 @@ The person did what the page asked, so **their share is paid** if they sent at l
 
 One such gap is enough to raise the alarm, because the setting is then wrong for everyone. New numbers are stopped until it is corrected.
 
+### 5.3 What the group's wallet needs first
+
+The group's wallet may have been opened with nobody's details ([W1](pay-together.md)). **A number cannot be made like that**: iswallet refuses with `KYC_REQUIRED` until the wallet has an email, and a BVN too if it is one of the business types. It says so of account numbers in general; whether one-time numbers differ is asked.
+
+So the first time a group turns on bank transfer, **the one who asked for the bill** is asked for what is missing, once, and never the person trying to pay. Until then B1 offers the wallet only. How details are added to a wallet already open (`POST /v1/wallets/{id}/kyc`) is to be confirmed by iswallet.
+
 ## 6. What can arrive, and what happens
 
 ### 6.1 The cases
