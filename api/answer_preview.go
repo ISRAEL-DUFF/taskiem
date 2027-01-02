@@ -1,6 +1,8 @@
 package api
 
 import (
+	"cmp"
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -26,6 +28,8 @@ import (
 
 type answerPreview struct {
 	Answer *bizapps.Answer `json:"answer,omitempty"`
+	// Full is the longer answer it opens to.
+	Full *bizapps.Full `json:"full,omitempty"`
 	// Note is why it is a plain card, or why a customer would see nothing.
 	Note string `json:"note,omitempty"`
 	// RunAt is when the run its values are from started; none: made up.
@@ -66,17 +70,66 @@ func (s *Server) previewAnswer(w http.ResponseWriter, r *http.Request) {
 	}
 	outputs := last
 	if outputs == nil {
-		outputs = sampleOutputs(d)
+		site, err := s.anySite(r)
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		outputs = sampleOutputs(d, site)
 	} else {
 		out.RunAt = at
 		out.Parts, out.Words = listedOf(d.Tool.Answer, outputs)
 	}
-	out.Answer, out.Note = drawnAsSeen(d, outputs)
+	if err := s.drawnAsSeen(r.Context(), principalFrom(r.Context()).TenantID, d, outputs, &out); err != nil {
+		s.fail(w, r, err)
+		return
+	}
 	writeJSON(w, http.StatusOK, out)
 }
 
+// previewPhoto is GET /v1/workflows/{wf}/answer-photo?src=: the photo of the
+// answer being made, for the one making it; only one the business keeps in
+// Taskiem or has on a website it proved.
+func (s *Server) previewPhoto(w http.ResponseWriter, r *http.Request) {
+	p := principalFrom(r.Context())
+	if !s.limiter("answer-photo:"+p.TenantID.String(), 500*time.Millisecond, 40).Allow() {
+		writeErr(w, http.StatusTooManyRequests, errAppBusy.Error())
+		return
+	}
+	var hosts []string
+	if err := s.tx(r, func(tx pgx.Tx) error {
+		var err error
+		hosts, err = provedHosts(r.Context(), tx, p.TenantID)
+		return err
+	}); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	img, err := s.businessPhoto(r.Context(), p.TenantID, r.URL.Query().Get("src"), hosts)
+	if err != nil {
+		writeErr(w, http.StatusNotFound, err.Error())
+		return
+	}
+	writeAppPhoto(w, img, "private, max-age=300")
+}
+
+// anySite is a page on a website the business proved, for a made-up value;
+// "" for none.
+func (s *Server) anySite(r *http.Request) (string, error) {
+	var hosts []string
+	err := s.tx(r, func(tx pgx.Tx) error {
+		var err error
+		hosts, err = provedHosts(r.Context(), tx, principalFrom(r.Context()).TenantID)
+		return err
+	})
+	if err != nil || len(hosts) == 0 {
+		return "", err
+	}
+	return "https://" + hosts[0], nil
+}
+
 // drawnAsSeen draws a tool's answer as whoever it is for would see it.
-func drawnAsSeen(d *wd.Definition, outputs map[string]any) (*bizapps.Answer, string) {
+func (s *Server) drawnAsSeen(ctx context.Context, tenant uuid.UUID, d *wd.Definition, outputs map[string]any, out *answerPreview) error {
 	customers := d.Tool.Audience() == wd.ToolForCustomers
 	if customers {
 		outputs = wd.PublicOutputs(d, outputs)
@@ -88,12 +141,28 @@ func drawnAsSeen(d *wd.Definition, outputs map[string]any) (*bizapps.Answer, str
 	}
 	if customers {
 		if screenAnswer(&a); a.Held != "" {
-			return nil, "Customers are not shown this: " + a.Held + "."
+			out.Note = "Customers are not shown this: " + a.Held + "."
+			return nil
 		}
 	} else {
 		a.plain()
 	}
-	return drawnForApp(a, func(b answerBtn) *bizapps.Button { return &bizapps.Button{Label: b.Label} })
+	p, err := s.anyParts(ctx, tenant, a)
+	if err != nil {
+		return err
+	}
+	ans, note := drawnForApp(a, p, false)
+	if f := a.Full; f != nil {
+		if f.Title = cmp.Or(f.Title, a.Title, d.Tool.Name); f.Held != "" {
+			note = sentences(note, "Its longer answer is not offered: "+f.Held+".")
+		} else {
+			said := len(p.notes)
+			out.Full, ans.Open = p.full(a), true
+			note = sentences(append([]string{note}, p.notes[said:]...)...)
+		}
+	}
+	out.Answer, out.Note = ans, note
+	return nil
 }
 
 // lastOutputs are what the workflow's last run that ended well gave back,
@@ -184,6 +253,13 @@ func shownOutputs(a *wd.Answer) []string {
 	if a.From != "" {
 		out = append(out, a.From)
 	}
+	if a.Full != nil {
+		for i := range a.Full.Sections {
+			if f := a.Full.Sections[i].From; f != "" && !slices.Contains(out, f) {
+				out = append(out, f)
+			}
+		}
+	}
 	raw, _ := json.Marshal(a)
 	for _, m := range outputNamed.FindAllStringSubmatch(string(raw), -1) {
 		if !slices.Contains(out, m[1]) {
@@ -222,9 +298,10 @@ func listedOf(a *wd.Answer, outputs map[string]any) (parts, words []string) {
 }
 
 // sampleOutputs are made-up values for a tool's outputs: of the right
-// kind, and, for the ones a screen turns on, ones it can draw.
-func sampleOutputs(d *wd.Definition) map[string]any {
-	a := d.Tool.Answer
+// kind, and, for the ones a screen turns on, ones it can draw. A photo has
+// none: the one making it is shown where it goes. site is a page a button
+// may open.
+func sampleOutputs(d *wd.Definition, site string) map[string]any {
 	out := map[string]any{}
 	for _, o := range d.Outputs {
 		switch o.Type {
@@ -243,9 +320,32 @@ func sampleOutputs(d *wd.Definition) map[string]any {
 			out[o.Name] = sampleWords(o.Name, o.Title)
 		}
 	}
+	sampleAnswer(d.Tool.Answer, out, site)
+	return out
+}
+
+// sampleAnswer puts in out what one answer needs to be drawn whole.
+func sampleAnswer(a *wd.Answer, out map[string]any, site string) {
 	one := func(expr string, v any) {
 		if m := outputNamed.FindStringSubmatch(expr); m != nil && out[m[1]] != nil {
 			out[m[1]] = v
+		}
+	}
+	set := func(expr string, v any) { // whatever it was
+		if m := outputNamed.FindStringSubmatch(expr); m != nil {
+			out[m[1]] = v
+		}
+	}
+	for _, b := range a.Buttons {
+		set(b.Call, "0800 000 0000")
+		set(b.Link, site)
+	}
+	if a.Photo != nil {
+		set(a.Photo.Value, "")
+	}
+	if a.Full != nil {
+		for i := range a.Full.Sections {
+			sampleAnswer(&a.Full.Sections[i], out, site)
 		}
 	}
 	scale := int64(1)
@@ -258,7 +358,7 @@ func sampleOutputs(d *wd.Definition) map[string]any {
 		one(a.Now, a.Stages[n/2])
 	}
 	if a.From == "" || a.Item == nil {
-		return out
+		return
 	}
 	states := []string{"done", "now", "next"}
 	if a.Type == "people" {
@@ -296,7 +396,6 @@ func sampleOutputs(d *wd.Definition) map[string]any {
 		rows = append(rows, row)
 	}
 	out[a.From] = rows
-	return out
 }
 
 // sampleWords is a made-up value of the kind a name says it is.

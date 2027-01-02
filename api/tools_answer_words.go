@@ -30,6 +30,22 @@ const (
 // secret, and a is then not for showing.
 func screenAnswer(a *madeAnswer) {
 	var w bizapps.Words
+	screenWords(&w, a)
+	a.Held = w.Why
+	if f := a.Full; f != nil {
+		var w bizapps.Words
+		f.Title, f.Sub = w.Say("the longer answer's title", f.Title), w.Say("the longer answer's words", f.Sub)
+		for i := range f.Sections {
+			had := w.Why
+			if screenWords(&w, &f.Sections[i]); had == "" && w.Why != "" {
+				w.Why = fmt.Sprintf("in part %d of the longer answer, %s", i+1, w.Why)
+			}
+		}
+		f.Held = w.Why
+	}
+}
+
+func screenWords(w *bizapps.Words, a *madeAnswer) {
 	a.Text = w.Say("its text", a.Text)
 	a.Title = w.Say("its title", a.Title)
 	a.Ref = w.Say("its reference", a.Ref)
@@ -38,17 +54,32 @@ func screenAnswer(a *madeAnswer) {
 			x.Text = w.Say(at, x.Text)
 		}
 	}
+	lines := func(of string, ls []answerLine) {
+		for i := range ls {
+			l, at := &ls[i], fmt.Sprintf("%sline %d", of, i+1)
+			l.Label = w.Say(at, l.Label)
+			l.Value = w.Beside(at, l.Label, l.Value)
+		}
+	}
 	buttons := func(at string, bs []answerBtn) {
 		for i := range bs {
 			bs[i].Label = w.Say(at, bs[i].Label)
+			x := bs[i].Share
+			if x == nil {
+				continue
+			}
+			x.Title, x.Sub = w.Say("the title of the card to share", x.Title), w.Say("the words of the card to share", x.Sub)
+			lines("the card to share's ", x.Lines)
+			for j := range x.Buttons {
+				x.Buttons[j].Label = w.Say("a button of the card to share", x.Buttons[j].Label)
+			}
 		}
 	}
-	state("its state", a.State)
-	for i := range a.Lines {
-		l := &a.Lines[i]
-		l.Label = w.Say(fmt.Sprintf("line %d", i+1), l.Label)
-		l.Value = w.Beside(fmt.Sprintf("line %d", i+1), l.Label, l.Value)
+	if a.Photo != nil {
+		a.Photo.Words = w.Say("what the photo shows", a.Photo.Words)
 	}
+	state("its state", a.State)
+	lines("", a.Lines)
 	buttons("a button", a.Buttons)
 	for i := range a.Rows {
 		r, at := &a.Rows[i], fmt.Sprintf("row %d", i+1)
@@ -72,7 +103,6 @@ func screenAnswer(a *madeAnswer) {
 		x.Value, x.Sub = w.Beside(at, x.Label, x.Value), w.Say(at, x.Sub)
 	}
 	a.Empty = w.Say("what it says when there is nothing", a.Empty)
-	a.Held = w.Why
 }
 
 // changesThings is whether a tool of this care may have changed something:

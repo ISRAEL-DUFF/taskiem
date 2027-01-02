@@ -60427,9 +60427,24 @@ paths:
                 properties:
                   answer:
                     $ref: '#/components/schemas/AppAnswer'
+                  full:
+                    type: object
+                    description: The longer answer it opens to, its sections one under another.
+                    properties:
+                      title:
+                        type: string
+                      sub:
+                        type: string
+                      sections:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/AppAnswer'
+                    required:
+                    - title
+                    - sections
                   note:
                     type: string
-                    description: Why it is a plain card and not the screen it is made as, or why customers would be shown nothing.
+                    description: Why it is a plain card and not the screen it is made as, what is left out of it, or why customers would be shown nothing.
                   run_at:
                     type: string
                     format: date-time
@@ -60444,6 +60459,46 @@ paths:
                     description: What the rows of its list say their state is.
                     items:
                       type: string
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/workflows/{wf}/answer-photo:
+    get:
+      operationId: previewAnswerPhoto
+      tags:
+      - Workflows
+      summary: See the photo of a tool's answer while it is made
+      description: The picture checked and made anew, as a customer is shown it. Only one the business keeps in Taskiem, or has on a website it has proved is its own; 404 for any other.
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: workflow.edit
+      parameters:
+      - name: wf
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: Workflow id
+      - name: src
+        in: query
+        required: true
+        schema:
+          type: string
+        description: Where the picture is, as the preview's photo has it.
+      responses:
+        '200':
+          description: The photo
+          content:
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+            image/png:
+              schema:
+                type: string
+                format: binary
         default:
           $ref: '#/components/responses/Error'
   /v1/workflows/{wf}/email:

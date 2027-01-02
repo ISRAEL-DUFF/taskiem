@@ -25,6 +25,7 @@ const (
 	tellStep  = `[{"id":"tell","type":"connector","connector":"notify@1","action":"tell","input":{"message":"Hello"}}]`
 	payStep   = `[{"id":"pay","type":"capability","uses":"pay_bank","connection":"rail","input":{"amount_kobo":100,"bank_code":"058","account_number":"0123456789","account_name":"Ada","narration":"Fuel"}}]`
 	codeStep  = `[{"id":"calc","type":"code","config":{"language":"javascript","source":"export default function (i) { return {} }"}}]`
+	longTool  = `{"name":"Leave left","command":"leave-left","about":"Days of leave left","answer":{"type":"text","text":"=outputs.x","full":{"title":"All","sections":[{"type":"text","text":"=outputs.x"}]}}}`
 	plainTool = `{"name":"Leave left","command":"leave-left","about":"Days of leave left"}`
 )
 
@@ -42,6 +43,9 @@ func TestToolPlatformRules(t *testing.T) {
 		"a phrase like a command": {doc: toolDoc(`{"name":"L","command":"leave-left","about":"x","says":["days left","run leave"]}`, readStep, ""), path: "/tool/says/1", want: "starts like one of Taskiem's own commands"},
 		"customers may not pay": {doc: toolDoc(`{"name":"P","command":"refund-me","about":"x","for":"customers"}`, payStep, ""),
 			path: "/steps/pay", want: "moves money"},
+		"a longer answer of one that reads": {doc: toolDoc(longTool, readStep, `"outputs":[{"name":"x","type":"string","title":"X","description":"X","value":"=steps.look.output.x"}]`)},
+		"a longer answer of one that tells": {doc: toolDoc(longTool, tellStep, `"outputs":[{"name":"x","type":"string","title":"X","description":"X","value":"=steps.tell.output.x"}]`),
+			path: "/tool/answer/full", want: "only for a workflow that looks things up"},
 	} {
 		probs := wdcheck.Check(c.doc, reg)
 		if c.want == "" {

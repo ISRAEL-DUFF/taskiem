@@ -77,10 +77,20 @@ export function OutputSelect({ label, outputs, value, onChange, none = "Nothing"
 
 /** A value of a card: words typed, or a value picked. */
 function PickField({ label, outputs, value, onChange }: { label: string; outputs: Output[]; value: Pick | undefined; onChange: (p: Pick | undefined) => void }) {
-  const picked = value && "output" in value ? value.output : value ? "__words" : "";
+  // The words as typed: none yet reads as nothing, and where there must be
+  // some, the answer has others until they are written.
+  const [typed, setTyped] = useState<string>();
+  const picked = value && "output" in value ? value.output : value || typed !== undefined ? "__words" : "";
   return (
     <span className="toolbar ae-pick">
-      <select aria-label={label} value={picked} onChange={(e) => onChange(e.target.value === "" ? undefined : e.target.value === "__words" ? { text: "" } : { output: e.target.value })}>
+      <select
+        aria-label={label}
+        value={picked}
+        onChange={(e) => {
+          setTyped(e.target.value === "__words" ? "" : undefined);
+          onChange(e.target.value === "" ? undefined : e.target.value === "__words" ? { text: "" } : { output: e.target.value });
+        }}
+      >
         <option value="">Nothing</option>
         <option value="__words">Words I type</option>
         {outputs.map((o) => (
@@ -89,7 +99,16 @@ function PickField({ label, outputs, value, onChange }: { label: string; outputs
           </option>
         ))}
       </select>
-      {value && "text" in value && <input aria-label={`${label}: the words`} value={value.text} onChange={(e) => onChange({ text: e.target.value })} />}
+      {picked === "__words" && (
+        <input
+          aria-label={`${label}: the words`}
+          value={typed ?? (value && "text" in value ? value.text : "")}
+          onChange={(e) => {
+            setTyped(e.target.value);
+            onChange({ text: e.target.value });
+          }}
+        />
+      )}
     </span>
   );
 }

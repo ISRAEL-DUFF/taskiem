@@ -1,6 +1,6 @@
 # Rich screens for workflow apps
 
-Status: **S1 built** (2 January 2027, [0102](../decisions/0102-rich-screens-for-workflow-apps.md)); **S2 built**; S3 and S4 are not. Written against `main` at `9b9542652`, the merge of [business apps](business-apps.md) ([0101](../decisions/0101-business-apps.md)).
+Status: **S1 built** (2 January 2027, [0102](../decisions/0102-rich-screens-for-workflow-apps.md)); **S2 built**; S3 is built on the server and its pickers are not; S4 is not. Written against `main` at `9b9542652`, the merge of [business apps](business-apps.md) ([0101](../decisions/0101-business-apps.md)).
 
 Builds on: [business apps](business-apps.md) and its contract [app/v1](../contracts/app-v1.md), [made tools §7](made-tools.md#7-the-answer) ([0073](../decisions/0073-made-tools.md)), [wd/v1](../contracts/wd-v1.md).
 
@@ -22,9 +22,9 @@ The customer's screens are already built. What is missing is a way for a workflo
 | A progress bar | Yes | Yes (S2) |
 | A home card with up to 4 figures | Yes | Yes (S2) |
 | Terms, with an **Agree** button | Yes | No |
-| A photo | Yes, from the company's website | No |
-| **Open**, to a longer page | Yes | No |
-| Buttons that call, open a page or share | Yes | No, only buttons that start a command |
+| A photo | Yes, from the company's website | Yes, from its website or kept in Taskiem (S3) |
+| **Open**, to a longer page | Yes | Yes, for a workflow that only looks things up (S3) |
+| Buttons that call, open a page or share | Yes | Yes (S3) |
 
 `appToolReply` (`api/person_apps.go`) turns a workflow's answer into an app's answer (`bizapps.Answer`). Everything after it is shared: the app card on the phone (`mobile/lib/chat/biz_app_card.dart`) and the web (`web/src/pages/BizAppCard.tsx`), and the picture sent to Telegram and WhatsApp (`engine/appcard`), draw all eight kinds.
 
@@ -89,9 +89,11 @@ A tailor's order:
   "title": "=outputs.item",
   "stages": ["Measured", "Cutting", "First fitting", "Ready"],
   "now": "=outputs.stage",
-  "buttons": [{ "label": "Call us", "call": "=outputs.shop_phone" }]
+  "buttons": [{ "label": "Call us", "call": "0803 123 4567" }]
 }
 ```
+
+The number is written on the button. A run seals every phone number it meets as somebody's personal data, and an answer never opens what was sealed, so a number read from a step is left out and the business told why.
 
 A savings group's week:
 
@@ -134,10 +136,10 @@ Built, in S1. A company's own system always met it: words that ask the customer 
 | Definition | `schemas/wd-v1.schema.json`, `engine/wd/tool.go`, `sdk/src/wd.ts` | The new kinds and fields |
 | Checks before publishing | `checkAnswer` in `engine/wd/tool.go`, `checkScreen` in `engine/wd/screens.go` | Each value reads an output that exists, of the right type, and public when customers see it |
 | Drawing from results | `DrawAnswer` in `engine/wd/answerdraw.go`, `drawScreen` and `Plain` in `engine/wd/screens.go`; `madeAnswer` in `api/tools_answer.go`; `ToolAnswer` in `api/openapi/openapi.yaml`, then the phone's `api.g.dart` | Steps, people, progress, tiles, sections, and the fallback card |
-| Into an app's answer | `appToolReply` and `appToolButtons` in `api/person_apps.go` | The new kinds and buttons |
+| Into an app's answer | `appToolReply` and `appToolButtons` in `api/person_apps.go` | The new kinds; buttons, photo and longer answer in `api/person_apps_parts.go` |
 | The safety check | `screenAnswer` in `api/tools_answer_words.go` | Every word of the new kinds too |
-| Open | `openAppFull` in `api/person_apps.go` | Refuses a command answered by a workflow today |
-| Photos | `appPhotoOf` in `api/person_apps.go`, `engine/bizapps/full.go` | Only fetches from a website the business proved. Also serve one the business keeps in Taskiem, with the same cleaning and token |
+| Open | `openAppFull` in `api/person_apps.go` | Runs the workflow again with the same values, while it still only reads |
+| Photos | `appPhotoOf` in `api/person_apps.go`, `engine/bizapps/full.go` | Fetches from a website the business proved, or one it keeps in Taskiem, with the same cleaning and token |
 | Builder | `web/src/pages/AnswerEditor.tsx` in `UseFromChat.tsx`, `web/src/lib/toolbuild.ts`, `api/answer_preview.go` | The pickers, the matching of words, the picture beside them |
 | Starts and drafting | `engine/bizapps/startflow.go`, `engine/ai/builder/prompt.go`, `tools/aieval/rules.go` | Use and know the new kinds |
 | In words | `answerKind` in `engine/wdtext`, in every language it speaks | Names for the new kinds |

@@ -140,6 +140,10 @@ func (s *Server) mintAnswerButtons(ctx context.Context, tenant uuid.UUID, env st
 		mint := func(place string, bs []answerBtn) ([]answerBtn, error) {
 			var out []answerBtn
 			for i, b := range bs {
+				if b.Tool == "" { // it opens no tool: nothing to keep
+					out = append(out, b)
+					continue
+				}
 				id, err := mintButtonFor(ctx, tx, tenant, env, run, prefix+place+"/"+strconv.Itoa(i), b, audience)
 				if err != nil {
 					return nil, err

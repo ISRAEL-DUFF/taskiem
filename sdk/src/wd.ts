@@ -334,12 +334,25 @@ export interface WorkflowDefinition {
 /** A value an answer shows: words, or an expression over outputs (and item in a list's rows). */
 export type AnswerValue = string;
 
+/** A button that fills another tool's form. */
 export interface ToolButton {
   label: string;
   /** The command of the tool whose form it fills. */
   tool: string;
   inputs?: Record<string, unknown>;
   once?: boolean;
+}
+
+/** An answer's button: it opens a tool, calls a number, opens a page on a website the business proved, or shares a card in one of the person's chats. */
+export type AnswerButton = ToolButton | { label: string; call: AnswerValue } | { label: string; link: AnswerValue } | { label: string; share: AnswerShare };
+
+/** A card to send in a chat; its buttons, for whoever is sent it, open a tool or a page. */
+export interface AnswerShare {
+  title: AnswerValue;
+  sub?: AnswerValue;
+  lines?: AnswerLine[];
+  progress?: { value: AnswerValue; target: AnswerValue; money?: boolean };
+  buttons: (ToolButton | { label: string; link: AnswerValue })[];
 }
 
 export interface AnswerState {
@@ -352,18 +365,31 @@ export interface AnswerLine {
   value: AnswerValue;
 }
 
-export type Answer =
+/** One part of an answer, or an answer with nothing to open. */
+export type AnswerPart = AnswerExtras & (
   | { type: "text"; text: AnswerValue }
-  | { type: "card"; title: AnswerValue; ref?: AnswerValue; state?: AnswerState; lines?: AnswerLine[]; amount?: AnswerValue; buttons?: ToolButton[] }
-  | { type: "list"; from: string; title?: AnswerValue; item: { title: AnswerValue; sub?: AnswerValue; state?: AnswerState; value?: AnswerValue; amount?: AnswerValue }; empty?: string; actions?: ToolButton[] }
+  | { type: "card"; title: AnswerValue; ref?: AnswerValue; state?: AnswerState; lines?: AnswerLine[]; amount?: AnswerValue }
+  | { type: "list"; from: string; title?: AnswerValue; item: { title: AnswerValue; sub?: AnswerValue; state?: AnswerState; value?: AnswerValue; amount?: AnswerValue }; empty?: string; actions?: AnswerButton[] }
   /** Where something has reached: stages with now, or from a list whose state is done, now or next. */
-  | { type: "steps"; title: AnswerValue; stages?: string[]; now?: AnswerValue; from?: string; item?: { title: AnswerValue; sub?: AnswerValue; state: AnswerValue }; buttons?: ToolButton[] }
+  | { type: "steps"; title: AnswerValue; stages?: string[]; now?: AnswerValue; from?: string; item?: { title: AnswerValue; sub?: AnswerValue; state: AnswerValue } }
   /** Who has done their part; states says what the business's own words mean. */
-  | { type: "people"; title: AnswerValue; text?: AnswerValue; from: string; item: { name: AnswerValue; sub?: AnswerValue; state?: AnswerValue; turn?: AnswerValue }; states?: Record<string, "done" | "waiting" | "late" | "no">; lines?: AnswerLine[]; buttons?: ToolButton[] }
+  | { type: "people"; title: AnswerValue; text?: AnswerValue; from: string; item: { name: AnswerValue; sub?: AnswerValue; state?: AnswerValue; turn?: AnswerValue }; states?: Record<string, "done" | "waiting" | "late" | "no">; lines?: AnswerLine[] }
   /** How far along something is: two numbers, in kobo with money. */
-  | { type: "progress"; title: AnswerValue; text?: AnswerValue; value: AnswerValue; target: AnswerValue; money?: boolean; lines?: AnswerLine[]; buttons?: ToolButton[] }
+  | { type: "progress"; title: AnswerValue; text?: AnswerValue; value: AnswerValue; target: AnswerValue; money?: boolean; lines?: AnswerLine[] }
   /** The first card, with up to four figures. */
-  | { type: "home"; text?: AnswerValue; tiles?: { label: string; value?: AnswerValue; amount?: AnswerValue; sub?: AnswerValue }[]; buttons?: ToolButton[] };
+  | { type: "home"; text?: AnswerValue; tiles?: { label: string; value?: AnswerValue; amount?: AnswerValue; sub?: AnswerValue }[] }
+);
+
+/** What any kind of answer may have. */
+export interface AnswerExtras {
+  /** At most four. */
+  buttons?: AnswerButton[];
+  /** One picture: one the business keeps in Taskiem, or on a website it proved; words say what it shows. */
+  photo?: { value: AnswerValue; words: AnswerValue };
+}
+
+/** What a tool answers with; full is a longer answer it opens to, for a workflow that only looks things up. */
+export type Answer = AnswerPart & { full?: { title: AnswerValue; sub?: AnswerValue; sections: AnswerPart[] } };
 
 export interface Tool {
   name: string;

@@ -31,8 +31,13 @@ type DrawnAnswer struct {
 	People   []DrawnPerson  `json:"people,omitempty"`
 	Progress *DrawnProgress `json:"progress,omitempty"`
 	Tiles    []DrawnTile    `json:"tiles,omitempty"`
-	// Why a screen came out as a plain card, for the business.
-	Why string `json:"why,omitempty"`
+	// The parts any of them may have (parts.go).
+	Photo *DrawnPhoto `json:"photo,omitempty"`
+	Full  *DrawnFull  `json:"full,omitempty"`
+	// Why a screen came out as a plain card, and Left, what was left out of
+	// it and why, for the business.
+	Why  string   `json:"why,omitempty"`
+	Left []string `json:"left,omitempty"`
 }
 
 // DrawnState is a card's or a row's state, in words, with its tone.
@@ -48,10 +53,14 @@ type DrawnLine struct {
 }
 
 // DrawnButton is a button on an answer: the tool it opens and the values
-// it fills. Token is set by whoever mints it (the API), never here.
+// it fills, or the one other thing it does. Token is set by whoever mints
+// it (the API), never here.
 type DrawnButton struct {
 	Label  string         `json:"label"`
-	Tool   string         `json:"tool"`
+	Tool   string         `json:"tool,omitempty"`
+	Call   string         `json:"call,omitempty"`
+	Link   string         `json:"link,omitempty"`
+	Share  *DrawnShare    `json:"share,omitempty"`
 	Inputs map[string]any `json:"inputs,omitempty"`
 	Once   bool           `json:"once,omitempty"`
 	// Token presses it (POST /v1/tools/buttons/{token}); a button whose
@@ -102,9 +111,16 @@ func DrawAnswer(ans *Answer, outputs map[string]any, words func(string) string) 
 		}
 		return &DrawnState{Text: word(st.Text, act), Tone: st.Tone}
 	}
-	buttons := func(bs []Button, act map[string]any) []DrawnButton {
+	var buttons func(bs []Button, act map[string]any) []DrawnButton
+	buttons = func(bs []Button, act map[string]any) []DrawnButton {
 		var out []DrawnButton
 		for _, b := range bs {
+			if b.Tool == "" {
+				if x, ok := drawButton(b, act, word, buttons); ok {
+					out = append(out, x)
+				}
+				continue
+			}
 			in := map[string]any{}
 			for k, v := range b.Inputs {
 				if got, err := answerEngine.Resolve(v, act, false); err == nil {
@@ -125,6 +141,7 @@ func DrawAnswer(ans *Answer, outputs map[string]any, words func(string) string) 
 			text = string(r[:AnswerTextMax-1]) + "…"
 		}
 		a.Text = text
+		a.Buttons = buttons(ans.Buttons, act)
 	case "card":
 		a.Title, a.Ref, a.State = word(ans.Title, act), word(ans.Ref, act), state(ans.State, act)
 		for _, l := range ans.Lines {
@@ -139,7 +156,7 @@ func DrawAnswer(ans *Answer, outputs map[string]any, words func(string) string) 
 		}
 		a.Buttons = buttons(ans.Buttons, act)
 	case "list":
-		a.Title, a.Empty = word(ans.Title, act), ans.Empty
+		a.Title, a.Empty, a.Buttons = word(ans.Title, act), ans.Empty, buttons(ans.Buttons, act)
 		items, _ := outputs[ans.From].([]any)
 		a.Rows = []DrawnRow{}
 		for _, it := range items {
@@ -160,6 +177,7 @@ func DrawAnswer(ans *Answer, outputs map[string]any, words func(string) string) 
 		a.Buttons = buttons(ans.Buttons, act)
 		drawScreen(&a, ans, act, word)
 	}
+	drawParts(&a, ans, act, word, words)
 	return a
 }
 

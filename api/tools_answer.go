@@ -62,6 +62,18 @@ type madeAnswer struct {
 	People   []wd.DrawnPerson  `json:"-"`
 	Progress *wd.DrawnProgress `json:"-"`
 	Tiles    []wd.DrawnTile    `json:"-"`
+	// What only an app draws for now: a photo over it, and the longer
+	// answer it opens to; and what was left out of it, for the business.
+	Photo *wd.DrawnPhoto `json:"-"`
+	Full  *madeFull      `json:"-"`
+	left  []string
+}
+
+// madeFull is a longer answer. Held is why a customer is not shown it.
+type madeFull struct {
+	Title, Sub string
+	Sections   []madeAnswer
+	Held       string
 }
 
 // answerWait is one step a run waits on, and who it waits for.
@@ -200,7 +212,9 @@ func (s *Server) answerAs(ctx context.Context, tenant, id uuid.UUID, may func(st
 	drawAnswer(&a, d.Tool.Answer, outputs)
 	a.Title = cmp.Or(a.Title, screenTitle(d))
 	if !customer {
-		a.Note = notShownNote(d, all, a.Note)
+		if a.Note, err = s.notShownNote(ctx, tenant, d, all, a.Note); err != nil {
+			return a, err
+		}
 	}
 	if customer {
 		if screenAnswer(&a); a.Held != "" {
@@ -211,6 +225,11 @@ func (s *Server) answerAs(ctx context.Context, tenant, id uuid.UUID, may func(st
 			}
 			s.tellHeld(ctx, tenant, wf, id, version, d, a.Held)
 			return a, nil
+		}
+		if f := a.Full; f != nil {
+			if f.Title = cmp.Or(f.Title, a.Title, d.Tool.Name); f.Held != "" {
+				s.tellHeld(ctx, tenant, wf, id, version, d, f.Held)
+			}
 		}
 	}
 	if err := s.mintAnswerButtons(ctx, tenant, env, id, &a, rows, audience); err != nil {
@@ -250,18 +269,39 @@ func maskValue(v any) any {
 // drawAnswer fills a from the tool's answer over outputs (wd.DrawAnswer),
 // its words masked as messages are.
 func drawAnswer(a *madeAnswer, ans *wd.Answer, outputs map[string]any) {
-	d := wd.DrawAnswer(ans, outputs, maskWords)
+	a.drawn(wd.DrawAnswer(ans, outputs, maskWords))
+}
+
+func (a *madeAnswer) drawn(d wd.DrawnAnswer) {
 	a.Type, a.Text, a.Title, a.Ref, a.State, a.Lines = d.Type, d.Text, d.Title, d.Ref, d.State, d.Lines
 	a.Amount, a.Buttons, a.Rows, a.Empty = d.Amount, d.Buttons, d.Rows, d.Empty
 	a.Steps, a.People, a.Progress, a.Tiles, a.Note = d.Steps, d.People, d.Progress, d.Tiles, ""
 	if d.Why != "" {
 		a.Note = "Shown as a plain card: " + d.Why + "."
 	}
+	a.Photo, a.left = d.Photo, d.Left
+	if d.Full == nil {
+		return
+	}
+	a.Full = &madeFull{Title: d.Full.Title, Sub: d.Full.Sub}
+	for _, x := range d.Full.Sections {
+		part := madeAnswer{Status: a.Status}
+		part.drawn(x)
+		a.Full.Sections = append(a.Full.Sections, part)
+	}
 }
 
 // plain makes a screen its plain card, for a place that does not draw it:
-// its words beside the title, and a row's figure on its second line.
+// its words beside the title, a row's figure on its second line, and no
+// photo, longer answer or button but those that open a tool.
 func (a *madeAnswer) plain() {
+	opens := func(bs []answerBtn) []answerBtn {
+		return slices.DeleteFunc(bs, func(b answerBtn) bool { return b.Tool == "" })
+	}
+	a.Photo, a.Full, a.left, a.Buttons = nil, nil, nil, opens(a.Buttons)
+	for i := range a.Rows {
+		a.Rows[i].Actions = opens(a.Rows[i].Actions)
+	}
 	d := wd.DrawnAnswer{Type: a.Type, Title: a.Title, Text: a.Text, Lines: a.Lines, Buttons: a.Buttons, Steps: a.Steps, People: a.People, Progress: a.Progress, Tiles: a.Tiles}.Plain()
 	a.Type, a.Lines, a.Steps, a.People, a.Progress, a.Tiles = d.Type, d.Lines, nil, nil, nil, nil
 	if a.Type == "card" && a.Text != "" {
@@ -285,17 +325,29 @@ func screenTitle(d *wd.Definition) string {
 }
 
 // notShownNote is what the business is told of what a customer sees of
-// this run, when that is not the answer: why it is held back.
-func notShownNote(d *wd.Definition, outputs map[string]any, note string) string {
+// this run, when that is not the answer: why it is held back, or what is
+// left out of it.
+func (s *Server) notShownNote(ctx context.Context, tenant uuid.UUID, d *wd.Definition, outputs map[string]any, note string) (string, error) {
 	if d.Tool.Audience() != wd.ToolForCustomers {
-		return note
+		return note, nil
 	}
 	var a madeAnswer
 	drawAnswer(&a, d.Tool.Answer, wd.PublicOutputs(d, outputs))
 	if screenAnswer(&a); a.Held != "" {
-		return "The customer was not shown this answer: " + a.Held + "."
+		return "The customer was not shown this answer: " + a.Held + ".", nil
 	}
-	return a.Note
+	a.Title = cmp.Or(a.Title, screenTitle(d))
+	p, err := s.anyParts(ctx, tenant, a)
+	if err != nil {
+		return "", err
+	}
+	_, note = drawnForApp(a, p, false)
+	if f := a.Full; f != nil {
+		said := len(p.notes)
+		p.full(a)
+		note = sentences(append([]string{note}, p.notes[said:]...)...)
+	}
+	return note, nil
 }
 
 func strOr(s *string) string {

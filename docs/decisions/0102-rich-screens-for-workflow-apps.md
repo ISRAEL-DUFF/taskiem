@@ -15,6 +15,9 @@ A business app ([0101](0101-business-apps.md)) answers from the company's own sy
 5. **Four screens more** (`steps`, `people`, `progress`, `home`), added beside the three. The limits are in one place, `engine/wd`, and the app's contract reads them there. Taskiem works out a percentage and which steps are done; a business gives facts and its own words.
 6. **A value that does not fit is a plain card**, of the same title and facts, never a wrong screen and never a failed run. The business is told why, the customer is not.
 7. **Where a screen is not drawn yet, the same plain card**: the business's own chat, WhatsApp and staff answers. So an older phone never meets a kind it does not know.
+8. **A photo, a longer answer, and buttons that call, open a page or share**, on any kind. Only what is the business's own: a picture it keeps in Taskiem or on a website it proved, a page on such a website. The rest is left out and it is told why.
+9. **Opening a longer answer runs the workflow again**, with the same values, so only a workflow that looks things up may have one. It is not kept in the chat.
+10. **A number to call is written on the button.** A phone number a run meets is sealed as personal data, whoever's it is, and an answer never opens it.
 
 ## Consequences
 

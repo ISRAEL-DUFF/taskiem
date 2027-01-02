@@ -56,7 +56,7 @@ type Answer struct {
 	// text (and, on people, progress and home, words under the title)
 	Text string `json:"text,omitempty"`
 	// card (Title too for the rest but home; Lines for people and progress;
-	// Buttons for all but a list)
+	// Buttons for all)
 	Title   string       `json:"title,omitempty"`
 	Ref     string       `json:"ref,omitempty"`
 	State   *AnswerState `json:"state,omitempty"`
@@ -79,6 +79,10 @@ type Answer struct {
 	Money  bool   `json:"money,omitempty"`
 	// home
 	Tiles []AnswerTile `json:"tiles,omitempty"`
+	// On any of them: a picture over it, and a longer answer to open
+	// (parts.go).
+	Photo *AnswerPhoto `json:"photo,omitempty"`
+	Full  *AnswerFull  `json:"full,omitempty"`
 }
 
 // AnswerState is a card's or a row's state pill. A step's and a person's
@@ -136,13 +140,18 @@ type AnswerTile struct {
 	Sub    string `json:"sub,omitempty"`
 }
 
-// Button is a button on an answer (or, later, a message): it fills the
-// form of the tool it names with its inputs; it does not run it.
+// Button is a button on an answer (or, later, a message). It does one
+// thing: it fills the form of the tool it names with its inputs (it does
+// not run it), calls a number, opens a page of the business's own website,
+// or gives a card to share in a chat.
 type Button struct {
 	Label  string         `json:"label"`
-	Tool   string         `json:"tool"`
+	Tool   string         `json:"tool,omitempty"`
 	Inputs map[string]any `json:"inputs,omitempty"`
 	Once   bool           `json:"once,omitempty"`
+	Call   string         `json:"call,omitempty"`
+	Link   string         `json:"link,omitempty"`
+	Share  *AnswerShare   `json:"share,omitempty"`
 }
 
 // The answer's limits (made tools §7).
@@ -156,6 +165,9 @@ const (
 	AnswerSteps      = 10
 	AnswerPeople     = 30
 	AnswerTiles      = 4
+	AnswerSections   = 10
+	AnswerShareLines = 8
+	AnswerShareBs    = 2
 	// CustomerInputs is how many flat inputs a customers' tool may ask:
 	// its form is WhatsApp's, ten fields at most.
 	CustomerInputs = 10
@@ -204,7 +216,7 @@ func checkTool(d *Definition) []Problem {
 		out = append(out, customerInputs(d)...)
 	}
 	if t.Answer != nil {
-		out = append(out, checkAnswer(d, t.Answer)...)
+		out = append(out, checkAnswer(d, t.Answer, "/tool/answer", false)...)
 	}
 	return out
 }
@@ -235,13 +247,14 @@ func customerInputs(d *Definition) []Problem {
 
 // checkAnswer holds an answer to its shape's limits, and its expressions
 // to the outputs the workflow declares (public ones only, for customers).
-func checkAnswer(d *Definition, a *Answer) []Problem {
+// at is where it is; section, that it is a part of a longer answer.
+func checkAnswer(d *Definition, a *Answer, at string, section bool) []Problem {
 	var out []Problem
 	add := func(path, format string, args ...any) {
 		out = append(out, Problem{Path: path, Message: fmt.Sprintf(format, args...)})
 	}
 	if len(d.Outputs) == 0 {
-		add("/tool/answer", "a tool that answers declares outputs: the answer is drawn from what the run gives back")
+		add(at, "a tool that answers declares outputs: the answer is drawn from what the run gives back")
 		return out
 	}
 	outputs := map[string]Output{}
@@ -288,6 +301,9 @@ func checkAnswer(d *Definition, a *Answer) []Problem {
 		}
 		for i, b := range bs {
 			bp := fmt.Sprintf("%s/%d", path, i)
+			if checkButton(b, bp, withItem, add, reads); b.Tool == "" {
+				continue
+			}
 			if !toolCommand.MatchString(b.Tool) {
 				add(bp+"/tool", "a button names a tool by its command")
 			}
@@ -325,56 +341,79 @@ func checkAnswer(d *Definition, a *Answer) []Problem {
 		o, ok := outputs[a.From]
 		switch {
 		case !ok:
-			add("/tool/answer/from", "no output is called %q", a.From)
+			add(at+"/from", "no output is called %q", a.From)
 		case o.Type != "list":
-			add("/tool/answer/from", "%s from an output of type list; %q is %s", what, a.From, o.Type)
+			add(at+"/from", "%s from an output of type list; %q is %s", what, a.From, o.Type)
 		case customers && !o.Public:
-			add("/tool/answer/from", "%q is not marked public, and a tool for customers shows only public outputs", a.From)
+			add(at+"/from", "%q is not marked public, and a tool for customers shows only public outputs", a.From)
 		}
 	}
 	switch a.Type {
 	case "text":
 		if a.Text == "" {
-			add("/tool/answer/text", "a text answer says something")
+			add(at+"/text", "a text answer says something")
 		}
 		if !strings.HasPrefix(a.Text, "=") && len([]rune(a.Text)) > AnswerTextMax {
-			add("/tool/answer/text", "an answer is at most %d characters", AnswerTextMax)
+			add(at+"/text", "an answer is at most %d characters", AnswerTextMax)
 		}
-		reads("/tool/answer/text", a.Text, false)
+		reads(at+"/text", a.Text, false)
 	case "card":
-		reads("/tool/answer/title", a.Title, false)
-		reads("/tool/answer/ref", a.Ref, false)
-		reads("/tool/answer/amount", a.Amount, false)
+		reads(at+"/title", a.Title, false)
+		reads(at+"/ref", a.Ref, false)
+		reads(at+"/amount", a.Amount, false)
 		if a.State != nil {
-			reads("/tool/answer/state/text", a.State.Text, false)
+			reads(at+"/state/text", a.State.Text, false)
 		}
 		if n := len(a.Lines); n > AnswerCardLines || n == AnswerCardLines && a.Amount != "" {
-			add("/tool/answer/lines", "a card has at most %d lines, the amount one of them", AnswerCardLines)
+			add(at+"/lines", "a card has at most %d lines, the amount one of them", AnswerCardLines)
 		}
 		for i, l := range a.Lines {
-			reads(fmt.Sprintf("/tool/answer/lines/%d/value", i), l.Value, false)
+			reads(fmt.Sprintf("%s/lines/%d/value", at, i), l.Value, false)
 		}
-		buttons("/tool/answer/buttons", a.Buttons, AnswerCardButton, false)
+		buttons(at+"/buttons", a.Buttons, AnswerCardButton, false)
 	case "list":
 		rows("a list answer's rows come")
-		reads("/tool/answer/title", a.Title, false)
+		reads(at+"/title", a.Title, false)
 		if a.Item == nil {
-			add("/tool/answer/item", "a list answer says how each row reads")
+			add(at+"/item", "a list answer says how each row reads")
 		} else {
-			reads("/tool/answer/item/title", a.Item.Title, true)
-			reads("/tool/answer/item/sub", a.Item.Sub, true)
+			reads(at+"/item/title", a.Item.Title, true)
+			reads(at+"/item/sub", a.Item.Sub, true)
 			if a.Item.State != nil {
-				reads("/tool/answer/item/state/text", a.Item.State.Text, true)
+				reads(at+"/item/state/text", a.Item.State.Text, true)
 			}
-			figure("/tool/answer/item", a.Item.Value, a.Item.Amount, true)
+			figure(at+"/item", a.Item.Value, a.Item.Amount, true)
 		}
-		buttons("/tool/answer/actions", a.Actions, AnswerRowButtons, true)
+		buttons(at+"/actions", a.Actions, AnswerRowButtons, true)
 	case "steps", "people", "progress", "home":
-		checkScreen(a, add, reads, number, figure, rows)
+		checkScreen(a, at, add, reads, number, figure, rows)
 		for i, l := range a.Lines {
-			reads(fmt.Sprintf("/tool/answer/lines/%d/value", i), l.Value, false)
+			reads(fmt.Sprintf("%s/lines/%d/value", at, i), l.Value, false)
 		}
-		buttons("/tool/answer/buttons", a.Buttons, AnswerCardButton, false)
+		buttons(at+"/buttons", a.Buttons, AnswerCardButton, false)
+	}
+	if a.Type == "text" || a.Type == "list" {
+		buttons(at+"/buttons", a.Buttons, AnswerCardButton, false)
+	}
+	checkShares(a, at, add, reads, number, buttons)
+	if a.Photo != nil {
+		reads(at+"/photo/value", a.Photo.Value, false)
+		reads(at+"/photo/words", a.Photo.Words, false)
+		checkLink(a.Photo.Value, at+"/photo/value", add)
+	}
+	if f := a.Full; f != nil {
+		if section {
+			add(at+"/full", "a part of a longer answer does not open to another")
+			return out
+		}
+		reads(at+"/full/title", f.Title, false)
+		reads(at+"/full/sub", f.Sub, false)
+		if n := len(f.Sections); n == 0 || n > AnswerSections {
+			add(at+"/full/sections", "a longer answer has 1 to %d parts, not %d", AnswerSections, n)
+		}
+		for i := range f.Sections {
+			out = append(out, checkAnswer(d, &f.Sections[i], fmt.Sprintf("%s/full/sections/%d", at, i), true)...)
+		}
 	}
 	return out
 }

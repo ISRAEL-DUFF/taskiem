@@ -958,6 +958,7 @@ func (s *Server) Handler() http.Handler {
 			r.With(s.need(PermWorkflowEdit), s.tenantCode).Post("/validate", s.validate)
 			r.With(s.need(PermWorkflowEdit), s.tenantCode).Post("/workflows/{wf}/try", s.tryDraft)
 			r.With(s.need(PermWorkflowEdit)).Post("/workflows/{wf}/answer-preview", s.previewAnswer)
+			r.With(s.need(PermWorkflowEdit)).Get("/workflows/{wf}/answer-photo", s.previewPhoto)
 			r.With(s.need(PermWorkflowRead)).Post("/readiness", s.draftReadiness)
 			r.With(s.need(PermWorkflowRead)).Get("/approver-roles", s.listApproverRoles)
 			r.With(s.feature(billing.FeatureAI, true)).Route("/ai", s.aiRoutes)

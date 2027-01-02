@@ -48,8 +48,7 @@ type DrawnTile struct {
 var personStates = []string{"done", "waiting", "late", "no"}
 
 // checkScreen checks a steps, people, progress or home answer.
-func checkScreen(a *Answer, add func(path, format string, args ...any), reads, number func(path, v string, withItem bool), figure func(path, value, amount string, withItem bool), rows func(string)) {
-	const at = "/tool/answer"
+func checkScreen(a *Answer, at string, add func(path, format string, args ...any), reads, number func(path, v string, withItem bool), figure func(path, value, amount string, withItem bool), rows func(string)) {
 	reads(at+"/title", a.Title, false)
 	reads(at+"/text", a.Text, false)
 	if len(a.Lines) > AnswerCardLines {
@@ -210,28 +209,16 @@ func drawScreen(a *DrawnAnswer, ans *Answer, act map[string]any, word func(strin
 			a.plain(why)
 		}
 	case "progress":
-		v, vok := numberOf(ans.Value, act)
-		t, tok := numberOf(ans.Target, act)
-		say := func(n float64) string {
-			if ans.Money {
-				return nairaWords(int64(n))
+		p, why := progressOf(ans.Value, ans.Target, ans.Money, act)
+		if a.Progress = p; why != "" {
+			a.Progress = &DrawnProgress{}
+			if n, ok := numberOf(ans.Value, act); ok {
+				a.Progress.Value = figureWords(n, ans.Money)
 			}
-			return numberWords(n)
-		}
-		a.Progress = &DrawnProgress{}
-		if vok {
-			a.Progress.Value = say(v)
-		}
-		if tok {
-			a.Progress.Target = say(t)
-		}
-		switch {
-		case !vok || !tok:
-			a.plain("how far it is, or where it goes, is not a number")
-		case t <= 0:
-			a.plain("where it goes is " + say(t) + ", so there is no way to say how far it is")
-		default:
-			a.Progress.Percent = int(math.Floor(min(max(v/t, 0), 1) * 100))
+			if n, ok := numberOf(ans.Target, act); ok {
+				a.Progress.Target = figureWords(n, ans.Money)
+			}
+			a.plain(why)
 		}
 	case "home":
 		for _, t := range ans.Tiles {
@@ -249,6 +236,27 @@ func drawScreen(a *DrawnAnswer, ans *Answer, act map[string]any, word func(strin
 			a.plain("none of its figures is known")
 		}
 	}
+}
+
+// progressOf is how far value is to target, or why it cannot be said.
+func progressOf(value, target string, money bool, act map[string]any) (*DrawnProgress, string) {
+	v, vok := numberOf(value, act)
+	t, tok := numberOf(target, act)
+	switch {
+	case !vok || !tok:
+		return nil, "how far it is, or where it goes, is not a number"
+	case t <= 0:
+		return nil, "where it goes is " + figureWords(t, money) + ", so there is no way to say how far it is"
+	}
+	return &DrawnProgress{Value: figureWords(v, money), Target: figureWords(t, money), Percent: int(math.Floor(min(max(v/t, 0), 1) * 100))}, ""
+}
+
+// figureWords is a number in words, money when it is in kobo.
+func figureWords(n float64, money bool) string {
+	if money {
+		return nairaWords(int64(n))
+	}
+	return numberWords(n)
 }
 
 // meaning is what a word for a person's state means, in the business's own
@@ -287,7 +295,7 @@ func (a *DrawnAnswer) plain(why string) {
 // screen yet, or a value that does not fit it: the same title, and what
 // fits as lines. A state the business did not give is not made up.
 func (a DrawnAnswer) Plain() DrawnAnswer {
-	out := DrawnAnswer{Type: "card", Title: a.Title, Buttons: a.Buttons, Why: a.Why}
+	out := DrawnAnswer{Type: "card", Title: a.Title, Buttons: a.Buttons, Why: a.Why, Photo: a.Photo, Full: a.Full, Left: a.Left}
 	var lines []DrawnLine
 	add := func(label, value string) {
 		if label != "" && value != "" {

@@ -500,7 +500,7 @@ func (s *Server) rekeepAppCard(ctx context.Context, p *Principal, id uuid.UUID, 
 
 // fillAppRun fills in a card that waited for a workflow, once it ended.
 func (s *Server) fillAppRun(ctx context.Context, p *Principal, tenant, run uuid.UUID, state, customer string, reads bool, c *appCard) error {
-	reply, t, ended, err := s.appToolReply(ctx, tenant, customer, run, reads)
+	reply, t, ended, err := s.appToolReply(ctx, tenant, customer, run, reads, false)
 	if err != nil {
 		return err
 	}

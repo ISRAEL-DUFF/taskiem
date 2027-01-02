@@ -139,6 +139,18 @@ for (const [width, scheme] of [[1440, "light"], [390, "dark"], [360, "light"]] a
     await expect(see.getByRole("article")).not.toContainText("Cutting");
     await shot("home");
 
+    // Words of their own: the box stays while it is empty.
+    await kind("A card").check();
+    await box.getByLabel("Its title", { exact: true }).selectOption({ label: "Words I type" });
+    const own = box.getByLabel("Its title: the words");
+    await expect(own).toHaveValue("");
+    await own.fill("Your agbada");
+    await expect(see.getByRole("article")).toContainText("Your agbada");
+    await own.fill("");
+    await expect(own).toHaveValue("");
+    await own.fill("Your order");
+    await expect(see.getByRole("article")).toContainText("Your order");
+
     const bad = await axe(page);
     expect(bad).toEqual([]);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);

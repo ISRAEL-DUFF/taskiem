@@ -155,13 +155,17 @@ A tool's answer is built from the workflow's `outputs`, which already exist with
 
 **`steps`, `people`, `progress` and `home`.** What a company's own system can show in its app, from a workflow ([rich screens for workflow apps](workflow-app-screens.md), [wd/v1](../contracts/wd-v1.md#tools)). Drawn in a business's app; a plain card of the same facts in a chat and to staff, for now.
 
+**A photo, a longer answer, and buttons that call, open a page or share.** On any kind of answer, drawn in a business's app alone for now ([wd/v1](../contracts/wd-v1.md#tools)).
+
 | Limit | Value | Why |
 | --- | --- | --- |
 | Text | 1,500 characters | As `notify.tell` |
 | Card lines | 8, the amount one of them | As a company's own system's card in its app |
-| Buttons on a card | 4 | The same. WhatsApp carries three reply buttons, and shows the first three |
+| Buttons | 4 | The same. WhatsApp carries three reply buttons, and shows the first three |
 | Rows shown in chat | 10, then "and 14 more" with **See all** | WhatsApp's list message; **See all** opens the tool's sheet on the web and the app, where every row and its buttons are |
 | Row buttons | 2 | A row on a phone |
+| Parts of a longer answer | 10 | As a company's own system's |
+| A photo | 1, to 2 MB | The same |
 
 The WhatsApp figures are from memory of Meta's limits and have to be checked against its current documentation before they are built in.
 

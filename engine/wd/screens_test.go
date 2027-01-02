@@ -107,15 +107,57 @@ func TestScreenProblems(t *testing.T) {
 		`{"type":"home","tiles":[{"label":"N","value":"=outputs.n"},{"label":"Owed","amount":"=outputs.n"}]}`:           "",
 		`{"type":"home"}`:                         "shows some words or a figure",
 		`{"type":"home","tiles":[{"label":"N"}]}`: `what figure "N" shows`,
-		`{"type":"home","tiles":[{"label":"N","value":"1","amount":"=outputs.n"}]}`:                                                                    "not both",
-		`{"type":"home","text":"Hi","tiles":[{"label":"N","value":"=outputs.zzz"}]}`:                                                                   `no output is called "zzz"`,
-		`{"type":"list","from":"l","item":{"title":"=item.t","amount":"=item.kobo"}}`:                                                                  "",
-		`{"type":"card","title":"T","lines":[` + strings.Repeat(`{"label":"a","value":"b"},`, 7) + `{"label":"a","value":"b"}]}`:                       "",
-		`{"type":"card","title":"T","amount":"=outputs.n","lines":[` + strings.Repeat(`{"label":"a","value":"b"},`, 7) + `{"label":"a","value":"b"}]}`: "the amount one of them",
+		`{"type":"home","tiles":[{"label":"N","value":"1","amount":"=outputs.n"}]}`:                                                                                                            "not both",
+		`{"type":"home","text":"Hi","tiles":[{"label":"N","value":"=outputs.zzz"}]}`:                                                                                                           `no output is called "zzz"`,
+		`{"type":"list","from":"l","item":{"title":"=item.t","amount":"=item.kobo"}}`:                                                                                                          "",
+		`{"type":"card","title":"T","lines":[` + strings.Repeat(`{"label":"a","value":"b"},`, 7) + `{"label":"a","value":"b"}]}`:                                                               "",
+		`{"type":"card","title":"T","amount":"=outputs.n","lines":[` + strings.Repeat(`{"label":"a","value":"b"},`, 7) + `{"label":"a","value":"b"}]}`:                                         "the amount one of them",
+		`{"type":"text","text":"Hi","photo":{"value":"=outputs.s","words":"A dress"},"buttons":[{"label":"Call us","call":"=outputs.s"},{"label":"Our page","link":"https://ada.example/x"}]}`: "",
+		`{"type":"text","text":"Hi","photo":{"value":"=outputs.s"}}`:                                                                                                                           "schema",
+		`{"type":"text","text":"Hi","photo":{"value":"http://ada.example/x.jpg","words":"A dress"}}`:                                                                                           "starting with https://",
+		`{"type":"text","text":"Hi","photo":{"value":"=outputs.own","words":"A dress"}}`:                                                                                                       "not marked public",
+		`{"type":"text","text":"Hi","buttons":[{"label":"Two","call":"0803","link":"https://ada.example"}]}`:                                                                                   "schema",
+		`{"type":"text","text":"Hi","buttons":[{"label":"None"}]}`:                                                                                                                             "schema",
+		`{"type":"text","text":"Hi","buttons":[{"label":"Call","call":"=outputs.own"}]}`:                                                                                                       "not marked public",
+		`{"type":"text","text":"Hi","buttons":[{"label":"Call","call":"0803","once":true}]}`:                                                                                                   "only a button that opens a tool",
+		`{"type":"text","text":"Hi","buttons":[{"label":"Go","link":"ada.example"}]}`:                                                                                                          "starting with https://",
+		`{"type":"text","text":"Hi","buttons":[{"label":"Ask","share":{"title":"=outputs.s","progress":{"value":"=outputs.n","target":"10"},"buttons":[{"label":"Join","tool":"join"}]}}]}`:    "",
+		`{"type":"text","text":"Hi","buttons":[{"label":"Ask","share":{"title":"=outputs.own","buttons":[{"label":"Join","tool":"join"}]}}]}`:                                                  "not marked public",
+		`{"type":"text","text":"Hi","buttons":[{"label":"Ask","share":{"title":"T","buttons":[{"label":"Ring","call":"0803"}]}}]}`:                                                             "opens a tool or a page",
+		`{"type":"text","text":"Hi","full":{"title":"All","sections":[{"type":"list","from":"l","item":{"title":"=item.t"}},{"type":"text","text":"=outputs.s"}]}}`:                            "",
+		`{"type":"text","text":"Hi","full":{"title":"All","sections":[{"type":"text","text":"=outputs.own"}]}}`:                                                                                "/tool/answer/full/sections/0/text",
+		`{"type":"text","text":"Hi","full":{"title":"All","sections":[{"type":"text","text":"Hi","full":{"title":"More","sections":[{"type":"text","text":"Hi"}]}}]}}`:                         "does not open to another",
+		`{"type":"text","text":"Hi","full":{"title":"All","sections":[]}}`:                                                                                                                     "schema",
 	} {
 		probs := fmt.Sprint(Validate(doc(answer)))
 		if want == "" && probs != "[]" || !strings.Contains(probs, want) {
 			t.Errorf("%s: %s", answer, probs)
 		}
+	}
+}
+
+// A photo, a longer answer and buttons that call, open a page or share: a
+// value that is not known leaves its part out.
+func TestDrawParts(t *testing.T) {
+	type m = map[string]any
+	const all = `{"type":"card","title":"Agbada","photo":{"value":"=outputs.photo","words":"=outputs.what"},
+		"buttons":[{"label":"Call us","call":"=outputs.phone"},{"label":"See it","link":"=outputs.page"},{"label":"Show it","share":{"title":"=outputs.what","lines":[{"label":"From","value":"=outputs.price"}],"progress":{"value":"=outputs.n","target":"4"},"buttons":[{"label":"Order","tool":"order","inputs":{"style":"=outputs.what"}}]}}],
+		"full":{"title":"=outputs.what","sub":"Made to measure","sections":[{"type":"text","text":"=outputs.about"},{"type":"steps","title":"Steps","stages":["Cut","Sewn"],"now":"=outputs.at"}]}}`
+	for name, c := range map[string]struct {
+		outputs m
+		want    string
+	}{
+		"all of it": {m{"photo": "https://a.example/1.jpg,https://a.example/2.jpg", "what": "Navy", "phone": " 08031234567 ", "page": "https://a.example/p?a=1,2", "price": "₦1", "n": 1, "about": "Long.", "at": "Cut"},
+			`{"type":"card","title":"Agbada","buttons":[{"label":"Call us","call":"08031234567"},{"label":"See it","link":"https://a.example/p?a=1,2"},{"label":"Show it","share":{"title":"Navy","lines":[{"label":"From","value":"₦1"}],"progress":{"value":"1","target":"4","percent":25},"buttons":[{"label":"Order","tool":"order","inputs":{"style":"Navy"}}]}}],"photo":{"link":"https://a.example/1.jpg","words":"Navy"},"full":{"title":"Navy","sub":"Made to measure","sections":[{"type":"text","text":"Long."},{"type":"steps","title":"Steps","steps":[{"title":"Cut","state":"now"},{"title":"Sewn","state":"next"}]}]}}`},
+		"a list of photos, and no words for it": {m{"photo": []any{"https://a.example/1.jpg"}, "at": "Lost"},
+			`{"type":"card","title":"Agbada","full":{"title":"","sub":"Made to measure","sections":[{"type":"text"},{"type":"card","title":"Steps","lines":[{"label":"Now","value":"Lost"}],"why":"where it is now is “Lost”, which is not one of the steps"}]},"left":["its photo, since nothing says what it shows"]}`},
+	} {
+		if got := said(drawn(t, all, c.outputs)); got != c.want {
+			t.Errorf("%s:\n got %s\nwant %s", name, got, c.want)
+		}
+	}
+	// A screen that comes out as a plain card keeps them.
+	if got := drawn(t, `{"type":"home","tiles":[{"label":"N","value":"=outputs.n"}],"photo":{"value":"https://a.example/1.jpg","words":"Us"}}`, m{}); got.Type != "card" || got.Photo == nil {
+		t.Errorf("a plain card lost its photo: %s", said(got))
 	}
 }

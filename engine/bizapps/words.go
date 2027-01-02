@@ -8,6 +8,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/israel-duff/taskiem/engine/phone"
 	"github.com/israel-duff/taskiem/engine/wd"
 )
 
@@ -58,16 +59,24 @@ func AnswerProblems(doc []byte) []Problem {
 	if json.Unmarshal(doc, &d) != nil || d.Tool == nil || d.Tool.Answer == nil || d.Tool.Audience() == wd.ToolForMembers {
 		return nil
 	}
-	a := d.Tool.Answer
+	return answerProblems(d.Tool.Answer, "/tool/answer", "")
+}
+
+// answerProblems is AnswerProblems of an answer at a path; of is which part
+// of a longer one it is, in words.
+func answerProblems(a *wd.Answer, at, of string) []Problem {
 	var out []Problem
 	say := func(path, what, s string, most int) {
 		if s == "" || strings.HasPrefix(s, "=") {
 			return
 		}
+		if of != "" {
+			what = of + ": " + strings.ToLower(what[:1]) + what[1:]
+		}
 		if asksForCode(cleanLine(s)) {
-			out = append(out, Problem{Path: "/tool/answer" + path, Message: what + " asks the customer for " + neverAsked + ". Customers are never shown that: change the words."})
+			out = append(out, Problem{Path: at + path, Message: what + " asks the customer for " + neverAsked + ". Customers are never shown that: change the words."})
 		} else if n := utf8.RuneCountInString(s); most > 0 && n > most {
-			out = append(out, Problem{Path: "/tool/answer" + path, Message: fmt.Sprintf("%s has %d letters and a customer's card shows %d: shorten it.", what, n, most)})
+			out = append(out, Problem{Path: at + path, Message: fmt.Sprintf("%s has %d letters and a customer's card shows %d: shorten it.", what, n, most)})
 		}
 	}
 	state := func(path, what string, x *wd.AnswerState) {
@@ -75,31 +84,66 @@ func AnswerProblems(doc []byte) []Problem {
 			say(path, what, x.Text, maxLabel)
 		}
 	}
+	lines := func(path string, in []wd.AnswerLine) {
+		for i, l := range in {
+			here, what := fmt.Sprintf("%s/%d", path, i), fmt.Sprintf("Line %d", i+1)
+			say(here+"/label", what, l.Label, 0)
+			if !strings.HasPrefix(l.Value, "=") && asksForCode(cleanLine(l.Label+" "+l.Value)) && !asksForCode(cleanLine(l.Value)) && !asksForCode(cleanLine(l.Label)) {
+				say(here+"/value", what, l.Label+" "+l.Value, 0)
+			} else {
+				say(here+"/value", what, l.Value, maxValue)
+			}
+		}
+	}
+	var buttons func(path string, in []wd.Button)
+	buttons = func(path string, in []wd.Button) {
+		for i, b := range in {
+			here, what := fmt.Sprintf("%s/%d", path, i), fmt.Sprintf("Button %d", i+1)
+			say(here+"/label", what, b.Label, 0)
+			if b.Call != "" && !strings.HasPrefix(b.Call, "=") {
+				if _, err := phone.Normalise(b.Call); err != nil {
+					out = append(out, Problem{Path: at + here + "/call", Message: what + " calls something that is not a phone number: write it with its first 0, or with its country code."})
+				}
+			}
+			if x := b.Share; x != nil {
+				say(here+"/share/title", "The shared card's title", x.Title, maxTitle)
+				say(here+"/share/sub", "The words on the shared card", x.Sub, maxLine)
+				lines(here+"/share/lines", x.Lines)
+				buttons(here+"/share/buttons", x.Buttons)
+			}
+		}
+	}
 	say("/text", "The answer", a.Text, 0)
 	say("/title", "The title", a.Title, maxTitle)
 	say("/ref", "The reference", a.Ref, maxLine)
 	state("/state/text", "The state", a.State)
-	for i, l := range a.Lines {
-		at, what := fmt.Sprintf("/lines/%d", i), fmt.Sprintf("Line %d", i+1)
-		say(at+"/label", what, l.Label, 0)
-		if !strings.HasPrefix(l.Value, "=") && asksForCode(cleanLine(l.Label+" "+l.Value)) && !asksForCode(cleanLine(l.Value)) && !asksForCode(cleanLine(l.Label)) {
-			say(at+"/value", what, l.Label+" "+l.Value, 0)
-		} else {
-			say(at+"/value", what, l.Value, maxValue)
-		}
-	}
+	lines("/lines", a.Lines)
 	if a.Item != nil {
 		say("/item/title", "A row's title", a.Item.Title, maxLine)
 		say("/item/sub", "A row's second line", a.Item.Sub, maxLine)
+		say("/item/name", "A person's name", a.Item.Name, maxTitle)
 		state("/item/state/text", "A row's state", a.Item.State)
 	}
+	for i, x := range a.Stages {
+		say(fmt.Sprintf("/stages/%d", i), fmt.Sprintf("Step %d", i+1), x, maxLine)
+	}
+	for i, x := range a.Tiles {
+		here, what := fmt.Sprintf("/tiles/%d", i), fmt.Sprintf("Figure %d", i+1)
+		say(here+"/label", what, x.Label, maxLabel)
+		say(here+"/value", what, x.Value, maxValue)
+		say(here+"/sub", what, x.Sub, maxTitle)
+	}
 	say("/empty", "What it says when there is nothing", a.Empty, 0)
-	for _, bs := range []struct {
-		at string
-		in []wd.Button
-	}{{"/buttons", a.Buttons}, {"/actions", a.Actions}} {
-		for i, b := range bs.in {
-			say(fmt.Sprintf("%s/%d/label", bs.at, i), fmt.Sprintf("Button %d", i+1), b.Label, 0)
+	buttons("/buttons", a.Buttons)
+	buttons("/actions", a.Actions)
+	if a.Photo != nil {
+		say("/photo/words", "What the photo shows", a.Photo.Words, maxLine)
+	}
+	if f := a.Full; f != nil {
+		say("/full/title", "The longer answer's title", f.Title, maxTitle)
+		say("/full/sub", "The words under the longer answer's title", f.Sub, maxLine)
+		for i := range f.Sections {
+			out = append(out, answerProblems(&f.Sections[i], fmt.Sprintf("%s/full/sections/%d", at, i), fmt.Sprintf("Part %d of the longer answer", i+1))...)
 		}
 	}
 	return out
@@ -113,21 +157,70 @@ var (
 )
 
 // Fit holds an answer Taskiem drew from a workflow to what a company's own
-// system's answer is held to, its buttons aside: names cut where they are
-// too long, a figure never. why is what does not fit, and the answer is
-// then not for showing.
-func Fit(in Answer) (out *Answer, why string) {
-	buttons := in.Buttons
-	in.Buttons = nil
-	r := reader{}
+// system's answer is held to, its buttons and photo aside: names cut where
+// they are too long, a figure never. why is what does not fit, and the
+// answer is then not for showing. section: a part of a longer answer, which
+// may have no title.
+func Fit(in Answer, section bool) (out *Answer, why string) {
+	buttons, photo := in.Buttons, in.Photo
+	in.Buttons, in.Photo = nil, nil
+	r := reader{section: section}
 	r.answer(&in)
 	if r.wrong != "" {
-		return nil, partRe.ReplaceAllStringFunc(r.wrong, func(at string) string {
-			m := partRe.FindStringSubmatch(at)
-			n, _ := strconv.Atoi(m[2])
-			return partWords[m[1]] + " " + strconv.Itoa(n+1)
-		})
+		return nil, inPlainParts(r.wrong)
 	}
-	in.Buttons = buttons
+	in.Buttons, in.Photo = buttons, photo
 	return &in, ""
 }
+
+// inPlainParts is what is wrong with an answer, its parts as a business
+// that writes no code is told them.
+func inPlainParts(wrong string) string {
+	return partRe.ReplaceAllStringFunc(wrong, func(at string) string {
+		m := partRe.FindStringSubmatch(at)
+		n, _ := strconv.Atoi(m[2])
+		return partWords[m[1]] + " " + strconv.Itoa(n+1)
+	})
+}
+
+// FitPhoto is a photo of a workflow's answer, its words as long as shown.
+func FitPhoto(link, words string) *Photo {
+	r := reader{}
+	if words = r.text("its photo's words", words, maxLine, true); r.wrong != "" {
+		return nil
+	}
+	return &Photo{Link: link, Words: words}
+}
+
+// FitHead is the title of a workflow's longer answer and the words under
+// it, as long as shown.
+func FitHead(title, sub string) (string, string) {
+	r := reader{}
+	return r.text("its title", title, maxTitle, false), r.text("its words", sub, maxLine, false)
+}
+
+// FitButton is a workflow's button that starts no command, held to what a
+// company's own system's is: links are the web hosts the business proved
+// are its own. why is what it does wrong, for the business.
+func FitButton(b Button, doc *Document, links []string) (out *Button, why string) {
+	switch {
+	case b.Call != "":
+		if _, err := phone.Normalise(b.Call); err != nil {
+			return nil, "what it calls is not a phone number"
+		}
+	case b.Link != "":
+		if !ownLink(b.Link, links) {
+			return nil, "the page it opens is not on a website you have proved is yours"
+		}
+	}
+	r := reader{doc: doc, links: links}
+	bs := r.buttons("the button", []Button{b})
+	if r.wrong != "" || len(bs) != 1 {
+		return nil, inPlainParts(strings.NewReplacer("the button[0].share.", "its card's ", "the button[0].", "its ").Replace(r.wrong))
+	}
+	return &bs[0], ""
+}
+
+// OwnLink reports whether link is a whole https page on one of hosts, or on
+// a name under one.
+func OwnLink(link string, hosts []string) bool { return ownLink(link, hosts) }

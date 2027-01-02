@@ -607,24 +607,40 @@ func ptr[T any](v T) *T { return &v }
 // ErrNotOurs refuses a URL that is not one of the tenant's public images.
 var ErrNotOurs = errors.New("media: not one of the organisation's images")
 
+// ownPublic is raw when it is one of the tenant's public images.
+func (s *Service) ownPublic(ctx context.Context, tenant uuid.UUID, raw string) (*url.URL, error) {
+	creds, err := s.Credentials(secrets.WithUse(ctx, secrets.Use{Kind: secrets.KindConnection, Purpose: "media.preview"}), tenant)
+	if err != nil {
+		return nil, err
+	}
+	api, err := url.Parse(strings.TrimRight(creds["api_url"], "/"))
+	if err != nil || api.Host == "" {
+		return nil, errors.New("media: the tenant's Xenibase connection has no project URL")
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme != api.Scheme || u.Host != api.Host || u.User != nil || u.RawQuery != "" ||
+		!strings.HasPrefix(u.EscapedPath(), "/storage/v1/public/"+PublicBucket+"/images/") || strings.Contains(u.Path, "..") {
+		return nil, ErrNotOurs
+	}
+	return u, nil
+}
+
+// OwnsPublic reports whether raw is one of the tenant's public images,
+// fetching nothing.
+func (s *Service) OwnsPublic(ctx context.Context, tenant uuid.UUID, raw string) bool {
+	_, err := s.ownPublic(ctx, tenant, raw)
+	return err == nil
+}
+
 // FetchPublic downloads one of the tenant's public images, for the web
 // app: its own Content-Security-Policy allows images from its origin
 // only, so the editor shows photos through the API instead of loading
 // them from the project's host. Only URLs under the tenant's own project
 // host and its public images path are fetched, through the egress guard.
 func (s *Service) FetchPublic(ctx context.Context, tenant uuid.UUID, raw string) ([]byte, string, error) {
-	creds, err := s.Credentials(secrets.WithUse(ctx, secrets.Use{Kind: secrets.KindConnection, Purpose: "media.preview"}), tenant)
+	u, err := s.ownPublic(ctx, tenant, raw)
 	if err != nil {
 		return nil, "", err
-	}
-	api, err := url.Parse(strings.TrimRight(creds["api_url"], "/"))
-	if err != nil || api.Host == "" {
-		return nil, "", errors.New("media: the tenant's Xenibase connection has no project URL")
-	}
-	u, err := url.Parse(raw)
-	if err != nil || u.Scheme != api.Scheme || u.Host != api.Host || u.User != nil || u.RawQuery != "" ||
-		!strings.HasPrefix(u.EscapedPath(), "/storage/v1/public/"+PublicBucket+"/images/") || strings.Contains(u.Path, "..") {
-		return nil, "", ErrNotOurs
 	}
 	c := s.guard().Client(egress.Policy{Tenant: tenant.String(), Hosts: []string{u.Hostname()}, Purpose: "xenibase:storage"}, 30*time.Second)
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)

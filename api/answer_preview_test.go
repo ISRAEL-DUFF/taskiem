@@ -105,6 +105,6 @@ func TestAnswerPreview(t *testing.T) {
 	if got, raw = see(blind, steps, nil); got["run_at"] != nil || strings.Contains(raw, "Agbada") {
 		t.Errorf("without leave to read runs: %s", raw)
 	}
-	other := w.world.tenant(t, "Other Stores", "owner@otherstores.test")
+	other := w.tenant(t, "Other Stores", "owner@otherstores.test")
 	other.must(404, "POST", at, map[string]any{"answer": steps, "outputs": outputsOf(nil), "name": "My order"})
 }
