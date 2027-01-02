@@ -525,6 +525,7 @@ class FormValues {
     final s = box.text.trim();
     if (s.isEmpty) return null;
     if (f.kind == 'money' && nairaKobo(s) == null) return 'An amount in naira, like 4,500';
+    if (f.kind == 'money' && f.prop['type'] == 'integer' && nairaKobo(s)! % 100 != 0) return 'Whole naira, without kobo';
     if (f.kind == 'number') {
       final n = num.tryParse(s.replaceAll(',', ''));
       if (n == null) return 'A number';
@@ -533,8 +534,9 @@ class FormValues {
     // The form's own limits, in the unit it is typed in.
     if (f.kind == 'number' || f.kind == 'money') {
       final n = f.kind == 'money' ? (nairaKobo(s) ?? 0) / 100 : num.parse(s.replaceAll(',', ''));
-      if (f.prop['minimum'] case final num m when n < m) return '${_figure(m)} or more';
-      if (f.prop['maximum'] case final num m when n > m) return '${_figure(m)} or less';
+      final at = f.kind == 'money' ? '₦' : '';
+      if (f.prop['minimum'] case final num m when n < m) return '$at${_figure(m)} or more';
+      if (f.prop['maximum'] case final num m when n > m) return '$at${_figure(m)} or less';
     } else if (f.kind == 'text' || f.kind == 'long') {
       final n = s.runes.length;
       if (f.prop['minLength'] case final num m when n < m) return 'At least $m letters or numbers';

@@ -35,6 +35,20 @@ describe("your app", () => {
     };
     expect(formInput(formFields(input))).toEqual(input);
   });
+  it("says a number is money, and takes it back, keeping its limits", () => {
+    const [a] = formFields({ type: "object", properties: { amount: { type: "integer", title: "How much", minimum: 100 } } });
+    if (!a) throw new Error("no field");
+    expect(a.kind).toBe("number");
+    const money = { type: "object", properties: { amount: { type: "integer", title: "How much", minimum: 100, "x-form": { unit: "naira" } } }, required: ["amount"] };
+    expect(formInput([{ ...a, kind: "money", required: true }])).toEqual(money);
+    const [b] = formFields(money);
+    if (!b) throw new Error("no field");
+    expect(b.kind).toBe("money");
+    expect(formInput([b])).toEqual(money);
+    expect(formInput([{ ...b, kind: "number", required: false }])).toEqual({ type: "object", properties: { amount: { type: "integer", title: "How much", minimum: 100 } } });
+    expect(formInput([{ ...b, kind: "text", required: false }])).toEqual({ type: "object", properties: { amount: { type: "string", title: "How much" } } });
+    expect(formInput([{ ...b, name: "", title: "Fee", kind: "money", raw: {} }])).toEqual({ type: "object", properties: { fee: { type: "number", title: "Fee", "x-form": { unit: "naira" } } }, required: ["fee"] });
+  });
   it("names new fields, each its own, and drops what another kind had", () => {
     const [a] = formFields({ type: "object", properties: { amount: { type: "integer", title: "How much", minimum: 100 } } });
     if (!a) throw new Error("no field");

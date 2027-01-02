@@ -19,7 +19,7 @@ import '../kit/motion.dart';
 import '../kit/slip.dart' show TkSlipDots;
 import '../theme/look.dart';
 import '../theme/theme.dart';
-import 'biz_apps.dart' show AppMark, AppName;
+import 'biz_apps.dart' show AppMark, AppName, appIcon;
 import 'over_box.dart';
 import 'ref_card.dart' show refNeeds;
 import 'saved_one.dart' show savedIcon;
@@ -397,7 +397,7 @@ class _Pick extends StatelessWidget {
       'smarto' => TkFace(tkInitials(s.name), name: s.name, size: 34),
       // "/gorro" (business-apps.md §8): the company's own mark.
       'app' || 'app-home' => AppMark(name: s.kind == 'app' ? s.name : s.id, colour: s.colour ?? '', size: 34),
-      'app-command' => icon('b-bolt', look.accent),
+      'app-command' => icon(appIcon(s.name), look.accent),
       'smarto-list' => icon('b-group', l.yours),
       'smarto-new' => TkIcon('plus', size: 21, stroke: 2, color: look.accent),
       'save-new' => TkIcon('plus', size: 21, stroke: 2, color: look.accent),

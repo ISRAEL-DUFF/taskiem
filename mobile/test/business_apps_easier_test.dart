@@ -38,7 +38,7 @@ Uint8List _hills() {
   return img.encodePng(p);
 }
 
-Map<String, dynamic> _app(String handle, String name, String colour, String about) => {'handle': handle, 'name': name, 'about': about, 'colour': colour, 'company': '$name Ltd', 'checked_at': '2026-12-20T09:00:00Z', 'status': 'live', 'added': true, 'help': <String, dynamic>{}};
+Map<String, dynamic> _app(String handle, String name, String colour, String about) => {'handle': handle, 'name': name, 'about': about, 'colour': colour, 'company': '$name Ltd', 'checked_at': '2026-12-20T09:00:00Z', 'status': 'live', 'added': true, 'help': <String, dynamic>{}, 'commands': [for (final (n, x, b) in {'gorro': [('balance', 'Balance', 'What you have saved'), ('save', 'Save money', 'Add to your savings')], 'fitzone': [('book', 'Book a class', 'Spin, yoga and more')], 'swiftgo': [('ride', 'Ask for a ride', 'From where you are')]}[handle] ?? const <(String, String, String)>[]) {'name': n, 'title': x, 'about': b}]};
 Map<String, dynamic> _button(String label) => {'label': label, 'token': 'tok-1'};
 
 final _spin = {
@@ -172,8 +172,14 @@ void main() {
     await settle(t);
     expect(find.byType(TrayTile), findsNWidgets(4));
     await looks(t, 'app-tiles');
+    // Under a few apps, what can be asked of them: one of each, then more.
+    expect([for (final w in ['Balance', 'Book a class', 'Ask for a ride', 'Save money']) find.text(w).evaluate().length], [1, 1, 1, 1]);
+    await press(t, find.text('Book a class'));
+    expect(api.body(api.sent('POST', '/v1/me/taskiem-chat').single)['text'], '/fitzone book');
+    await press(t, find.bySemanticsLabel(RegExp('[Tt]ools')).last);
+    await settle(t);
     await press(t, find.descendant(of: find.byType(TrayTile), matching: find.text('Gorro')));
-    expect(api.body(api.sent('POST', '/v1/me/taskiem-chat').single)['text'], '/gorro');
+    expect(api.body(api.sent('POST', '/v1/me/taskiem-chat').last)['text'], '/gorro');
     await press(t, find.bySemanticsLabel(RegExp('[Tt]ools')).last);
     await settle(t);
     await press(t, find.descendant(of: find.byType(TrayTile), matching: find.text('All apps')));
@@ -223,6 +229,31 @@ void main() {
       await settle(t);
       await press(t, find.text('Open'));
     });
+  });
+
+  testWidgets('with large text what can be asked of the apps stands one under the other', (t) async {
+    await expectLargeText(t, TaskiemApp(mode: TkMode.light, home: YouTaskiemScreen(auth: _server([]).auth(), follow: false, now: () => _at)), drive: (t) async {
+      await settle(t);
+      await press(t, find.bySemanticsLabel(RegExp('[Tt]ools')).last);
+      await settle(t);
+      expect(t.getTopLeft(find.text('Book a class')).dx, t.getTopLeft(find.text('Balance')).dx);
+    });
+  });
+
+  testWidgets('an app that is paused is not offered in what can be asked', (t) async {
+    final api = _server([]);
+    final apps = (api.routes['GET /v1/me/apps']!(http.Request('GET', Uri.parse('/v1/me/apps'))) as Map).cast<String, dynamic>();
+    final [first, ...rest] = (apps['apps'] as List).cast<Map<String, dynamic>>();
+    api.routes['GET /v1/me/apps'] = (_) => {...apps, 'apps': [{...first, 'status': 'paused'}, ...rest]};
+    phone(t, 844);
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: YouTaskiemScreen(auth: api.auth(), follow: false, now: () => _at)));
+    await settle(t);
+    await press(t, find.bySemanticsLabel(RegExp('[Tt]ools')).last);
+    await settle(t);
+    expect(find.text('Gorro'), findsWidgets);
+    expect(find.text('Balance'), findsNothing);
+    expect(find.text('Book a class'), findsOneWidget);
+    await drain(t);
   });
 
   testWidgets('with large text nothing is cut', (t) async {

@@ -242,7 +242,7 @@ func (c *Company) TwoWayDocument() map[string]any {
 	d["pin"] = map[string]any{"why": "To take money out", "digits": 4, "key": c.PINKey(), "forgot": map[string]any{"command": "journey"}}
 	list, _ := d["commands"].([]any)
 	d["commands"] = append(list,
-		map[string]any{"name": "withdraw", "about": "Take savings out", "input": map[string]any{"required": []any{"amount"}, "properties": map[string]any{"amount": map[string]any{"type": "number", "title": "How much", "minimum": 1}}}},
+		map[string]any{"name": "withdraw", "about": "Take savings out", "input": map[string]any{"required": []any{"amount"}, "properties": map[string]any{"amount": map[string]any{"type": "number", "title": "How much", "minimum": 1, "x-form": map[string]any{"unit": "naira"}}}}},
 		map[string]any{"name": "rider", "about": "Send a rider"},
 		map[string]any{"name": "save", "about": "Save money", "input": map[string]any{"required": []any{"amount"}, "properties": map[string]any{"amount": map[string]any{"type": "number", "title": "How much", "minimum": 1}}}},
 		map[string]any{"name": "circle", "about": "Your Ajo", "answers_at_once": true},

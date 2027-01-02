@@ -81,7 +81,7 @@ class _AppFullPageState extends State<AppFullPage> {
               ],
             ),
           ),
-        for (final s in sections) tkOnLine(Padding(padding: const EdgeInsets.only(top: 14, bottom: 6), child: part('section', answer: s))),
+        for (final s in sections) tkOnLine(Padding(padding: const EdgeInsets.only(top: 3), child: part('section', answer: s))),
       ],
     );
   }
