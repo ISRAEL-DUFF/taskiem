@@ -20,6 +20,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/israel-duff/taskiem/engine/ai/builder"
+	"github.com/israel-duff/taskiem/engine/bizapps"
 	"github.com/israel-duff/taskiem/engine/connector"
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/embed"
@@ -92,6 +93,7 @@ func (s *Server) checkVersion(ctx context.Context, tx pgx.Tx, tenant, wf uuid.UU
 	if err := s.withCodeSlot(ctx, tenant, func() { out = wdcheck.CheckWith(doc, reg, find) }); err != nil {
 		return []problem{{Path: "/", Message: "the definition could not be checked: " + err.Error()}}
 	}
+	out = append(out, answerProblems(doc)...)
 	out = append(out, s.keptProblems(ctx, tenant, doc)...)
 	out = append(out, s.subflowProblems(ctx, tenant, doc)...)
 	return append(out, s.aiStepProblems(ctx, tenant, doc, find)...)
@@ -104,6 +106,15 @@ func (s *Server) checkWith(ctx context.Context, tenant uuid.UUID, doc []byte, re
 	find := s.callables(ctx, tenant)
 	if err := s.withCodeSlot(ctx, tenant, func() { out = wdcheck.CheckWith(doc, reg, find) }); err != nil {
 		return []problem{{Path: "/", Message: "the definition could not be checked: " + err.Error()}}
+	}
+	return append(out, answerProblems(doc)...)
+}
+
+// answerProblems are bizapps.AnswerProblems as a version's.
+func answerProblems(doc []byte) []problem {
+	var out []problem
+	for _, p := range bizapps.AnswerProblems(doc) {
+		out = append(out, problem{Path: p.Path, Message: p.Message, Plain: p.Message})
 	}
 	return out
 }

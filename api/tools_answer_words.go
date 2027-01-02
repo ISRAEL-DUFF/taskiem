@@ -1,0 +1,81 @@
+package api
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+
+	"github.com/google/uuid"
+
+	"github.com/israel-duff/taskiem/engine/bizapps"
+	"github.com/israel-duff/taskiem/engine/notices"
+	"github.com/israel-duff/taskiem/engine/wd"
+	"github.com/israel-duff/taskiem/engine/wdcheck"
+)
+
+// The words of a customers' tool's answer, checked before any customer
+// sees them, wherever they see them (docs/spec/workflow-app-screens.md §4):
+// an app, the business's chat, its WhatsApp menu. What a company's own
+// system answers was always checked so.
+
+// What a customer is told in place of an answer that asks for a secret: a
+// run that changed something is never said to have failed.
+const (
+	answerHeldWords     = "The answer can't be shown here. Ask the business for it."
+	answerHeldDoneWords = "This is done, but its details can't be shown here. Ask the business for them."
+)
+
+// screenAnswer puts a drawn answer's words through the check, holding an
+// account number back where it stands; a.Held is set when they ask for a
+// secret, and a is then not for showing.
+func screenAnswer(a *madeAnswer) {
+	var w bizapps.Words
+	a.Text = w.Say("its text", a.Text)
+	a.Title = w.Say("its title", a.Title)
+	a.Ref = w.Say("its reference", a.Ref)
+	state := func(at string, x *answerState) {
+		if x != nil {
+			x.Text = w.Say(at, x.Text)
+		}
+	}
+	buttons := func(at string, bs []answerBtn) {
+		for i := range bs {
+			bs[i].Label = w.Say(at, bs[i].Label)
+		}
+	}
+	state("its state", a.State)
+	for i := range a.Lines {
+		l := &a.Lines[i]
+		l.Label = w.Say(fmt.Sprintf("line %d", i+1), l.Label)
+		l.Value = w.Beside(fmt.Sprintf("line %d", i+1), l.Label, l.Value)
+	}
+	buttons("a button", a.Buttons)
+	for i := range a.Rows {
+		r, at := &a.Rows[i], fmt.Sprintf("row %d", i+1)
+		r.Title = w.Say(at, r.Title)
+		r.Sub = w.Say(at, r.Sub)
+		state(at, r.State)
+		buttons("a row's button", r.Actions)
+	}
+	a.Empty = w.Say("what it says when there is nothing", a.Empty)
+	a.Held = w.Why
+}
+
+// changesThings is whether a tool of this care may have changed something:
+// one for customers always asks for a yes, and says which step it is for
+// only when a step writes. One not known counts as one that did.
+func changesThings(care []byte) bool {
+	var c wdcheck.Care
+	return json.Unmarshal(care, &c) != nil || c.Level != wdcheck.CareAnswers && len(c.Because) > 0
+}
+
+// tellHeld tells a business's owners that a workflow's answer was not
+// shown, and why: once a day for each version of it, however many
+// customers asked.
+func (s *Server) tellHeld(ctx context.Context, tenant, wf, run uuid.UUID, version int, d *wd.Definition, why string) {
+	s.background(ctx, "answer not shown", func(ctx context.Context) {
+		s.tellOwnersNotice(ctx, tenant, notices.Notice{Kind: notices.Setup, Level: notices.Warning, Group: fmt.Sprintf("held:%s:%d", wf, version), Link: "/runs/" + run.String(),
+			Title: "An answer was not shown to a customer: " + d.Tool.Name,
+			Body:  "Taskiem does not show customers words that ask for a secret, and " + why + ". Change the words, then publish it again. Nobody is shown that answer until you do."}, true)
+	})
+}

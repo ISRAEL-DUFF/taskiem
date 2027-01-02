@@ -3664,6 +3664,16 @@
       "reviewed": false,
       "context": "Draft, not reviewed: Customers' tools: the run failed or was stopped; nothing of why is said to a customer"
     },
+    "wa.public.held": {
+      "text": "Ba za mu iya nuna wannan amsar a nan ba. Lambar shaidarka ita ce {reference}. Rubuto mana nan mu taimaka maka.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Customers' tools: the run only read, and what it says asks for a secret, so it is not shown"
+    },
+    "wa.public.held_done": {
+      "text": "An gama, amma ba za a iya nuna bayaninsa a nan ba. Lambar shaidarka ita ce {reference}. Rubuto mana nan mu taimaka maka.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Customers' tools: the run ended well and did something, but what it says asks for a secret, so it is not shown"
+    },
     "wa.public.list_more": {
       "text": "…da wasu {count}.",
       "reviewed": false,

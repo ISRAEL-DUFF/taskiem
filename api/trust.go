@@ -190,9 +190,24 @@ func (s *Server) tellOwnersGood(ctx context.Context, tenant uuid.UUID, title, bo
 }
 
 func (s *Server) tellOwnersLevel(ctx context.Context, tenant uuid.UUID, level, title, body, path string) {
+	s.tellOwnersNotice(ctx, tenant, notices.Notice{Kind: notices.Setup, Level: level, Title: title, Body: body, Link: path}, false)
+}
+
+// tellOwnersNotice tells them n. Daily: not when one of its group was told
+// in the last 24 hours, read or not.
+func (s *Server) tellOwnersNotice(ctx context.Context, tenant uuid.UUID, n notices.Notice, daily bool) {
+	title, body, path, told := n.Title, n.Body, n.Link, false
 	var name string
 	var users []uuid.UUID
 	err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
+		if daily {
+			if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('notice:' || $1, 0))`, n.Group); err != nil {
+				return err
+			}
+			if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM notifications WHERE tenant_id = $1 AND group_key = $2 AND updated_at > now() - interval '24 hours')`, tenant, n.Group).Scan(&told); err != nil || told {
+				return err
+			}
+		}
 		if err := tx.QueryRow(ctx, `SELECT name FROM tenants WHERE id = $1`, tenant).Scan(&name); err != nil {
 			return err
 		}
@@ -203,10 +218,13 @@ func (s *Server) tellOwnersLevel(ctx context.Context, tenant uuid.UUID, level, t
 		if users, err = pgx.CollectRows(rows, pgx.RowTo[uuid.UUID]); err != nil {
 			return err
 		}
-		return notices.AddTx(ctx, tx, tenant, users, notices.Notice{Kind: notices.Setup, Level: level, Title: title, Body: body, Link: path})
+		return notices.AddTx(ctx, tx, tenant, users, n)
 	})
 	if err != nil {
 		s.Logger.Warn("trust: telling the owners", "tenant", tenant, "err", err)
+		return
+	}
+	if told {
 		return
 	}
 	link := ""

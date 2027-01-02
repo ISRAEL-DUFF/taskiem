@@ -1411,7 +1411,7 @@ func (s *Server) businessAppRequests(w http.ResponseWriter, r *http.Request) {
 	var asked, went, slow int
 	err := s.tx(r, func(tx pgx.Tx) error {
 		// The ids are in the order of their time (v7).
-		rows, err := tx.Query(ctx, `SELECT `+appRequestCols+` FROM app_requests WHERE tenant_id = $1 AND id < $2 AND ($3 = false OR (`+appStateNow+`) IN ('trouble', 'unknown')) ORDER BY id DESC LIMIT 51`,
+		rows, err := tx.Query(ctx, `SELECT `+appRequestCols+` FROM app_requests WHERE tenant_id = $1 AND id < $2 AND ($3 = false OR (`+appStateNow+`) IN ('trouble', 'unknown') OR trouble IS NOT NULL) ORDER BY id DESC LIMIT 51`,
 			tenant, before, r.URL.Query().Get("troubles") == "1")
 		if err != nil {
 			return err
@@ -1419,7 +1419,7 @@ func (s *Server) businessAppRequests(w http.ResponseWriter, r *http.Request) {
 		if list, err = pgx.CollectRows(rows, scanAppRequest); err != nil {
 			return err
 		}
-		return tx.QueryRow(ctx, `SELECT count(*), count(*) FILTER (WHERE (`+appStateNow+`) IN ('trouble', 'unknown')), COALESCE(percentile_disc(0.95) WITHIN GROUP (ORDER BY took_ms), 0)
+		return tx.QueryRow(ctx, `SELECT count(*), count(*) FILTER (WHERE (`+appStateNow+`) IN ('trouble', 'unknown') OR trouble IS NOT NULL), COALESCE(percentile_disc(0.95) WITHIN GROUP (ORDER BY took_ms), 0)
 			FROM app_requests WHERE tenant_id = $1 AND kind NOT IN ('try', 'tell') AND created_at > now() - interval '24 hours'`, tenant).Scan(&asked, &went, &slow)
 	})
 	if err != nil {

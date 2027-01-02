@@ -140,6 +140,9 @@ type Reply struct {
 	Full *Full `json:"full,omitempty"`
 	// Called answers a request of kind call.
 	Called *Called `json:"called,omitempty"`
+	// Held is why what a workflow answered is not shown (words.go), Answer
+	// then saying only that it was done: for the business alone.
+	Held string `json:"-"`
 }
 
 // Called is what a company's system answered one of its own workflows.
@@ -335,7 +338,7 @@ func (r *reader) text(at, s string, longest int, need bool) string {
 		return ""
 	}
 	if asksForCode(s) {
-		r.fail("%s asks the person for a PIN, a code, a password, a BVN or a card", at)
+		r.fail("%s asks the person for %s", at, aSecret)
 		return ""
 	}
 	s = holdAccount(s)
@@ -360,7 +363,7 @@ func (r *reader) figure(at, label, s string) string {
 		return strings.TrimPrefix(held, label+" ")
 	}
 	if asksForCode(label + " " + s) {
-		r.fail("%s asks the person for a PIN, a code, a password, a BVN or a card", at)
+		r.fail("%s asks the person for %s", at, aSecret)
 		return ""
 	}
 	return s
@@ -538,6 +541,9 @@ var (
 
 var sentences = regexp.MustCompile(`[.!?\n]+`)
 
+// aSecret is what no answer may ask a person for.
+const aSecret = "a PIN, a code, a password, a BVN or a card"
+
 // asksForCode reports words that ask a person for a secret.
 func asksForCode(s string) bool {
 	for _, part := range sentences.Split(strings.ReplaceAll(s, "’", "'"), -1) {
@@ -561,8 +567,11 @@ func holdAccount(s string) string {
 	if !people.AsksForTransfer(s) {
 		return s
 	}
-	return digitsRe.ReplaceAllStringFunc(s, func(d string) string { return "••••••" + d[len(d)-4:] })
+	return digitsRe.ReplaceAllStringFunc(s, lastFour)
 }
+
+// lastFour is a number shown by its last four alone.
+func lastFour(d string) string { return "••••••" + d[len(d)-4:] }
 
 // cleanLine is words as one plain line: no control or direction characters,
 // no web scheme for a screen to make a link of, spaces as one.

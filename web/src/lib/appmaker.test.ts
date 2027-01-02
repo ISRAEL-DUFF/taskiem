@@ -77,6 +77,8 @@ describe("your app", () => {
   it("says things in words", () => {
     expect(tookWords(412)).toBe("0.4 seconds");
     expect(tookWords(2000)).toBe("2 seconds");
+    expect(requestWords({ state: "done" })).toBe("Answered");
+    expect(requestWords({ state: "done", trouble: "nonsense" })).toBe("Done, but its answer was not shown to them");
     expect(requestWords({ state: "trouble", trouble: "slow" })).toBe("Your system took too long");
     for (const state of ["needs", "waiting", "overdue", "paying"]) expect(requestWords({ state })).not.toBe(state);
     expect(waitsWords(["first", "protected"])).toBe("We look at this version because it is your first and its word looks like a well-known name.");

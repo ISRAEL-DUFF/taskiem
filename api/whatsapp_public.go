@@ -561,7 +561,12 @@ func (s *Server) sendCustomerAnswer(ctx context.Context, wa *whatsapp.Platform, 
 			return err
 		}
 		m.Text = customerAnswerWords(l, a)
-		if m.Text == "" {
+		switch {
+		case a.Held != "" && a.Did:
+			m.Text = tr(l, "wa.public.held_done", "label", label, "reference", reference)
+		case a.Held != "":
+			m.Text = tr(l, "wa.public.held", "label", label, "reference", reference)
+		case m.Text == "":
 			m.Text = tr(l, "wa.public.done", "label", label, "reference", reference)
 		}
 		m.Buttons = chatButtons(a.Buttons)

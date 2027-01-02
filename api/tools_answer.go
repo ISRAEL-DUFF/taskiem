@@ -45,6 +45,11 @@ type madeAnswer struct {
 	// for Ada to approve"): an open approval's approvers, an open form's
 	// recipient, in names or roles only.
 	WaitingFor []answerWait `json:"waiting_for,omitempty"`
+	// Held is why a customer is not shown what the run answered (it asks
+	// for a secret), for the business; Did, that the run may have changed
+	// something. Text then says what a customer may know.
+	Held string `json:"-"`
+	Did  bool   `json:"-"`
 }
 
 // answerWait is one step a run waits on, and who it waits for.
@@ -121,12 +126,12 @@ func (s *Server) answerAs(ctx context.Context, tenant, id uuid.UUID, may func(st
 	var version int
 	var startedBy *string
 	var env string
-	var def []byte
+	var def, care []byte
 	var outputs map[string]any
 	err := db0(ctx, s, tenant, func(tx pgx.Tx) error {
-		if err := tx.QueryRow(ctx, `SELECT r.workflow_id, r.version, r.status, r.started_by, r.environment, wv.definition FROM runs r
+		if err := tx.QueryRow(ctx, `SELECT r.workflow_id, r.version, r.status, r.started_by, r.environment, wv.definition, wv.tool_care FROM runs r
 			JOIN workflow_versions wv ON wv.workflow_id = r.workflow_id AND wv.version = r.version WHERE r.id = $1`, id).
-			Scan(&wf, &version, &a.Status, &startedBy, &env, &def); err != nil {
+			Scan(&wf, &version, &a.Status, &startedBy, &env, &def, &care); err != nil {
 			return err
 		}
 		if !may(strOr(startedBy), env) {
@@ -178,6 +183,17 @@ func (s *Server) answerAs(ctx context.Context, tenant, id uuid.UUID, may func(st
 	}
 	maskDeclared(d, outputs)
 	drawAnswer(&a, d.Tool.Answer, outputs)
+	if customer {
+		if screenAnswer(&a); a.Held != "" {
+			a = madeAnswer{Status: a.Status, Type: "text", Held: a.Held, Did: changesThings(care)}
+			a.Text = answerHeldWords
+			if a.Did {
+				a.Text = answerHeldDoneWords
+			}
+			s.tellHeld(ctx, tenant, wf, id, version, d, a.Held)
+			return a, nil
+		}
+	}
 	if err := s.mintAnswerButtons(ctx, tenant, env, id, &a, rows, audience); err != nil {
 		return a, err
 	}

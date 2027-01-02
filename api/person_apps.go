@@ -879,6 +879,8 @@ func (s *Server) keepAppAnswer(ctx context.Context, tx pgx.Tx, tenant uuid.UUID,
 	var kind, why any
 	if t != nil {
 		kind, why = t.Kind, cutRunes(t.Why, 500)
+	} else if reply.Held != "" {
+		kind, why = bizapps.Nonsense, cutRunes(reply.Held, 500)
 	}
 	// One let go meanwhile (its app removed) stays so; and nothing of a person
 	// who deleted their account is kept after it.
@@ -1064,6 +1066,13 @@ func (s *Server) appToolReply(ctx context.Context, tenant uuid.UUID, customer st
 		return bizapps.Reply{}, &bizapps.Trouble{Kind: kind, Why: "the workflow " + m.Status}, true, nil
 	default:
 		return bizapps.Reply{}, nil, false, nil
+	}
+	if m.Held != "" && reads {
+		return bizapps.Reply{}, &bizapps.Trouble{Kind: bizapps.Nonsense, Why: m.Held}, true, nil
+	}
+	if m.Held != "" {
+		// It was done: never told as gone wrong, nor offered again.
+		return bizapps.Reply{Answer: &bizapps.Answer{Type: bizapps.TypeText, Text: answerHeldDoneWords}, Held: m.Held}, nil, true, nil
 	}
 	ans := &bizapps.Answer{Type: bizapps.TypeText, Text: "Done."}
 	state := func(x *answerState) *bizapps.State {

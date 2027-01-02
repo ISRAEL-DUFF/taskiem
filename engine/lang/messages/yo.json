@@ -3664,6 +3664,16 @@
       "reviewed": false,
       "context": "Draft, not reviewed: Customers' tools: the run failed or was stopped; nothing of why is said to a customer"
     },
+    "wa.public.held": {
+      "text": "A ò lè fi ìdáhùn yẹn hàn níbí. Nọ́mbà ìtọ́kasí rẹ ni {reference}. Kọ̀wé sí wa níbí, a ó ràn ọ́ lọ́wọ́.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Customers' tools: the run only read, and what it says asks for a secret, so it is not shown"
+    },
+    "wa.public.held_done": {
+      "text": "A ti ṣe é, ṣùgbọ́n a ò lè fi àlàyé rẹ̀ hàn níbí. Nọ́mbà ìtọ́kasí rẹ ni {reference}. Kọ̀wé sí wa níbí, a ó ràn ọ́ lọ́wọ́.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Customers' tools: the run ended well and did something, but what it says asks for a secret, so it is not shown"
+    },
     "wa.public.list_more": {
       "text": "…àti {count} mìíràn.",
       "reviewed": false,

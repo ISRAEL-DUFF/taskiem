@@ -351,7 +351,7 @@ export const tookWords = (ms: number) => (ms < 1000 ? `${(Math.max(ms, 50) / 100
 export function requestWords(r: Pick<AppRequest, "state" | "trouble">): string {
   switch (r.state) {
     case "done":
-      return "Answered";
+      return r.trouble ? "Done, but its answer was not shown to them" : "Answered";
     case "sorry":
       return "Your system said no, with its reason";
     case "asking":
