@@ -118,10 +118,13 @@ const _topicIcons = {'sales': 'b-bars', 'orders': 'b-bag', 'money': 'b-cash', 's
 
 /// What the tray and the row that "/" opens show, from the same lists.
 class TrayTools {
-  const TrayTools({required this.tools, required this.onOpen, this.lead = const [], this.extras = const [], this.recent = const [], this.trade, this.onMade, this.onPage, this.onHold, this.apps = const []});
+  const TrayTools({required this.tools, required this.onOpen, this.lead = const [], this.extras = const [], this.recent = const [], this.trade, this.onMade, this.onPage, this.onHold, this.apps = const [], this.asks = const []});
 
   /// The apps the person added, and All apps; none under a tab when empty.
   final List<TrayItem> apps;
+
+  /// What can be asked of them at once, under a few apps: one press.
+  final List<TrayItem> asks;
   final ToolsController tools;
   final ValueChanged<Tool> onOpen;
 
@@ -635,6 +638,8 @@ class ToolsTrayState extends State<ToolsTray> with TickerProviderStateMixin {
               ],
             ),
             ),
+          // A few apps leave the page half empty: what can be asked of them.
+          if (kind == 5 && items.length <= _across) ..._asks(context, i),
         ],
       ),
     );
@@ -642,32 +647,49 @@ class ToolsTrayState extends State<ToolsTray> with TickerProviderStateMixin {
 
   /// A tile in its place: rising into it as the tray opens, a wave from the
   /// top left, and following the swipe a little apart from its neighbours.
+  /// Two beside each other, one under the other in large text.
+  List<Widget> _asks(BuildContext context, int page) {
+    final asks = widget.of.asks, two = MediaQuery.textScalerOf(context).scale(10) <= 12.5;
+    Widget one(int n) => Expanded(child: n < asks.length ? _arriving(page, 1, n + 2, two ? n % 2 * 2 : 0, KeyedSubtree(key: ValueKey(asks[n].key), child: _Ask(asks[n]))) : const SizedBox.shrink());
+    return [
+      for (var n = 0; n < asks.length; n += two ? 2 : 1)
+        Padding(
+          padding: EdgeInsets.only(top: n == 0 ? 2 : 0),
+          child: Row(children: [one(n), if (two) ...[const SizedBox(width: 8), one(n + 1)]]),
+        ),
+    ];
+  }
+
   Widget _moving(int page, int r, int c, TrayItem x, double nameSize) {
     final start = (20 + (c + r * 1.5) * 26) / 640;
+    final pop = Interval((start + 200 / 640).clamp(0.0, 0.7), 1, curve: Tk.springBounce);
+    return KeyedSubtree(key: ValueKey(x.key), child: _arriving(page, r, c + 0.0, c, TrayTile(item: x, nameSize: nameSize, pop: _wave.drive(CurveTween(curve: pop)))));
+  }
+
+  /// [child] coming up into its place, the [turn]th of row [r], and moving
+  /// with the page as column [c].
+  Widget _arriving(int page, int r, num turn, int c, Widget child) {
+    final start = (20 + (turn + r * 1.5) * 26) / 640;
     final rise = Interval(start, start + 330 / 640, curve: const Cubic(0.2, 0.9, 0.25, 1.12));
     final fade = Interval(start, start + 200 / 640, curve: Curves.easeOut);
-    final pop = Interval((start + 200 / 640).clamp(0.0, 0.7), 1, curve: Tk.springBounce);
-    return KeyedSubtree(
-      key: ValueKey(x.key),
-      child: AnimatedBuilder(
-        animation: Listenable.merge([_wave, _pages]),
-        child: TrayTile(item: x, nameSize: nameSize, pop: _wave.drive(CurveTween(curve: pop))),
-        builder: (context, child) {
-          final v = rise.transform(_wave.value);
-          final from = (page - _page).clamp(-1.0, 1.0);
-          final lag = _still ? 0.0 : from * (6 + 9 * (from > 0 ? c : _across - 1 - c));
-          final size = (0.84 + 0.16 * v) * (1 - 0.07 * from.abs());
-          return Opacity(
-            opacity: fade.transform(_wave.value),
-            alwaysIncludeSemantics: true,
-            child: Transform(
-              alignment: Alignment.center,
-              transform: Matrix4.translationValues(lag, 16 * (1 - v), 0)..scaleByDouble(size, size, 1, 1),
-              child: child,
-            ),
-          );
-        },
-      ),
+    return AnimatedBuilder(
+      animation: Listenable.merge([_wave, _pages]),
+      child: child,
+      builder: (context, child) {
+        final v = rise.transform(_wave.value);
+        final from = (page - _page).clamp(-1.0, 1.0);
+        final lag = _still ? 0.0 : from * (6 + 9 * (from > 0 ? c : _across - 1 - c));
+        final size = (0.84 + 0.16 * v) * (1 - 0.07 * from.abs());
+        return Opacity(
+          opacity: fade.transform(_wave.value),
+          alwaysIncludeSemantics: true,
+          child: Transform(
+            alignment: Alignment.center,
+            transform: Matrix4.translationValues(lag, 16 * (1 - v), 0)..scaleByDouble(size, size, 1, 1),
+            child: child,
+          ),
+        );
+      },
     );
   }
 
@@ -928,6 +950,45 @@ List<double> trayNameSizes(BuildContext context, List<TrayItem> items, double wi
   return [for (final e in each) math.min(e, all)];
 }
 
+/// One thing to ask an app at once: its icon, its words and whose it is.
+class _Ask extends StatelessWidget {
+  const _Ask(this.item);
+  final TrayItem item;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TkTheme.tokens(context);
+    return Semantics(
+      button: true,
+      label: '${item.title}, ${item.said}',
+      onTap: item.onTap,
+      excludeSemantics: true,
+      child: TkPress(
+        scale: 0.97,
+        onTap: item.onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+          child: Row(
+            children: [
+              TkIcon(item.icon, size: 23, stroke: 1.75, tint: true, color: item.colour(TkTrayLook.of(context))),
+              const SizedBox(width: 11),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(item.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: tkText(size: 14.5, weight: 560, lineHeight: 1.3, color: t.text)),
+                    Text(item.said, maxLines: 1, overflow: TextOverflow.ellipsis, style: tkText(size: 12.5, lineHeight: 1.3, color: t.muted)),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// A tool: its icon in its colour on a white square, its name under it, and
 /// how many need a look at its corner.
 class TrayTile extends StatelessWidget {
@@ -1176,7 +1237,10 @@ class _Words extends StatelessWidget {
     final stretch = 10 * math.sin(math.pi * on);
     final left = lerpDouble(starts[tab], starts[next], e)! - stretch / 2;
     final width = lerpDouble(widths[tab], widths[next], e)! + stretch;
-    final high = (scaler.scale(13.5) * 1.3 + 14).ceilToDouble();
+    // Large words are made smaller to fit: what a finger presses is not.
+    final fit = math.min(1.0, (MediaQuery.sizeOf(context).width - 28) / all);
+    final plain = (scaler.scale(13.5) * 1.3 + 14).ceilToDouble();
+    final high = fit < 1 ? math.max(plain, (tapMin / fit).ceilToDouble()) : plain;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 14),
       child: FittedBox(

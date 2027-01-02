@@ -1,4 +1,5 @@
 import type { JSONSchema } from "../api";
+import type { FieldSchema } from "./forms";
 import type { AppAnswer, AppFull, AppCard, AppHelp } from "./bizapps";
 import type { PinKey } from "./lockpin";
 
@@ -187,13 +188,22 @@ export const APP_TAB_WORDS: Record<AppTab, string> = {
   home: "Home card",
   connection: "Connection",
   trust: "Who and trust",
-  share: "Share",
+  share: "Link and QR code",
   discover: "In Discover",
   people: "People",
   payments: "Payments",
   versions: "Versions",
   activity: "Activity",
 };
+/** The ten tabs by what they are for: five words, and under the one open its own. */
+export const APP_GROUPS: { name: string; tabs: AppTab[] }[] = [
+  { name: "Build", tabs: ["commands", "home", "connection"] },
+  { name: "About it", tabs: ["trust"] },
+  { name: "Share", tabs: ["share", "discover"] },
+  { name: "Use", tabs: ["people", "payments", "activity"] },
+  { name: "Versions", tabs: ["versions"] },
+];
+export const appGroupOf = (t: AppTab) => APP_GROUPS.find((g) => g.tabs.includes(t)) ?? { name: "Build", tabs: [t] };
 export const appTabOf = (v: string | null): AppTab => APP_TABS.find((t) => t === v) ?? "commands";
 
 /** The tab a problem is mended on. */
@@ -238,9 +248,10 @@ export const homeChoices = (d: AppDoc, tools: AppTool[]) => d.commands.filter((c
 
 // --- a command's form, as a person makes it ---
 
-export type FieldKind = "text" | "number" | "date" | "email" | "yes" | "choice" | "live";
+export type FieldKind = "text" | "money" | "number" | "date" | "email" | "yes" | "choice" | "live";
 export const FIELD_KINDS: [FieldKind, string][] = [
   ["text", "Words"],
+  ["money", "An amount of money"],
   ["number", "A number"],
   ["date", "A date"],
   ["email", "An email"],
@@ -267,10 +278,12 @@ let made = 0;
 export const newField = (): FormField => ({ key: ++made, name: "", title: "", kind: "text", choices: "", after: [], required: true, raw: {} });
 
 /** What a field chosen from the company's own system says of its list. */
-type Live = JSONSchema & { choices?: string; choices_after?: string[] };
+type Live = JSONSchema & { choices?: string; choices_after?: string[]; "x-form"?: FieldSchema["x-form"] };
 
 const kindOf = (s: JSONSchema): FieldKind =>
-  typeof (s as Live).choices === "string" ? "live" : s.enum ? "choice" : s.type === "number" || s.type === "integer" ? "number" : s.type === "boolean" ? "yes" : s.format === "date" ? "date" : s.format === "email" ? "email" : "text";
+  typeof (s as Live).choices === "string" ? "live" : s.enum ? "choice" : s.type === "number" || s.type === "integer" ? ((s as Live)["x-form"]?.unit === "naira" ? "money" : "number") : s.type === "boolean" ? "yes" : s.format === "date" ? "date" : s.format === "email" ? "email" : "text";
+
+const isNumber = (k?: FieldKind) => k === "number" || k === "money";
 
 export function formFields(input?: JSONSchema): FormField[] {
   const all = Object.entries(input?.properties ?? {}).map(([name, s]) => ({
@@ -301,9 +314,13 @@ export function formInput(fields: FormField[], keep = true): JSONSchema | undefi
     let name = base;
     for (let i = 2; name in properties; i++) name = `${base}_${i}`;
     names.set(f.key, name);
-    const s: Live = kindOf(f.raw) === f.kind && f.raw.type ? { ...f.raw } : {};
+    const was = f.raw.type ? kindOf(f.raw) : undefined;
+    // A number turned into money, or back, keeps its limits.
+    const s: Live = was === f.kind || (isNumber(was) && isNumber(f.kind)) ? { ...f.raw } : {};
+    if (f.kind === "money") s["x-form"] = { unit: "naira" };
+    else delete s["x-form"];
     s.title = f.title.trim();
-    if (!s.type) s.type = f.kind === "number" ? "number" : f.kind === "yes" ? "boolean" : "string";
+    if (!s.type) s.type = isNumber(f.kind) ? "number" : f.kind === "yes" ? "boolean" : "string";
     if (f.kind === "date" || f.kind === "email") s.format = f.kind;
     if (f.kind === "choice") {
       const lines = f.choices

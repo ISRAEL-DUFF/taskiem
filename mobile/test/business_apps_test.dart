@@ -10,11 +10,13 @@ import 'package:http/http.dart' as http;
 import 'package:taskiem/chat/biz_app_card.dart';
 import 'package:taskiem/chat/biz_apps.dart';
 import 'package:taskiem/chat/biz_apps_page.dart';
+import 'package:taskiem/chat/made_tools.dart' show FormValues, schemaFields;
 import 'package:taskiem/chat/you_taskiem.dart';
+import 'package:taskiem/kit/slip.dart' show TkSlipActs;
 import 'package:taskiem/main.dart';
 import 'package:taskiem/theme/theme.dart';
 
-import 'guidelines.dart' show expectPressable;
+import 'guidelines.dart' show expectLargeText, expectPressable;
 import 'looks.dart';
 import 'my_chats_test.dart' show Api, drain, phone, press, settle, typeIn;
 import 'support.dart' show loadFonts;
@@ -174,7 +176,7 @@ void main() {
       'form': {
         'type': 'object',
         'properties': {
-          'amount': {'type': 'integer', 'title': 'How much'},
+          'amount': {'type': 'number', 'title': 'How much', 'x-form': {'unit': 'naira'}},
           'plan': {'type': 'string', 'title': 'Which plan', 'enum': ['Rent', 'School fees']},
         },
         'required': ['amount', 'plan'],
@@ -399,7 +401,7 @@ void main() {
       appCard('form', {
         'command': 'save',
         'title': 'Save money',
-        'note': 'How much: it must be 100 or more.',
+        'note': 'How much: it must be ₦100 or more.',
         'values': {'amount': 5},
         'form': {
           'type': 'object',
@@ -414,13 +416,56 @@ void main() {
     await press(t, find.text('Keep it'));
     expect(w.api.sent('DELETE', '/v1/me/apps/gorro'), isEmpty);
     expect(find.bySemanticsLabel('You chose Keep it'), findsOneWidget);
-    expect(_says('How much: it must be 100 or more.'), findsOneWidget);
+    expect(_says('How much: it must be ₦100 or more.'), findsOneWidget);
     await press(t, find.text('Fill it in'));
-    expect(find.text('100 or more'), findsOneWidget);
+    expect(find.text('₦100 or more'), findsOneWidget);
     expect(find.text('Pick a date'), findsOneWidget);
+    // Said once in the form, under its box: the other is the card's.
+    expect(_says('How much: it must be ₦100 or more.'), findsOneWidget);
     await looks(t, 'app-form-limits');
+    await t.enterText(find.byType(EditableText).last, '250.50');
+    await settle(t);
+    expect(find.text('₦100 or more'), findsNothing);
     t.state<NavigatorState>(find.byType(Navigator).first).pop();
     await drain(t);
+  });
+
+  testWidgets('a home card’s button that calls is drawn as a phone, beside the others', (t) async {
+    final w = AppWorld();
+    await w.open(t, [
+      appCard('answer', {'answer': {'type': 'home', 'title': 'Hello', 'buttons': [{'label': 'Save', 'token': 'q1.0'}, {'label': 'Withdraw', 'token': 'q1.1'}, {'label': 'Talk to us', 'call': '+2348031234567'}]}}),
+    ]);
+    final acts = t.widget<TkSlipActs>(find.byType(TkSlipActs)).acts;
+    expect([for (final a in acts) a.icon], ['b-money-in', 'b-money-out', 'b-phone']);
+    expect(t.getCenter(find.text('Save')).dy, t.getCenter(find.text('Talk to us')).dy);
+    await drain(t);
+  });
+
+  testWidgets('with large text a home card’s actions stand two and two, none cut', (t) async {
+    final w = AppWorld();
+    w.rows.add({'kind': 'app', 'card': appCard('answer', {'answer': _home})});
+    await expectLargeText(t, TaskiemApp(mode: TkMode.light, home: YouTaskiemScreen(auth: w.api.auth(), follow: false, now: () => _at)), drive: (t) async {
+      await settle(t);
+      await t.ensureVisible(find.text('Loans'));
+      await settle(t);
+      expect(t.getCenter(find.text('Save')).dx, t.getCenter(find.text('Ajo')).dx);
+      expect(t.getCenter(find.text('Save')).dy, lessThan(t.getCenter(find.text('Ajo')).dy));
+    });
+  });
+
+  test('whole naira where the company takes no kobo', () {
+    final v = FormValues(schemaFields({'type': 'object', 'properties': {'amount': {'type': 'integer', 'title': 'How much', 'minimum': 1000, 'x-form': {'unit': 'naira'}}}}), const {});
+    final f = v.fields.single;
+    String? says(String typed) {
+      v.boxes['amount']!.text = typed;
+      return v.problem(f);
+    }
+    expect([says('5,000'), says('5,000.50'), says('500')], [null, 'Whole naira, without kobo', '₦1,000 or more']);
+    v.dispose();
+  });
+
+  test('what a command is drawn with', () {
+    expect([for (final w in ['Balance', 'Withdraw', 'Save money', 'Loans', 'Ajo', 'Ask for a ride', 'Where is my parcel', 'Something else']) appIcon(w)], ['b-wallet', 'b-money-out', 'b-money-in', 'b-cash', 'b-group', 'b-bike', 'b-pin', 'b-chat']);
   });
 
   test('a card that cannot be read is not drawn', () {

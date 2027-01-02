@@ -471,7 +471,7 @@ class _AppFormSheetState extends State<AppFormSheet> with TkSending {
   }
 
   /// What was wrong with what was heard, until it is put right.
-  String? get _note => widget.note.isEmpty || _values.ready ? null : widget.note;
+  String? get _note => widget.note.isEmpty || _values.ready || _values.fields.any((f) => _values.problem(f) != null) ? null : widget.note;
 
   @override
   void dispose() {
@@ -638,6 +638,21 @@ class _AppLiveFieldState extends State<AppLiveField> {
           : TkPickBox(label: f.label, shown: widget.on == null ? 'Choose…' : widget.shown ?? 'Chosen', empty: widget.on == null, onTap: () => unawaited(_pick())),
     );
   }
+}
+
+/// What a command, or a button of a home card, is drawn with: read from its
+/// words, a speech bubble when none of them is known (as the website's
+/// appIcon, web/src/lib/appicon.ts).
+String appIcon(String words) {
+  final w = words.toLowerCase();
+  for (final (match, icon) in const [
+    ('balance|wallet|account', 'b-wallet'), ('withdraw|take out|cash out', 'b-money-out'), ('repay|pay|top up', 'b-card'), ('sav|deposit|add money', 'b-money-in'), ('loan|borrow|credit', 'b-cash'),
+    ('ajo|esusu|cluster|group|team|member', 'b-group'), ('cancel', 'b-x-ring'), ('where|near|branch', 'b-pin'), ('ride|bike|dispatch', 'b-bike'), ('parcel|waybill|track|deliver', 'b-box'),
+    ('book|visit|appointment|class|time', 'b-calendar'), ('statement|receipt|history|bill', 'b-receipt'), ('result|school|lesson', 'b-school'), ('fee', 'b-fees'), ('card|plan', 'b-plan'), ('help|talk|complain', 'b-talk'),
+  ]) {
+    if (RegExp('\\b(?:$match)').hasMatch(w)) return icon;
+  }
+  return 'b-chat';
 }
 
 /// What "/" and a word finds among the apps: those the person added, by

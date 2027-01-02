@@ -459,7 +459,7 @@ func (s *Start) form(c StartCommand, system bool) json.RawMessage {
 		case x.Type == "text":
 			p["maxLength"] = 300
 		case x.Money:
-			p["minimum"] = 1
+			p["minimum"], p["x-form"] = 1, map[string]any{"unit": "naira"}
 		}
 		props[x.Name] = p
 		if must {

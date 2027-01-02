@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -24,7 +25,9 @@ type Field struct {
 	Description string
 	Type        string // string, integer, number or boolean
 	Enum        []any
-	PII         string // the field's x-pii category, if any
+	// Naira: the number is an amount of money, in naira (x-form.unit).
+	Naira bool
+	PII   string // the field's x-pii category, if any
 	// Required: an answer is needed. A workflow's inputs are the required
 	// fields of its schema; a data table's columns may be optional, and a
 	// form leaves those blank.
@@ -40,6 +43,9 @@ type Field struct {
 // ErrInputsUnsupported: the inputs need something chat cannot collect yet
 // (nested objects, lists).
 var ErrInputsUnsupported = errors.New("this workflow's inputs cannot be collected in chat yet")
+
+// nairaWords are how an amount says it is in naira.
+var nairaWords = regexp.MustCompile(`(?i)^\s*(?:₦|ngn|n)\s*|\s*(?:naira|ngn)\.?\s*$`)
 
 // errSkipField: an input a chat never asks (a signature, which needs a
 // pad); the start sends it unavailable.
@@ -113,6 +119,9 @@ func inputFields(schema json.RawMessage, types map[string]json.RawMessage, optio
 			// A code typed: WhatsApp has no scanner.
 			f.Device, f.Why, f.Type = "scan", str(ps, "why"), "string"
 			ps = map[string]any{"type": "string", "minLength": 1, "maxLength": 2000}
+		}
+		if x, _ := ps["x-form"].(map[string]any); x["unit"] == "naira" && (f.Type == "integer" || f.Type == "number") {
+			f.Naira = true
 		}
 		if e, ok := ps["enum"].([]any); ok {
 			f.Enum = e
@@ -230,6 +239,10 @@ func (f Field) ParseIn(text string, t lang.Tag) (any, error) {
 		return nil, errors.New(lang.Default().Text(t, "wa.field.not_location"))
 	case "photo":
 		return nil, errors.New(lang.Default().Text(t, "wa.field.not_photo"))
+	}
+	if f.Naira {
+		// "₦5,000", "N5,000" and "5,000 naira" are all the one amount.
+		text = strings.TrimSpace(nairaWords.ReplaceAllString(text, ""))
 	}
 	var v any
 	switch f.Type {

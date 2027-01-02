@@ -415,7 +415,7 @@ class _DiscoverAppPageState extends State<DiscoverAppPage> {
           if (got.examples.isNotEmpty) TkWide(child: _Examples(auth: widget.auth, app: a, answers: got.examples)),
           TkSection(
             title: 'What you can ask',
-            children: [for (final c in a.commands) TkListRow(title: c.title, titleLines: 2, sub: c.about, subLines: 3, icon: 'b-chat', chevron: false)],
+            children: [for (final c in a.commands) TkListRow(title: c.title, titleLines: 2, sub: c.about, subLines: 3, icon: appIcon(c.title), chevron: false)],
           ),
           TkSection(
             title: 'Who runs it',

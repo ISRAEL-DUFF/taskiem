@@ -1302,7 +1302,23 @@ class _TaskiemScreenState extends State<TaskiemScreen> with Polling {
     onPage: (p) => _openOnePage(p.name),
     onHold: _holdTool,
     apps: _appTiles(d),
+    asks: _appAsks(d),
   );
+
+  /// What can be asked of them at once: the first of each, then the second,
+  /// up to four.
+  List<TrayItem> _appAsks(TaskiemData d) {
+    final mine = _tags.apps?.mine ?? const <PersonApp>[];
+    return [
+      for (var n = 0; n < 4; n++)
+        for (final a in mine)
+          if (n < a.commands.length)
+            TrayItem(key: 'ask:${a.handle} ${a.commands[n].name}', title: a.commands[n].title, icon: appIcon(a.commands[n].title), colour: (l) => l.yours, said: a.name, onTap: () {
+              _tools.close();
+              unawaited(d.say(text: '/${a.handle} ${a.commands[n].name}'));
+            }),
+    ].take(4).toList();
+  }
 
   /// The person's apps, on You: one pressed is asked as "/gorro" is.
   List<TrayItem> _appTiles(TaskiemData d) {

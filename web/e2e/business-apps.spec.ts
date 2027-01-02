@@ -124,8 +124,16 @@ for (const [size, viewport] of [["a phone", { width: 360, height: 800 }], ["a co
     await expect(row).toContainText("cannot ask for a PIN");
     await row.getByRole("button").click();
     await page.getByRole("dialog").getByLabel("Question 1", { exact: true }).fill("How much");
+    await page.getByRole("dialog").getByLabel("What kind of answer 1 is").selectOption("An amount of money");
     await page.getByRole("dialog").getByRole("button", { name: "Save", exact: true }).click();
     await expect(row).toContainText("Asks yes");
+    // The server keeps that it is money, and the sheet says so again.
+    const made = (await (await page.request.get("/v1/app")).json()) as { document: { commands: { input?: { properties: Record<string, unknown> } }[] } };
+    expect(Object.values(made.document.commands[0]?.input?.properties ?? {})).toEqual([{ type: "number", title: "How much", "x-form": { unit: "naira" } }]);
+    await row.getByRole("button").click();
+    await expect(page.getByRole("dialog").getByLabel("What kind of answer 1 is")).toHaveValue("money");
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
     // The address must be on a website it proved.
     await page.getByRole("navigation", { name: "Your app" }).getByRole("link", { name: /^Connection/ }).click();
     await page.getByLabel("Your system’s address").fill("https://api.gorro.example/taskiem");
@@ -189,9 +197,19 @@ for (const [size, viewport] of [["a phone", { width: 360, height: 800 }], ["a co
       { command: "save", input: { amount: 5000 }, preview: true },
       { command: "save", input: { amount: 5000 }, preview: false },
     ]);
+    const nav = page.getByRole("navigation", { name: "Your app" });
+    const GROUPS: [string, string[]][] = [
+      ["Build", ["Commands", "Home card", "Connection"]],
+      ["About it", []],
+      ["Share", ["Link and QR code", "In Discover"]],
+      ["Use", ["People", "Payments", "Activity"]],
+      ["Versions", []],
+    ];
     const tab = async (name: string) => {
-      await page.getByRole("navigation", { name: "Your app" }).getByRole("link", { name }).click();
-      await expect(page.getByRole("navigation", { name: "Your app" }).getByRole("link", { name })).toHaveAttribute("aria-current", "page");
+      const group = GROUPS.find(([g, under]) => g === name || under.includes(name)) ?? ["", []];
+      await nav.getByRole("link", { name: group[0], exact: true }).click();
+      if (name !== group[0]) await nav.getByRole("link", { name, exact: true }).click();
+      await expect(nav.getByRole("link", { name, exact: true })).toHaveAttribute("aria-current", "page");
     };
     await tab("Home card");
     await look(page, `home-${at}`);
@@ -209,14 +227,14 @@ for (const [size, viewport] of [["a phone", { width: 360, height: 800 }], ["a co
     await expect(page.getByTestId("app-key")).toHaveText("tak_shown_once");
     await page.getByRole("button", { name: "I have kept it" }).click();
     await expect(page.getByTestId("app-key")).toHaveCount(0);
-    await tab("Who and trust");
+    await tab("About it");
     await page.getByRole("radio", { name: "teal" }).check({ force: true });
     await look(page, `trust-${at}`);
     // What is not saved is not published, nor lost by looking at another tab.
     await page.getByTestId("app-publish").click();
     await expect(page.getByText("Save what you changed first, or it is left out.")).toBeVisible();
     page.once("dialog", (d) => void d.dismiss());
-    await page.getByRole("navigation", { name: "Your app" }).getByRole("link", { name: "People" }).click();
+    await nav.getByRole("link", { name: "Use" }).click();
     await expect(page.getByRole("radio", { name: "teal" })).toBeChecked();
     await page.getByRole("button", { name: "Save", exact: true }).click();
     await expect(page.getByText("You changed your app since you published it.")).toBeVisible();
@@ -238,6 +256,13 @@ for (const [size, viewport] of [["a phone", { width: 360, height: 800 }], ["a co
     await page.getByTestId("app-request").getByRole("button").click();
     await expect(page.getByText("Your system took longer than 8 seconds.")).toBeVisible();
     await look(page, `activity-${at}`);
+    // All five are in sight, and every one of the ten places is under them.
+    await nav.scrollIntoViewIfNeeded();
+    for (const [g, under] of GROUPS) {
+      await expect(nav.getByRole("link", { name: g, exact: true })).toBeInViewport({ ratio: 1 });
+      for (const name of under.length ? under : [g]) await tab(name);
+      await expect(nav.getByRole("link")).toHaveCount(5 + under.length);
+    }
     await page.close();
   });
 }
@@ -380,7 +405,7 @@ test("a person finds an app, adds it, says yes once, and looks at Your apps", as
     return m;
   };
   const card = (view: string, more: Record<string, unknown> = {}) => ({ v: 1, view, handle: "gorro", name: "Gorro", colour: "purple", ...more });
-  const home = card("answer", { answer: { ...HOME, buttons: ["Save", "Withdraw", "Ajo", "Loans"].map(button) } });
+  const home = card("answer", { answer: { ...HOME, buttons: [...["Save", "Withdraw", "Ajo"].map(button), { label: "Call us", call: "+2348031234567" }] } });
   const ask = card("confirm", { command: "save", title: "Save money", request: "r1", state: "asking", pairs: [{ label: "How much", value: "₦5,000" }] });
   await page.route("**/v1/me", (r) => r.fulfill(json(PERSON)));
   await page.route("**/v1/me/**", (r) => r.fulfill(json({ error: "not found" }, 404)));
@@ -438,6 +463,11 @@ test("a person finds an app, adds it, says yes once, and looks at Your apps", as
   await look(page, "you-add");
   await page.getByTestId("app-add-go").click();
   await expect(page.getByTestId("app-card")).toContainText("₦120,000");
+  // Its four in one row, each pressed; the one that calls is a link.
+  const acts = page.getByTestId("app-card").locator(".ba-home > *");
+  await expect(acts).toHaveCount(4);
+  expect(new Set(await acts.evaluateAll((all) => all.map((x) => Math.round(x.getBoundingClientRect().top)))).size).toBe(1);
+  await expect(page.getByTestId("app-card").getByRole("link", { name: "Call us" })).toHaveAttribute("href", "tel:+2348031234567");
   await box.fill("");
   await box.pressSequentially("/gorro ");
   await expect(page.getByText("What you have saved")).toBeVisible();
@@ -557,6 +587,8 @@ test("a company asks, checks its own PIN, answers later, and takes an account in
   await sheet.getByRole("button", { name: "Go on" }).click();
   await expect(sheet).toHaveCount(0);
   await expect(page.getByText("Sending it to your bank. You can leave this chat.")).toBeVisible();
+  // Each step that is over is a thin line, not a card.
+  await expect(page.locator(".ba-past")).toHaveText([/Gorro · Which savings\? (Everyday|Answered)/, "Gorro · You entered your PIN", "Gorro · You tried your PIN again"]);
   await look(page, "turn-wait");
   await page.getByTestId("app-stop").click();
   await expect(page.getByText("You stopped this")).toBeVisible();

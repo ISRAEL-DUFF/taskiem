@@ -33,6 +33,7 @@ import {
   type AppProgress,
   type PersonApp,
 } from "../lib/bizapps";
+import { actsAcross, appIcon } from "../lib/appicon";
 import { clock } from "../lib/linkchat";
 import { useLookAgain } from "../lib/lookagain";
 import { inTelegram } from "../lib/miniapp";
@@ -257,34 +258,50 @@ export function Pairs({ pairs, big = false }: { pairs: { label: string; value: s
   );
 }
 
-/** Two: the one that matters at the end, in green. More: in pairs. */
-export function AppButtons({ all: given, onButton, busy, first }: { all: AppButton[]; onButton: (b: AppButton) => void; busy?: boolean; /** Open, before the company's own. */ first?: { onClick: () => void; what?: string } }) {
+/** Two: the one that matters at the end, in green. More: in pairs, or on a
+ * home card a row of icons, each with its word under it. */
+export function AppButtons({ all: given, onButton, busy, first, home = false }: { all: AppButton[]; onButton: (b: AppButton) => void; busy?: boolean; /** Open, before the company's own. */ first?: { onClick: () => void; what?: string }; home?: boolean }) {
   // A card is shared into Taskiem's own chats: not from inside Telegram.
   const all = given.filter((b) => !(b.share && inTelegram()));
   const n = all.length + (first ? 1 : 0);
   if (n === 0) return null;
+  const icons = home && n > 2;
+  const act = (b: AppButton, i: number) => `tk-slip-act${!icons && n === 2 && !first && i === 0 ? " quiet" : ""}`;
+  const said = (b: AppButton) => (
+    <>
+      {icons && <Icon name={b.call ? "phone" : appIcon(b.label)} />}
+      {b.link ? (
+        <span>
+          {b.label}
+          <span className="ba-link-host">{linkHost(b.link)}</span>
+        </span>
+      ) : icons ? (
+        <span>{b.label}</span>
+      ) : (
+        b.label
+      )}
+    </>
+  );
   return (
-    <div className={`tk-slip-acts${n > 2 ? " ba-many" : n === 1 ? " ba-one" : ""}`}>
+    <div className={`tk-slip-acts${icons ? " ba-home" : n > 2 ? " ba-many" : n === 1 ? " ba-one" : ""}`} data-across={icons ? actsAcross([...(first ? ["Open"] : []), ...all.map((b) => b.label)]) : undefined}>
       {first && (
-        <SlipAct quiet={n > 1} disabled={busy} what={first.what ? `: ${first.what}` : undefined} onClick={first.onClick} testid="app-open">
-          Open
+        <SlipAct quiet={!icons && n > 1} disabled={busy} what={first.what ? `: ${first.what}` : undefined} onClick={first.onClick} testid="app-open">
+          {icons && <Icon name="eye" />}
+          {icons ? <span>Open</span> : "Open"}
         </SlipAct>
       )}
       {all.map((b, i) =>
         b.call ? (
-          <a key={i} className={`tk-slip-act${n === 2 && !first && i === 0 ? " quiet" : ""}`} href={`tel:${b.call}`}>
-            {b.label}
+          <a key={i} className={act(b, i)} href={`tel:${b.call}`}>
+            {said(b)}
           </a>
         ) : b.link ? (
-          <a key={i} className={`tk-slip-act${n === 2 && !first && i === 0 ? " quiet" : ""}`} href={/^https:\/\//.test(b.link) ? b.link : undefined} target="_blank" rel="noopener noreferrer">
-            <span>
-              {b.label}
-              <span className="ba-link-host">{linkHost(b.link)}</span>
-            </span>
+          <a key={i} className={act(b, i)} href={/^https:\/\//.test(b.link) ? b.link : undefined} target="_blank" rel="noopener noreferrer">
+            {said(b)}
           </a>
         ) : (
-          <SlipAct key={i} quiet={n === 2 && !first && i === 0} disabled={busy} onClick={() => onButton(b)}>
-            {b.label}
+          <SlipAct key={i} quiet={!icons && n === 2 && !first && i === 0} disabled={busy} onClick={() => onButton(b)}>
+            {said(b)}
           </SlipAct>
         ),
       )}
@@ -443,6 +460,33 @@ export function AppChatCard({ card: c, onSaid, onChanged, onSheet, onLook }: { c
     </>
   );
 
+  // A step that is over (a question answered, a PIN or a code typed) is one
+  // thin line, not a card.
+  const past = ((): string => {
+    switch (c.view) {
+      case "ask": {
+        if (c.state === "needs" && !chose) return "";
+        const said = c.ask?.choices?.find((x) => x.value === chose)?.label ?? "Answered";
+        return chose ? `${c.ask?.text ?? ""} ${said}` : appOver(c, `${c.ask?.text ?? ""} ${said}`);
+      }
+      case "pin":
+        return c.state === "needs" ? "" : appOver(c, c.pin?.wrong ? "You tried your PIN again" : "You entered your PIN");
+      case "code":
+        return c.state === "needs" ? "" : c.state === "cancelled" ? "You did not bring an account" : c.state === "expired" ? "That code waited too long" : "You typed the code";
+      case "link":
+        return c.state === "needs" && !chose ? "" : c.state === "expired" ? "This waited too long. Ask again if you still want it." : c.state === "cancelled" || chose === "no" ? "Account not brought" : "You asked to bring your account";
+      case "waiting":
+        return c.until && !["waiting", "overdue", "cancelled"].includes(c.state ?? "") && !chose ? "It has answered this" : "";
+      default:
+        return "";
+    }
+  })();
+  if (past)
+    return (
+      <p className="ba-past" role="status" data-testid="app-card" data-view={c.view} data-state={c.state}>
+        <b>{c.name}</b> · {past}
+      </p>
+    );
   if (removed)
     return frame(
       <p className="ba-sub" role="status">
@@ -459,7 +503,7 @@ export function AppChatCard({ card: c, onSaid, onChanged, onSheet, onLook }: { c
         <>
           <AppHead c={c} big={a?.type === "home"} line={a?.type === "home" ? a.title : undefined} end={a?.type === "home" ? open() : undefined} />
           {a ? <AppFacts a={a} onButton={appOld(c) ? undefined : press} busy={busy} /> : <p className="ba-says">{c.sorry}</p>}
-          <AppButtons all={buttons} onButton={press} busy={busy} first={a?.open && !appOld(c) ? { onClick: openFull, what: c.title } : undefined} />
+          <AppButtons all={buttons} onButton={press} busy={busy} home={a?.type === "home"} first={a?.open && !appOld(c) ? { onClick: openFull, what: c.title } : undefined} />
           {a && appStale(c) && (
             <p className="ba-sub ba-from">
               From {whenWords(c.at ?? "")}
@@ -551,17 +595,12 @@ export function AppChatCard({ card: c, onSaid, onChanged, onSheet, onLook }: { c
         );
       return frame(<p className="ba-says">{c.words}</p>);
     case "ask": {
-      const open = c.state === "needs" && !chose;
       const picks = c.ask?.choices ?? [];
       return frame(
         <>
           <AppHead c={c} big line={c.title} />
           <p className="ba-says">{c.ask?.text}</p>
-          {!open ? (
-            <p className="ba-sub" role="status">
-              {appOver(c, chose ? (picks.find((x) => x.value === chose)?.label ?? "Answered") : "Answered")}
-            </p>
-          ) : picks.length > 0 ? (
+          {picks.length > 0 ? (
             <ul className="ba-options">
               {picks.map((x) => (
                 <li key={x.value}>
@@ -589,13 +628,11 @@ export function AppChatCard({ card: c, onSaid, onChanged, onSheet, onLook }: { c
           <AppHead c={c} line={c.title} />
           <p className="ba-note" role="status">
             <Icon name="lock" />
-            {c.state === "needs" ? `${c.name} asks for your ${c.name} PIN` : appOver(c, c.pin?.wrong ? `You tried your ${c.name} PIN again` : `You entered your ${c.name} PIN`)}
+            {c.name} asks for your {c.name} PIN
           </p>
-          {c.state === "needs" && (
-            <div className="tk-slip-acts ba-one">
-              <SlipAct onClick={() => onSheet({ k: "pin", card: c })}>Enter it</SlipAct>
-            </div>
-          )}
+          <div className="tk-slip-acts ba-one">
+            <SlipAct onClick={() => onSheet({ k: "pin", card: c })}>Enter it</SlipAct>
+          </div>
         </>,
       );
     case "link":
@@ -603,20 +640,14 @@ export function AppChatCard({ card: c, onSaid, onChanged, onSheet, onLook }: { c
         <>
           <AppHead c={c} line={c.title} />
           <p className="ba-says">{c.name} does not know this Taskiem account yet. If you have an account with {c.name}, bring it here.</p>
-          {c.state === "needs" ? (
-            <SlipActs>
-              <SlipAct quiet disabled={busy} what={`: ${c.name}`} onClick={() => void no()}>
-                Not now
-              </SlipAct>
-              <SlipAct disabled={busy} what={`: ${c.name}`} onClick={() => void bring()} testid="app-bring">
-                {busy ? `Asking ${c.name}…` : "Bring my account"}
-              </SlipAct>
-            </SlipActs>
-          ) : (
-            <p className="ba-sub" role="status">
-              {c.state === "expired" ? "This waited too long. Ask again if you still want it." : c.state === "cancelled" ? "Not now" : "Done"}
-            </p>
-          )}
+          <SlipActs>
+            <SlipAct quiet disabled={busy} what={`: ${c.name}`} onClick={() => void no()}>
+              Not now
+            </SlipAct>
+            <SlipAct disabled={busy} what={`: ${c.name}`} onClick={() => void bring()} testid="app-bring">
+              {busy ? `Asking ${c.name}…` : "Bring my account"}
+            </SlipAct>
+          </SlipActs>
         </>,
       );
     case "code":
@@ -625,13 +656,11 @@ export function AppChatCard({ card: c, onSaid, onChanged, onSheet, onLook }: { c
           <AppHead c={c} line={c.title} />
           <p className="ba-note" role="status">
             <Icon name="lock" />
-            {c.state === "needs" ? (c.code?.sent_to ? `${c.name} sent a code to ${c.code.sent_to}` : `${c.name} sent you a code`) : c.state === "cancelled" ? "You did not bring an account" : c.state === "expired" ? "That code waited too long" : "You typed the code"}
+            {c.code?.sent_to ? `${c.name} sent a code to ${c.code.sent_to}` : `${c.name} sent you a code`}
           </p>
-          {c.state === "needs" && (
-            <div className="tk-slip-acts ba-one">
-              <SlipAct onClick={() => onSheet({ k: "code", card: c })}>Type the code</SlipAct>
-            </div>
-          )}
+          <div className="tk-slip-acts ba-one">
+            <SlipAct onClick={() => onSheet({ k: "code", card: c })}>Type the code</SlipAct>
+          </div>
         </>,
       );
     case "waiting":
@@ -645,9 +674,7 @@ export function AppChatCard({ card: c, onSaid, onChanged, onSheet, onLook }: { c
                 ? c.note
                 : c.state === "cancelled" || chose === "no"
                   ? "You stopped this"
-                  : c.state === "overdue"
-                    ? `${c.name} has not answered yet. We still tell you when it does.`
-                    : `${c.name} has answered this`}
+                  : `${c.name} has not answered yet. We still tell you when it does.`}
             </p>
             {(c.state === "waiting" || c.state === "overdue") && !chose && (
               <div className={`tk-slip-acts${c.state === "overdue" && (h.phone || h.email) ? "" : " ba-one"}`}>

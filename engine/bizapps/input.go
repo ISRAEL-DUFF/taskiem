@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"math"
 	"net/mail"
 	"net/url"
 	"regexp"
@@ -14,6 +15,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/israel-duff/taskiem/engine/invoicing"
 	"github.com/israel-duff/taskiem/engine/whatsapp"
 )
 
@@ -117,6 +119,15 @@ func numberWords(f float64) string {
 	return whole
 }
 
+// Naira is an amount a person typed in naira, as it is read: ₦5,000.
+func Naira(n float64) string { return invoicing.Naira(int64(math.Round(n * 100))) }
+
+// inNaira reports whether a field is an amount of money.
+func inNaira(p map[string]any) bool {
+	x, _ := p["x-form"].(map[string]any)
+	return x["unit"] == "naira"
+}
+
 func letters(n float64) string {
 	if n == 1 {
 		return "1 letter or number"
@@ -157,6 +168,10 @@ func InputWords(schema, input map[string]any, problems []string) []string {
 func wrongWith(p map[string]any, v any) string {
 	limit := func(k string) (float64, bool) { return number(p[k]) }
 	kind, _ := p["type"].(string)
+	said := numberWords
+	if inNaira(p) {
+		said = Naira
+	}
 	switch kind {
 	case "number", "integer":
 		n, ok := number(v)
@@ -167,20 +182,20 @@ func wrongWith(p map[string]any, v any) string {
 			return "write a whole number"
 		}
 		if m, ok := limit("minimum"); ok && n < m {
-			return "it must be " + numberWords(m) + " or more"
+			return "it must be " + said(m) + " or more"
 		}
 		if m, ok := limit("maximum"); ok && n > m {
-			return "it must be " + numberWords(m) + " or less"
+			return "it must be " + said(m) + " or less"
 		}
 		if m, ok := limit("exclusiveMinimum"); ok && n <= m {
-			return "it must be more than " + numberWords(m)
+			return "it must be more than " + said(m)
 		}
 		if m, ok := limit("exclusiveMaximum"); ok && n >= m {
-			return "it must be less than " + numberWords(m)
+			return "it must be less than " + said(m)
 		}
 		if m, ok := limit("multipleOf"); ok && m > 0 {
 			if q := n / m; q != float64(int64(q)) {
-				return "it must be in steps of " + numberWords(m)
+				return "it must be in steps of " + said(m)
 			}
 		}
 	case "boolean":
