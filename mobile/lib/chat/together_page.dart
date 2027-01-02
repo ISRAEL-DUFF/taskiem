@@ -117,8 +117,8 @@ class _TogetherPageState extends State<TogetherPage> {
     final may = b.can.contains('yes') && !b.yeses.any((y) => y.mine && y.yes);
     final day = togetherDay(b.dueOn, widget.now());
     final (state, ink) = switch (b.state) {
-      'collecting' => ('$paid of ${togetherCount(homes.length, b.building)} ${homes.length == 1 ? 'has' : 'have'} paid', tkLookOpenPine.limeInk),
-      'short' => ('Not complete: $paid of ${togetherCount(homes.length, b.building)} paid', tkLookOpenPine.orangeInk),
+      'collecting' => ('$paid of ${togetherCount(homes.length, togetherPlaceOf(b))} ${homes.length == 1 ? 'has' : 'have'} paid', tkLookOpenPine.limeInk),
+      'short' => ('Not complete: $paid of ${togetherCount(homes.length, togetherPlaceOf(b))} paid', tkLookOpenPine.orangeInk),
       'waiting_yes' => (b.yesNeeded == 1 ? 'One more must agree' : 'Two must agree before it is sent', tkLookOpenPine.orangeInk),
       'stuck' => ('Not sent', tkLookOpenPine.redInk),
       'done' => ('Paid', tkLookOpenPine.limeInk),
@@ -131,7 +131,7 @@ class _TogetherPageState extends State<TogetherPage> {
       if (mine != null) (label: 'Pay my ${naira(mine.next!.amountKobo)}', onTap: () => _do(() => _acts.pay(context, b))),
       if (may) (label: 'Agree and send', onTap: () => _do(() => _acts.yes(context, b))),
       if (b.can.contains('again')) (label: 'Try again', onTap: () => _do(() => _acts.again(context, b))),
-      if (b.can.contains('remind')) (label: 'Remind ${togetherCount(left, b.building)}', onTap: () => _do(() => _acts.remind(context, b))),
+      if (b.can.contains('remind')) (label: 'Remind ${togetherCount(left, togetherPlaceOf(b))}', onTap: () => _do(() => _acts.remind(context, b))),
       if (b.state == 'stuck' && b.can.contains('give_back')) (label: 'Give the money back', onTap: () => _do(() => _acts.giveBack(context, b))),
     ];
     return Padding(
@@ -190,7 +190,7 @@ class _TogetherPageState extends State<TogetherPage> {
           ],
         ),
       if (pays && not.any((h) => !h.mine))
-        Padding(padding: const EdgeInsets.only(top: 8), child: TkQuiet(b.building ? 'Tap a flat to pay for it yourself.' : 'Tap someone to pay for them.')),
+        Padding(padding: const EdgeInsets.only(top: 8), child: TkQuiet(b.building ? 'Tap a ${togetherPlaceOf(b)} to pay for it yourself.' : 'Tap someone to pay for them.')),
       if (b.yeses.isNotEmpty || b.state == 'waiting_yes') ...[
         const TkSection(title: 'Who agreed', children: []),
         Padding(padding: const EdgeInsets.symmetric(horizontal: 4), child: TogetherYeses(b)),
@@ -389,9 +389,9 @@ class _TogetherFlatsPageState extends State<TogetherFlatsPage> {
       context,
       title: x.label,
       actions: [
-        ('mine', x.mine ? 'I don’t live here' : 'This is mine', 'b-home', false),
+        ('mine', x.mine ? 'This is not mine' : 'This is mine', 'b-home', false),
         if (edit) ('name', 'Change its name', 'b-note', false),
-        if (edit) ('who', 'Who lives here', 'b-group', false),
+        if (edit) ('who', 'Who is in it', 'b-group', false),
         if (edit && u.units.length > 2) ('off', 'Take it off', 'b-trash', true),
       ],
     );
@@ -420,7 +420,7 @@ class _TogetherFlatsPageState extends State<TogetherFlatsPage> {
   }
 
   Future<void> _add(GroupUnits u) async {
-    final to = await _askName('Add a flat', _next(u));
+    final to = await _askName('Add a ${togetherUnitsPlace(u)}', _next(u));
     if (to != null) await _save([..._list(u), PutGroupUnitsRequestUnitsItem(label: to)], '$to is added');
   }
 
@@ -440,13 +440,13 @@ class _TogetherFlatsPageState extends State<TogetherFlatsPage> {
         final edit = u != null && u.canEdit && widget.admin;
         final building = u?.building == true;
         return TkPageScreen(
-          title: building ? 'Flats' : 'Who shares a bill',
+          title: building ? togetherPlacesTitle(u) : 'Who shares a bill',
           sub: building ? '${u!.units.length} in ${widget.name}' : null,
           onRefresh: _book.readUnits,
-          foot: !edit ? null : TkCta(label: building ? 'Add a flat' : 'We are a building', waits: false, onTap: _busy ? null : () => building ? _add(u) : _building()),
+          foot: !edit ? null : TkCta(label: building ? 'Add a ${togetherUnitsPlace(u)}' : 'Share by flat, shop or house', waits: false, onTap: _busy ? null : () => building ? _add(u) : _building()),
           children: [
             if (u == null) const TkLoading(label: 'Loading…'),
-            if (u != null && !building) const TkEmpty(mark: 'b-group', ring: true, title: 'Each person has one share', line: 'In a building, each flat has one share instead, whoever lives there.'),
+            if (u != null && !building) const TkEmpty(mark: 'b-group', ring: true, title: 'Each person has one share', line: 'Each flat, shop or house can have one share instead, whoever is in it.'),
             if (u != null && building)
               TkPanel(
                 inset: 66,
@@ -495,7 +495,7 @@ class _FlatNameState extends State<_FlatName> {
     fit: true,
     action: 'Save',
     onAction: _c.text.trim().isEmpty ? null : () => Navigator.of(context).pop(_c.text.trim()),
-    children: [TkTextBox(controller: _c, max: togetherLabelMax, hint: 'Flat 9', autofocus: true, voice: false)],
+    children: [TkTextBox(controller: _c, max: togetherLabelMax, hint: 'Its name', autofocus: true, voice: false)],
   );
 }
 
@@ -514,7 +514,7 @@ class _WhoLivesState extends State<_WhoLives> {
 
   @override
   Widget build(BuildContext context) => TkFormSheet(
-    title: 'Who lives in ${widget.label}?',
+    title: 'Who is in ${widget.label}?',
     sub: 'Any of them can pay its share',
     action: 'Save',
     onAction: () => Navigator.of(context).pop({..._on}),

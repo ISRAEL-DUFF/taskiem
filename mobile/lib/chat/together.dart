@@ -24,14 +24,33 @@ import 'you_wallet.dart' show youProved;
 // --- words (tested on their own) ---
 
 /// What a bill is for: its key, its name, its icon.
-const togetherWhats = [('water', 'Water', 'b-drop'), ('repair', 'Repair', 'b-tools'), ('security', 'Security', 'b-shield'), ('other', 'Something else', 'b-money')];
+const togetherWhats = [
+  ('water', 'Water', 'b-drop'),
+  ('repair', 'Repair', 'b-tools'),
+  ('security', 'Security', 'b-shield'),
+  ('event', 'Event', 'b-calendar'),
+  ('trip', 'Trip', 'b-bus'),
+  ('gift', 'Gift', 'b-gift'),
+  ('other', 'Something else', 'b-money'),
+];
+
+/// The same, those a group is likelier to pay for first: a building's
+/// where flats, shops or houses pay a share, people's otherwise.
+List<(String, String, String)> togetherWhatsFor(bool building) => building
+    ? togetherWhats
+    : [
+        for (final k in const ['event', 'trip', 'gift', 'repair', 'water', 'security', 'other']) togetherWhats.firstWhere((w) => w.$1 == k),
+      ];
+
+/// A bill's name, as an example of one.
+String togetherLike(String what) => switch (what) { 'water' => 'Water tanker', 'security' => 'The gate man', 'event' => 'End of year party', 'trip' => 'Bus to Badagry', 'gift' => 'Gift for Tolu', 'other' => 'Diesel for the generator', _ => 'Water pump repair' };
 
 String togetherIcon(String what) => togetherWhats.where((w) => w.$1 == what).firstOrNull?.$3 ?? 'b-money';
 
 /// Its ink; its ground is the same, faint.
 Color togetherInk(BuildContext context, String what) {
   final p = TkPaperLook.of(context);
-  return switch (what) { 'water' || 'repair' => p.blue, 'security' => p.warn, _ => TkLook.of(context).accent };
+  return switch (what) { 'water' || 'repair' || 'trip' => p.blue, 'security' || 'event' => p.warn, _ => TkLook.of(context).accent };
 }
 
 const _days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
@@ -54,8 +73,30 @@ String togetherDay(String ymd, DateTime now) {
 /// A day whole, for a field: "Friday 8 January".
 String togetherDayLong(DateTime d) => '${_days[d.weekday - 1]} ${d.day} ${_months[d.month - 1]}';
 
-/// "7 flats", "1 person".
-String togetherCount(int n, bool building) => building ? '$n ${n == 1 ? 'flat' : 'flats'}' : '$n ${n == 1 ? 'person' : 'people'}';
+/// What a group calls those that pay a share, from their names: "flat" of
+/// Flat 1 and Flat 2, "shop" of Shop 1; "place" where most have no such
+/// name. The server says the same (unitsCalled).
+String togetherPlace(Iterable<String> labels) {
+  final n = <String, int>{};
+  for (final l in labels) {
+    final w = l.trim().toLowerCase().split(RegExp(r'\s+')).first;
+    n[w] = (n[w] ?? 0) + 1;
+  }
+  return const ['flat', 'shop', 'room', 'house', 'unit'].where((w) => (n[w] ?? 0) * 2 > labels.length).firstOrNull ?? 'place';
+}
+
+/// Of a bill, or a group's list: '' where each person pays a share.
+String togetherPlaceOf(Together b) => b.building ? togetherPlace({for (final s in b.shares) s.unitId: s.name}.values) : '';
+String togetherUnitsPlace(GroupUnits? u) => u?.building == true ? togetherPlace(u!.units.map((x) => x.label)) : '';
+
+/// "Flats", "Shops": the heading over them.
+String togetherPlacesTitle(GroupUnits? u) {
+  final p = togetherUnitsPlace(u);
+  return p.isEmpty ? '' : '${p[0].toUpperCase()}${p.substring(1)}s';
+}
+
+/// "7 flats", "3 shops"; "1 person" where [place] is ''.
+String togetherCount(int n, String place) => place.isEmpty ? '$n ${n == 1 ? 'person' : 'people'}' : '$n $place${n == 1 ? '' : 's'}';
 
 /// What each pays: "₦6,000 each", "about" it where the naira do not divide;
 /// nothing where the shares differ.

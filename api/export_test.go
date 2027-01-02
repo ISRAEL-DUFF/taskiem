@@ -17,7 +17,10 @@ import (
 )
 
 // Internals the external tests reach.
-var SafeReturn = safeReturn
+var (
+	SafeReturn  = safeReturn
+	UnitsCalled = unitsCalled
+)
 
 // BillOut is a bill as link@1 gives it to a workflow.
 var BillOut = billOut

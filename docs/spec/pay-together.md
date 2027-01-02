@@ -21,6 +21,8 @@ It is for any group with a shared bill: tenants, an estate street, a family, old
 One building, Unity House, eight flats, from asking to next month. Light is ₦42,000: ₦5,250 for each of 8 flats, ₦6,000 when Flat 6 is left out.
 
 ![The first time in a group: a building or people, how many flats, the group's wallet, each member picks their flat](pay-together/pay-together-0-first.webp)
+
+The first question was changed the same day to "Who pays a share?" (§10): this drawing shows the older words.
 ![Ask the building: the menu, the sheet, who pays, the card](pay-together/pay-together-1-ask.webp)
 ![Everyone pays: confirm, who has paid, a private reminder, the token](pay-together/pay-together-2-pay.webp)
 ![After: a repair, not complete, next month, the record](pay-together/pay-together-3-after.webp)
@@ -212,7 +214,7 @@ The group sees what was chosen, and by whom.
 
 ## 6. Data
 
-Migrations from `02640` (PR 345 takes `02580` to `02630`; take the next free number when building). Row-level security as baskets have it (`taskiem_basket_reach`): the group's members now, and whoever paid a share of it after leaving.
+Migrations `02660` and `02670`. Row-level security as baskets have it (`taskiem_basket_reach`): the group's members now, and whoever paid a share of it after leaving.
 
 | Table | Holds |
 | --- | --- |
@@ -303,7 +305,7 @@ Build with the `mobile-screen` skill, from the kit, in light and dark, with pict
 | S12 | From `group_info.dart` | `TkPageScreen` with sections |
 | Web | `GroupChat.tsx`, new `Together.tsx`, `lib/together.ts` | |
 
-**First time in a group:** before S2, one sheet asks "Are you a building?" Yes: type how many flats, and each member picks theirs. No: everyone is their own share. Then the group's wallet is opened (§5.1). The others pick their flat from a card in the group; a flat someone is in already can be picked too, by who lives there with them. Nobody has to pick before the first bill: a flat nobody picked still has its share, and anyone can pay it. Drawn on 2 January 2027 (the first picture in §2); the founder has not seen it yet.
+**First time in a group:** before S2, one sheet asks **"Who pays a share?"** (the founder, 2 January 2027; it was "Are you a building?", which left out a market, a class or a family). **Each person**: everyone is their own share. **Each flat, shop or house**: pick what you call them, type how many, and each member picks theirs. Nothing is picked beforehand: two in one flat would owe two shares where the wrong one was left on. Every word after follows the group's own: "7 shops have paid", "Which shop is yours?", "Ask 7 people". Then the group's wallet is opened (§5.1). The others pick their flat from a card in the group; a flat someone is in already can be picked too, by who lives there with them. Nobody has to pick before the first bill: a flat nobody picked still has its share, and anyone can pay it. Drawn on 2 January 2027 (the first picture in §2).
 
 ## 11. Phases
 
@@ -317,6 +319,7 @@ Each is merged by itself behind a switch (`together`, off), and is useful or saf
 | **3. Light** | The meter's part of S2 and S8. Postpaid first. **Prepaid only when W7 is a yes** | Postpaid: one real bill paid. Prepaid: seven people buy one real token, and it is read on the card |
 | **4. Every month** | Series, the record, the PDF (S11, S12), the chat's words | Two months run by themselves, with a unit left out and back |
 | **5. Without a wallet** | A share paid by bank transfer, to a number made for that one payment; then a link for a flat that is not on Taskiem. **In full: [its own plan](pay-together-bank-transfer.md)** | Two people pay from two real banks, one sends too little, one bill goes back to both, and every kobo agrees |
+| **6. A group pays a business's invoice** | The bill is an invoice from a business on Taskiem: a caterer, a bus, a school, an aso-ebi seller. Its amount and payee are the invoice's own, the money goes to that business's wallet, and the invoice is marked paid. To be written in full before it is built | One group pays one real invoice, the business sees it paid once, and a bill left short leaves the invoice as it was |
 
 Phase 5's first step (keeping who paid) needs nothing else built, and can start now.
 
@@ -349,7 +352,7 @@ A landlord who wants it as a **business** (rent, invoices, staff, their own `/na
 
 The group's wallet, its ledger, a share paid in from a member's own wallet, and money back. No screens: the routes are there for phase 2's. **Off unless `TASKIEM_TOGETHER=true`, and with test wallets only**: with live ones it stays off whatever the switch says, until Compliance answers W1 and W2 and the code is changed to allow it (`togetherOn`, `api/together_money.go`).
 
-- **Where.** `api/together_money.go` (the wallet), `togethers.go` (a bill, its shares, its end), `together_pay.go` (a share in), `together_back.go` (money back); migration 02640; the managed workflow `pay-group`; the tests `api/together_money_test.go`.
+- **Where.** `api/together_money.go` (the wallet), `togethers.go` (a bill, its shares, its end), `together_pay.go` (a share in), `together_back.go` (money back); migration 02660; the managed workflow `pay-group`; the tests `api/together_money_test.go`.
 - **Routes.** `GET`/`POST /money`, `POST /togethers`, `GET /togethers/{t}`, `POST /togethers/{t}/cancel`, and `together: {group_id, id, unit_id}` on `POST /v1/me/payments`. The list, units, reminders, yeses and choices are phase 2.
 - **Units.** Each member is a unit by themselves, made when they are first asked. The tables hold real flats already.
 - **The ledger** is `together_moves`, which is only ever added to. The database itself refuses to take more out of a bill than came into it. Money owed back leaves the bill's ledger in the transaction that decides it, so from then on it is nobody's to spend, and `together_backs` says where each return stands.
@@ -365,10 +368,12 @@ Not in phase 1: telling people (pushes, the card in the chat), the seven days (Q
 
 ## 16. As built: phase 2
 
-A repair, water or security paid together, on the server, the phone and the web. **Still off unless `TASKIEM_TOGETHER=true`, and with test wallets only** (§15).
+A repair, water, security, an event, a trip or a gift paid together, on the server, the phone and the web. **Still off unless `TASKIEM_TOGETHER=true`, and with test wallets only** (§15).
 
-- **Where.** Server: `api/togethers.go`, `together_units.go`, `together_yes.go`, `together_out.go`, `together_tell.go`; migration 02650. Phone: `mobile/lib/chat/together.dart` (the words and the sharing), `together_card.dart`, `together_ask.dart`, `together_page.dart`. Web: `web/src/lib/together.ts`, `web/src/pages/Together.tsx`. Tests: `api/together_repair_test.go`, `mobile/test/together_test.dart`, `web/src/lib/together.test.ts`, `web/e2e/together.spec.ts`.
+- **Where.** Server: `api/togethers.go`, `together_units.go`, `together_yes.go`, `together_out.go`, `together_tell.go`; migration 02670. Phone: `mobile/lib/chat/together.dart` (the words and the sharing), `together_card.dart`, `together_ask.dart`, `together_page.dart`. Web: `web/src/lib/together.ts`, `web/src/pages/Together.tsx`. Tests: `api/together_repair_test.go`, `mobile/test/together_test.dart`, `web/src/lib/together.test.ts`, `web/e2e/together.spec.ts`.
 - **The amount** is what the payee gets. To a bank, ₦100 is added for sending it, and what the bank does not take goes back to those who paid. To someone's Taskiem wallet nothing is added.
+- **Who pays a share** is asked once: each person, or each flat, shop or house (§10). What they are called is read from their names (`unitsCalled`, and `togetherPlace` on the phone and the web): "flat", "shop", "room", "house" or "unit" where more than half start with it, else "place".
+- **What for:** water, repair, security, event, trip, gift, something else. Where flats, shops or houses share, water and repair come first; among people, event, trip and gift do.
 - **Flats.** Saved once the group's wallet is open, so the app keeps the answers until then. Any member may open the wallet and say how many flats, the first time. After that only an admin changes them. In a group that is not a building each person is one share and the word is never shown.
 - **The two yeses.** Who asked, and one other whose flat has paid. When the money goes to the one who asked, two others from two flats. Each yes is proved with the PIN or a passkey, made for that bill alone. A no needs no proof, and can be changed until the money is sent.
 - **Not complete.** Two more days (three times at most), share what is missing between those who paid (each pays it themselves), or give it back. Seven days of silence gives it back.

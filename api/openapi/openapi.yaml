@@ -42825,7 +42825,7 @@ paths:
       tags:
       - People
       summary: A group's flats
-      description: 'For the group''s members: whether it is a building, and its flats with who lives in each. 409 `not_open` before the group has a wallet.'
+      description: 'For the group''s members: who pays a share (`building` true: each flat, shop or house; false: each person), and the flats, shops or houses with who is in each. 409 `not_open` before the group has a wallet.'
       security:
       - sessionCookie: []
       - sessionToken: []
@@ -43030,7 +43030,7 @@ paths:
               properties:
                 what:
                   type: string
-                  enum: [water, repair, security, other]
+                  enum: [water, repair, security, event, trip, gift, other]
                 title:
                   type: string
                   minLength: 1
@@ -77194,7 +77194,7 @@ components:
           description: 'The picture of the bill or the quote, a message of the group.'
         what:
           type: string
-          enum: [light, water, repair, security, other]
+          enum: [light, water, repair, security, event, trip, gift, other]
         title:
           type: string
         total_kobo:

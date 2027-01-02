@@ -1,6 +1,6 @@
 // Asking a group to pay for something together (docs/spec/pay-together.md
 // §5.3, §10: S2, S3), from its + menu. The first time in a group, one
-// question (are you a building?), its flats, and the group's wallet opened;
+// question (who pays a share?), its flats, shops or houses, and the group's wallet opened;
 // then the bill itself: what for, how much, who it pays, who pays, by when.
 
 import 'dart:async';
@@ -82,7 +82,8 @@ Future<void> askTogether(BuildContext context, TogetherPlace p) async {
   if (b != null) p.book.put(b);
 }
 
-/// The first time: is it a building, its flats, and its wallet.
+/// The first time: who pays a share (each person, or each flat, shop or
+/// house), what those are called, and the group's wallet.
 Future<GroupUnits?> _first(BuildContext context, TogetherPlace p, GroupMoney money) async {
   final building = await showTkOpenSheet<bool>(context, (_) => TogetherBuildingSheet(name: p.name));
   if (building == null || !context.mounted) return null;
@@ -104,7 +105,8 @@ Future<GroupUnits?> _first(BuildContext context, TogetherPlace p, GroupMoney mon
   }
 }
 
-/// "Are you a building?"
+/// "Who pays a share?" Nothing is picked before the person does: two in one
+/// flat would owe two shares where the wrong one was left on.
 class TogetherBuildingSheet extends StatefulWidget {
   const TogetherBuildingSheet({super.key, required this.name});
   final String name;
@@ -114,7 +116,7 @@ class TogetherBuildingSheet extends StatefulWidget {
 }
 
 class _TogetherBuildingSheetState extends State<TogetherBuildingSheet> {
-  bool _yes = true;
+  bool? _yes;
 
   @override
   Widget build(BuildContext context) {
@@ -159,16 +161,16 @@ class _TogetherBuildingSheetState extends State<TogetherBuildingSheet> {
     }
 
     return TkFormSheet(
-      title: 'Are you a building?',
+      title: 'Who pays a share?',
       sub: 'Asked once, for ${widget.name}',
       fit: true,
       action: 'Continue',
-      onAction: () => Navigator.of(context).pop(_yes),
+      onAction: _yes == null ? null : () => Navigator.of(context).pop(_yes),
       children: [
         const SizedBox(height: 10),
-        choice(true, 'b-home', p.warn, 'Yes, a building', 'Each flat has one share'),
-        const SizedBox(height: 10),
-        choice(false, 'b-group', TkLook.of(context).accent, 'No, just people', 'Each person has one share'),
+        choice(false, 'b-group', TkLook.of(context).accent, 'Each person', 'Friends, family, a class, an office'),
+        choice(true, 'b-home', p.warn, 'Each flat, shop or house', 'One share each, whoever is in it'),
+        const SizedBox(height: 2),
       ],
     );
   }
@@ -181,7 +183,7 @@ typedef TogetherFlatsAnswer = (List<String> flats, Set<int> mine);
 /// Names for [n] flats: "Flat 1", "Flat 2", from what they are called.
 List<String> togetherLabels(String called, int n) => [for (var i = 1; i <= n; i++) called.isEmpty ? '$i' : '$called $i'];
 
-/// "How many flats?", what they are called, and which is yours.
+/// What they are called, how many, and which is yours.
 class TogetherCountSheet extends StatefulWidget {
   const TogetherCountSheet({super.key, required this.name});
   final String name;
@@ -202,6 +204,7 @@ class _TogetherCountSheetState extends State<TogetherCountSheet> {
     if (v != null && mounted) setState(() => _called = v);
   }
 
+  String get _place => _called.isEmpty ? 'place' : _called.toLowerCase();
   List<String> get _flats => togetherLabels(_called, _n);
 
   Future<void> _pickMine() async {
@@ -219,19 +222,25 @@ class _TogetherCountSheetState extends State<TogetherCountSheet> {
     final few = _n <= togetherTiles;
     final flats = _flats;
     return TkFormSheet(
-      title: 'How many flats?',
+      title: 'Your ${_place}s',
       sub: 'In ${widget.name}',
       fit: true,
       action: 'Continue',
       onAction: _n < 2 ? null : () => Navigator.of(context).pop<TogetherFlatsAnswer>((flats, {..._mine})),
       children: [
+        const SizedBox(height: 2),
+        TkFormGroup(
+          children: [
+            TkKitField(label: 'What you call them', field: false, child: TkPickBox(label: 'What you call them', shown: '${flats.take(3).join(', ')}${_n > 3 ? '…' : ''}', onTap: _call)),
+          ],
+        ),
         TkStepper(
-          label: 'How many flats',
+          label: 'How many ${_place}s',
           value: _n,
           max: togetherMostFlats,
           big: true,
-          what: 'flat',
-          under: Text(_n < 2 ? 'It takes two or more' : 'flats', style: tkText(size: 14.5, lineHeight: 1.35, color: _n < 2 ? t.danger : t.muted)),
+          what: _place,
+          under: Text(_n < 2 ? 'It takes two or more' : '${_place}s', style: tkText(size: 14.5, lineHeight: 1.35, color: _n < 2 ? t.danger : t.muted)),
           onChanged: (n) => setState(() {
             _n = n;
             _mine.removeWhere((i) => i >= n);
@@ -240,7 +249,6 @@ class _TogetherCountSheetState extends State<TogetherCountSheet> {
         const SizedBox(height: 16),
         TkFormGroup(
           children: [
-            TkKitField(label: 'What you call them', field: false, child: TkPickBox(label: 'What you call them', shown: '${flats.take(3).join(', ')}${_n > 3 ? '…' : ''}', onTap: _call)),
             if (few)
               Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -435,11 +443,12 @@ class TogetherAskSheet extends StatefulWidget {
 class _TogetherAskSheetState extends State<TogetherAskSheet> with TkSending {
   TogetherPlace get _p => widget.place;
   bool get _building => widget.units.building == true;
+  late final _place = togetherUnitsPlace(widget.units);
   late final List<TogetherPayer> _payers = togetherPayers(widget.units, _p.members());
   late TogetherSplitting _split = TogetherSplitting(inn: {for (final x in _payers) x.id});
 
   final _amount = TextEditingController(), _title = TextEditingController();
-  String _what = 'repair';
+  late String _what = _building ? 'repair' : 'event';
 
   /// The name was typed, so a tap on what it is for leaves it.
   bool _named = false;
@@ -508,7 +517,7 @@ class _TogetherAskSheetState extends State<TogetherAskSheet> with TkSending {
 
   Future<void> _pickWho() async {
     FocusScope.of(context).unfocus();
-    final v = await tkPush<TogetherSplitting>(context, TogetherWhoPage(payers: _payers, split: _split, total: _total, building: _building));
+    final v = await tkPush<TogetherSplitting>(context, TogetherWhoPage(payers: _payers, split: _split, total: _total, building: _building, place: _place));
     if (v != null && mounted) setState(() => _split = v);
   }
 
@@ -523,7 +532,7 @@ class _TogetherAskSheetState extends State<TogetherAskSheet> with TkSending {
     final to = _to;
     if (_kobo < 100) throw FormProblem('Say how much, like 35,000.');
     if (_kobo % 100 != 0) throw FormProblem('Give the whole amount, in naira.');
-    if (title.isEmpty) throw FormProblem('Say what it is, like Water pump repair.');
+    if (title.isEmpty) throw FormProblem('Say what it is, like ${togetherLike(_what)}.');
     if (to == null) throw FormProblem('Say who it pays.');
     final wrong = _split.wrong(_payers, _total, _building);
     if (wrong.isNotEmpty) throw FormProblem(wrong);
@@ -559,7 +568,7 @@ class _TogetherAskSheetState extends State<TogetherAskSheet> with TkSending {
 
   String get _who {
     final each = _split.of(_payers, _total);
-    final n = togetherCount(each.length, _building);
+    final n = togetherCount(each.length, _place);
     if (_total == 0) return n;
     final words = _split.typed != null ? 'different amounts' : togetherEach(each.values);
     return [n, if (words.isNotEmpty) words].join(', ');
@@ -573,13 +582,13 @@ class _TogetherAskSheetState extends State<TogetherAskSheet> with TkSending {
     return TkFormSheet(
       title: 'Pay together',
       sub: 'In ${_p.name}',
-      action: busy ? 'Asking…' : 'Ask ${togetherCount(_split.inn.length, _building)}',
+      action: busy ? 'Asking…' : 'Ask ${togetherCount(_split.inn.length, _place)}',
       onAction: busy ? null : _ask,
       wrong: error,
       children: [
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 4),
-          child: TkChoiceChips<String>(label: 'What for', chips: [for (final (k, w, _) in togetherWhats) (k, w)], on: _what, onPick: _pickWhat),
+          child: TkChoiceChips<String>(label: 'What for', chips: [for (final (k, w, _) in togetherWhatsFor(_building)) (k, w)], on: _what, onPick: _pickWhat),
         ),
         const SizedBox(height: 18),
         TkFormGroup(
@@ -594,7 +603,7 @@ class _TogetherAskSheetState extends State<TogetherAskSheet> with TkSending {
               child: Focus(
                 canRequestFocus: false,
                 onFocusChange: (on) => _named = _named || on,
-                child: TkTextBox(controller: _title, max: 60, hint: 'Water pump repair', voice: false),
+                child: TkTextBox(controller: _title, max: 60, hint: togetherLike(_what), voice: false),
               ),
             ),
             TkKitField(
@@ -785,11 +794,14 @@ class _TogetherToSheetState extends State<TogetherToSheet> {
 
 /// Who pays (S3): each ticked or left out, the same amount or each its own.
 class TogetherWhoPage extends StatefulWidget {
-  const TogetherWhoPage({super.key, required this.payers, required this.split, required this.total, required this.building});
+  const TogetherWhoPage({super.key, required this.payers, required this.split, required this.total, required this.building, required this.place});
   final List<TogetherPayer> payers;
   final TogetherSplitting split;
   final int total;
   final bool building;
+
+  /// What they are called, '' for people.
+  final String place;
 
   @override
   State<TogetherWhoPage> createState() => _TogetherWhoPageState();
@@ -858,7 +870,7 @@ class _TogetherWhoPageState extends State<TogetherWhoPage> {
               runSpacing: 4,
               children: [
                 if (widget.total > 0 && what.isNotEmpty) Text(what, style: tkOpenFigure(size: 30, color: t.text)),
-                Text('${each.length} of ${togetherCount(widget.payers.length, widget.building)}', style: tkText(size: 15, lineHeight: 1.6, color: t.muted)),
+                Text('${each.length} of ${togetherCount(widget.payers.length, widget.place)}', style: tkText(size: 15, lineHeight: 1.6, color: t.muted)),
               ],
             ),
           ),

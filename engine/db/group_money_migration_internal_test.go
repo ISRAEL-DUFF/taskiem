@@ -9,7 +9,7 @@ import (
 	"github.com/pressly/goose/v3"
 )
 
-// 02640 (pay together, the group's money) goes up, down and up again: every
+// 02660 (pay together, the group's money) goes up, down and up again: every
 // function that leaves out a person's money space leaves out a group's only
 // while groups have one.
 func TestGroupMoneyMigrationUpDownUp(t *testing.T) {
@@ -47,13 +47,13 @@ func TestGroupMoneyMigrationUpDownUp(t *testing.T) {
 		return s
 	}
 	for round := range 2 {
-		if _, err := p.UpTo(ctx, 2640); err != nil {
+		if _, err := p.UpTo(ctx, 2660); err != nil {
 			t.Fatal(err)
 		}
 		if s := state(); s != (st{tables: 8, both: 24}) {
 			t.Fatalf("round %d, up: %+v", round, s)
 		}
-		if _, err := p.DownTo(ctx, 2639); err != nil {
+		if _, err := p.DownTo(ctx, 2659); err != nil {
 			t.Fatal(err)
 		}
 		if s := state(); s != (st{onlyPersonal: 24}) {

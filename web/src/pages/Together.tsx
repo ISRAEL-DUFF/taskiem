@@ -13,7 +13,6 @@ import {
   lagosDay,
   MONTHS,
   TOGETHER_MOST_FLATS,
-  TOGETHER_WHATS,
   togetherAskBody,
   togetherBackWords,
   togetherCareful,
@@ -25,14 +24,18 @@ import {
   togetherKept,
   togetherLabels,
   togetherLeft,
+  togetherLike,
   togetherMine,
   togetherNames,
   togetherOver,
   togetherPayers,
+  togetherPlaceOf,
   togetherSays,
   togetherShares,
   togetherStamp,
   togetherUnder,
+  togetherUnitsPlace,
+  togetherWhatsFor,
   togetherWhere,
   togetherWho,
   togetherWrong,
@@ -52,7 +55,8 @@ import { WalletPay } from "./WalletPay";
 // Paying together (docs/spec/pay-together.md, phase 2): the card of a bill
 // in its group (who has paid, the second yes, what came of it) and "Which
 // flat is yours?", the bill's sheet, asking for one from the group's Share
-// menu (the first time: a building, its flats, the group's wallet), and
+// menu (the first time: who pays a share, the flats, shops or houses, the
+// group's wallet), and
 // the flats in the group's info. Each pays from their own wallet
 // (WalletPay); a yes is proved with the PIN or a passkey (useYouProof).
 
@@ -207,7 +211,7 @@ function Yeses({ b }: { b: Together }) {
         <li>
           <span className="grow">
             <strong>{others === 1 ? "One more" : "Two people"}</strong>
-            <span className="sub">{b.building ? "Anyone else whose flat has paid" : "Anyone else who has paid"}</span>
+            <span className="sub">{b.building ? `Anyone else whose ${togetherPlaceOf(b)} has paid` : "Anyone else who has paid"}</span>
           </span>
           <span className="tog-wait" aria-hidden="true">
             <Icon name="clock" />
@@ -305,7 +309,7 @@ export function TogetherCardBody({ group, id, title }: { group: string; id: stri
             )}
             {each && (
               <li>
-                <span>{b.building ? "Each flat paid" : "Each paid"}</span>
+                <span>{b.building ? `Each ${togetherPlaceOf(b)} paid` : "Each paid"}</span>
                 <b>{each.replace(" each", "")}</b>
               </li>
             )}
@@ -474,9 +478,9 @@ function BillView({ b, group, acts, onChoose, onPaid }: { b: Together; group: st
   };
   const state =
     b.state === "collecting"
-      ? `${paid.length} of ${togetherCount(homes.length, b.building)} ${homes.length === 1 ? "has" : "have"} paid`
+      ? `${paid.length} of ${togetherCount(homes.length, togetherPlaceOf(b))} ${homes.length === 1 ? "has" : "have"} paid`
       : b.state === "short"
-        ? `Not complete: ${paid.length} of ${togetherCount(homes.length, b.building)} paid`
+        ? `Not complete: ${paid.length} of ${togetherCount(homes.length, togetherPlaceOf(b))} paid`
         : b.state === "waiting_yes"
           ? b.yes_needed === 1
             ? "One more must agree"
@@ -519,7 +523,7 @@ function BillView({ b, group, acts, onChoose, onPaid }: { b: Together; group: st
           )}
           {b.can.includes("remind") && not.length > 0 && (
             <button type="button" className="tk-btn soft" disabled={busy} onClick={acts.remind} data-testid="together-remind">
-              Remind {togetherCount(not.length, b.building)}
+              Remind {togetherCount(not.length, togetherPlaceOf(b))}
             </button>
           )}
           {b.state === "stuck" && b.can.includes("give_back") && (
@@ -655,6 +659,7 @@ export function TogetherUnitsBody({ group }: { group: string }) {
   const [picked, setPicked] = useState<Set<string>>();
   const act = useAction();
   const u = fresh ?? load.data;
+  const place = togetherUnitsPlace(u) || "place";
   const was = useMemo(() => new Set((u?.units ?? []).filter((x) => x.mine).map((x) => x.id)), [u]);
   const mine = picked ?? was;
   const changed = mine.size !== was.size || [...mine].some((x) => !was.has(x));
@@ -664,7 +669,7 @@ export function TogetherUnitsBody({ group }: { group: string }) {
         setFresh(await put<GroupUnits>(`${baseOf(group)}/units/mine`, { unit_ids: [...ids] }));
         setPicked(undefined);
       },
-      ids.size ? "Saved" : "You are not in a flat",
+      ids.size ? "Saved" : `You are not in a ${place}`,
     );
   return (
     <>
@@ -674,17 +679,17 @@ export function TogetherUnitsBody({ group }: { group: string }) {
         </span>
         <span className="tk-ref-words">
           <span className="tk-kicker">Pay together</span>
-          <span className="tk-ref-name">Which flat is yours?</span>
-          <span className="tk-ref-sub">So each flat is asked once</span>
+          <span className="tk-ref-name">Which {place} is yours?</span>
+          <span className="tk-ref-sub">So each {place} is asked once</span>
         </span>
       </span>
-      {u && <FlatTiles label="Your flat" flats={flatsOf(u)} mine={mine} disabled={act.busy} onPick={(id) => setPicked(toggled(mine, id))} />}
+      {u && <FlatTiles label={`Your ${place}`} flats={flatsOf(u)} mine={mine} disabled={act.busy} onPick={(id) => setPicked(toggled(mine, id))} />}
       {act.error ? <ErrorBox error={act.error} /> : null}
       {u && u.units.length > 0 && (
         <span className="tk-ref-foot">
           {(was.size === 0 || changed) && (
             <button type="button" className="tk-btn soft" disabled={act.busy} onClick={() => save(new Set())}>
-              Not in a flat
+              Not in a {place}
             </button>
           )}
           <button type="button" className="tk-btn primary" disabled={act.busy || !changed} onClick={() => save(mine)} data-testid="together-flats-done">
@@ -699,24 +704,25 @@ export function TogetherUnitsBody({ group }: { group: string }) {
 // --- asking for a bill ---
 
 const CALLED = ["Flat", "Shop", "Room", "House", "Unit"];
+const calledPlace = (called: string) => called.toLowerCase() || "place";
 
-/** "How many flats?", what they are called and which is yours. */
+/** What they are called, how many, and which is yours. */
 function CountFields({ n, called, mine, onN, onCalled, onMine }: { n: string; called: string; mine: Set<string>; onN: (v: string) => void; onCalled: (v: string) => void; onMine: (v: Set<string>) => void }) {
   const count = Number(n);
   const bad = !Number.isInteger(count) || count < 2 || count > TOGETHER_MOST_FLATS;
   const labels = bad ? [] : togetherLabels(called, count);
   return (
     <>
-      <KitField label="How many flats?" error={n !== "" && bad ? `From 2 to ${TOGETHER_MOST_FLATS}` : undefined}>
-        <input inputMode="numeric" value={n} maxLength={3} onChange={(e) => onN(e.target.value.replace(/\D/g, ""))} data-testid="together-flats-count" />
-      </KitField>
       <KitField label="What you call them" hint={labels.length ? `${labels.slice(0, 3).join(", ")}${labels.length > 3 ? " and so on" : ""}. You can change each one's name later.` : undefined}>
-        <select value={called} onChange={(e) => onCalled(e.target.value)}>
+        <select value={called} data-testid="together-called" onChange={(e) => onCalled(e.target.value)}>
           {CALLED.map((c) => (
             <option key={c}>{c}</option>
           ))}
           <option value="">Only a number</option>
         </select>
+      </KitField>
+      <KitField label={`How many ${calledPlace(called)}s?`} error={n !== "" && bad ? `From 2 to ${TOGETHER_MOST_FLATS}` : undefined}>
+        <input inputMode="numeric" value={n} maxLength={3} onChange={(e) => onN(e.target.value.replace(/\D/g, ""))} data-testid="together-flats-count" />
       </KitField>
       {labels.length > 0 &&
         (labels.length <= 24 ? (
@@ -749,8 +755,8 @@ const unitsBody = (building: boolean, n: string, called: string, mine: Set<strin
 
 type AskStep = "building" | "flats" | "wallet" | "ask" | "to" | "who";
 
-/** "Pay together" from the group's Share menu: the first time, whether it
- * is a building, its flats and its wallet; then the bill. */
+/** "Pay together" from the group's Share menu: the first time, who
+ * pays a share, the flats, shops or houses, and its wallet; then the bill. */
 export function TogetherAskSheet({ group, name, admin, members, onClose }: { group: string; name: string; admin: boolean; members: GroupMember[]; onClose: () => void }) {
   const base = baseOf(group);
   const me = useAuth().me;
@@ -765,7 +771,10 @@ export function TogetherAskSheet({ group, name, admin, members, onClose }: { gro
   const step: AskStep | undefined = went ?? (ready ? (typeof u?.building === "boolean" ? "ask" : "building") : undefined);
 
   // The first time.
-  const [building, setBuilding] = useState(true);
+  // Nothing is picked before the person does: two in one flat would owe two
+  // shares where the wrong one was left on.
+  const [chosen, setBuilding] = useState<boolean>();
+  const building = chosen === true;
   const [n, setN] = useState("6");
   const [called, setCalled] = useState("Flat");
   const [mine, setMine] = useState<Set<string>>(new Set());
@@ -793,7 +802,9 @@ export function TogetherAskSheet({ group, name, admin, members, onClose }: { gro
   // The bill.
   const payers = useMemo(() => (u ? togetherPayers(u, members) : []), [u, members]);
   const isBuilding = u?.building === true;
-  const [what, setWhat] = useState<Together["what"]>("repair");
+  const [picked, setWhat] = useState<Together["what"]>();
+  const what = picked ?? (isBuilding ? "repair" : "event");
+  const place = togetherUnitsPlace(u);
   const [title, setTitle] = useState("");
   const [named, setNamed] = useState(false);
   const [amount, setAmount] = useState("");
@@ -809,7 +820,7 @@ export function TogetherAskSheet({ group, name, admin, members, onClose }: { gro
   const total = kobo ? kobo + fee : 0;
   const inn = useMemo(() => new Set(payers.filter((p) => !out.has(p.id)).map((p) => p.id)), [payers, out]);
   const shares = togetherShares(payers, inn, total, typed);
-  const who = togetherCount(inn.size, isBuilding);
+  const who = togetherCount(inn.size, place);
   const each = typed ? "different amounts" : togetherEach([...shares.values()].filter((k) => k > 0));
   const pickWhat = (w: Together["what"]) => {
     setWhat(w);
@@ -823,7 +834,7 @@ export function TogetherAskSheet({ group, name, admin, members, onClose }: { gro
       .run(async () => {
         if (kobo < 100) throw new Error("Say how much, like 35,000.");
         if (kobo % 100 !== 0) throw new Error("Give the whole amount, in naira.");
-        if (!title.trim()) throw new Error("Say what it is, like Water pump repair.");
+        if (!title.trim()) throw new Error(`Say what it is, like ${togetherLike(what)}.`);
         if (!to) throw new Error("Say who it pays.");
         const wrong = togetherWrong(shares, total, !!typed);
         if (wrong) throw new Error(wrong);
@@ -857,7 +868,7 @@ export function TogetherAskSheet({ group, name, admin, members, onClose }: { gro
     act.clear();
     setWent(s);
   };
-  const titles: Record<AskStep, string> = { building: "Are you a building?", flats: "How many flats?", wallet: "Open the group's wallet", ask: "Pay together", to: "Who it pays", who: "Who pays" };
+  const titles: Record<AskStep, string> = { building: "Who pays a share?", flats: `Your ${calledPlace(called)}s`, wallet: "Open the group's wallet", ask: "Pay together", to: "Who it pays", who: "Who pays" };
   const subs: Record<AskStep, string> = { building: `Asked once, for ${name}`, flats: `In ${name}`, wallet: `Once, for everyone in ${name}`, ask: `In ${name}`, to: "Everyone sees this before they pay", who: each ? each[0]?.toUpperCase() + each.slice(1) : "" };
   const backs: Partial<Record<AskStep, AskStep>> = { flats: "building", wallet: building ? "flats" : "building", to: "ask", who: "ask" };
   const back = step && !act.busy ? backs[step] : undefined;
@@ -869,7 +880,7 @@ export function TogetherAskSheet({ group, name, admin, members, onClose }: { gro
   const footer = refused || !step
     ? undefined
     : step === "building"
-      ? foot("Continue", () => (building ? go("flats") : afterWhat()))
+      ? foot("Continue", () => (building ? go("flats") : afterWhat()), chosen === undefined)
       : step === "flats"
         ? foot("Continue", afterWhat, !countOK(n))
         : step === "wallet"
@@ -891,10 +902,10 @@ export function TogetherAskSheet({ group, name, admin, members, onClose }: { gro
         )}
         {!refused && step === "building" && (
           <fieldset className="pc-choice tog-building">
-            <legend className="sr-only">Are you a building?</legend>
+            <legend className="sr-only">Who pays a share?</legend>
             {[
-              { v: true, icon: "home", t: "Yes, a building", s: "Each flat has one share" },
-              { v: false, icon: "members", t: "No, just people", s: "Each person has one share" },
+              { v: false, icon: "members", t: "Each person", s: "Friends, family, a class, an office" },
+              { v: true, icon: "home", t: "Each flat, shop or house", s: "One share each, whoever is in it" },
             ].map((c) => (
               <label key={String(c.v)} className="tog-option">
                 <Icon name={c.icon} />
@@ -902,7 +913,7 @@ export function TogetherAskSheet({ group, name, admin, members, onClose }: { gro
                   <strong>{c.t}</strong>
                   <span className="sub">{c.s}</span>
                 </span>
-                <input type="radio" name="together-building" checked={building === c.v} onChange={() => setBuilding(c.v)} />
+                <input type="radio" name="together-building" checked={chosen === c.v} onChange={() => setBuilding(c.v)} />
               </label>
             ))}
           </fieldset>
@@ -922,7 +933,7 @@ export function TogetherAskSheet({ group, name, admin, members, onClose }: { gro
         {!refused && step === "ask" && (
           <>
             <span className="tk-chips tk-form-chips" role="group" aria-label="What for">
-              {TOGETHER_WHATS.map((w) => (
+              {togetherWhatsFor(isBuilding).map((w) => (
                 <button key={w.key} type="button" aria-pressed={what === w.key} onClick={() => pickWhat(w.key)}>
                   {w.words}
                 </button>
@@ -935,7 +946,7 @@ export function TogetherAskSheet({ group, name, admin, members, onClose }: { gro
               <input
                 value={title}
                 maxLength={60}
-                placeholder="Water pump repair"
+                placeholder={togetherLike(what)}
                 onChange={(e) => {
                   setTitle(e.target.value);
                   setNamed(true);
@@ -948,7 +959,7 @@ export function TogetherAskSheet({ group, name, admin, members, onClose }: { gro
               <span className="tk-field-label" id="tog-photo-l">
                 The bill or the quote, if you have it
               </span>
-              <label className={photo ? "tog-pick tog-photo" : "tog-pick tog-photo empty"}>
+              <label className={photo ? "tog-pick tog-photo" : "tog-pick tog-photo tog-unset"}>
                 <span className="grow">{photo?.name ?? "Add a photo"}</span>
                 <Icon name="camera" />
                 <input className="sr-only" type="file" accept="image/jpeg,image/png,image/webp" aria-describedby="tog-photo-l" onChange={(e) => (setPhoto(e.target.files?.[0]), (e.target.value = ""))} data-testid="together-photo-input" />
@@ -987,7 +998,7 @@ export function TogetherAskSheet({ group, name, admin, members, onClose }: { gro
               </button>
             </span>
             <p className="hint" role="status">
-              {inn.size} of {togetherCount(payers.length, isBuilding)}. {togetherWrong(shares, total, !!typed)}
+              {inn.size} of {togetherCount(payers.length, place)}. {togetherWrong(shares, total, !!typed)}
             </p>
             <ul className="tog-rows">
               {payers.map((p) => (
@@ -1023,7 +1034,7 @@ function PickLine({ label, value, sub, empty, onClick, testid }: { label: string
       <span className="tk-field-label" id={`${testid}-l`}>
         {label}
       </span>
-      <button type="button" className={empty ? "tog-pick empty" : "tog-pick"} onClick={onClick} aria-describedby={`${testid}-l`} data-testid={testid}>
+      <button type="button" className={empty ? "tog-pick tog-unset" : "tog-pick"} onClick={onClick} aria-describedby={`${testid}-l`} data-testid={testid}>
         <span className="grow">{value}</span>
         <Icon name="chevron" />
       </button>
@@ -1151,7 +1162,7 @@ export function TogetherFlats({ group, admin }: { group: string; admin: boolean 
     <section className="card" aria-labelledby="group-together-h" data-testid="group-together">
       <h2 id="group-together-h">Pay together</h2>
       <ErrorBox error={act.error} />
-      <p className="hint">{u.building ? `${togetherCount(u.units.length, true)}. Each flat has one share of a bill.` : "Each person has one share of a bill."}</p>
+      <p className="hint">{u.building ? `${togetherCount(u.units.length, togetherUnitsPlace(u))}. Each ${togetherUnitsPlace(u)} has one share of a bill.` : "Each person has one share of a bill."}</p>
       {u.building && (
         <ul className="tog-rows tog-units">
           {u.units.map((x) => (
@@ -1178,7 +1189,7 @@ export function TogetherFlats({ group, admin }: { group: string; admin: boolean 
       {u.can_edit && (
         <div className="row-actions">
           <button type="button" className="small" disabled={act.busy} onClick={() => (u.building ? open(undefined, "") : setSheet({ k: "count" }))} data-testid="together-add-flat">
-            {u.building ? "Add a flat" : "We are a building"}
+            {u.building ? `Add a ${togetherUnitsPlace(u)}` : "Share by flat, shop or house"}
           </button>
         </div>
       )}
@@ -1200,7 +1211,7 @@ export function TogetherFlats({ group, admin }: { group: string; admin: boolean 
       )}
       {sheet?.k === "name" && (
         <Sheet
-          title={sheet.id ? sheet.was : "Add a flat"}
+          title={sheet.id ? sheet.was : `Add a ${togetherUnitsPlace(u)}`}
           onClose={() => setSheet(undefined)}
           footer={
             <button
@@ -1239,7 +1250,7 @@ export function TogetherFlats({ group, admin }: { group: string; admin: boolean 
       )}
       {sheet?.k === "count" && (
         <Sheet
-          title="How many flats?"
+          title={`Your ${calledPlace(called)}s`}
           onClose={() => setSheet(undefined)}
           footer={
             <button

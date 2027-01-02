@@ -9,6 +9,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/israel-duff/taskiem/api"
 	"github.com/israel-duff/taskiem/connectors/iswallet/iswallettest"
 )
 
@@ -630,6 +631,13 @@ func TestTogetherFlats(t *testing.T) {
 	got := put(200, map[string]any{"building": true, "units": []any{label("Flat 1"), label("Flat 2"), label("Shop")}, "mine": []int{0, 2}})
 	if !strings.Contains(w.lines(t, 1), "Which flat is yours?") {
 		t.Error("nobody was asked which flat is theirs")
+	}
+	for want, labels := range map[string][]string{
+		"flat": {"Flat 1", "flat 2", "Boys' quarters"}, "shop": {"Shop 1", "Shop 2"}, "house": {"House 1", "House 2"}, "place": {"1", "2"},
+	} {
+		if was := api.UnitsCalled(labels); was != want {
+			t.Errorf("%v are called %s, want %s", labels, was, want)
+		}
 	}
 	id := func(i int) string { return got["units"].([]any)[i].(map[string]any)["id"].(string) }
 	// Persons 1 and 2 share Flat 2; person 3 is in none.

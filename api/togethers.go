@@ -122,7 +122,7 @@ const (
 	togetherMaxDays = 60
 )
 
-var togetherWhats = []string{"water", "repair", "security", "other"}
+var togetherWhats = []string{"water", "repair", "security", "event", "trip", "gift", "other"}
 
 // togetherAsk is a bill asked for. AmountKobo is what who it pays gets; the
 // bank's fee, where there is one, is on top (togetherFeeKobo). Shares left
@@ -180,7 +180,7 @@ func (s *Server) askTogether(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !slices.Contains(togetherWhats, in.What) {
-		s.payFail(w, r, refusePay(http.StatusBadRequest, "what", "Say what it is for: water, repair, security or something else."))
+		s.payFail(w, r, refusePay(http.StatusBadRequest, "what", "Say what it is for: water, a repair, security, an event, a trip, a gift or something else."))
 		return
 	}
 	if in.AmountKobo < 100 || in.AmountKobo%100 != 0 || in.AmountKobo > 1_000_000_000_00 {
@@ -311,7 +311,7 @@ func (s *Server) makeTogether(ctx context.Context, person, space uuid.UUID, grou
 			return refusePay(http.StatusForbidden, "admins_only", "Only an admin of this group asks for money.")
 		}
 		if building == nil {
-			return refusePay(http.StatusConflict, "units", "Say first whether this group is a building.")
+			return refusePay(http.StatusConflict, "units", "Say first who pays a share: each person, or each flat, shop or house.")
 		}
 		if in.PhotoMessageID != nil {
 			var ok bool
@@ -433,7 +433,7 @@ func togetherShares(asked []togetherAskedFrom, total int64, units []groupUnitRow
 		})
 		switch {
 		case i < 0 && building:
-			return bad("One of the flats you picked is not there any more.")
+			return bad("One of those you picked is not there any more.")
 		case i < 0:
 			return bad("Someone you picked is not in this group.")
 		case slices.ContainsFunc(out, func(x togetherShare) bool { return x.Unit == units[i].ID }):

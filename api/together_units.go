@@ -181,29 +181,29 @@ func (s *Server) putGroupUnits(w http.ResponseWriter, r *http.Request) {
 	}
 	bad := func(words string) { s.payFail(w, r, refusePay(http.StatusBadRequest, "units", words)) }
 	if in.Building && (len(in.Units) < 2 || len(in.Units) > groupUnitsMax) {
-		bad("A building has from 2 to 256 flats.")
+		bad("Give from 2 to 256 flats, shops or houses.")
 		return
 	}
 	if !in.Building && len(in.Units) > 0 {
-		bad("Only a building has flats.")
+		bad("Names are given only where each flat, shop or house pays a share.")
 		return
 	}
 	seen := map[string]bool{}
 	for i := range in.Units {
 		l := strings.Join(strings.Fields(in.Units[i].Label), " ")
 		if l == "" || len([]rune(l)) > 40 || strings.ContainsRune(l, 0) {
-			bad("Give each flat a name, in up to 40 letters.")
+			bad("Give each one a name, in up to 40 letters.")
 			return
 		}
 		if seen[strings.ToLower(l)] {
-			bad("Two flats are called " + l + ".")
+			bad("Two of them are called " + l + ".")
 			return
 		}
 		seen[strings.ToLower(l)], in.Units[i].Label = true, l
 	}
 	for _, m := range in.Mine {
 		if m < 0 || m >= len(in.Units) {
-			bad("Pick your flat from the list.")
+			bad("Pick yours from the list.")
 			return
 		}
 	}
@@ -215,7 +215,7 @@ func (s *Server) putGroupUnits(w http.ResponseWriter, r *http.Request) {
 			return err
 		}
 		if said != nil && !g.admin() {
-			return refusePay(http.StatusForbidden, "admins_only", "Only an admin of the group changes its flats.")
+			return refusePay(http.StatusForbidden, "admins_only", "Only an admin of the group changes this list.")
 		}
 		if in.OnlyAdminsAsk != nil && !g.admin() {
 			return refusePay(http.StatusForbidden, "admins_only", "Only an admin of the group decides who may ask.")
@@ -242,7 +242,7 @@ func (s *Server) putGroupUnits(w http.ResponseWriter, r *http.Request) {
 					}
 				} else {
 					if id = *u.ID; slices.Contains(keep, id) || !slices.ContainsFunc(have, func(x groupUnitRow) bool { return x.ID == id }) {
-						return refusePay(http.StatusConflict, "units", "The flats changed meanwhile. Look again, then save.")
+						return refusePay(http.StatusConflict, "units", "The list changed meanwhile. Look again, then save.")
 					}
 					if _, err := tx.Exec(ctx, `UPDATE group_units SET label = $3, position = $4 WHERE id = $1 AND tenant_id = $2`, id, space, u.Label, i); err != nil {
 						return err
@@ -251,7 +251,7 @@ func (s *Server) putGroupUnits(w http.ResponseWriter, r *http.Request) {
 				keep = append(keep, id)
 				if u.People != nil {
 					if !g.admin() {
-						return refusePay(http.StatusForbidden, "admins_only", "Only an admin of the group says who else lives in a flat.")
+						return refusePay(http.StatusForbidden, "admins_only", "Only an admin of the group says who else is in one.")
 					}
 					for _, who := range *u.People {
 						if !slices.ContainsFunc(people, func(x groupPerson) bool { return x.ID == who }) {
@@ -275,7 +275,11 @@ func (s *Server) putGroupUnits(w http.ResponseWriter, r *http.Request) {
 		return groupMoneyAuditTx(ctx, tx, space, p.UserID, "together.units", g.ID.String(), map[string]any{"building": in.Building, "units": len(in.Units)})
 	})
 	if first {
-		s.postUnitsCard(r.Context(), p.UserID, chi.URLParam(r, "id"))
+		labels := make([]string, len(in.Units))
+		for i, u := range in.Units {
+			labels[i] = u.Label
+		}
+		s.postUnitsCard(r.Context(), p.UserID, chi.URLParam(r, "id"), labels)
 	}
 }
 
@@ -296,10 +300,28 @@ func setUnitPeopleTx(ctx context.Context, tx pgx.Tx, space, unit uuid.UUID, peop
 	return nil
 }
 
+// unitsCalled is what a group calls those that pay a share, from their names:
+// "flat" of Flat 1 and Flat 2, "shop" of Shop 1; "place" where most have no
+// such name. The phone and the web say the same (togetherPlace).
+func unitsCalled(labels []string) string {
+	n := map[string]int{}
+	for _, l := range labels {
+		if f := strings.Fields(strings.ToLower(l)); len(f) > 0 {
+			n[f[0]]++
+		}
+	}
+	for _, w := range []string{"flat", "shop", "room", "house", "unit"} {
+		if n[w]*2 > len(labels) {
+			return w
+		}
+	}
+	return "place"
+}
+
 // postUnitsCard asks the group, in a card, which flat is whose. Not posted
 // (only admins post there), each still picks theirs from the group's page.
-func (s *Server) postUnitsCard(ctx context.Context, person uuid.UUID, group string) {
-	d := peopleDraft{kind: "card", clientID: "units:" + uuid.Must(uuid.NewV7()).String(), card: &peopleCard{Type: "units", Title: "Which flat is yours?"}}
+func (s *Server) postUnitsCard(ctx context.Context, person uuid.UUID, group string, labels []string) {
+	d := peopleDraft{kind: "card", clientID: "units:" + uuid.Must(uuid.NewV7()).String(), card: &peopleCard{Type: "units", Title: "Which " + unitsCalled(labels) + " is yours?"}}
 	if _, _, err := s.groupSend(ctx, person, group, d, nil); err != nil {
 		s.warn("together: asking which flat is whose", "err", err)
 	}
@@ -322,7 +344,7 @@ func (s *Server) putMyUnits(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !s.limiter("together-units:"+p.UserID.String(), time.Hour/30, 30).Allow() {
-		s.payFail(w, r, refusePay(http.StatusTooManyRequests, "slow_down", "You changed your flat many times just now. Wait a little, then try again."))
+		s.payFail(w, r, refusePay(http.StatusTooManyRequests, "slow_down", "You changed yours many times just now. Wait a little, then try again."))
 		return
 	}
 	s.answerUnits(w, r, p.UserID, func(ctx context.Context, tx pgx.Tx, space uuid.UUID, g groupRow) error {
@@ -334,7 +356,7 @@ func (s *Server) putMyUnits(w http.ResponseWriter, r *http.Request) {
 		for _, id := range in.UnitIDs {
 			i := slices.IndexFunc(units, func(u groupUnitRow) bool { return u.ID == id })
 			if i < 0 {
-				return refusePay(http.StatusConflict, "units", "The flats changed meanwhile. Look again, then pick yours.")
+				return refusePay(http.StatusConflict, "units", "The list changed meanwhile. Look again, then pick yours.")
 			}
 			if !slices.Contains(units[i].People, p.UserID) && !slices.Contains(took, units[i].Label) {
 				took = append(took, units[i].Label)

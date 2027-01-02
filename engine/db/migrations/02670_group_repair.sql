@@ -32,7 +32,7 @@ ALTER TABLE togethers
   ADD CONSTRAINT togethers_state_check CHECK (state IN ('collecting', 'short', 'waiting_yes', 'sending', 'done', 'stuck', 'returning', 'returned')),
   -- given_back: who asked chose it; silence: nobody did anything for 7 days.
   ADD CONSTRAINT togethers_why_check CHECK (why IN ('cancelled', 'given_back', 'silence', 'group_gone', 'group_closed')),
-  ADD COLUMN what          text NOT NULL DEFAULT 'other' CHECK (what IN ('light', 'water', 'repair', 'security', 'other')),
+  ADD COLUMN what          text NOT NULL DEFAULT 'other' CHECK (what IN ('light', 'water', 'repair', 'security', 'event', 'trip', 'gift', 'other')),
   -- What they get, and what the bank may take on top: the whole.
   ADD COLUMN pay_kobo      bigint CHECK (pay_kobo >= 100),
   ADD COLUMN fee_kobo      bigint NOT NULL DEFAULT 0 CHECK (fee_kobo >= 0),
@@ -130,7 +130,7 @@ CREATE INDEX together_backs_of_payment ON together_backs (payment_id);
 ALTER TABLE together_moves DROP CONSTRAINT together_moves_direction_check,
   ADD CONSTRAINT together_moves_direction_check CHECK (direction IN ('in', 'out', 'back', 'undone')),
   ADD COLUMN payout_ref text;
--- None before now, but for a database that went back to 02640.
+-- None before now, but for a database that went back to 02660.
 ALTER TABLE together_moves DISABLE TRIGGER USER;
 UPDATE together_moves SET payout_ref = 'before:' || id WHERE direction = 'out';
 ALTER TABLE together_moves ENABLE TRIGGER USER;

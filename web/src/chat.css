@@ -1200,7 +1200,7 @@ body:has(.shop-bag-bar) .toasts { bottom: calc(96px + env(safe-area-inset-bottom
 :root[data-theme="dark"] .tog-flats button[aria-pressed="true"], :root[data-theme="dark"] .tog-flats button[aria-pressed="true"] .sub { background: var(--brand-dark); border-color: var(--brand-dark); color: var(--brand-dark-text); }
 @media (prefers-color-scheme: dark) { :root[data-theme="system"] .tog-flats button[aria-pressed="true"], :root[data-theme="system"] .tog-flats button[aria-pressed="true"] .sub { background: var(--brand-dark); border-color: var(--brand-dark); color: var(--brand-dark-text); } }
 .tog-pick { width: 100%; min-height: 50px; display: flex; align-items: center; gap: 10px; padding: 0 14px; border: 1px solid var(--border-strong); border-radius: 14px; background: none; box-shadow: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
-.tog-pick.empty { color: var(--muted); }
+.tog-pick.tog-unset { color: var(--muted); }
 .tog-pick .grow { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .tog-pick svg { flex: none; width: 16px; height: 16px; color: var(--muted); }
 .tog-payer { flex-direction: row !important; align-items: center; gap: 12px; }

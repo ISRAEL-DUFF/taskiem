@@ -43,6 +43,7 @@ import 'people.dart';
 import 'people_find.dart' show LinkOnGreen, OpenPeopleChat, chatWithPerson;
 import 'people_standing.dart' show appealWords;
 import 'pick_problem.dart';
+import 'together.dart' show togetherPlacesTitle;
 import 'together_page.dart' show TogetherFlatsPage;
 import 'words.dart';
 
@@ -343,7 +344,7 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
                 inset: 56,
                 children: [
                   TkListRow(
-                    title: units!.building == true ? 'Flats' : 'Who shares a bill',
+                    title: units!.building == true ? togetherPlacesTitle(units) : 'Who shares a bill',
                     sub: units.building == true ? 'Each has one share of a bill' : 'Each person has one share',
                     subLines: 2,
                     titleLines: 2,

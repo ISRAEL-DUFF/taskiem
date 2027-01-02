@@ -2827,7 +2827,7 @@ due_told.tenant_id
 due_told.what
 due_told.ref
 due_told.due_on
-# 02640: pay together: whose money space a group's is, who paid a share of a
+# 02660: pay together: whose money space a group's is, who paid a share of a
 # bill, and what is due
 group_money_spaces.tenant_id
 group_money_spaces.group_id
@@ -2844,3 +2844,21 @@ together_backs.together_id
 together_backs.person_id
 together_backs.state
 together_backs.next_at
+# 02670: pay together, a repair: days, reminders, what to send and to tell,
+# and whether a member's wallet is a test one
+togethers.created_at
+togethers.due_on
+togethers.reminded_on
+togethers.admin_told
+togethers.changed_at
+together_outs.id
+together_outs.tenant_id
+together_outs.state
+together_outs.payout_ref
+together_outs.next_at
+together_outs.sent_at
+together_news.id
+together_news.tenant_id
+together_news.at
+together_news.told_at
+receive_money.environment

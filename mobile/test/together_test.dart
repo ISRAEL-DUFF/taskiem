@@ -1,6 +1,6 @@
 // Paying together in the app (docs/spec/pay-together.md, phase 2): its words
-// and who pays what; the first time in a group (a building, its flats, the
-// group's wallet); asking for a bill; the card in the group in each of its
+// and who pays what; the first time in a group (who pays a share, the
+// flats, shops or houses, the group's wallet); asking for a bill; the card in the group in each of its
 // states; paying a share; the second yes with its PIN; what the asker
 // chooses when not everyone has paid; the bill's page; the flats; and a
 // reminder's link. Pictured light and dark.
@@ -49,13 +49,16 @@ Map<String, dynamic> bill({
   String? photo,
   bool meFirst = false,
   Map<String, dynamic>? payee,
+  String called = 'Flat',
+  String what = 'repair',
+  String title = 'Water pump repair',
 }) => {
   'id': 'b1',
   'group_id': 'g1',
   'message_id': 'm9',
   'photo_message_id': ?photo,
-  'what': 'repair',
-  'title': 'Water pump repair',
+  'what': what,
+  'title': title,
   'building': building,
   'total_kobo': flats * 500000,
   'amount_kobo': flats * 500000 - 10000,
@@ -78,7 +81,7 @@ Map<String, dynamic> bill({
       {
         'id': 's$i',
         'unit_id': 'u$i',
-        'name': building ? 'Flat ${i + 1}' : _people[_at(i, meFirst)].$2,
+        'name': building ? '$called ${i + 1}' : _people[_at(i, meFirst)].$2,
         'people': [if (i < _people.length) {'person_id': _people[_at(i, meFirst)].$1, 'name': _people[_at(i, meFirst)].$2}],
         'round': 1,
         'amount_kobo': 500000,
@@ -100,7 +103,7 @@ Map<String, dynamic> bill({
 /// last, so their share is still to pay.
 int _at(int i, bool last) => last ? (i == _people.length - 1 ? 0 : (i + 1) % _people.length) : (i == 0 ? 1 : (i == 1 ? 0 : i));
 
-Map<String, dynamic> units({bool? building = true, int n = 8, bool canEdit = true, bool onlyAdmins = false, Set<int> mine = const {1}, int taken = 4}) => {
+Map<String, dynamic> units({bool? building = true, int n = 8, bool canEdit = true, bool onlyAdmins = false, Set<int> mine = const {1}, int taken = 4, String called = 'Flat'}) => {
   'building': building,
   'can_edit': canEdit,
   'only_admins_ask': onlyAdmins,
@@ -109,7 +112,7 @@ Map<String, dynamic> units({bool? building = true, int n = 8, bool canEdit = tru
       for (var i = 0; i < n; i++)
         {
           'id': 'u$i',
-          'label': 'Flat ${i + 1}',
+          'label': '$called ${i + 1}',
           'mine': mine.contains(i),
           'people': [if (mine.contains(i)) {'person_id': 'me', 'name': 'Ngozi Eze'} else if (i < taken && i < _people.length) {'person_id': _people[_at(i, false)].$1, 'name': _people[_at(i, false)].$2}],
         },
@@ -170,7 +173,14 @@ void main() {
       expect(togetherDay('2026-11-20', now), 'Friday');
       expect(togetherDay('2026-11-17', now), 'yesterday');
       expect(togetherDay('2027-01-08', now), '8 January');
-      expect((togetherCount(1, true), togetherCount(7, true), togetherCount(1, false), togetherCount(7, false)), ('1 flat', '7 flats', '1 person', '7 people'));
+      expect((togetherCount(1, 'flat'), togetherCount(7, 'shop'), togetherCount(1, ''), togetherCount(7, '')), ('1 flat', '7 shops', '1 person', '7 people'));
+      // What they are called follows their names (unitsCalled on the server).
+      expect([
+        togetherPlace(['Flat 1', 'Flat 2', 'Boys’ quarters']),
+        togetherPlace(['Shop 1', 'shop 2']),
+        togetherPlace(['1', '2']),
+        togetherPlace(['Flat 1', 'Shop 1']),
+      ], ['flat', 'shop', 'place', 'place']);
       expect(togetherEach([500000, 500000]), '₦5,000 each');
       expect(togetherEach([500100, 500000]), 'about ₦5,000 each');
       expect(togetherEach([800000, 500000]), '');
@@ -340,7 +350,11 @@ void main() {
       await open(t, api);
       await press(t, find.bySemanticsLabel('Chat tools'));
       await press(t, find.text('Pay together'));
-      expect(find.text('Are you a building?'), findsOneWidget);
+      expect(find.text('Who pays a share?'), findsOneWidget);
+      // Nothing is picked for them.
+      await press(t, find.text('Continue'));
+      expect(find.text('Who pays a share?'), findsOneWidget);
+      await press(t, find.bySemanticsLabel(RegExp('^Each flat, shop or house')));
       await looks(t, 'together-building');
       await press(t, find.text('Continue'));
       await press(t, find.bySemanticsLabel('One more flat'));
@@ -379,6 +393,38 @@ void main() {
       final r = api.sent('POST', '/v1/me/groups/g1/togethers').single;
       expect(api.body(r), {'what': 'repair', 'title': 'Water pump repair', 'amount_kobo': 3490000, 'due_on': '2026-11-24', 'payee': {'bank_code': '058', 'account_number': '0123456789'}});
       expect(r.headers['Idempotency-Key'] ?? r.headers['idempotency-key'], isNotEmpty);
+      await drain(t);
+    });
+
+    testWidgets('friends: each person, and a trip', (t) async {
+      phone(t, 900);
+      final api = house(type: '');
+      api.routes['GET /v1/me/groups/g1/units'] = (_) => units(building: null);
+      api.routes['PUT /v1/me/groups/g1/units'] = (_) => units(building: false);
+      await open(t, api);
+      await press(t, find.bySemanticsLabel('Chat tools'));
+      await press(t, find.text('Pay together'));
+      await press(t, find.bySemanticsLabel(RegExp('^Each person')));
+      await press(t, find.text('Continue'));
+      expect(api.body(api.sent('PUT', '/v1/me/groups/g1/units').single)['building'], false);
+      // Nobody reads "flat", and what friends pay for comes first.
+      expect(find.text('Ask 7 people'), findsOneWidget);
+      expect(find.textContaining(RegExp('flat', caseSensitive: false)), findsNothing);
+      await press(t, find.text('Trip'));
+      expect(find.text('Bus to Badagry'), findsOneWidget);
+      await looks(t, 'together-trip');
+      await drain(t);
+    });
+
+    testWidgets('a market line: shops all the way', (t) async {
+      phone(t, 900);
+      final api = house(now: () => bill(state: 'waiting_yes', paid: 7, called: 'Shop', what: 'security', title: 'Security for November', can: const []), flats: () => units(called: 'Shop'));
+      final d = await open(t, api);
+      expect(find.text('All 7 shops paid'), findsOneWidget);
+      expect(find.text('Each shop paid'), findsOneWidget);
+      expect(find.textContaining(RegExp('flat', caseSensitive: false)), findsNothing);
+      await looks(t, 'together-shops');
+      expect(togetherPlacesTitle(d.togethers.units ?? GroupUnits.fromJson(units(called: 'Shop'))), 'Shops');
       await drain(t);
     });
 

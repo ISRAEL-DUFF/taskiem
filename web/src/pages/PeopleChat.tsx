@@ -911,7 +911,7 @@ export function PeopleCardView({
   // Paying together (pay-together.md): a group's bill, or which flat is whose.
   if ((card.type === "together" || card.type === "units") && at?.group) {
     return (
-      <article className="tk-ref app-card" aria-label={card.type === "units" ? "Which flat is yours?" : card.title} data-testid="people-card" data-type={card.type}>
+      <article className="tk-ref app-card" aria-label={card.title} data-testid="people-card" data-type={card.type}>
         {card.type === "together" && card.together_id ? <TogetherCardBody group={at.group} id={card.together_id} title={card.title} /> : <TogetherUnitsBody group={at.group} />}
       </article>
     );

@@ -5,6 +5,7 @@ import {
   togetherAskBody,
   togetherBackWords,
   togetherCareful,
+  togetherCount,
   togetherDay,
   togetherEach,
   togetherHomes,
@@ -12,11 +13,13 @@ import {
   togetherMine,
   togetherNames,
   togetherPayers,
+  togetherPlace,
   togetherSays,
   togetherShares,
   togetherSplit,
   togetherStamp,
   togetherUnder,
+  togetherWhatsFor,
   togetherWhere,
   togetherWrong,
   type GroupUnits,
@@ -98,6 +101,29 @@ describe("paying together: words", () => {
     expect(togetherBackWords([{ amount_kobo: 500_000, state: "going", reason: "ended" }])).toBe("₦5,000 is on its way back to you.");
     expect(togetherBackWords([{ amount_kobo: 500_000, state: "back", reason: "ended" }])).toBe("₦5,000 is back in your wallet.");
     expect(togetherBackWords([{ amount_kobo: 1_000, state: "back", reason: "change" }])).toBe("₦10, your part of what the bank did not take, is back in your wallet.");
+  });
+});
+
+describe("paying together: who pays a share", () => {
+  it("calls them what the group calls them, as the server does", () => {
+    expect(togetherPlace(["Flat 1", "Flat 2", "Boys' quarters"])).toBe("flat");
+    expect(togetherPlace(["Shop 1", "shop 2"])).toBe("shop");
+    expect(togetherPlace(["1", "2"])).toBe("place");
+    expect(togetherPlace(["Flat 1", "Shop 1"])).toBe("place");
+    expect([togetherCount(1, "flat"), togetherCount(7, "shop"), togetherCount(1, ""), togetherCount(7, "")]).toEqual(["1 flat", "7 shops", "1 person", "7 people"]);
+  });
+
+  it("says shops in a market's bill, and people in friends'", () => {
+    const shops = bill({ state: "done", shares: [0, 1, 2].map((i) => share(i, { name: `Shop ${i + 1}`, state: "paid" })) });
+    expect(togetherUnder(shops, now)).toBe("All 3 shops paid");
+    expect(togetherUnder({ ...shops, building: false }, now)).toBe("All 3 people paid");
+  });
+
+  it("offers every choice to both, the likelier first", () => {
+    const keys = (b: boolean) => togetherWhatsFor(b).map((w) => w.key);
+    expect(keys(true)[0]).toBe("water");
+    expect(keys(false).slice(0, 3)).toEqual(["event", "trip", "gift"]);
+    expect([...keys(false)].sort()).toEqual([...keys(true)].sort());
   });
 });
 

@@ -11,7 +11,7 @@ import (
 	"github.com/pressly/goose/v3"
 )
 
-// Pay together, phase 2 (docs/spec/pay-together.md): 02650 goes down with
+// Pay together, phase 2 (docs/spec/pay-together.md): 02670 goes down with
 // bills in every state, to rows the rules before it accept, and up again,
 // twice.
 func TestGroupRepairMigrationUpDownUp(t *testing.T) {
@@ -39,7 +39,7 @@ func TestGroupRepairMigrationUpDownUp(t *testing.T) {
 		}
 	}
 	for round := range 2 {
-		if _, err := p.UpTo(ctx, 2650); err != nil {
+		if _, err := p.UpTo(ctx, 2670); err != nil {
 			t.Fatal(err)
 		}
 		if round == 0 {
@@ -68,7 +68,7 @@ func TestGroupRepairMigrationUpDownUp(t *testing.T) {
 			}
 			exec(`SET session_replication_role = origin`)
 		}
-		if _, err := p.DownTo(ctx, 2640); err != nil {
+		if _, err := p.DownTo(ctx, 2660); err != nil {
 			t.Fatal(err)
 		}
 		var got string

@@ -56,7 +56,7 @@ export interface Together {
   group_id: string;
   message_id?: string;
   photo_message_id?: string;
-  what: "light" | "water" | "repair" | "security" | "other";
+  what: "light" | "water" | "repair" | "security" | "event" | "trip" | "gift" | "other";
   title: string;
   total_kobo: number;
   amount_kobo: number;
@@ -117,8 +117,20 @@ export const TOGETHER_WHATS: { key: Together["what"]; words: string; icon: strin
   { key: "water", words: "Water", icon: "drop" },
   { key: "repair", words: "Repair", icon: "wrench" },
   { key: "security", words: "Security", icon: "approvals" },
+  { key: "event", words: "Event", icon: "calendar" },
+  { key: "trip", words: "Trip", icon: "bus" },
+  { key: "gift", words: "Gift", icon: "gift" },
   { key: "other", words: "Something else", icon: "money" },
 ];
+
+/** The same, those a group is likelier to pay for first: a building's where
+ * flats, shops or houses pay a share, people's otherwise. */
+export const togetherWhatsFor = (building: boolean) =>
+  building ? TOGETHER_WHATS : ["event", "trip", "gift", "repair", "water", "security", "other"].flatMap((k) => TOGETHER_WHATS.filter((w) => w.key === k));
+
+const LIKE: Partial<Record<Together["what"], string>> = { water: "Water tanker", security: "The gate man", event: "End of year party", trip: "Bus to Badagry", gift: "Gift for Tolu", other: "Diesel for the generator" };
+/** A bill's name, as an example of one. */
+export const togetherLike = (what: Together["what"]): string => LIKE[what] ?? "Water pump repair";
 
 export const togetherIcon = (what: string) => TOGETHER_WHATS.find((w) => w.key === what)?.icon ?? "money";
 
@@ -145,7 +157,19 @@ export function togetherDay(ymd: string, now: Date): string {
 }
 
 /** "7 flats", "1 person". */
-export const togetherCount = (n: number, building: boolean): string => (building ? `${n} ${n === 1 ? "flat" : "flats"}` : `${n} ${n === 1 ? "person" : "people"}`);
+export const togetherCount = (n: number, place: string): string => (place ? `${n} ${place}${n === 1 ? "" : "s"}` : `${n} ${n === 1 ? "person" : "people"}`);
+
+/** What a group calls those that pay a share, from their names: "flat" of
+ * Flat 1 and Flat 2, "shop" of Shop 1; "place" where most have no such
+ * name. The server says the same (unitsCalled). */
+export function togetherPlace(labels: string[]): string {
+  const first = labels.map((l) => l.trim().toLowerCase().split(/\s+/)[0]);
+  return ["flat", "shop", "room", "house", "unit"].find((w) => first.filter((f) => f === w).length * 2 > labels.length) ?? "place";
+}
+
+/** Of a bill, or a group's list: "" where each person pays a share. */
+export const togetherPlaceOf = (b: Together): string => (b.building ? togetherPlace([...new Map(b.shares.map((s) => [s.unit_id, s.name])).values()]) : "");
+export const togetherUnitsPlace = (u: GroupUnits | undefined): string => (u?.building ? togetherPlace(u.units.map((x) => x.label)) : "");
 
 /** What each pays: "₦6,000 each", "about" it where the naira do not
  * divide; nothing where the shares differ. */
@@ -240,7 +264,7 @@ export function togetherUnder(b: Together, now: Date): string {
   if (b.state === "collecting") return `${who} asked · by ${togetherDay(b.due_on, now)}`;
   if (b.state === "short") return `${who} asked · the day passed`;
   if (b.state === "returning" || b.state === "returned") return `${who} asked`;
-  return `All ${togetherCount(togetherHomes(b).length, b.building)} paid`;
+  return `All ${togetherCount(togetherHomes(b).length, togetherPlaceOf(b))} paid`;
 }
 
 /** Where it goes: "GTBank ••6789", "Taskiem wallet". */

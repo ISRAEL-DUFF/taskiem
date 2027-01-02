@@ -215,7 +215,7 @@ class TogetherYeses extends StatelessWidget {
           row(
             TogetherRound(icon: 'b-group', ink: look.stamped, size: 32),
             b.yesNeeded - (mine ? 1 : 0) == 1 ? 'One more' : 'Two people',
-            b.building ? 'Anyone else whose flat has paid' : 'Anyone else who has paid',
+            b.building ? 'Anyone else whose ${togetherPlaceOf(b)} has paid' : 'Anyone else who has paid',
             wait,
           ),
       ],
@@ -332,7 +332,7 @@ class _TogetherSlipState extends State<TogetherSlip> {
     final left = homes.fold(0, (n, h) => n + h.shares.where((s) => s.state == 'asked').fold(0, (m, s) => m + s.amountKobo));
     return (
       [
-        _top(b, b.state == 'collecting' ? '${b.mine ? 'You' : b.askedBy} asked · by $due' : b.state == 'short' ? '${b.mine ? 'You' : b.askedBy} asked · the day passed' : (back ? '${b.mine ? 'You' : b.askedBy} asked' : 'All ${togetherCount(homes.length, b.building)} paid')),
+        _top(b, b.state == 'collecting' ? '${b.mine ? 'You' : b.askedBy} asked · by $due' : b.state == 'short' ? '${b.mine ? 'You' : b.askedBy} asked · the day passed' : (back ? '${b.mine ? 'You' : b.askedBy} asked' : 'All ${togetherCount(homes.length, togetherPlaceOf(b))} paid')),
         const SizedBox(height: 8),
         Row(
           crossAxisAlignment: CrossAxisAlignment.end,
@@ -388,7 +388,7 @@ class _TogetherSlipState extends State<TogetherSlip> {
     final photo = b.photoMessageId;
     return (
       [
-        _top(b, 'All ${togetherCount(homes.length, b.building)} paid'),
+        _top(b, 'All ${togetherCount(homes.length, togetherPlaceOf(b))} paid'),
         const SizedBox(height: 10),
         Text('Send to ${p?.name ?? 'them'}?', style: tkText(size: 14.5, lineHeight: 1.35, color: t.muted)),
         FittedBox(
@@ -398,7 +398,7 @@ class _TogetherSlipState extends State<TogetherSlip> {
         ),
         const SizedBox(height: 5),
         if (p != null) TkSlipLine(p.kind == 'wallet' ? 'To their' : 'Bank', togetherWhere(p)),
-        if (each.isNotEmpty) TkSlipLine(b.building ? 'Each flat paid' : 'Each paid', each.replaceFirst(' each', '')),
+        if (each.isNotEmpty) TkSlipLine(b.building ? 'Each ${togetherPlaceOf(b)} paid' : 'Each paid', each.replaceFirst(' each', '')),
         if (photo != null && widget.onPhoto != null)
           Row(
             children: [
@@ -504,10 +504,10 @@ List<({String id, String label, String who})> togetherFlatsOf(GroupUnits u) => [
 /// them; null when put away.
 Future<String?> pickTogetherFlat(BuildContext context, GroupUnits u) => pickOneOf(
   context,
-  title: 'Which flat is yours?',
+  title: 'Which ${togetherUnitsPlace(u)} is yours?',
   value: u.units.where((x) => x.mine).firstOrNull?.id,
-  searchHint: 'Search flats',
-  choices: [('', 'Not in a flat', ''), for (final f in togetherFlatsOf(u)) (f.id, f.label, f.who)],
+  searchHint: 'Search',
+  choices: [('', 'Not in a ${togetherUnitsPlace(u)}', ''), for (final f in togetherFlatsOf(u)) (f.id, f.label, f.who)],
 );
 
 /// The card that asks the others which flat is theirs.
@@ -539,7 +539,7 @@ class _TogetherUnitsSlipState extends State<TogetherUnitsSlip> {
     setState(() => _busy = true);
     try {
       widget.book.putUnits(await widget.book.api.putMyUnits(id: widget.book.group, body: PutMyUnitsRequest(unitIds: ids.toList())));
-      if (mounted) showTkToast(context, ids.isEmpty ? 'You are not in a flat' : 'Saved');
+      if (mounted) showTkToast(context, ids.isEmpty ? 'You are not in a ${togetherUnitsPlace(widget.book.units)}' : 'Saved');
       _picked = null;
     } on Object catch (e) {
       if (mounted) showTkToast(context, sayFailure(e), error: true);
@@ -552,6 +552,7 @@ class _TogetherUnitsSlipState extends State<TogetherUnitsSlip> {
 
   Widget _slip(BuildContext context) {
     final u = widget.book.units;
+    final place = u == null ? 'place' : togetherUnitsPlace(u);
     final flats = u == null ? const <({String id, String label, String who})>[] : togetherFlatsOf(u);
     final was = {for (final x in u?.units ?? const <GroupUnitsUnitsItem>[]) if (x.mine) x.id};
     final mine = _picked ?? was;
@@ -561,7 +562,7 @@ class _TogetherUnitsSlipState extends State<TogetherUnitsSlip> {
     return Semantics(
       container: true,
       explicitChildNodes: true,
-      label: 'Which flat is yours?',
+      label: 'Which $place is yours?',
       child: TkSlipGrow(
         child: TkSlip(
           under: flats.isEmpty
@@ -569,12 +570,12 @@ class _TogetherUnitsSlipState extends State<TogetherUnitsSlip> {
               : TkSlipStub([
                   TkSlipAnswers([
                     if (many)
-                      slipAnswer(names.isEmpty ? 'Pick my flat' : 'Change it', _busy ? null : () async {
+                      slipAnswer(names.isEmpty ? 'Pick my $place' : 'Change it', _busy ? null : () async {
                         final v = await pickTogetherFlat(context, u!);
                         if (v != null) unawaited(_save({if (v.isNotEmpty) v}));
                       })
                     else ...[
-                      if (was.isEmpty || changed) slipAnswer('Not in a flat', _busy ? null : () => _save(const {}), quiet: true),
+                      if (was.isEmpty || changed) slipAnswer('Not in a $place', _busy ? null : () => _save(const {}), quiet: true),
                       slipAnswer(changed ? 'Done' : (was.isEmpty ? 'Pick yours' : 'Saved'), _busy || !changed ? null : () => _save(mine)),
                     ],
                   ]),
@@ -584,7 +585,7 @@ class _TogetherUnitsSlipState extends State<TogetherUnitsSlip> {
             mainAxisSize: MainAxisSize.min,
             children: [
               ...widget.over,
-              TkSlipTop(label: 'Pay together', time: widget.time, title: 'Which flat is yours?', big: true, lead: const TogetherMark('units'), under: names.isNotEmpty && many ? 'You are in ${names.join(' and ')}' : 'So each flat is asked once'),
+              TkSlipTop(label: 'Pay together', time: widget.time, title: 'Which $place is yours?', big: true, lead: const TogetherMark('units'), under: names.isNotEmpty && many ? 'You are in ${names.join(' and ')}' : 'So each $place is asked once'),
               if (flats.isNotEmpty && !many)
                 Padding(
                   padding: const EdgeInsets.only(top: 12),

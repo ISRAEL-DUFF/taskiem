@@ -4,7 +4,7 @@ import { axe, describe as said } from "./a11y";
 // Paying together on the web (docs/spec/pay-together.md, phase 2): the card
 // of a bill in its group in each of its states, a share paid from the
 // wallet, the second yes with its PIN, the bill's sheet, what who asked
-// chooses, asking for one (the first time: a building, its flats and the
+// chooses, asking for one (the first time: who pays a share, the flats and the
 // group's wallet), which flat is yours, and the flats in the group's info.
 // The server is stood in for whole (its money is the server's own tests',
 // api/together_repair_test.go), on a phone at 390 px and a small one at
@@ -270,7 +270,10 @@ test("the first time in a group, then the bill", async ({ page }) => {
   await page.getByTestId("group-share-button").click();
   await page.getByTestId("share-pay").click();
   const sheet = page.getByTestId("together-ask-sheet");
-  await expect(sheet).toContainText("Are you a building?");
+  await expect(sheet).toContainText("Who pays a share?");
+  // Nothing is picked for them.
+  await expect(page.getByTestId("together-next")).toBeDisabled();
+  await sheet.getByText("Each flat, shop or house").click();
   await look(page, "building");
   await page.getByTestId("together-next").click();
   await page.getByTestId("together-flats-count").fill("7");
@@ -307,6 +310,36 @@ test("the first time in a group, then the bill", async ({ page }) => {
   await expect(sheet).toHaveCount(0);
   const asked = w.sent.find((x) => x.path.endsWith("/togethers"))?.body;
   expect(asked).toEqual({ what: "repair", title: "Water pump repair", amount_kobo: 3_490_000, due_on: soon(7), payee: { bank_code: "058", account_number: "0123456789" }, shares: [0, 1, 2, 3, 4, 6].map((i) => ({ unit_id: `u${i}` })) });
+});
+
+test("friends: each person has a share, and a trip; a market line says shops", async ({ page }) => {
+  const w = world({ card: undefined, units: { ...units(0, []), building: undefined } });
+  w.on["PUT /v1/me/groups/g1/units"] = (body) => [200, { ...units(0, []), building: body.building }];
+  await stand(page, w);
+  await page.goto("/you/groups/g1");
+  const sheet = page.getByTestId("together-ask-sheet");
+  const open = async () => {
+    await page.getByTestId("group-share-button").click();
+    await page.getByTestId("share-pay").click();
+  };
+  await open();
+  await sheet.getByText("Each person").click();
+  await page.getByTestId("together-next").click();
+  await expect(page.getByTestId("together-ask")).toHaveText(/^Ask \d+ people$/);
+  expect(w.sent.find((x) => x.path.endsWith("/units"))?.body).toMatchObject({ building: false });
+  await sheet.getByText("Trip", { exact: true }).click();
+  await expect(page.getByTestId("together-title")).toHaveAttribute("placeholder", "Bus to Badagry");
+  await expect(sheet).not.toContainText(/flat/i);
+  await look(page, "trip");
+
+  await page.reload();
+  await open();
+  await sheet.getByText("Each flat, shop or house").click();
+  await page.getByTestId("together-next").click();
+  await page.getByTestId("together-called").selectOption("Shop");
+  await expect(sheet).toContainText("How many shops?");
+  await expect(sheet.getByRole("button", { name: /Shop 2/ })).toBeVisible();
+  await look(page, "shops");
 });
 
 test("which flat is yours, and the flats in the group's info", async ({ page }) => {
