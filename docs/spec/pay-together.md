@@ -20,6 +20,7 @@ It is for any group with a shared bill: tenants, an estate street, a family, old
 
 One building, Unity House, eight flats, from asking to next month. Light is ₦42,000: ₦5,250 for each of 8 flats, ₦6,000 when Flat 6 is left out.
 
+![The first time in a group: a building or people, how many flats, the group's wallet, each member picks their flat](pay-together/pay-together-0-first.webp)
 ![Ask the building: the menu, the sheet, who pays, the card](pay-together/pay-together-1-ask.webp)
 ![Everyone pays: confirm, who has paid, a private reminder, the token](pay-together/pay-together-2-pay.webp)
 ![After: a repair, not complete, next month, the record](pay-together/pay-together-3-after.webp)
@@ -302,7 +303,7 @@ Build with the `mobile-screen` skill, from the kit, in light and dark, with pict
 | S12 | From `group_info.dart` | `TkPageScreen` with sections |
 | Web | `GroupChat.tsx`, new `Together.tsx`, `lib/together.ts` | |
 
-**First time in a group:** before S2, one sheet asks "Are you a building?" Yes: type how many flats, and each member picks theirs. No: everyone is their own share. Not drawn yet; draw it at the start of phase 2.
+**First time in a group:** before S2, one sheet asks "Are you a building?" Yes: type how many flats, and each member picks theirs. No: everyone is their own share. Then the group's wallet is opened (§5.1). The others pick their flat from a card in the group; a flat someone is in already can be picked too, by who lives there with them. Nobody has to pick before the first bill: a flat nobody picked still has its share, and anyone can pay it. Drawn on 2 January 2027 (the first picture in §2); the founder has not seen it yet.
 
 ## 11. Phases
 
