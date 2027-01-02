@@ -26,6 +26,8 @@ One building, Unity House, eight flats, from asking to next month. Light is ₦4
 
 Numbered S1 to S12 below, left to right, top to bottom.
 
+The screens of phase 5 (B1 to B8) are in [its plan](pay-together-bank-transfer.md).
+
 ## 3. To settle before building
 
 ### 3.1 The founder's
@@ -144,7 +146,7 @@ A move between states is one statement on the locked row. The last share landing
 - **Any member can pay for any unit** ("Paid by Ngozi Eze").
 - **Landed too late** (cancelled, or paid another way meanwhile): it goes back by itself, and the person is told.
 - Each payment is a small line in the group: "Musa Bello paid for Flat 1". No push for these but to the one who asked.
-- **No wallet:** S5 offers to open one. Paying by bank transfer is phase 5.
+- **No wallet:** S5 offers to open one, or to [pay by bank transfer](pay-together-bank-transfer.md) (phase 5).
 
 ### 5.5 Reminding (S7)
 
@@ -290,7 +292,9 @@ Each is merged by itself behind a switch (`together`, off), and is useful or saf
 | **2. Light** | Units, S1 to S8, S10, reminders, phone and web | Seven test people in one group buy one real token, and a second bill left short goes back whole |
 | **3. People** | Bank and wallet payees, the quote's photo, two yeses (S9) | A repair is paid, and the asker alone cannot pay themselves |
 | **4. Every month** | Series, the record, the PDF (S11, S12), the chat's words | Two months run by themselves, with a unit left out and back |
-| **5. Without a wallet** | Pay by bank transfer, to a one-time number on the group's wallet (`create_dynamic_account`) | Paid by a bank app and counted to the right unit. Needs iswallet: **where does it go back to?** A transfer brings the payer's name, but not always an account to return to |
+| **5. Without a wallet** | A share paid by bank transfer, to a number made for that one payment; then a link for a flat that is not on Taskiem. **In full: [its own plan](pay-together-bank-transfer.md)** | Two people pay from two real banks, one sends too little, one bill goes back to both, and every kobo agrees |
+
+Phase 5's first step (keeping who paid) needs nothing else built, and can start now.
 
 The film needs phases 2 to 4. Every screen in it will then be the real app.
 

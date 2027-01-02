@@ -95,13 +95,17 @@ Your letter of 5 December described a payment marked failed with no refund, and 
 
 ## Later: paying without a wallet
 
-Not needed for the first release.
+Not needed for the first release, but we are planning it now, and the first answer shapes it.
 
-**10. Can a share paid by bank transfer be given back?**
+**10. Can a share be paid by bank transfer, and given back?**
 We would give the person a one-time number on the group's wallet (`type: "dynamic"`). If the bill is not complete, their money must go back to the account it came from.
-- Does every credit carry the payer's account number and bank code, or only a name?
-- Is there a call to return a credit to its sender, and what does it cost?
-- Is the 1.4% fee taken on these too, and is it given back when the money is returned?
+- Does **every** credit name the payer's account number, name and bank (or bank code), on `wallet.credit.posted` and in the wallet's transactions? If not, which banks leave it out? **This decides whether money can go back by itself.**
+- Is there a call to return a credit to its sender? If not, we would send a payout. What does one cost the wallet?
+- Is the fee on these 1.4%, at most ₦2,000, and how is it rounded? Is any of it given back when the money is returned?
+- What happens when someone sends more or less than the `amount` of the number, or sends twice?
+- May `account_name` be a name we choose, such as "UNITY HOUSE LIGHT"?
+- How often does a bank take back money that already landed (`wallet.credit.reversed`), and how long after?
+- When a person has paid and we see no credit, who do we ask, and what do you need from us?
 
 ---
 
