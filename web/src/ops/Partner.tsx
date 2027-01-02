@@ -24,7 +24,7 @@ export function Partner() {
   if (!data) return <div className="empty">Loading…</div>;
   const { business: b, partner: p } = data;
   const waits = data.asked.includes(b.id);
-  const can = !b.parent_id && b.kind !== "personal" && b.status === "active";
+  const can = !b.parent_id && b.kind !== "personal" && b.kind !== "group" && b.status === "active";
   return (
     <>
       <p className="crumbs">

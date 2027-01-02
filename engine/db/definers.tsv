@@ -904,3 +904,5 @@ taskiem_push_elsewhere()	@ISRAEL-DUFF (messaging)	The person in scope only: thei
 taskiem_push_summary_tenants()	@ISRAEL-DUFF (messaging)	The businesses with a device that takes the daily money summary, ids only (02430)
 taskiem_business_payment_ends_due(integer)	@ISRAEL-DUFF (messaging)	The businesses with a payment that ended and was not told of, ids only; told in each business's own scope (02430)
 taskiem_due_tenants(date)	@ISRAEL-DUFF (messaging)	The businesses with a bill due tomorrow, or a bill or invoice just late, not told of yet: ids only (02430)
+taskiem_group_money_space(uuid,uuid)	@ISRAEL-DUFF (pay together; to review)	Pay together (docs/spec/pay-together.md): a group's money space, for the person in scope (no business in scope) who is a member of it now, or who paid a share of the one bill named and left since; its id and which of the two, nothing else (02640)
+taskiem_together_due(integer)	@ISRAEL-DUFF (pay together; to review)	Payments to give back to who paid them, and bills still open whose group is gone or closed, for the server's own round: ids only; each is read and done in its group's own scope (02640)

@@ -121,15 +121,15 @@ func (s *Server) opsPlanSideTx(ctx context.Context, tx pgx.Tx, id uuid.UUID, rol
 	return out, nil
 }
 
-// opsPlanBusiness is the business a change is for: not a person's own money
-// space, nor one that is closed.
+// opsPlanBusiness is the business a change is for: not a person's or a group's
+// money space, nor one that is closed.
 func (s *Server) opsPlanBusiness(ctx context.Context, target string) (opsTenantRow, error) {
 	id, err := uuid.Parse(target)
 	if err != nil {
 		return opsTenantRow{}, errNotFoundTenant
 	}
 	t, err := s.opsTenantRow(ctx, id)
-	if err == nil && t.Kind == areas.TenantPersonal {
+	if err == nil && areas.IsMoneySpace(t.Kind) {
 		err = errNotFoundTenant
 	}
 	if err == nil && t.Status == "deleted" {

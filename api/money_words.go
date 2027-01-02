@@ -132,7 +132,7 @@ func youPayPush(x payment) chatlinks.PersonPush {
 func (s *Server) tellDeposit(ctx context.Context, tenant, entry uuid.UUID) error {
 	return db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
 		var amount int64
-		err := tx.QueryRow(ctx, `SELECT e.amount_kobo FROM money_entries e JOIN tenants t ON t.id = e.tenant_id AND t.kind <> 'personal'
+		err := tx.QueryRow(ctx, `SELECT e.amount_kobo FROM money_entries e JOIN tenants t ON t.id = e.tenant_id AND t.kind NOT IN ('personal', 'group')
 			WHERE e.tenant_id = $1 AND e.id = $2 AND e.direction = 'in' AND e.status = 'settled' AND e.kind IN ('payment', 'account_credit') AND e.currency = 'NGN'
 			  AND e.amount_kobo > 0 AND split_part(e.channel, '/', 1) = $3 AND e.recorded_at > now() - interval '1 day'
 			  AND NOT EXISTS (SELECT 1 FROM customer_invoice_payments p JOIN link_orders o ON o.tenant_id = p.tenant_id AND o.invoice_id = p.invoice_id AND o.pay = 'now'

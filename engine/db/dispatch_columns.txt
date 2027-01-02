@@ -2827,3 +2827,20 @@ due_told.tenant_id
 due_told.what
 due_told.ref
 due_told.due_on
+# 02640: pay together: whose money space a group's is, who paid a share of a
+# bill, and what is due
+group_money_spaces.tenant_id
+group_money_spaces.group_id
+togethers.id
+togethers.tenant_id
+togethers.state
+togethers.state_since
+together_shares.tenant_id
+together_shares.together_id
+together_shares.paid_by
+together_backs.id
+together_backs.tenant_id
+together_backs.together_id
+together_backs.person_id
+together_backs.state
+together_backs.next_at

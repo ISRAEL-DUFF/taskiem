@@ -241,7 +241,7 @@ func (c *Counter) count(ctx context.Context) error {
 		if act != nil {
 			did = append(did, *act)
 		}
-		if t.Kind != areas.TenantPersonal {
+		if !areas.IsMoneySpace(t.Kind) {
 			if day, ok := byDay[t.CreatedAt.In(lagos).Format(dayFormat)]; ok {
 				day[NewBusinesses]++
 			}
@@ -302,6 +302,12 @@ func (c *Counter) tenant(ctx context.Context, t tenant, from, to time.Time) (map
 	there := Figures{}
 	err := db.InTenantTx(ctx, c.Pool, []uuid.UUID{t.ID}, func(tx pgx.Tx) error {
 		var err error
+		if t.Kind == areas.TenantGroup {
+			// A group's wallet only holds its members' money on its way: it is
+			// counted on their own wallets, and the group is no business.
+			days = map[string]Figures{}
+			return nil
+		}
 		if t.Kind == areas.TenantPersonal {
 			there[Spaces] = 1
 			days = map[string]Figures{}

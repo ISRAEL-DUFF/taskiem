@@ -137,6 +137,8 @@ export function tenantKind(kind: string | undefined): string {
   switch (kind) {
     case "personal":
       return "Personal wallet";
+    case "group":
+      return "Group wallet";
     case "workflows":
       return "Workflows";
     default:
@@ -156,7 +158,8 @@ function OneBusiness({ id }: { id: string }) {
   if (error) return <ErrorBox error={error} />;
   if (!data) return <div className="empty">Loading…</div>;
   const t = data.tenant;
-  const personal = t.kind === "personal";
+  // A person's wallet, or a group's: no business.
+  const personal = t.kind === "personal" || t.kind === "group";
   const look = toLookAt(data);
   return (
     <>
@@ -199,7 +202,13 @@ function OneBusiness({ id }: { id: string }) {
           )}
         </div>
       </header>
-      {personal && (
+      {t.kind === "group" && (
+        <p className="hint">
+          The wallet of a people’s group that pays bills together, not a business: nothing in it is shown here. Suspending it holds the group’s money: no share is
+          taken and none goes back until it is resumed.
+        </p>
+      )}
+      {t.kind === "personal" && (
         <p className="hint">
           A person’s own wallet on You, not a business: nothing in it is shown here. Suspending it holds their money (no withdrawals, no deposits told, their
           wallet pages refuse) until it is resumed.

@@ -292,7 +292,8 @@ export interface TenantRow {
   plan: string | null;
   subscription_status: string | null;
   pool: string;
-  /** business, workflows, or personal: a person's own wallet on You. */
+  /** business, workflows, personal (a person's own wallet on You) or group (a
+   * people's group's wallet). */
   kind: string;
 }
 

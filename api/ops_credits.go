@@ -385,7 +385,7 @@ func (s *Server) opsReminder(w http.ResponseWriter, r *http.Request) {
 		if err := widen(id); err != nil {
 			return err
 		}
-		err := tx.QueryRow(ctx, `SELECT name, status FROM tenants WHERE id = $1 AND kind <> 'personal'`, id).Scan(&name, &status)
+		err := tx.QueryRow(ctx, `SELECT name, status FROM tenants WHERE id = $1 AND kind NOT IN ('personal', 'group')`, id).Scan(&name, &status)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return errNotFoundTenant
 		}
@@ -425,7 +425,7 @@ func (s *Server) opsRemindBilling(w http.ResponseWriter, r *http.Request) {
 			return err
 		}
 		var status string
-		if err := tx.QueryRow(ctx, `SELECT status FROM tenants WHERE id = $1 AND kind <> 'personal'`, id).Scan(&status); errors.Is(err, pgx.ErrNoRows) {
+		if err := tx.QueryRow(ctx, `SELECT status FROM tenants WHERE id = $1 AND kind NOT IN ('personal', 'group')`, id).Scan(&status); errors.Is(err, pgx.ErrNoRows) {
 			return errNotFoundTenant
 		} else if err != nil {
 			return err

@@ -121,7 +121,15 @@ const (
 	// (docs/spec/personal-money.md §4): never a business, never switched
 	// to, its kind never follows areas.
 	TenantPersonal = "personal"
+	// TenantGroup is a people's group's money space
+	// (docs/spec/pay-together.md §5.1): as a person's, never a business, in
+	// no switcher, its kind never follows areas.
+	TenantGroup = "group"
 )
+
+// IsMoneySpace says a tenant of this kind is no business but a money space:
+// a person's, or a group's.
+func IsMoneySpace(kind string) bool { return kind == TenantPersonal || kind == TenantGroup }
 
 // TenantKind is the kind a tenant with these areas is.
 func TenantKind(s State) string {

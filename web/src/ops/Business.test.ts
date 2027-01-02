@@ -27,6 +27,7 @@ const view = (c: BusinessCards, s?: OpsSubscription): BusinessView => ({
 describe("a business's page", () => {
   it("names a person's money space a personal wallet, never a business", () => {
     expect(tenantKind("personal")).toBe("Personal wallet");
+    expect(tenantKind("group")).toBe("Group wallet");
     expect(tenantKind("business")).toBe("Business");
     expect(tenantKind("workflows")).toBe("Workflows");
   });

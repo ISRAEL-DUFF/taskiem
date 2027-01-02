@@ -637,7 +637,7 @@ func (s *Server) opsTenant(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	o := operatorFrom(ctx)
-	if row.Kind == areas.TenantPersonal {
+	if areas.IsMoneySpace(row.Kind) {
 		if err := ops.Audit(ctx, s.Store.Pool, o.Actor(), "tenant.view", id.String(), nil); err != nil {
 			s.fail(w, r, err)
 			return
