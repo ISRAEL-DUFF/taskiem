@@ -1,6 +1,7 @@
 package wd
 
 import (
+	"cmp"
 	"fmt"
 	"math"
 	"slices"
@@ -27,8 +28,8 @@ type DrawnPerson struct {
 	Sub   string `json:"sub,omitempty"`
 	State string `json:"state,omitempty"`
 	Turn  bool   `json:"turn,omitempty"`
-	// word is the business's own word for the state.
-	word string
+	// Word is the business's own word for the state ("Paid", "Owing").
+	Word string `json:"word,omitempty"`
 }
 
 // DrawnProgress is how far along something is, in words.
@@ -45,7 +46,12 @@ type DrawnTile struct {
 	Sub   string `json:"sub,omitempty"`
 }
 
-var personStates = []string{"done", "waiting", "late", "no"}
+var (
+	personStates = []string{"done", "waiting", "late", "no"}
+	// personWords are the same, as they are shown when a business gave no
+	// word of its own.
+	personWords = map[string]string{"done": "Done", "waiting": "Waiting", "late": "Late", "no": "No"}
+)
 
 // checkScreen checks a steps, people, progress or home answer.
 func checkScreen(a *Answer, at string, add func(path, format string, args ...any), reads, number func(path, v string, withItem bool), figure func(path, value, amount string, withItem bool), rows func(string)) {
@@ -121,7 +127,7 @@ func stageAt(stages []string, word string) int {
 func drawScreen(a *DrawnAnswer, ans *Answer, act map[string]any, word func(string, map[string]any) string) {
 	a.Title, a.Text = word(ans.Title, act), word(ans.Text, act)
 	for _, l := range ans.Lines {
-		if v := word(l.Value, act); v != "" {
+		if v := lineValue(l.Value, act, word); v != "" {
 			a.Lines = append(a.Lines, DrawnLine{Label: l.Label, Value: v})
 		}
 	}
@@ -184,7 +190,7 @@ func drawScreen(a *DrawnAnswer, ans *Answer, act map[string]any, word func(strin
 		why := ""
 		for i, it := range items {
 			ia := map[string]any{"outputs": outputs, "item": it}
-			p := DrawnPerson{word: state(ia)}
+			p := DrawnPerson{Word: state(ia)}
 			if ans.Item != nil {
 				p.Name, p.Sub = word(ans.Item.Name, ia), word(ans.Item.Sub, ia)
 				p.Turn = strings.EqualFold(word(ans.Item.Turn, ia), "yes") || strings.EqualFold(word(ans.Item.Turn, ia), "true")
@@ -192,11 +198,12 @@ func drawScreen(a *DrawnAnswer, ans *Answer, act map[string]any, word func(strin
 			if p.Name == "" && why == "" {
 				why = fmt.Sprintf("person %d has no name", i+1)
 			}
-			if p.word != "" {
-				p.State = meaning(ans.States, p.word)
+			if p.Word != "" {
+				p.State = meaning(ans.States, p.Word)
 				if p.State == "" && why == "" {
-					why = fmt.Sprintf("person %d is “%s”, and what that word means is not said", i+1, p.word)
+					why = fmt.Sprintf("person %d is “%s”, and what that word means is not said", i+1, p.Word)
 				}
+				p.Word = cmp.Or(personWords[strings.ToLower(p.Word)], p.Word)
 			}
 			a.People = append(a.People, p)
 		}
@@ -312,17 +319,12 @@ func (a DrawnAnswer) Plain() DrawnAnswer {
 			add(s.Title, say(words[s.State], s.Sub))
 		}
 	case "people":
-		words := map[string]string{"done": "Done", "waiting": "Waiting", "late": "Late", "no": "No"}
 		for _, p := range a.People {
-			w := p.word
-			if slices.Contains(personStates, strings.ToLower(w)) {
-				w = words[strings.ToLower(w)]
-			}
 			turn := ""
 			if p.Turn {
 				turn = "Their turn"
 			}
-			v := say(w, turn, p.Sub)
+			v := say(p.Word, turn, p.Sub)
 			if v == "" {
 				v = "-"
 			}

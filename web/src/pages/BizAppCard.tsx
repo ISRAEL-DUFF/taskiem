@@ -99,10 +99,11 @@ export interface AppActs {
   onSheet: (s: AppSheetOf) => void;
 }
 
-/** A photo of an answer: fetched by Taskiem, and left out when it cannot be. */
-function AppPhoto({ p }: { p?: AppPhotoOf }) {
+/** A photo of an answer: fetched by Taskiem, and left out when it cannot be.
+ * [at]: where it is read from, when not an app's answer. */
+export function AppPhoto({ p, at }: { p?: AppPhotoOf; at?: string }) {
   const [gone, setGone] = useState(false);
-  const path = p?.token ? appsAt("app-photos", p.token) : "";
+  const path = p?.token ? (at ?? appsAt("app-photos", p.token)) : "";
   // Inside Telegram a picture's own request cannot say who asks.
   const [read, setRead] = useState("");
   useEffect(() => {
@@ -265,16 +266,17 @@ export function Pairs({ pairs, big = false }: { pairs: { label: string; value: s
 
 /** Two: the one that matters at the end, in green. More: in pairs, or on a
  * home card a row of icons, each with its word under it. */
-export function AppButtons({ all: given, onButton, busy, first, home = false }: { all: AppButton[]; onButton: (b: AppButton) => void; busy?: boolean; /** Open, before the company's own. */ first?: { onClick: () => void; what?: string }; home?: boolean }) {
+export function AppButtons({ all: given, onButton, busy, first, home = false, icon, spent, off, what }: { all: AppButton[]; onButton: (b: AppButton, i: number) => void; busy?: boolean; /** Open, before the company's own. */ first?: { onClick: () => void; what?: string }; home?: boolean; /** The picture of one, when its words do not choose it. */ icon?: (i: number) => string | undefined; /** Used once already. */ spent?: (i: number) => boolean; /** Cannot be pressed here. */ off?: (i: number) => boolean; /** What they are about, to a screen reader. */ what?: string }) {
   // A card is shared into Taskiem's own chats: not from inside Telegram.
   const all = given.filter((b) => !(b.share && inTelegram()));
   const n = all.length + (first ? 1 : 0);
   if (n === 0) return null;
   const icons = home && n > 2;
   const act = (b: AppButton, i: number) => `tk-slip-act${!icons && n === 2 && !first && i === 0 ? " quiet" : ""}`;
-  const said = (b: AppButton) => (
+  const about = what ? `: ${what}` : undefined;
+  const said = (b: AppButton, i: number) => (
     <>
-      {icons && <Icon name={b.call ? "phone" : appIcon(b.label)} />}
+      {icons && <Icon name={b.call ? "phone" : (icon?.(i) ?? appIcon(b.label))} />}
       {b.link ? (
         <span>
           {b.label}
@@ -298,15 +300,17 @@ export function AppButtons({ all: given, onButton, busy, first, home = false }: 
       {all.map((b, i) =>
         b.call ? (
           <a key={i} className={act(b, i)} href={`tel:${b.call}`}>
-            {said(b)}
+            {said(b, i)}
+            {about && <span className="sr-only">{about}</span>}
           </a>
         ) : b.link ? (
           <a key={i} className={act(b, i)} href={/^https:\/\//.test(b.link) ? b.link : undefined} target="_blank" rel="noopener noreferrer">
-            {said(b)}
+            {said(b, i)}
+            {about && <span className="sr-only">{about}</span>}
           </a>
         ) : (
-          <SlipAct key={i} quiet={!icons && n === 2 && !first && i === 0} disabled={busy} onClick={() => onButton(b)}>
-            {said(b)}
+          <SlipAct key={i} quiet={!icons && n === 2 && !first && i === 0} disabled={busy || off?.(i)} spent={spent?.(i)} what={about} onClick={() => onButton(b, i)}>
+            {said(b, i)}
           </SlipAct>
         ),
       )}

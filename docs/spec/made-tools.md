@@ -153,9 +153,9 @@ A tool's answer is built from the workflow's `outputs`, which already exist with
   "actions": [ { "label": "Assign to me", "tool": "assign-ticket", "inputs": { "ref": "=item.ref" } } ] }
 ```
 
-**`steps`, `people`, `progress` and `home`.** What a company's own system can show in its app, from a workflow ([rich screens for workflow apps](workflow-app-screens.md), [wd/v1](../contracts/wd-v1.md#tools)). Drawn in a business's app; a plain card of the same facts in a chat and to staff, for now.
+**`steps`, `people`, `progress` and `home`.** What a company's own system can show in its app, from a workflow ([rich screens for workflow apps](workflow-app-screens.md), [wd/v1](../contracts/wd-v1.md#tools)). Drawn in a business's app, in the staff chat and in the business's own chat. An app that has not been updated is given a plain card of the same facts.
 
-**A photo, a longer answer, and buttons that call, open a page or share.** On any kind of answer, drawn in a business's app alone for now ([wd/v1](../contracts/wd-v1.md#tools)).
+**A photo, a longer answer, and buttons that call, open a page or share.** On any kind of answer. A share is a button in a business's app alone ([wd/v1](../contracts/wd-v1.md#tools)).
 
 | Limit | Value | Why |
 | --- | --- | --- |

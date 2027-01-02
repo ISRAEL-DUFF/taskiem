@@ -24,7 +24,7 @@ const (
 	  {"name":"staff","type":"object","title":"Staff","description":"For staff","value":"=steps.look.output.staff"}],
 	"tool":{"name":"Order status","command":"order-status","about":"Where your order is","for":"customers",
 	  "answer":{"type":"card","title":"=outputs.state","ref":"=outputs.ref","lines":[{"label":"Order","value":"=outputs.ref"}],
-	    "buttons":[{"label":"Track it","tool":"track","inputs":{"ref":"=outputs.ref"}},{"label":"Refund","tool":"give-back","inputs":{"ref":"=outputs.ref"}}]}},
+	    "buttons":[{"label":"Call us","call":"0803 123 4567"},{"label":"Track it","tool":"track","inputs":{"ref":"=outputs.ref"}},{"label":"Refund","tool":"give-back","inputs":{"ref":"=outputs.ref"}}]}},
 	"steps":[{"id":"look","type":"transform","config":{"output":{"ref":"=trigger.body.ref","state":"On its way","cost":"SECRET-COST-991","staff":{"note":"SECRET-NOTE-17"}}}}]}`
 	custTrackDef = `{"schema":"wd/v1","id":"wf_track","version":1,"name":"Track an order","trigger":{"type":"manual"},
 	"inputs":{"schema":{"type":"object","required":["ref"],"properties":{"ref":{"type":"string","title":"Order number","maxLength":20}}}},
@@ -109,7 +109,7 @@ func TestCustomerToolsWhatsApp(t *testing.T) {
 		t.Fatalf("answer: %+v", got)
 	}
 	ans := got[0]
-	if !strings.Contains(ans.Text, "*On its way* · A-100") || strings.Contains(ans.Text, "SECRET") {
+	if !strings.Contains(ans.Text, "*On its way* · A-100") || strings.Contains(ans.Text, "SECRET") || !strings.HasSuffix(ans.Text, "\n\nCall us: +2348031234567") {
 		t.Errorf("answer words: %q", ans.Text)
 	}
 	// Only the button to another customers' tool; never the members' refund.

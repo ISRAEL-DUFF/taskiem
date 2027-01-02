@@ -7,7 +7,6 @@ import (
 	"errors"
 	"net/http"
 	"slices"
-	"strings"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
@@ -56,24 +55,29 @@ type madeAnswer struct {
 	// something. Text then says what a customer may know.
 	Held string `json:"-"`
 	Did  bool   `json:"-"`
-	// The screens of wd/screens.go: drawn in an app; everywhere else the
-	// answer is its plain card (plainAnswer).
-	Steps    []wd.DrawnStep    `json:"-"`
-	People   []wd.DrawnPerson  `json:"-"`
-	Progress *wd.DrawnProgress `json:"-"`
-	Tiles    []wd.DrawnTile    `json:"-"`
-	// What only an app draws for now: a photo over it, and the longer
-	// answer it opens to; and what was left out of it, for the business.
-	Photo *wd.DrawnPhoto `json:"-"`
-	Full  *madeFull      `json:"-"`
-	left  []string
+	// The screens of wd/screens.go, a photo over it and the longer answer
+	// it opens to: for a place that says it draws them (drawsScreens); any
+	// other is given the answer's plain card (plain).
+	Steps    []wd.DrawnStep    `json:"steps,omitempty"`
+	People   []wd.DrawnPerson  `json:"people,omitempty"`
+	Progress *wd.DrawnProgress `json:"progress,omitempty"`
+	Tiles    []wd.DrawnTile    `json:"tiles,omitempty"`
+	Picture  *answerPicture    `json:"photo,omitempty"`
+	Full     *madeFull         `json:"full,omitempty"`
+	// Photo is where the photo is, which only Taskiem is to know; left,
+	// what was left out of the answer, for the business; name, audience and
+	// env, whose tool it was and where its run was.
+	Photo               *wd.DrawnPhoto `json:"-"`
+	left                []string
+	name, audience, env string
 }
 
 // madeFull is a longer answer. Held is why a customer is not shown it.
 type madeFull struct {
-	Title, Sub string
-	Sections   []madeAnswer
-	Held       string
+	Title    string       `json:"title"`
+	Sub      string       `json:"sub,omitempty"`
+	Sections []madeAnswer `json:"sections"`
+	Held     string       `json:"-"`
 }
 
 // answerWait is one step a run waits on, and who it waits for.
@@ -108,13 +112,11 @@ func (s *Server) runAnswer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p := principalFrom(r.Context())
-	a, err := s.answerOf(r.Context(), p.TenantID, id, func(startedBy, env string) bool {
-		// An environment-scoped key reads only its environment's runs.
-		if p.Environment != "" && env != p.Environment {
-			return false
-		}
-		return p.Can(PermRunRead) || startedBy == p.Actor()
-	}, buttonRows)
+	draw := s.answerOf
+	if drawsScreens(r) {
+		draw = s.answerScreens
+	}
+	a, err := draw(r.Context(), p.TenantID, id, p.readsAnswer, buttonRows)
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -132,7 +134,16 @@ func (s *Server) runAnswer(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, a)
 }
 
-// answerOf draws run id's answer; may says whether the asker may see the
+// readsAnswer is whether p may see the answer of a run someone started.
+func (p *Principal) readsAnswer(startedBy, env string) bool {
+	// An environment-scoped key reads only its environment's runs.
+	if p.Environment != "" && env != p.Environment {
+		return false
+	}
+	return p.Can(PermRunRead) || startedBy == p.Actor()
+}
+
+// answerOf draws run id's answer as its plain card; may says whether the asker may see the
 // run (by who started it). rows is how many of a list's first rows get
 // their buttons (none past them: they are pressed from a narrower list).
 func (s *Server) answerOf(ctx context.Context, tenant, id uuid.UUID, may func(startedBy, env string) bool, rows int) (madeAnswer, error) {
@@ -211,6 +222,7 @@ func (s *Server) answerAs(ctx context.Context, tenant, id uuid.UUID, may func(st
 	maskDeclared(d, outputs)
 	drawAnswer(&a, d.Tool.Answer, outputs)
 	a.Title = cmp.Or(a.Title, screenTitle(d))
+	a.name, a.audience, a.env = d.Tool.Name, d.Tool.Audience(), env
 	if !customer {
 		if a.Note, err = s.notShownNote(ctx, tenant, d, all, a.Note); err != nil {
 			return a, err
@@ -309,7 +321,7 @@ func (a *madeAnswer) plain() {
 	}
 	for i := range a.Rows {
 		if r := &a.Rows[i]; r.Value != "" {
-			r.Sub, r.Value = strings.Join(slices.DeleteFunc([]string{r.Sub, r.Value}, func(s string) bool { return s == "" }), " · "), ""
+			r.Sub, r.Value = saidTogether(r.Sub, r.Value), ""
 		}
 	}
 }

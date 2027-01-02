@@ -9,6 +9,8 @@ describe("what a command is drawn with", () => {
   });
   it("stands them side by side while the longest word has room", () => {
     expect(actsAcross(["Save", "Withdraw", "Ajo", "Loans"])).toBe(4);
+    expect(actsAcross(["Log a sale", "Deliveries", "Debtors", "Stock"])).toBe(4);
+    expect(actsAcross(["Save", "Commitment", "Ajo", "Loans"])).toBe(2);
     expect(actsAcross(["Save", "Appointments", "Ajo", "Loans"])).toBe(2);
     expect(actsAcross(["Save", "Withdraw", "Ajo"])).toBe(3);
     expect(actsAcross(["Save", "Withdraw", "Ajo", "Loans", "Open"])).toBe(3);

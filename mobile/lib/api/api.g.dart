@@ -715,8 +715,8 @@ class TaskiemApi {
   }
 
   /// The answer to your tool (`GET /v1/me/chats/{id}/runs/{run}/answer`)
-  Future<ToolAnswer> myChatToolAnswer({required String id, required String run}) async {
-    final j = await _t.send('GET', '/v1/me/chats/${Uri.encodeComponent(id)}/runs/${Uri.encodeComponent(run)}/answer');
+  Future<ToolAnswer> myChatToolAnswer({required String id, required String run, String? draws}) async {
+    final j = await _t.send('GET', '/v1/me/chats/${Uri.encodeComponent(id)}/runs/${Uri.encodeComponent(run)}/answer', query: {'draws': ?draws});
     return ToolAnswer.fromJson(j as Map<String, dynamic>);
   }
 
@@ -2673,8 +2673,8 @@ class TaskiemApi {
   }
 
   /// A run's answer (`GET /v1/runs/{run}/answer`)
-  Future<ToolAnswer> getRunAnswer({required String run}) async {
-    final j = await _t.send('GET', '/v1/runs/${Uri.encodeComponent(run)}/answer');
+  Future<ToolAnswer> getRunAnswer({required String run, String? draws}) async {
+    final j = await _t.send('GET', '/v1/runs/${Uri.encodeComponent(run)}/answer', query: {'draws': ?draws});
     return ToolAnswer.fromJson(j as Map<String, dynamic>);
   }
 
@@ -12666,23 +12666,30 @@ class ConfirmMyChatToolResponse {
 }
 
 class ToolAnswer {
-  const ToolAnswer({this.amountKobo, this.buttons, this.empty, this.error, this.lines, this.note, this.ref, this.rows, this.state, required this.status, this.text, this.title, this.tool, required this.type, this.waitingFor});
+  const ToolAnswer({this.amountKobo, this.buttons, this.empty, this.error, this.full, this.lines, this.note, this.people, this.photo, this.progress, this.ref, this.rows, this.state, required this.status, this.steps, this.text, this.tiles, this.title, this.tool, required this.type, this.waitingFor});
 
   final int? amountKobo;
   final List<ToolButton>? buttons;
   final String? empty;
   final String? error;
+  final ToolAnswerFull? full;
   final List<ToolAnswerLinesItem>? lines;
   /// For the business alone, in words (decision 0102): why the customer was not
-  /// shown this answer, or why it is a plain card and not the steps, people,
-  /// progress or home card its workflow answers with. Never sent to the
-  /// customer.
+  /// shown this answer, why it is a plain card and not the steps, people,
+  /// progress or home card its workflow answers with, or what was left out of
+  /// it. Never sent to the customer.
   final String? note;
+  final List<ToolAnswerPerson>? people;
+  final ToolAnswerPhoto? photo;
+  final ToolAnswerProgress? progress;
   final String? ref;
   final List<ToolAnswerRowsItem>? rows;
   final ToolAnswerState? state;
   final String status;
+  /// Only with draws=screens, as are people, progress, tiles, photo and full.
+  final List<ToolAnswerStep>? steps;
   final String? text;
+  final List<ToolAnswerTile>? tiles;
   final String? title;
   final String? tool;
   final String type;
@@ -12696,13 +12703,19 @@ class ToolAnswer {
         buttons: j['buttons'] == null ? null : (j['buttons'] as List).map((e) => ToolButton.fromJson(e as Map<String, dynamic>)).toList(),
         empty: j['empty'] == null ? null : j['empty'] as String,
         error: j['error'] == null ? null : j['error'] as String,
+        full: j['full'] == null ? null : ToolAnswerFull.fromJson(j['full'] as Map<String, dynamic>),
         lines: j['lines'] == null ? null : (j['lines'] as List).map((e) => ToolAnswerLinesItem.fromJson(e as Map<String, dynamic>)).toList(),
         note: j['note'] == null ? null : j['note'] as String,
+        people: j['people'] == null ? null : (j['people'] as List).map((e) => ToolAnswerPerson.fromJson(e as Map<String, dynamic>)).toList(),
+        photo: j['photo'] == null ? null : ToolAnswerPhoto.fromJson(j['photo'] as Map<String, dynamic>),
+        progress: j['progress'] == null ? null : ToolAnswerProgress.fromJson(j['progress'] as Map<String, dynamic>),
         ref: j['ref'] == null ? null : j['ref'] as String,
         rows: j['rows'] == null ? null : (j['rows'] as List).map((e) => ToolAnswerRowsItem.fromJson(e as Map<String, dynamic>)).toList(),
         state: j['state'] == null ? null : ToolAnswerState.fromJson(j['state'] as Map<String, dynamic>),
         status: j['status'] as String,
+        steps: j['steps'] == null ? null : (j['steps'] as List).map((e) => ToolAnswerStep.fromJson(e as Map<String, dynamic>)).toList(),
         text: j['text'] == null ? null : j['text'] as String,
+        tiles: j['tiles'] == null ? null : (j['tiles'] as List).map((e) => ToolAnswerTile.fromJson(e as Map<String, dynamic>)).toList(),
         title: j['title'] == null ? null : j['title'] as String,
         tool: j['tool'] == null ? null : j['tool'] as String,
         type: j['type'] as String,
@@ -12714,13 +12727,19 @@ class ToolAnswer {
         'buttons': ?buttons?.map((e) => e.toJson()).toList(),
         'empty': ?empty,
         'error': ?error,
+        'full': ?full?.toJson(),
         'lines': ?lines?.map((e) => e.toJson()).toList(),
         'note': ?note,
+        'people': ?people?.map((e) => e.toJson()).toList(),
+        'photo': ?photo?.toJson(),
+        'progress': ?progress?.toJson(),
         'ref': ?ref,
         'rows': ?rows?.map((e) => e.toJson()).toList(),
         'state': ?state?.toJson(),
         'status': status,
+        'steps': ?steps?.map((e) => e.toJson()).toList(),
         'text': ?text,
+        'tiles': ?tiles?.map((e) => e.toJson()).toList(),
         'title': ?title,
         'tool': ?tool,
         'type': type,
@@ -12729,29 +12748,64 @@ class ToolAnswer {
 }
 
 class ToolButton {
-  const ToolButton({this.inputs, required this.label, this.once, this.token, required this.tool});
+  const ToolButton({this.call, this.icon, this.inputs, required this.label, this.link, this.once, this.token, this.tool});
 
+  /// The number it calls (only with draws=screens)
+  final String? call;
+  /// The picture the business gave that tool (only with draws=screens)
+  final String? icon;
   final Map<String, dynamic>? inputs;
   final String label;
+  /// The page it opens, on a website the business proved (only with
+  /// draws=screens)
+  final String? link;
   final bool? once;
   /// Presses it (POST /v1/tools/buttons/{token})
   final String? token;
-  final String tool;
+  /// The tool it opens; none on a button that calls or opens a page
+  final String? tool;
 
   factory ToolButton.fromJson(Map<String, dynamic> j) => ToolButton(
+        call: j['call'] == null ? null : j['call'] as String,
+        icon: j['icon'] == null ? null : j['icon'] as String,
         inputs: j['inputs'] == null ? null : j['inputs'] as Map<String, dynamic>,
         label: j['label'] as String,
+        link: j['link'] == null ? null : j['link'] as String,
         once: j['once'] == null ? null : j['once'] as bool,
         token: j['token'] == null ? null : j['token'] as String,
-        tool: j['tool'] as String,
+        tool: j['tool'] == null ? null : j['tool'] as String,
       );
 
   Map<String, dynamic> toJson() => {
+        'call': ?call,
+        'icon': ?icon,
         'inputs': ?inputs,
         'label': label,
+        'link': ?link,
         'once': ?once,
         'token': ?token,
-        'tool': tool,
+        'tool': ?tool,
+      };
+}
+
+/// The longer answer it opens to, its parts one under another
+class ToolAnswerFull {
+  const ToolAnswerFull({required this.sections, this.sub, required this.title});
+
+  final List<ToolAnswer> sections;
+  final String? sub;
+  final String title;
+
+  factory ToolAnswerFull.fromJson(Map<String, dynamic> j) => ToolAnswerFull(
+        sections: (j['sections'] as List).map((e) => ToolAnswer.fromJson(e as Map<String, dynamic>)).toList(),
+        sub: j['sub'] == null ? null : j['sub'] as String,
+        title: j['title'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'sections': sections.map((e) => e.toJson()).toList(),
+        'sub': ?sub,
+        'title': title,
       };
 }
 
@@ -12772,19 +12826,90 @@ class ToolAnswerLinesItem {
       };
 }
 
+class ToolAnswerPerson {
+  const ToolAnswerPerson({required this.name, this.state, this.sub, this.turn, this.word});
+
+  final String name;
+  final String? state;
+  final String? sub;
+  /// It is their turn
+  final bool? turn;
+  /// The business's own word for the state ("Paid", "Owing")
+  final String? word;
+
+  factory ToolAnswerPerson.fromJson(Map<String, dynamic> j) => ToolAnswerPerson(
+        name: j['name'] as String,
+        state: j['state'] == null ? null : j['state'] as String,
+        sub: j['sub'] == null ? null : j['sub'] as String,
+        turn: j['turn'] == null ? null : j['turn'] as bool,
+        word: j['word'] == null ? null : j['word'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'name': name,
+        'state': ?state,
+        'sub': ?sub,
+        'turn': ?turn,
+        'word': ?word,
+      };
+}
+
+class ToolAnswerPhoto {
+  const ToolAnswerPhoto({required this.token, required this.words});
+
+  /// Fetches it, at the answer's own address with /photos/{token} after it
+  final String token;
+  /// What it shows, for who cannot see it
+  final String words;
+
+  factory ToolAnswerPhoto.fromJson(Map<String, dynamic> j) => ToolAnswerPhoto(
+        token: j['token'] as String,
+        words: j['words'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'token': token,
+        'words': words,
+      };
+}
+
+class ToolAnswerProgress {
+  const ToolAnswerProgress({required this.percent, required this.target, required this.value});
+
+  final int percent;
+  final String target;
+  final String value;
+
+  factory ToolAnswerProgress.fromJson(Map<String, dynamic> j) => ToolAnswerProgress(
+        percent: (j['percent'] as num).toInt(),
+        target: j['target'] as String,
+        value: j['value'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'percent': percent,
+        'target': target,
+        'value': value,
+      };
+}
+
 class ToolAnswerRowsItem {
-  const ToolAnswerRowsItem({this.actions, this.state, this.sub, required this.title});
+  const ToolAnswerRowsItem({this.actions, this.state, this.sub, required this.title, this.value});
 
   final List<ToolButton>? actions;
   final ToolAnswerState? state;
   final String? sub;
   final String title;
+  /// The price or the amount at the end of the row (only with draws=screens;
+  /// else on its second line)
+  final String? value;
 
   factory ToolAnswerRowsItem.fromJson(Map<String, dynamic> j) => ToolAnswerRowsItem(
         actions: j['actions'] == null ? null : (j['actions'] as List).map((e) => ToolButton.fromJson(e as Map<String, dynamic>)).toList(),
         state: j['state'] == null ? null : ToolAnswerState.fromJson(j['state'] as Map<String, dynamic>),
         sub: j['sub'] == null ? null : j['sub'] as String,
         title: j['title'] as String,
+        value: j['value'] == null ? null : j['value'] as String,
       );
 
   Map<String, dynamic> toJson() => {
@@ -12792,6 +12917,7 @@ class ToolAnswerRowsItem {
         'state': ?state?.toJson(),
         'sub': ?sub,
         'title': title,
+        'value': ?value,
       };
 }
 
@@ -12809,6 +12935,46 @@ class ToolAnswerState {
   Map<String, dynamic> toJson() => {
         'text': text,
         'tone': ?tone,
+      };
+}
+
+class ToolAnswerStep {
+  const ToolAnswerStep({required this.state, this.sub, required this.title});
+
+  final String state;
+  final String? sub;
+  final String title;
+
+  factory ToolAnswerStep.fromJson(Map<String, dynamic> j) => ToolAnswerStep(
+        state: j['state'] as String,
+        sub: j['sub'] == null ? null : j['sub'] as String,
+        title: j['title'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'state': state,
+        'sub': ?sub,
+        'title': title,
+      };
+}
+
+class ToolAnswerTile {
+  const ToolAnswerTile({required this.label, this.sub, required this.value});
+
+  final String label;
+  final String? sub;
+  final String value;
+
+  factory ToolAnswerTile.fromJson(Map<String, dynamic> j) => ToolAnswerTile(
+        label: j['label'] as String,
+        sub: j['sub'] == null ? null : j['sub'] as String,
+        value: j['value'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'label': label,
+        'sub': ?sub,
+        'value': value,
       };
 }
 

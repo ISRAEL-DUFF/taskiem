@@ -95,7 +95,7 @@ func screenWords(w *bizapps.Words, a *madeAnswer) {
 	}
 	for i := range a.People {
 		x, at := &a.People[i], fmt.Sprintf("person %d", i+1)
-		x.Name, x.Sub = w.Say(at, x.Name), w.Say(at, x.Sub)
+		x.Name, x.Sub, x.Word = w.Say(at, x.Name), w.Say(at, x.Sub), w.Say(at, x.Word)
 	}
 	for i := range a.Tiles {
 		x, at := &a.Tiles[i], fmt.Sprintf("figure %d", i+1)

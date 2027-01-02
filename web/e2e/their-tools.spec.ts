@@ -1,3 +1,4 @@
+import { answerWith } from "./drawnAnswers";
 import { createServer as createHttp, type Server as HttpServer } from "node:http";
 import { expect, test, type Page } from "@playwright/test";
 import { axe, describe } from "./a11y";
@@ -204,4 +205,24 @@ test("a customer uses a business's tools in their chat: a form, Yes, the answer 
   await expect(again).toHaveCount(0);
   await expect(page.getByTestId("their-run")).toHaveCount(2);
   await expect(page.getByTestId("their-run").last().getByTestId("tool-answer")).toContainText("Tracking A-100", { timeout: 30_000 });
+
+  // Every kind is drawn for a customer too: a photo over its words, the
+  // steps, the longer answer under the business's name.
+  for (const kind of ["photo", "steps"] as const) {
+    const asked = await answerWith(page, kind);
+    await page.reload();
+    const drawn = page.getByTestId("their-run").last().getByTestId("tool-answer");
+    await expect(drawn).toHaveAttribute("data-kind", kind === "photo" ? "card" : "steps", { timeout: 30_000 });
+    expect(asked.some((u) => /\/v1\/me\/chats\/[^/]+\/runs\/[^/]+\/answer\?draws=screens$/.test(u))).toBe(true);
+    await drawn.scrollIntoViewIfNeeded();
+    if (kind === "photo") await expect(drawn.getByRole("img", { name: "A navy blue agbada" })).toBeVisible();
+    await check(page, `their tool's answer, ${kind}`, 390);
+    await page.screenshot({ path: `test-results/their-tool-answer-${kind}.png` });
+  }
+  await page.getByTestId("their-run").last().getByRole("button", { name: /^Open/ }).click();
+  const longer = page.getByTestId("answer-full");
+  await expect(longer.getByRole("heading", { name, exact: true })).toBeVisible();
+  await expect(longer).toContainText("Bring your shoes");
+  await check(page, "their tool's longer answer", 390);
+  await page.screenshot({ path: "test-results/their-tool-answer-full.png" });
 });

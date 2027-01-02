@@ -40266,6 +40266,13 @@ paths:
         schema:
           type: string
           format: uuid
+      - name: draws
+        in: query
+        description: 'What the asker draws. With screens, steps, people, progress and home come as they are, with the photo, the longer answer and the buttons that call or open a page; without it (a phone not updated yet), the answer''s plain card.'
+        schema:
+          type: string
+          enum:
+          - screens
       responses:
         '200':
           description: The answer
@@ -40273,6 +40280,50 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ToolAnswer'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/chats/{id}/runs/{run}/answer/photos/{photo}:
+    get:
+      operationId: myChatToolAnswerPhoto
+      tags:
+      - You
+      summary: 'A photo of a tool''s answer'
+      description: 'Through the door: a photo of an answer the person was given in this chat, on a website the business proved or one it keeps in Taskiem, fetched by Taskiem, checked and made anew. 404 for anyone else, and when it cannot be shown.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: run
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: photo
+        in: path
+        required: true
+        description: The token on the answer's photo
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The photo
+          content:
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+            image/png:
+              schema:
+                type: string
+                format: binary
         default:
           $ref: '#/components/responses/Error'
   /v1/me/chats/{id}/orders:
@@ -55354,6 +55405,13 @@ paths:
           type: string
           format: uuid
         description: Run id
+      - name: draws
+        in: query
+        description: 'What the asker draws. With screens, steps, people, progress and home come as they are, with the photo, the longer answer and the buttons that call or open a page; without it (a phone not updated yet), the answer''s plain card.'
+        schema:
+          type: string
+          enum:
+          - screens
       responses:
         '200':
           description: The answer
@@ -55361,6 +55419,44 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ToolAnswer'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/runs/{run}/answer/photos/{photo}:
+    get:
+      operationId: getRunAnswerPhoto
+      tags:
+      - Tools
+      summary: 'A photo of a tool''s answer'
+      description: 'A photo of an answer, or of a part of its longer one: on a website the business proved or one it keeps in Taskiem, fetched by Taskiem, checked and made anew. For whoever may see the answer.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: run
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: photo
+        in: path
+        required: true
+        description: The token on the answer's photo
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The photo
+          content:
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+            image/png:
+              schema:
+                type: string
+                format: binary
         default:
           $ref: '#/components/responses/Error'
   /v1/runs/{run}:
@@ -71289,6 +71385,10 @@ components:
           - text
           - card
           - list
+          - steps
+          - people
+          - progress
+          - home
         tool:
           type: string
         text:
@@ -71328,6 +71428,9 @@ components:
                 type: string
               sub:
                 type: string
+              value:
+                type: string
+                description: The price or the amount at the end of the row (only with draws=screens; else on its second line)
               state:
                 $ref: '#/components/schemas/ToolAnswerState'
               actions:
@@ -71336,9 +71439,28 @@ components:
                   $ref: '#/components/schemas/ToolButton'
         empty:
           type: string
+        steps:
+          type: array
+          description: 'Only with draws=screens, as are people, progress, tiles, photo and full.'
+          items:
+            $ref: '#/components/schemas/ToolAnswerStep'
+        people:
+          type: array
+          items:
+            $ref: '#/components/schemas/ToolAnswerPerson'
+        progress:
+          $ref: '#/components/schemas/ToolAnswerProgress'
+        tiles:
+          type: array
+          items:
+            $ref: '#/components/schemas/ToolAnswerTile'
+        photo:
+          $ref: '#/components/schemas/ToolAnswerPhoto'
+        full:
+          $ref: '#/components/schemas/ToolAnswerFull'
         note:
           type: string
-          description: 'For the business alone, in words (decision 0102): why the customer was not shown this answer, or why it is a plain card and not the steps, people, progress or home card its workflow answers with. Never sent to the customer.'
+          description: 'For the business alone, in words (decision 0102): why the customer was not shown this answer, why it is a plain card and not the steps, people, progress or home card its workflow answers with, or what was left out of it. Never sent to the customer.'
         error:
           type: string
         waiting_for:
@@ -71346,6 +71468,96 @@ components:
           description: 'Who a run on its way waits for (made tools §7, "Waiting for Ada to approve"): an open approval step''s approvers, an open form step''s recipient, in names and roles only. Left out when it waits for nobody.'
           items:
             $ref: '#/components/schemas/ToolAnswerWait'
+    ToolAnswerStep:
+      type: object
+      required:
+      - title
+      - state
+      properties:
+        title:
+          type: string
+        sub:
+          type: string
+        state:
+          type: string
+          enum:
+          - done
+          - now
+          - next
+    ToolAnswerPerson:
+      type: object
+      required:
+      - name
+      properties:
+        name:
+          type: string
+        sub:
+          type: string
+        state:
+          type: string
+          enum:
+          - done
+          - waiting
+          - late
+          - 'no'
+        turn:
+          type: boolean
+          description: It is their turn
+        word:
+          type: string
+          description: The business's own word for the state ("Paid", "Owing")
+    ToolAnswerProgress:
+      type: object
+      required:
+      - value
+      - target
+      - percent
+      properties:
+        value:
+          type: string
+        target:
+          type: string
+        percent:
+          type: integer
+    ToolAnswerTile:
+      type: object
+      required:
+      - label
+      - value
+      properties:
+        label:
+          type: string
+        value:
+          type: string
+        sub:
+          type: string
+    ToolAnswerPhoto:
+      type: object
+      required:
+      - token
+      - words
+      properties:
+        token:
+          type: string
+          description: Fetches it, at the answer's own address with /photos/{token} after it
+        words:
+          type: string
+          description: What it shows, for who cannot see it
+    ToolAnswerFull:
+      type: object
+      description: The longer answer it opens to, its parts one under another
+      required:
+      - title
+      - sections
+      properties:
+        title:
+          type: string
+        sub:
+          type: string
+        sections:
+          type: array
+          items:
+            $ref: '#/components/schemas/ToolAnswer'
     ToolAnswerWait:
       type: object
       required:
@@ -71380,12 +71592,21 @@ components:
       type: object
       required:
       - label
-      - tool
       properties:
         label:
           type: string
         tool:
           type: string
+          description: The tool it opens; none on a button that calls or opens a page
+        icon:
+          type: string
+          description: The picture the business gave that tool (only with draws=screens)
+        call:
+          type: string
+          description: The number it calls (only with draws=screens)
+        link:
+          type: string
+          description: The page it opens, on a website the business proved (only with draws=screens)
         token:
           type: string
           description: Presses it (POST /v1/tools/buttons/{token})

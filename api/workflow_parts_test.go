@@ -274,3 +274,93 @@ func TestAnswerPreviewParts(t *testing.T) {
 		t.Errorf("for staff: %s", toJSON(got))
 	}
 }
+
+// In the business's own chat and to its staff, the same answer has its
+// photo, its longer answer and its buttons that call and open a page, each
+// fetched only by whoever may see it; a card to share, which a friend could
+// not use there, and what is not the business's own are left out.
+func TestWorkflowPartsInTheChats(t *testing.T) {
+	w := newDoorShopWorld(t)
+	var tenant uuid.UUID
+	if err := w.env.DB.Admin.QueryRow(context.Background(), `SELECT id FROM tenants WHERE name = 'Mama''s Kitchen'`).Scan(&tenant); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.env.DB.Admin.Exec(context.Background(), `INSERT INTO embed_sites (id, tenant_id, origin, method, token, verified_at, created_by) VALUES ($1, $2, 'https://ada.example', 'dns', 'taskiem-site-verify=' || repeat('a', 32), now(), 'test')`, uuid.New(), tenant); err != nil {
+		t.Fatal(err)
+	}
+	answer := strings.Replace(styleAnswer, `{"label":"Call them","call":"=outputs.shop"}`, `{"label":"Again","tool":"see-style","inputs":{"word":"=outputs.word"}}`, 1)
+	wf := publishFlow(t, w.owner, strings.Replace(partsTool("see-style", answer), `"about":"See it"`, `"about":"See it","icon":"wrench"`, 1))
+	code, up := w.owner.rawPost(t, "/v1/workflows/"+wf+"/answer-photo", "image/jpeg", photo(t))
+	if code != 201 {
+		t.Fatalf("the photo: %d %v", code, up)
+	}
+	tolu, _ := w.personIn(t, "+2348031110501")
+	ada, _ := w.personIn(t, "+2348031110502")
+	chatOf := func(c *client) string {
+		return c.must(201, "POST", "/v1/me/chats", map[string]any{"business_id": w.biz, "from": "shop"})["id"].(string)
+	}
+	id, adaChat := chatOf(tolu), chatOf(ada)
+	ask := func(in map[string]any) string {
+		at := "/v1/me/chats/" + id + "/tools/see-style"
+		out := tolu.must(200, "POST", at+"/start", map[string]any{"input": in})
+		run := tolu.must(201, "POST", at+"/confirm", map[string]any{"confirm": out["confirm"], "input": in})["run_id"].(string)
+		w.env.Drain(t)
+		return run
+	}
+	run := ask(map[string]any{"photo": up["url"], "page": "https://ada.example/agbada", "phone": "08039998877", "word": "Cut"})
+	theirs, ours := "/v1/me/chats/"+id+"/runs/"+run+"/answer", "/v1/runs/"+run+"/answer"
+	for who, x := range map[string]struct {
+		c     *client
+		at    string
+		tools int
+	}{"customer": {tolu, theirs, 1}, "staff": {w.owner, ours, 0}} {
+		a := x.c.must(200, "GET", x.at+"?draws=screens", nil)
+		got := toJSON(a)
+		bs, _ := a["buttons"].([]any)
+		if len(bs) != 2+x.tools || !strings.Contains(got, `{"call":"+2348031234567","label":"Call us"}`) || !strings.Contains(got, `{"label":"See it","link":"https://ada.example/agbada"}`) {
+			t.Errorf("the %s's buttons: %s", who, got)
+		}
+		if x.tools > 0 && (!strings.Contains(got, `"icon":"wrench"`) || !strings.Contains(got, `"token"`)) {
+			t.Errorf("the tool's button: %s", got)
+		}
+		for _, not := range []string{"Show a friend", "share", "9998877", "our cost", "storage/v1", up["url"].(string)} {
+			if strings.Contains(got, not) {
+				t.Errorf("told the %s too much (%s): %s", who, not, got)
+			}
+		}
+		full, _ := a["full"].(map[string]any)
+		if parts, _ := full["sections"].([]any); len(parts) != 3 || full["title"] != "Navy agbada" || full["sub"] != "Cut" || !strings.Contains(got, `{"title":"Friday","value":"14:00"}`) || !strings.Contains(got, `{"state":"now","title":"Cut"}`) {
+			t.Errorf("the %s's longer answer: %s", who, got)
+		}
+		ph, _ := a["photo"].(map[string]any)
+		if ph["words"] != "A navy agbada" {
+			t.Fatalf("the %s's photo: %s", who, got)
+		}
+		at := x.at + "/photos/" + ph["token"].(string)
+		if code, h, raw := x.c.getRaw(t, at); code != 200 || !strings.HasPrefix(h.Get("Content-Type"), "image/") || len(raw) == 0 {
+			t.Errorf("the %s's photo: %d %s", who, code, raw[:min(len(raw), 200)])
+		}
+		if code, _, _ := x.c.getRaw(t, x.at+"/photos/0.000000000000"); code != 404 {
+			t.Errorf("a made-up photo: %d", code)
+		}
+		if code, _, _ := ada.getRaw(t, at); code == 200 {
+			t.Errorf("the %s's photo, to another: %d", who, code)
+		}
+		if code, _, _ := ada.getRaw(t, strings.Replace(at, id, adaChat, 1)); code == 200 {
+			t.Errorf("the %s's photo, in another's chat: %d", who, code)
+		}
+		// A phone that does not say it draws them: the card, and no more.
+		if old := toJSON(x.c.must(200, "GET", x.at, nil)); strings.Contains(old, "photo") || strings.Contains(old, "full") || strings.Contains(old, "Call us") || strings.Contains(old, "icon") {
+			t.Errorf("an older phone of the %s: %s", who, old)
+		}
+	}
+	// Not the business's: left out, and the business told.
+	run = ask(map[string]any{"photo": "https://bank.example/logo.png", "page": "https://bank.example/login", "phone": "", "word": "Cut"})
+	a := tolu.must(200, "GET", "/v1/me/chats/"+id+"/runs/"+run+"/answer?draws=screens", nil)
+	if got := toJSON(a); strings.Contains(got, "bank.example") || a["photo"] != nil || a["note"] != nil {
+		t.Errorf("another's page: %s", got)
+	}
+	if note, _ := w.owner.must(200, "GET", "/v1/runs/"+run+"/answer?draws=screens", nil)["note"].(string); !strings.Contains(note, "its photo") {
+		t.Errorf("the business is not told: %q", note)
+	}
+}

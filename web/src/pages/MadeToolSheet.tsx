@@ -5,30 +5,23 @@ import { toolFileValue, toolInputFiles } from "../lib/forms";
 import { useAuth } from "../auth";
 import { SchemaForm } from "../forms/SchemaForm";
 import { Icon } from "../icons";
-import { naira } from "../lib/invoices";
 import {
-  answerTone,
-  answerWords,
   careWords,
-  firstRows,
+  drawn,
   nextAsk,
-  pressable,
-  pressErrorWords,
   startErrorWords,
   stillGoing,
-  type PressedButton,
   type ToolAnswer,
-  type ToolButton,
   type ToolStart,
   type ToolValue,
-  waitLink,
 } from "../lib/toolanswer";
 import { madeCare, madeIcon, type MadeTool } from "../lib/tools";
 import { reloadMadeTools, useMadeTools } from "../lib/useMadeTools";
 import { passkeysSupported, stepUpAssert } from "../passkeys";
-import { KitEmpty, Pill, Sheet } from "../kit";
+import { KitEmpty, Sheet } from "../kit";
 import { toast } from "../toast";
 import { EmptyState, ErrorBox, PageHeader, Skeleton } from "../ui";
+import { AnswerView } from "./ToolAnswerView";
 
 // Your tools (made tools M1): a tool's sheet. Its form, drawn from the
 // tool's inputs; then its care (made tools §8): a tool that only reads
@@ -58,6 +51,9 @@ const newKey = () =>
 const path = (command: string, what: string) =>
   `/v1/tools/${encodeURIComponent(command)}/${what}`;
 
+/** Where a run's answer is read. */
+const runAnswerPath = (run: string) => `/v1/runs/${encodeURIComponent(run)}/answer`;
+
 /** The run's answer, asked for again while the run is on its way; at
  * answerPath when it is read elsewhere (a customer's, in their chat). */
 export function useAnswer(
@@ -76,7 +72,7 @@ export function useAnswer(
     let asked = 0;
     const ask = () =>
       get<ToolAnswer>(
-        answerPath ? answerPath(run) : `/v1/runs/${encodeURIComponent(run)}/answer`,
+        drawn(answerPath ? answerPath(run) : runAnswerPath(run)),
       ).then(
         (a) => {
           if (!live) return;
@@ -115,211 +111,6 @@ function Values({ values, label }: { values: ToolValue[]; label: string }) {
         </div>
       ))}
     </dl>
-  );
-}
-
-/** An answer's buttons: each pressed by its token, which opens the tool
- * the server says with the values it gives, for whoever pressed it (made
- * tools M2). A once button someone used says who took it and greys; one
- * that is gone says so. */
-function AnswerButtons({
-  bs,
-  onOpenTool,
-  row,
-  press: pressAt,
-}: {
-  bs?: ToolButton[];
-  onOpenTool?: OpenTool;
-  row?: string;
-  press?: (token: string) => Promise<PressedButton>;
-}) {
-  const [busy, setBusy] = useState<number>();
-  const [spent, setSpent] = useState<Record<number, true>>({});
-  const [note, setNote] = useState<string>();
-  const shown = pressable(bs);
-  if (shown.length === 0) return null;
-  const press = async (b: ToolButton, i: number) => {
-    if (!onOpenTool || !b.token) return;
-    setBusy(i);
-    setNote(undefined);
-    try {
-      const p = pressAt
-        ? await pressAt(b.token)
-        : await post<PressedButton>(
-            `/v1/tools/buttons/${encodeURIComponent(b.token)}`,
-          );
-      onOpenTool(p.command, p.inputs ?? {}, b.token);
-    } catch (e) {
-      const why = pressErrorWords(e);
-      if (why.spent) {
-        setSpent((s) => ({ ...s, [i]: true }));
-        setNote(why.words);
-      } else toast(why.words, "error");
-    } finally {
-      setBusy(undefined);
-    }
-  };
-  return (
-    <>
-      <span className="tk-chatcard-actions">
-        {shown.map(({ b, i }) => (
-          <button
-            key={i}
-            type="button"
-            className="small"
-            onClick={() => void press(b, i)}
-            disabled={!onOpenTool || busy !== undefined || !!spent[i]}
-            data-spent={spent[i] ? "" : undefined}
-          >
-            {b.label}
-            {row && <span className="sr-only">: {row}</span>}
-          </button>
-        ))}
-      </span>
-      {note && (
-        <span className="tk-answer-taken" role="status">
-          {note}
-        </span>
-      )}
-    </>
-  );
-}
-
-/** A tool's answer as the chat draws it: a sentence as a message, a card
- * in the card frame, a list as a card with its first rows and See all. */
-export function AnswerView({
-  answer: a,
-  run,
-  name,
-  onOpenTool,
-  customer,
-}: {
-  answer: ToolAnswer;
-  run: string;
-  name: string;
-  onOpenTool?: OpenTool;
-  /** A customer's answer (made tools T5): its buttons pressed through
-   * their chat, and no way to the run, which is the business's. */
-  customer?: { press: (token: string) => Promise<PressedButton> };
-}) {
-  const [all, setAll] = useState(false);
-  const words = answerWords(a);
-  if (words !== undefined) {
-    const bad = a.status === "failed" || a.status === "needs_reconciliation";
-    const act = stillGoing(a.status) ? waitLink(a.waiting_for) : undefined;
-    return (
-      <div
-        className={`tk-answer-note${bad ? " bad" : ""}`}
-        role="status"
-        data-testid="tool-answer"
-        data-status={a.status}
-      >
-        <p>{words}</p>
-        {act && (
-          <Link to={act.to} data-testid="tool-wait-link">
-            {act.label}
-          </Link>
-        )}
-        {(bad || a.status === "cancelled") && !customer && (
-          <Link to={`/runs/${encodeURIComponent(run)}`}>
-            Open the run to see why
-          </Link>
-        )}
-      </div>
-    );
-  }
-  if (a.type === "text")
-    return (
-      <div
-        className="tk-answer-text"
-        role="status"
-        data-testid="tool-answer"
-        data-status={a.status}
-      >
-        <span className="sr-only">{name} says: </span>
-        {a.text}
-      </div>
-    );
-  if (a.type === "card")
-    return (
-      <article
-        className="tk-chatcard tk-answer-card"
-        aria-label={a.title || name}
-        data-testid="tool-answer"
-        data-status={a.status}
-      >
-        {(a.ref || a.state?.text) && (
-          <span className="tk-chatcard-top">
-            <span className="tk-kicker">{a.ref}</span>
-            {a.state?.text && (
-              <Pill tone={answerTone(a.state.tone)}>{a.state.text}</Pill>
-            )}
-          </span>
-        )}
-        <span className="card-title">{a.title || name}</span>
-        {a.amount_kobo !== undefined && (
-          <span className="tk-answer-amount">{naira(a.amount_kobo)}</span>
-        )}
-        {(a.lines ?? []).length > 0 && (
-          <dl className="tk-tool-values">
-            {(a.lines ?? []).map((l, i) => (
-              <div key={i}>
-                <dt>{l.label}</dt>
-                <dd>{l.value}</dd>
-              </div>
-            ))}
-          </dl>
-        )}
-        <AnswerButtons bs={a.buttons} onOpenTool={onOpenTool} press={customer?.press} />
-      </article>
-    );
-  const rows = a.rows ?? [];
-  const { shown, more } = firstRows(rows);
-  const list = all ? rows : shown;
-  return (
-    <article
-      className="tk-chatcard tk-answer-card"
-      aria-label={a.title || name}
-      data-testid="tool-answer"
-      data-status={a.status}
-    >
-      <span className="card-title">{a.title || name}</span>
-      {rows.length === 0 ? (
-        <span className="tk-chatcard-sub">{a.empty || "Nothing to show."}</span>
-      ) : (
-        <ul className="tk-answer-rows" aria-label={a.title || name}>
-          {list.map((r, i) => (
-            <li key={i}>
-              <span className="tk-answer-row">
-                <span className="tk-row-words">
-                  <span className="tk-row-name">{r.title}</span>
-                  {r.sub && <span className="tk-row-sub">{r.sub}</span>}
-                </span>
-                {r.state?.text && (
-                  <Pill tone={answerTone(r.state.tone)}>{r.state.text}</Pill>
-                )}
-              </span>
-              {all && (
-                <AnswerButtons
-                  bs={r.actions}
-                  onOpenTool={onOpenTool}
-                  row={r.title}
-                  press={customer?.press}
-                />
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
-      {!all &&
-        (more > 0 || rows.some((r) => pressable(r.actions).length > 0)) && (
-          <span className="tk-chatcard-actions">
-            <button type="button" className="small" onClick={() => setAll(true)}>
-              {more > 0 ? `See all (${more} more)` : "See all"}
-            </button>
-          </span>
-        )}
-    </article>
   );
 }
 
@@ -553,6 +344,7 @@ export function ToolRunner({
           {answer ? (
             <AnswerView
               answer={answer}
+              at={runAnswerPath(phase.run)}
               run={phase.run}
               name={tool.name}
               onOpenTool={onOpenTool}

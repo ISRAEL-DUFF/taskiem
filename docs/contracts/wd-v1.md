@@ -134,7 +134,7 @@ On any kind:
 
 What is not the business's own, or is not what it says it is, is left out of the answer and the business is told. Words of the longer answer that ask for a secret hold back that page alone.
 
-A list's `item` also takes `value`, or `amount` in kobo. A value that does not fit when the run ends (a word `states` or `stages` does not have, a target of zero, 31 people) never draws a wrong screen: the answer is a plain card of the same title and facts, and the business is told why (`note` on `GET /v1/runs/{id}/answer`, and beside the request under the app's **Activity**). A business's app draws the four, photos, longer answers and every button; everywhere else, for now, they are that plain card, with the buttons that open a tool.
+A list's `item` also takes `value`, or `amount` in kobo. A value that does not fit when the run ends (a word `states` or `stages` does not have, a target of zero, 31 people) never draws a wrong screen: the answer is a plain card of the same title and facts, and the business is told why (`note` on `GET /v1/runs/{id}/answer`, and beside the request under the app's **Activity**). A business's app, the staff chat and the business's own chat draw the four, photos, longer answers and buttons (`share` in its app alone); WhatsApp and Telegram say them in words. `GET /v1/runs/{id}/answer` gives them as they are to a client that asks with `?draws=screens`, and that plain card to one that does not. A line whose value is an output in kobo is shown in naira.
 
 An output may be marked `public` (a tool may show it to customers and linked businesses) and `x-pii` with a category (masked in an answer whatever its name).
 

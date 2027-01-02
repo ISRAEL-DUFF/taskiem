@@ -22,13 +22,18 @@ export interface ToolStart {
 }
 
 /** A button on an answer: pressed by its token (POST
- * /v1/tools/buttons/{token}), it opens the tool it names, filled in. */
+ * /v1/tools/buttons/{token}), it opens the tool it names, filled in; or it
+ * calls the business, or opens a page of its own website. */
 export interface ToolButton {
   label: string;
-  tool: string;
+  tool?: string;
   inputs?: Record<string, unknown>;
   once?: boolean;
   token?: string;
+  /** The picture the business chose for the tool it opens. */
+  icon?: string;
+  call?: string;
+  link?: string;
 }
 
 /** POST /v1/tools/buttons/{token}: the tool a button opens for whoever
@@ -41,10 +46,11 @@ export interface PressedButton {
   once: boolean;
 }
 
-/** The buttons that can be pressed: those the server minted (a button
- * without its token is left out), each with its place among them all. */
+/** The buttons that can be pressed: those the server minted, and those that
+ * call or open a page (one that does nothing is left out), each with its
+ * place among them all. */
 export const pressable = (bs: ToolButton[] | undefined) =>
-  (bs ?? []).flatMap((b, i) => (b.token ? [{ b, i }] : []));
+  (bs ?? []).flatMap((b, i) => (b.token || b.call || b.link ? [{ b, i }] : []));
 
 /** Why a button did not open its tool, and whether it is spent (greyed):
  * someone was first (the server's words), or it is gone. */
@@ -71,6 +77,8 @@ export interface AnswerState {
 export interface AnswerRow {
   title: string;
   sub?: string;
+  /** How much, over how it stands. */
+  value?: string;
   state?: AnswerState;
   actions?: ToolButton[];
 }
@@ -85,10 +93,23 @@ export interface ToolWait {
   request?: string;
 }
 
+/** One of an answer's people: the business's own word for where they are. */
+export interface AnswerPerson {
+  name: string;
+  sub?: string;
+  state?: string;
+  word?: string;
+  turn?: boolean;
+}
+
+/** An answer's path with every kind asked for: a page that does not draw
+ * them leaves this out, and is given the plain card. */
+export const drawn = (path: string) => `${path}?draws=screens`;
+
 /** GET /v1/runs/{id}/answer. */
 export interface ToolAnswer {
   status: string;
-  type: "outcome" | "text" | "card" | "list";
+  type: "outcome" | "text" | "card" | "list" | "home" | "steps" | "people" | "progress";
   tool?: string;
   text?: string;
   title?: string;
@@ -99,6 +120,14 @@ export interface ToolAnswer {
   buttons?: ToolButton[];
   rows?: AnswerRow[];
   empty?: string;
+  steps?: { title: string; sub?: string; state?: string }[];
+  people?: AnswerPerson[];
+  progress?: { value: string; target: string; percent: number };
+  tiles?: { label: string; value: string; sub?: string }[];
+  /** Fetched with its token, beside the answer. */
+  photo?: { words: string; token: string };
+  /** The longer answer Open shows. */
+  full?: { title: string; sub?: string; sections: ToolAnswer[] };
   error?: string;
   waiting_for?: ToolWait[];
 }

@@ -556,7 +556,7 @@ func (s *Server) sendCustomerAnswer(ctx context.Context, wa *whatsapp.Platform, 
 	reference := strings.ToUpper(run.String()[:8])
 	m := whatsapp.Message{Tenant: wa.Tenant, Text: tr(l, "wa.public.failed", "label", label, "reference", reference)}
 	if status == "completed" {
-		a, err := s.customerAnswer(ctx, wa.Tenant, run, customerWAActor(number), chatRows)
+		a, err := s.customerInWords(ctx, wa.Tenant, run, customerWAActor(number), chatRows)
 		if err != nil {
 			return err
 		}
@@ -578,6 +578,7 @@ func (s *Server) sendCustomerAnswer(ctx context.Context, wa *whatsapp.Platform, 
 				m.Text = whatsapp.SafeText(label)
 			}
 		}
+		m.Text = withReach(m.Text, "", a.Buttons)
 	}
 	_, err := wa.Send(ctx, number, m)
 	return err
@@ -607,7 +608,7 @@ func (s *Server) waPublicRow(ctx context.Context, wa *whatsapp.Platform, number,
 	if err != nil || ierr != nil || i < 0 || i >= chatRows {
 		return say(tr(l, "wa.public.button_gone"))
 	}
-	a, err := s.customerAnswer(ctx, wa.Tenant, run, customerWAActor(number), chatRows)
+	a, err := s.customerInWords(ctx, wa.Tenant, run, customerWAActor(number), chatRows)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return say(tr(l, "wa.tool.row_not_yours"))
 	}
@@ -623,8 +624,8 @@ func (s *Server) waPublicRow(ctx context.Context, wa *whatsapp.Platform, number,
 		return say(tr(l, "wa.public.button_gone"))
 	}
 	text := "*" + whatsapp.SafeText(r.Title) + "*"
-	if r.Sub != "" {
-		text += " · " + whatsapp.SafeText(r.Sub)
+	if more := saidTogether(r.Sub, r.Value); more != "" {
+		text += " · " + whatsapp.SafeText(more)
 	}
 	if r.State != nil && r.State.Text != "" {
 		text += "\n" + whatsapp.SafeText(r.State.Text)

@@ -130,12 +130,19 @@ const buttonRows = 100
 // the first rows rows') its id; a button whose tool is not there is left
 // out.
 func (s *Server) mintAnswerButtons(ctx context.Context, tenant uuid.UUID, env string, run uuid.UUID, a *madeAnswer, rows int, audience string) error {
+	return s.mintButtonsAt(ctx, tenant, env, run, a, rows, audience, "")
+}
+
+// mintButtonsAt is mintAnswerButtons of a part of a longer answer, at its
+// own place in it.
+func (s *Server) mintButtonsAt(ctx context.Context, tenant uuid.UUID, env string, run uuid.UUID, a *madeAnswer, rows int, audience, at string) error {
 	// A customer's answer has buttons of its own, apart from those a
 	// member drawing the same run is given.
 	prefix := ""
 	if audience != wd.ToolForMembers {
 		prefix = audience + "/"
 	}
+	prefix += at
 	return db0(ctx, s, tenant, func(tx pgx.Tx) error {
 		mint := func(place string, bs []answerBtn) ([]answerBtn, error) {
 			var out []answerBtn

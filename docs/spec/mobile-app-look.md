@@ -1431,8 +1431,12 @@ week's money and the sales chart keep their cards.
   the bubble, not in it, a row each on one slip; one pressed opens as its
   own slip, with Open, Give this to… and what is to be done. A linked
   business's chat keeps `RefCard`.
-- **A made tool's answer** (`MadeAnswerCard`): a torn receipt, a list a page
-  of a book, a failure a slip with a red stamp. **A payslip**: its month,
+- **A made tool's answer** (`MadeAnswerCard`, `chat/made_answer.dart`, to staff
+  and in a business's own chat alike): a torn receipt, a list a page of a
+  book, a failure a slip with a red stamp. Steps are ticked, people are a face,
+  a name and the business's word in colour, progress is a bar, a home card's
+  figures are small tiles with its buttons as icons, a photo is the slip's top,
+  and Open shows the longer answer on a page. **A payslip**: its month,
   what is paid, earned and taken off, Open the payslip.
 - **Smartos** (`SmartoChatCard`, `chat/smarto_card.dart`): all of them a page
   of an address book, a face and what each holds, New Smarto in words at its

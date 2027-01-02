@@ -164,7 +164,7 @@ test("a ticket dragged from Open to Doing runs its tool; one moved by the keyboa
     moved.push(body.input.ref);
     return r.fulfill({ status: 201, contentType: "application/json", body: JSON.stringify({ run_id: RUN }) });
   });
-  await page.route(`**/v1/runs/${RUN}/answer`, (r) => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ status: "completed", type: "text", text: `Moved to ${to}` }) }));
+  await page.route((u) => u.pathname === `/v1/runs/${RUN}/answer`, (r) => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ status: "completed", type: "text", text: `Moved to ${to}` }) }));
 
   await page.goto("/pages/desk");
   const board = page.getByTestId("page-board");

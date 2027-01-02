@@ -173,7 +173,7 @@ void main() {
     await typeIn(t, find.ancestor(of: find.text('Order number'), matching: find.byType(TkKitField)), 'MK-9');
     await press(t, find.text('Next'));
     await press(t, find.text('Yes, ask them'));
-    expect(find.text('Track an order didn’t go through'), findsOneWidget);
+    expect(find.text('Didn’t go through'), findsOneWidget);
     expect(find.textContaining('Your reference is 9F1B2C3D'), findsOneWidget);
     await looks(t, 'their-tool-failed');
     await drain(t);

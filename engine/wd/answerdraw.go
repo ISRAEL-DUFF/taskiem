@@ -3,6 +3,7 @@ package wd
 import (
 	"encoding/json"
 	"fmt"
+	"regexp"
 	"strings"
 
 	"github.com/israel-duff/taskiem/engine/expr"
@@ -63,6 +64,9 @@ type DrawnButton struct {
 	Share  *DrawnShare    `json:"share,omitempty"`
 	Inputs map[string]any `json:"inputs,omitempty"`
 	Once   bool           `json:"once,omitempty"`
+	// Icon is the picture the business gave the tool it opens, set by the
+	// API.
+	Icon string `json:"icon,omitempty"`
 	// Token presses it (POST /v1/tools/buttons/{token}); a button whose
 	// tool is not there is left out of the answer.
 	Token string `json:"token,omitempty"`
@@ -145,7 +149,7 @@ func DrawAnswer(ans *Answer, outputs map[string]any, words func(string) string) 
 	case "card":
 		a.Title, a.Ref, a.State = word(ans.Title, act), word(ans.Ref, act), state(ans.State, act)
 		for _, l := range ans.Lines {
-			a.Lines = append(a.Lines, DrawnLine{Label: l.Label, Value: word(l.Value, act)})
+			a.Lines = append(a.Lines, DrawnLine{Label: l.Label, Value: lineValue(l.Value, act, word)})
 		}
 		if ans.Amount != "" {
 			if v, err := answerEngine.Resolve(ans.Amount, act, false); err == nil {
@@ -211,6 +215,21 @@ func AnswerWord(v string, act map[string]any) string {
 	}
 	b, _ := json.Marshal(got)
 	return string(b)
+}
+
+// koboOutput is a value that is one output in kobo, by its name, and nothing
+// else.
+var koboOutput = regexp.MustCompile(`^=\s*(?:outputs|item)\.(?:[A-Za-z0-9_.]*_)?kobo\s*$`)
+
+// lineValue is a line's value in words: an amount in kobo is money, as the
+// card's own amount is, never a bare number.
+func lineValue(v string, act map[string]any, word func(string, map[string]any) string) string {
+	if koboOutput.MatchString(v) {
+		if n, ok := numberOf(v, act); ok {
+			return nairaWords(int64(n))
+		}
+	}
+	return word(v, act)
 }
 
 func toKobo(v any) (int64, bool) {

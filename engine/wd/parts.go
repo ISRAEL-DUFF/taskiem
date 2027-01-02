@@ -158,7 +158,7 @@ func drawButton(b Button, act map[string]any, word func(string, map[string]any) 
 		x := b.Share
 		s := &DrawnShare{Title: word(x.Title, act), Sub: word(x.Sub, act), Buttons: buttons(x.Buttons, act)}
 		for _, l := range x.Lines {
-			if v := word(l.Value, act); v != "" {
+			if v := lineValue(l.Value, act, word); v != "" {
 				s.Lines = append(s.Lines, DrawnLine{Label: l.Label, Value: v})
 			}
 		}

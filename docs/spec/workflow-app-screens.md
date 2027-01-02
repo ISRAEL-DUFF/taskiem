@@ -1,6 +1,6 @@
 # Rich screens for workflow apps
 
-Status: **S1 built** (2 January 2027, [0102](../decisions/0102-rich-screens-for-workflow-apps.md)); **S2 built**; **S3 built**, its pickers too (**More on it**); S4 is not. Written against `main` at `9b9542652`, the merge of [business apps](business-apps.md) ([0101](../decisions/0101-business-apps.md)).
+Status: **S1 built** (2 January 2027, [0102](../decisions/0102-rich-screens-for-workflow-apps.md)); **S2 built**; **S3 built**, its pickers too (**More on it**); **S4 built**. Written against `main` at `9b9542652`, the merge of [business apps](business-apps.md) ([0101](../decisions/0101-business-apps.md)).
 
 Builds on: [business apps](business-apps.md) and its contract [app/v1](../contracts/app-v1.md), [made tools §7](made-tools.md#7-the-answer) ([0073](../decisions/0073-made-tools.md)), [wd/v1](../contracts/wd-v1.md).
 
@@ -144,12 +144,12 @@ Built, in S1. A company's own system always met it: words that ask the customer 
 | Starts and drafting | `engine/bizapps/startflow.go`, `engine/ai/builder/prompt.go`, `tools/aieval/rules.go` | Use and know the new kinds |
 | In words | `answerKind` in `engine/wdtext`, in every language it speaks | Names for the new kinds |
 | Tests a business writes | `engine/wdtest` | Expect the new kinds |
-| Business's own chat, for customers | `mobile/lib/chat/my_chat_their_tools.dart` | Shows "Done" for a kind it does not know |
-| Staff answers | `mobile/lib/chat/made_tools.dart`, `web/src/pages/MadeToolSheet.tsx`, `toolAnswerWords` in `api/tools_chat.go` | Draw the new kinds, and say them in words in the history. The phone's `answerWords` must match the server's word for word |
+| Business's own chat, for customers | `TheirAnswer` in `mobile/lib/chat/my_chat_their_tools.dart`, `TheirRunCard` in `web/src/pages/PersonTools.tsx`, `customerAnswerWords` for its WhatsApp | The same slips as staff see |
+| Staff answers | `mobile/lib/chat/made_answer.dart`, `web/src/pages/ToolAnswerView.tsx`, `api/tools_answer_screens.go`, `toolAnswerWords` in `api/tools_chat.go` | Draw the new kinds, and say them in words in the history. The phone's `answerWords` must match the server's word for word |
 | Pages | `FromTool` in `engine/pages/tools.go` | Only a list or a card can be pinned. Leave so, and keep its message true |
 | Documents | `docs/contracts/wd-v1.md`, `made-tools.md` §7, `business-apps.md`, a new decision record | What was added and why |
 
-**A phone not yet updated.** The app card needs nothing, since it knows all eight. A staff answer, and one in a business's own chat, of a new kind would reach an older phone as an empty card or "Done". The server gives it there as a plain card until that app is new enough to draw it. This comes with S2, not after.
+**A phone not yet updated.** The app card needs nothing, since it knows all eight. A staff answer, and one in a business's own chat, of a new kind would reach an older phone as an empty card or "Done". So an app that draws them says so when it reads the answer (`?draws=screens`), and any other is given the plain card.
 
 One small change to the database: `workflow_tools` lists the kinds an answer may be (`02650`). App answers are already kept whole and sealed, whatever their kind.
 
@@ -161,10 +161,18 @@ Each phase can be merged by itself and leaves the product working.
 | --- | --- | --- |
 | **S1. The safety check** (built) | [§6](#6-the-safety-check-first) | A workflow that asks a customer for their PIN shows none of those words and its business is told why |
 | **S2. Home, steps, people, progress** (built) | Definition, drawing, the app card, builder, starts, and a plain card everywhere else | A salon opens on a Home card with its figures, made without code |
-| **S3. Photos, Open and more buttons** | The additions of [§3](#3-what-to-build) | A style shows its photo, and a booking opens to its full page |
-| **S4. Everywhere else** | The new kinds drawn in the staff chat and in a business's own chat | Staff see the same steps the customer sees |
+| **S3. Photos, Open and more buttons** (built) | The additions of [§3](#3-what-to-build) | A style shows its photo, and a booking opens to its full page |
+| **S4. Everywhere else** (built) | The new kinds drawn in the staff chat and in a business's own chat | Staff see the same steps the customer sees |
 
 Customers can reach the same workflow outside the app, in the business's own chat or its WhatsApp menu, and staff can run it. So S2 includes the plain card of §8 everywhere the new kinds are not drawn yet; S4 replaces it with the real drawing.
+
+As built in S4, in the staff chat and in a business's own chat:
+
+- **Slips.** Steps with ticks, people with a face and the business's own word for where they are, a bar, figures in tiles, a photo, calls and pages of its website, and **Open**. Each button of a home card has the picture its business chose for that tool.
+- **The longer answer comes with the card**, so Open does not run the workflow again here, as it does in an app.
+- **No share button.** Its card's buttons work only from the business's app.
+- **A photo has an address of its own**, `GET /v1/runs/{run}/answer/photos/{photo}` and the same under a customer's chat, read by whoever may read the answer. The picture's own address is never given.
+- **In words, on WhatsApp and Telegram**: a tick on each step, a number to call and a page's link written out. A photo and a longer answer are not sent there.
 
 - **Two customers, one workflow, every kind.** Nothing of one is ever shown to the other.
 - **An output that is not public** never appears: in a list, a tile, a section or a button.

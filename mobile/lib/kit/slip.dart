@@ -101,7 +101,8 @@ class TkSlip extends StatelessWidget {
           : Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               mainAxisSize: MainAxisSize.min,
-              children: [ClipRRect(borderRadius: const BorderRadius.vertical(top: Radius.circular(_Paper._round)), child: over), words],
+              // A torn slip's corners are nearly square (_Paper).
+              children: [ClipRRect(borderRadius: BorderRadius.vertical(top: Radius.circular(torn ? 4 : _Paper._round)), child: over), words],
             ),
     );
     return Padding(
@@ -1438,8 +1439,11 @@ class TkBookHead extends StatelessWidget {
 /// A row on a book's line: an [icon] in its colour, what it is, a quiet
 /// [line] under it, how it stands at the end.
 class TkBookRow extends StatelessWidget {
-  const TkBookRow({super.key, required this.title, this.line = '', this.icon, this.ink, this.end = '', this.endInk, this.semantics, this.onTap});
+  const TkBookRow({super.key, required this.title, this.line = '', this.icon, this.ink, this.value = '', this.end = '', this.endInk, this.semantics, this.onTap});
   final String title, line, end;
+
+  /// How much, over how it stands.
+  final String value;
   final String? icon, semantics;
   final Color? ink, endInk;
   final VoidCallback? onTap;
@@ -1448,8 +1452,11 @@ class TkBookRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
     // In large text how it stands goes under the words.
-    final under = end.isNotEmpty && MediaQuery.textScalerOf(context).scale(10) > 13;
-    final stands = Text(end, style: tkText(size: 14, weight: endInk == null ? 400 : 600, lineHeight: 1.35, color: endInk ?? t.muted));
+    final large = MediaQuery.textScalerOf(context).scale(10) > 13;
+    final under = large && (end.isNotEmpty || value.isNotEmpty);
+    final stands = Text(end, style: tkText(size: value.isEmpty ? 14 : 13.2, weight: endInk == null ? 400 : 600, lineHeight: 1.35, color: endInk ?? t.muted));
+    // A figure is never broken: it is one word, and as wide as it is.
+    final much = Text(value, textAlign: large ? TextAlign.start : TextAlign.end, style: tkText(size: 15, weight: 640, lineHeight: 1.3, color: t.text).copyWith(fontFeatures: const [FontFeature.tabularFigures()]));
     final row = Container(
       constraints: const BoxConstraints(minHeight: 48),
       padding: const EdgeInsets.symmetric(vertical: 7),
@@ -1463,11 +1470,18 @@ class TkBookRow extends StatelessWidget {
               children: [
                 Text(title, style: tkText(size: 15, weight: 600, lineHeight: 1.3, color: t.text)),
                 if (line.isNotEmpty) Text(line, style: tkText(size: 13.2, lineHeight: 1.35, color: t.muted)),
-                if (under) stands,
+                if (under && value.isNotEmpty) much,
+                if (under && end.isNotEmpty) stands,
               ],
             ),
           ),
-          if (end.isNotEmpty && !under) ...[const SizedBox(width: 10), ConstrainedBox(constraints: const BoxConstraints(maxWidth: 110), child: stands)],
+          if (value.isNotEmpty && !under) ...[
+            const SizedBox(width: 10),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 160),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.end, mainAxisSize: MainAxisSize.min, children: [much, if (end.isNotEmpty) stands]),
+            ),
+          ] else if (end.isNotEmpty && !under) ...[const SizedBox(width: 10), ConstrainedBox(constraints: const BoxConstraints(maxWidth: 110), child: stands)],
         ],
       ),
     );

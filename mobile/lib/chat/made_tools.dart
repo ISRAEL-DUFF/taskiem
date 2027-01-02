@@ -15,20 +15,15 @@ import 'package:flutter/widgets.dart';
 import '../api/api.g.dart';
 import '../api/transport.dart';
 import '../app/auth.dart';
-import '../app/links.dart' show openInBrowser;
 import '../app/passkey.dart';
 import '../kit/boxes.dart' show TkBoxesWait;
 import '../kit/forms.dart' show TkSwitch, errorWords, groupNaira, nairaKobo;
 import '../kit/icon.dart' show TkIcon;
-import '../kit/list.dart' show TkEmpty;
 import '../kit/open.dart';
 import '../kit/open_money.dart' show TkSending, showTkOpenSheet;
 import '../kit/open_pages.dart';
-import '../kit/open_saved.dart' show showTkActs;
-import '../kit/page.dart' show TkPageScreen;
 import '../kit/keyboard.dart';
 import '../kit/kit.dart';
-import '../kit/mobile.dart';
 import '../kit/modal.dart';
 import '../kit/motion.dart' show tkStill;
 import '../kit/paper_sheet.dart';
@@ -1112,10 +1107,10 @@ class _MadeToolSheetState extends State<MadeToolSheet> with TkSending {
       return;
     }
     final words = switch (e) {
-      ApiError(status: 403) => 'This tool isn’t yours to use. ${_sentence(e.message)}'.trim(),
-      ApiError(status: 404) => 'That tool is no longer here. ${_sentence(e.message)}'.trim(),
-      ApiError(status: 429) => 'The business has used its runs for now. ${_sentence(e.message)}'.trim(),
-      ApiError(status: 409) => _sentence(e.message),
+      ApiError(status: 403) => 'This tool isn’t yours to use. ${madeSentence(e.message)}'.trim(),
+      ApiError(status: 404) => 'That tool is no longer here. ${madeSentence(e.message)}'.trim(),
+      ApiError(status: 429) => 'The business has used its runs for now. ${madeSentence(e.message)}'.trim(),
+      ApiError(status: 409) => madeSentence(e.message),
       _ => errorWords(e),
     };
     showTkToast(context, words, error: true);
@@ -1178,7 +1173,7 @@ class _MadeToolSheetState extends State<MadeToolSheet> with TkSending {
         if (mounted) setState(() => _confirm = null);
         _refused(e);
       } else if (e.status == 403 && e.body['step_up'] != null) {
-        if (mounted) setState(() => error = _sentence(e.message));
+        if (mounted) setState(() => error = madeSentence(e.message));
       } else {
         _refused(e);
       }
@@ -1261,7 +1256,7 @@ class _MadeToolSheetState extends State<MadeToolSheet> with TkSending {
         TkSlipGrow(
           child: _problems == null
               ? const SizedBox(width: double.infinity)
-              : Padding(padding: const EdgeInsets.only(top: 14), child: TkSlipSays('b-alert', 'Check these\n${_problems!.map(_sentence).join('\n')}', ink: TkPaperLook.of(context).bad, live: true, size: 15)),
+              : Padding(padding: const EdgeInsets.only(top: 14), child: TkSlipSays('b-alert', 'Check these\n${_problems!.map(madeSentence).join('\n')}', ink: TkPaperLook.of(context).bad, live: true, size: 15)),
         ),
         if (always != null && short) Padding(padding: const EdgeInsets.only(top: 20), child: always),
       ],
@@ -1441,7 +1436,7 @@ String _runIcon(String because) {
 }
 
 /// The server's words as a sentence: a capital, a full stop.
-String _sentence(String s) {
+String madeSentence(String s) {
   final w = s.trim();
   if (w.isEmpty) return w;
   final up = w[0].toUpperCase() + w.substring(1);
@@ -1558,7 +1553,7 @@ class MadeRuns extends ChangeNotifier {
     _timers.remove(r.id)?.cancel();
     if (_disposed) return;
     try {
-      r.answer = await auth.api.getRunAnswer(run: r.id);
+      r.answer = await auth.api.getRunAnswer(run: r.id, draws: 'screens');
     } on ApiError catch (e) {
       if (e.status == 404 || e.status == 403) r.lost = true;
     } on Object {
@@ -1597,21 +1592,29 @@ String? answerWords(ToolAnswer a) {
   switch (a.type) {
     case 'text':
       return a.text;
-    case 'card':
-      final lines = ['*${a.title ?? ''}*${(a.ref ?? '').isNotEmpty ? ' · ${a.ref}' : ''}'];
-      if ((a.state?.text ?? '').isNotEmpty) lines.add(a.state!.text);
-      for (final l in a.lines ?? const <ToolAnswerLinesItem>[]) {
-        lines.add('${l.label}: ${l.value}');
-      }
-      return lines.join('\n');
+    case 'card' || 'steps' || 'people' || 'progress' || 'home':
+      return [
+        '*${a.title ?? ''}*${(a.ref ?? '').isNotEmpty ? ' · ${a.ref}' : ''}',
+        if ((a.state?.text ?? '').isNotEmpty) a.state!.text,
+        if ((a.text ?? '').isNotEmpty) a.text!,
+        for (final x in a.steps ?? const <ToolAnswerStep>[]) '${switch (x.state) { 'done' => '✓', 'now' => '●', _ => '○' }} ${saidTogether([x.title, x.sub])}',
+        for (final x in a.people ?? const <ToolAnswerPerson>[])
+          '${switch (x.state) { 'done' => '✓', 'waiting' => '○', 'late' => '!', 'no' => '✗', _ => '•' }} ${saidTogether([x.name, x.word, if (x.turn == true) 'Their turn', x.sub])}',
+        if (a.progress case final p?) '${p.value} of ${p.target} · ${p.percent}%',
+        for (final x in a.tiles ?? const <ToolAnswerTile>[]) saidTogether(['${x.label}: ${x.value}', x.sub]),
+        for (final l in a.lines ?? const <ToolAnswerLinesItem>[]) '${l.label}: ${l.value}',
+      ].join('\n');
     case 'list':
       final rows = a.rows ?? const [];
       if (rows.isEmpty) return null;
-      final first = '• ${rows.first.title}${(rows.first.sub ?? '').isNotEmpty ? ' · ${rows.first.sub}' : ''}';
+      final first = '• ${saidTogether([rows.first.title, rows.first.sub, rows.first.value])}';
       return (a.title ?? '').isNotEmpty ? '*${a.title}*\n$first' : first;
   }
   return null;
 }
+
+/// The parts there are, a dot between them.
+String saidTogether(List<String?> parts) => parts.nonNulls.where((x) => x.isNotEmpty).join(' · ');
 
 /// Whether a message of Taskiem's is the history's copy of [r]'s answer or
 /// outcome: its link to the run, or its words.
@@ -1656,7 +1659,8 @@ String? runWordsOf(MadeRun r) {
     'needs_reconciliation' => '${r.name} stopped part-way and needs checking.',
     'failed' => null,
     'completed' when a.type == 'outcome' => '${r.name} is done.',
-    'completed' when a.type == 'text' => a.text ?? '${r.name} is done.',
+    // With a photo, buttons or a page to open, its words are on a slip.
+    'completed' when a.type == 'text' => a.photo != null || a.full != null || pressableButtons(a.buttons).isNotEmpty ? null : a.text ?? '${r.name} is done.',
     _ => null,
   };
 }
@@ -1665,211 +1669,20 @@ String? runWordsOf(MadeRun r) {
 /// sheet of the tool the server names, filled with the values it gives.
 typedef OnAnswerButton = void Function(MadeRun run, ToolButton b, String key);
 
-/// The buttons that can be pressed: those the server minted (one without
-/// its token is left out), each with its place among them all.
+/// The buttons that can be pressed: those the server minted, and those that
+/// call or open a page (one that does nothing is left out), each with its
+/// place among them all.
 List<(int, ToolButton)> pressableButtons(List<ToolButton>? bs) => [
   for (final (i, b) in (bs ?? const <ToolButton>[]).indexed)
-    if ((b.token ?? '').isNotEmpty) (i, b),
+    if ((b.token ?? b.call ?? b.link ?? '').isNotEmpty) (i, b),
 ];
 
 /// Why a button did not open its tool, and whether it is spent (greyed):
 /// someone was first (the server's words: "Already done: Ada took it at
 /// 10:42 on 22 Nov."), or it is gone.
 ({String words, bool spent}) pressRefused(Object e) => switch (e) {
-  ApiError(status: 409) => (words: _sentence(e.message), spent: true),
+  ApiError(status: 409) => (words: madeSentence(e.message), spent: true),
   ApiError(status: 404) => (words: 'This button is not available any more.', spent: true),
-  ApiError(status: 403) => (words: 'This tool isn’t yours to use. ${_sentence(e.message)}'.trim(), spent: false),
+  ApiError(status: 403) => (words: 'This tool isn’t yours to use. ${madeSentence(e.message)}'.trim(), spent: false),
   _ => (words: errorWords(e), spent: false),
 };
-
-/// A run's answer that is more than words: a card, a list, or how it
-/// failed, in the chat's card frame.
-class MadeAnswerCard extends StatelessWidget {
-  const MadeAnswerCard({super.key, required this.run, required this.onButton, required this.auth, this.shownRows = 5});
-  final MadeRun run;
-  final Auth auth;
-  final OnAnswerButton onButton;
-
-  /// How many of a list's rows show in the chat; the rest on its page.
-  final int shownRows;
-
-  @override
-  Widget build(BuildContext context) {
-    final a = run.answer!;
-    return a.status == 'failed' ? _failed(context, a) : (a.type == 'list' ? _list(context, a) : _card(context, a));
-  }
-
-  /// An answer's buttons as words: the first the way forward, the rest
-  /// after it; one used, or gone, faint and not to press again.
-  Widget _buttons(List<ToolButton> bs) => Wrap(
-    spacing: 20,
-    children: [
-      for (final (i, b) in pressableButtons(bs))
-        TkSlipWord(slipAnswer(b.label, run.pressed.contains('card:$i') ? null : () => onButton(run, b, 'card:$i'))),
-    ],
-  );
-
-  /// A receipt out of the tool: its number, the figure, what it is, how it
-  /// stands as a stamp, its facts.
-  Widget _card(BuildContext context, ToolAnswer a) {
-    final title = (a.title ?? '').isEmpty ? run.name : a.title!;
-    final amount = a.amountKobo;
-    final lines = a.lines ?? const <ToolAnswerLinesItem>[];
-    final state = a.state?.text ?? '';
-    return TkSlipFrame(
-      label: '${run.name}: $title',
-      child: TkSlip(
-        torn: true,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            TkSlipHead(
-              label: (a.ref ?? '').isNotEmpty ? a.ref! : run.name,
-              figure: amount == null ? title : naira(amount),
-              title: amount == null,
-              end: state.isEmpty ? null : TkStamp(stampWords(state), tone: _stampTone(a.state?.tone)),
-            ),
-            if (amount != null) Text(title, style: tkText(size: 14.8, lineHeight: 1.35, color: TkTheme.tokens(context).text)),
-            if (lines.isNotEmpty) ...[const TkSlipRule(), for (final l in lines) TkSlipLine(l.label, l.value)],
-            if (pressableButtons(a.buttons).isNotEmpty) _buttons(a.buttons!) else const SizedBox(height: 6),
-          ],
-        ),
-      ),
-    );
-  }
-
-  /// A list as a page of a book: its first rows, the rest and what can be
-  /// done with each on its own page.
-  Widget _list(BuildContext context, ToolAnswer a) {
-    final t = TkTheme.tokens(context);
-    final look = TkPaperLook.of(context);
-    final rows = a.rows ?? const <ToolAnswerRowsItem>[];
-    final title = (a.title ?? '').isEmpty ? run.name : a.title!;
-    final more = rows.length > shownRows || rows.any((r) => pressableButtons(r.actions).isNotEmpty);
-    Color? ink(String? tone) => switch (answerTone(tone)) { CardTone.lime => look.good, CardTone.warn => look.warn, CardTone.danger => look.bad, _ => null };
-    return TkSlipFrame(
-      label: '${run.name}: $title',
-      width: 330,
-      child: TkBookPage(
-        rows: [
-          TkBookHead(title, line: title == run.name ? '' : run.name, end: rows.isEmpty ? '' : (rows.length == 1 ? '1 row' : '${rows.length} rows')),
-          if (rows.isEmpty)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 12),
-              child: Text((a.empty ?? '').isEmpty ? 'Nothing to show.' : a.empty!, style: tkText(size: 14.5, lineHeight: 1.4, color: t.muted)),
-            )
-          else
-            for (final r in rows.take(shownRows)) TkBookRow(title: r.title, line: r.sub ?? '', end: r.state?.text ?? '', endInk: ink(r.state?.tone)),
-          if (more)
-            TkSlipAnswers([
-              slipAnswer(
-                rows.length > shownRows ? 'See all ${rows.length}' : 'See all',
-                () => Navigator.of(context).push(TkRoute<void>(pageBuilder: (_, _, _) => MadeListPage(run: run, onButton: onButton))),
-                said: 'See all of $title',
-              ),
-            ], start: true),
-        ],
-      ),
-    );
-  }
-
-  Widget _failed(BuildContext context, ToolAnswer a) {
-    final why = (a.error ?? '').isEmpty ? 'It stopped before it finished.' : _sentence(a.error!);
-    return TkSlipFrame(
-      label: '${run.name} failed',
-      child: TkSlip(
-        answers: true,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            TkSlipHead(label: run.name, figure: '${run.name} didn’t finish', title: true, beside: true, end: const TkStamp('Failed', tone: TkStampTone.bad)),
-            const SizedBox(height: 3),
-            TkSlipSmall(why, size: 14),
-            TkSlipAnswers([
-              slipAnswer(
-                'See the run',
-                () => openOrSay(
-                  context,
-                  () => openInBrowser(Uri.parse('${auth.transport.base}/runs/${Uri.encodeComponent(run.id)}')),
-                  'The run could not be opened.',
-                ),
-                said: 'See the run of ${run.name}',
-              ),
-            ], start: true),
-          ],
-        ),
-      ),
-    );
-  }
-
-  static TkStampTone _stampTone(String? tone) => switch (answerTone(tone)) {
-    CardTone.lime => TkStampTone.good,
-    CardTone.warn => TkStampTone.warn,
-    CardTone.danger => TkStampTone.bad,
-    _ => TkStampTone.quiet,
-  };
-}
-
-/// A list answer's every row and its buttons ("See all").
-class MadeListPage extends StatelessWidget {
-  const MadeListPage({super.key, required this.run, required this.onButton});
-  final MadeRun run;
-  final OnAnswerButton onButton;
-
-  @override
-  Widget build(BuildContext context) => TkOpen(child: Builder(builder: _screen));
-
-  Widget _screen(BuildContext context) {
-    final a = run.answer!;
-    final rows = a.rows ?? const <ToolAnswerRowsItem>[];
-    final look = TkLook.of(context);
-    final title = (a.title ?? '').isEmpty ? run.name : a.title!;
-    return TkPageScreen(
-      title: title,
-      backLabel: 'Back to Taskiem',
-      titleSize: 30,
-      children: [
-        if (rows.isEmpty)
-          TkEmpty(mark: 'b-list', ring: true, title: 'Nothing to show', line: a.empty)
-        else
-          TkSection(
-            title: rows.length == 1 ? '1 row' : '${rows.length} rows',
-            children: [
-              for (final (i, r) in rows.indexed)
-                () {
-                  // Each with its place among the row's buttons; one
-                  // used (or gone) is not offered again.
-                  final acts = [
-                    for (final (j, b) in pressableButtons(r.actions))
-                      if (!run.pressed.contains('row$i:$j')) (j, b),
-                  ];
-                  return TkListRow(
-                    title: r.title,
-                    titleLines: 2,
-                    letters: tkInitials(r.title),
-                    sub: r.sub ?? '',
-                    subLines: 2,
-                    // The row's buttons at its end in the accent: its tap does them.
-                    amountSub: acts.isEmpty ? null : acts.map((a) => a.$2.label).join(' · '),
-                    amountSubColor: look.accent,
-                    status: (r.state?.text ?? '').isEmpty ? null : r.state!.text,
-                    statusTone: answerTone(r.state?.tone),
-                    onTap: acts.isEmpty
-                        ? null
-                        : () async {
-                            final key = acts.length == 1
-                                ? '${acts.single.$1}'
-                                : await showTkActs(context, title: r.title, goes: true, rows: [for (final (j, b) in acts) (key: '$j', words: b.label, sub: '', icon: 'b-bolt', danger: false)]);
-                            if (key == null || !context.mounted) return;
-                            final j = int.parse(key);
-                            Navigator.of(context).pop();
-                            onButton(run, acts.firstWhere((a) => a.$1 == j).$2, 'row$i:$j');
-                          },
-                  );
-                }(),
-            ],
-          ),
-      ],
-    );
-  }
-}

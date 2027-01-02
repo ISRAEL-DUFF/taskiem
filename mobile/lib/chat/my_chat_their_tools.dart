@@ -23,13 +23,13 @@ import '../kit/modal.dart';
 import '../kit/open_money.dart' show TkGoes, TkSheetWords, showTkOpenSheet;
 import '../kit/open_pages.dart' show TkSheetGroup, TkYesNo;
 import '../kit/sheet.dart';
-import '../theme/theme.dart';
+import '../kit/slip.dart';
 import 'approve.dart' show TkTextBox;
-import 'cards.dart' show CardPill, cardDecoration, onChatCard;
 import 'groups.dart' show pickOneOf;
-import 'made_tools.dart' show MadeAnswerCard, MadeRun, SchemaField, schemaFields;
+import 'made_answer.dart';
+import 'made_tools.dart' show MadeRun, SchemaField, schemaFields;
 import 'my_chat.dart' show MyChatData, sayFailure;
-import 'words.dart' show CardTone, naira;
+import 'words.dart' show naira;
 
 /// The business's tools for its customers; none when it has none, or they
 /// could not be read (the tools sheet then shows its own rows only).
@@ -376,7 +376,7 @@ class TheirRuns extends ChangeNotifier {
     _timers.remove(r.id)?.cancel();
     if (_disposed) return;
     try {
-      r.answer = await auth.api.myChatToolAnswer(id: chat, run: r.id);
+      r.answer = await auth.api.myChatToolAnswer(id: chat, run: r.id, draws: 'screens');
     } on ApiError catch (e) {
       // Not this person's any more, or gone: no card for it.
       if (e.status == 404 || e.status == 403) {
@@ -426,66 +426,41 @@ Future<void> pressTheirButton(BuildContext context, MyChatData d, ToolButton b) 
   }
 }
 
-/// One run's answer in the conversation: working on it, its card or list
-/// (the chat's answer card), its words, or that it didn't go through.
+/// One run's answer in the conversation: working on it, its slip (the
+/// chat's answer card), or that it didn't go through.
 class TheirAnswer extends StatelessWidget {
   const TheirAnswer({super.key, required this.d, required this.run});
   final MyChatData d;
   final MadeRun run;
 
   @override
-  Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
+  Widget build(BuildContext context) => TkSlipGrow(child: _slip(context));
+
+  Widget _slip(BuildContext context) {
     final a = run.answer;
-    final reference = run.id.substring(0, 8).toUpperCase();
+    final reference = 'Your reference is ${run.id.substring(0, 8).toUpperCase()}.';
     if (a == null || run.going) {
-      return _note(
-        context,
-        pill: const CardPill('Working on it', CardTone.warn),
-        title: a?.status == 'waiting' ? '${run.name}: waiting on ${d.name}' : run.name,
-        words: 'Your reference is $reference. The answer shows here when it’s ready.',
-      );
+      return _note([
+        MadeAnswerName(run.name),
+        const SizedBox(height: 7),
+        TkSlipWaits(a?.status == 'waiting' ? 'Waiting on ${d.name}' : 'Working on it'),
+        const SizedBox(height: 5),
+        TkSlipSmall('$reference The answer shows here when it’s ready.', size: 13.5),
+      ]);
     }
     if (a.status != 'completed') {
-      return _note(
-        context,
-        pill: const CardPill('Didn’t go through', CardTone.danger),
-        title: '${run.name} didn’t go through',
-        words: 'Your reference is $reference. Try again, or ask them here in the chat.',
-      );
+      return _note([
+        TkSlipHead(label: 'Didn’t go through', figure: run.name, title: true, beside: true, end: const TkStamp('Not done', tone: TkStampTone.bad)),
+        const SizedBox(height: 5),
+        TkSlipSmall('$reference Try again, or ask them here in the chat.', size: 13.5),
+      ]);
     }
-    if (a.type == 'card' || a.type == 'list') {
-      return MadeAnswerCard(run: run, auth: d.auth, onButton: (_, b, _) => unawaited(pressTheirButton(context, d, b)), shownRows: 10);
-    }
-    final words = a.type == 'text' && (a.text ?? '').isNotEmpty ? a.text! : 'Done. Your reference is $reference.';
-    return _note(context, pill: const CardPill('Done', CardTone.lime), title: run.name, words: words, wordsColor: t.text);
+    if (a.type == 'outcome' || (a.type == 'text' && (a.text ?? '').isEmpty)) return _note([MadeAnswerName(run.name), MadeAnswerSays('Done. $reference')], torn: true);
+    return MadeAnswerCard(run: run, auth: d.auth, of: (chat: d.id, name: d.name), onButton: (_, b, _) => unawaited(pressTheirButton(context, d, b)), now: d.now, shownRows: 10);
   }
 
-  Widget _note(BuildContext context, {required Widget pill, required String title, required String words, Color? wordsColor}) {
-    final t = TkTheme.tokens(context);
-    return LayoutBuilder(
-      builder: (context, box) => Align(
-        alignment: Alignment.centerLeft,
-        child: Container(
-          width: (box.maxWidth * 0.86).clamp(0.0, 420.0),
-          padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-          decoration: cardDecoration(context, mine: false, first: true),
-          child: onChatCard(context, Semantics(
-            container: true,
-            label: title,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                pill,
-                const SizedBox(height: 8),
-                Text(title, style: tkText(size: 15.5, weight: 600, color: t.text)),
-                const SizedBox(height: 4),
-                Text(words, style: tkText(size: 14, lineHeight: 1.4, color: wordsColor ?? t.muted)),
-              ],
-            ),
-          )),
-        ),
-      ),
-    );
-  }
+  Widget _note(List<Widget> children, {bool torn = false}) => TkSlipFrame(
+    label: run.name,
+    child: TkSlip(torn: torn, child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children)),
+  );
 }

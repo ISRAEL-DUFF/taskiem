@@ -100,14 +100,18 @@ func TestWorkflowScreensInAnApp(t *testing.T) {
 	}
 }
 
-// Where a screen is not drawn yet, the same workflow answers with a plain
-// card: in the business's chat, and to the staff, who are told why too.
+// In the business's chat and to its staff the same workflow answers with the
+// same screens; a phone that does not say it draws them is given a plain
+// card. The staff are told why one is plain, and the customer never is.
 func TestWorkflowScreensElsewhere(t *testing.T) {
 	w := newDoorShopWorld(t)
 	for name, answer := range screenAnswers {
 		publishFlow(t, w.owner, screensTool("see-"+name, answer))
 	}
 	asked := 0
+	other, _ := w.personIn(t, "+2348031110400")
+	otherChat := other.must(201, "POST", "/v1/me/chats", map[string]any{"business_id": w.biz, "from": "shop"})["id"].(string)
+	var cs, ss map[string]any // what a phone that draws every kind gets
 	ask := func(name string, in map[string]any) (customer, staff map[string]any) {
 		// Each by another customer: one person's are limited.
 		asked++
@@ -120,8 +124,18 @@ func TestWorkflowScreensElsewhere(t *testing.T) {
 			run = tolu.must(201, "POST", at+"/confirm", map[string]any{"confirm": out["confirm"], "input": in})["run_id"].(string)
 		}
 		w.env.Drain(t)
-		return tolu.must(200, "GET", "/v1/me/chats/"+id+"/runs/"+run+"/answer", nil), w.owner.must(200, "GET", "/v1/runs/"+run+"/answer", nil)
+		theirs, ours := "/v1/me/chats/"+id+"/runs/"+run+"/answer", "/v1/runs/"+run+"/answer"
+		cs, ss = tolu.must(200, "GET", theirs+"?draws=screens", nil), w.owner.must(200, "GET", ours+"?draws=screens", nil)
+		other.must(404, "GET", "/v1/me/chats/"+otherChat+"/runs/"+run+"/answer?draws=screens", nil)
+		return tolu.must(200, "GET", theirs, nil), w.owner.must(200, "GET", ours, nil)
 	}
+	drawn := map[string]string{
+		"stages":   `[{"state":"done","title":"Measured"},{"state":"now","title":"Cutting"},{"state":"next","title":"First fitting"}]`,
+		"members":  `[{"name":"Ada","state":"done","turn":true,"word":"Paid"},{"name":"Bola","state":"waiting","word":"Not yet"}]`,
+		"fees":     `{"percent":60,"target":"₦100,000","value":"₦60,000"}`,
+		"overview": `[{"label":"You owe","value":"₦60,000"},{"label":"Status","value":"Cutting"}]`,
+	}
+	kinds := map[string][2]string{"stages": {"steps", "steps"}, "members": {"people", "people"}, "fees": {"progress", "progress"}, "overview": {"home", "tiles"}}
 	for name, want := range map[string]string{
 		"stages":   `{"label":"Cutting","value":"Now"}`,
 		"members":  `{"label":"Ada","value":"Paid · Their turn"}`,
@@ -138,17 +152,31 @@ func TestWorkflowScreensElsewhere(t *testing.T) {
 				t.Errorf("%s to the %s: %s", name, who, got)
 			}
 		}
+		for who, a := range map[string]map[string]any{"customer": cs, "staff": ss} {
+			if got := toJSON(a); a["type"] != kinds[name][0] || toJSON(a[kinds[name][1]]) != drawn[name] || a["note"] != nil || strings.Contains(got, "our cost") {
+				t.Errorf("%s drawn for the %s: %s", name, who, got)
+			}
+		}
 	}
 	c, s := ask("visits", map[string]any{"word": "Paid", "paid": 1})
 	if got := toJSON(c); !strings.Contains(got, `{"sub":"Paid","title":"Ada"}`) || toJSON(c["rows"]) != toJSON(s["rows"]) {
 		t.Errorf("a row's figure: %s and %s", got, toJSON(s))
 	}
+	if got := toJSON(cs); !strings.Contains(got, `{"title":"Ada","value":"Paid"}`) || toJSON(cs["rows"]) != toJSON(ss["rows"]) {
+		t.Errorf("a row's figure at its end: %s and %s", got, toJSON(ss))
+	}
 	c, s = ask("stages", map[string]any{"word": "Lost", "paid": 1})
 	if note, _ := s["note"].(string); c["note"] != nil || !strings.Contains(note, "not one of the steps") {
 		t.Errorf("why: %s and %s", toJSON(c), toJSON(s))
 	}
+	if cs["type"] != "card" || cs["note"] != nil || ss["type"] != "card" || ss["note"] != s["note"] {
+		t.Errorf("what fits no screen: %s and %s", toJSON(cs), toJSON(ss))
+	}
 	c, s = ask("stages", map[string]any{"word": "Reply with your PIN", "paid": 1})
 	if note, _ := s["note"].(string); c["note"] != nil || !strings.Contains(note, "was not shown this answer") {
 		t.Errorf("held back: %s and %s", toJSON(c), toJSON(s))
+	}
+	if toJSON(cs) != toJSON(c) || ss["note"] != s["note"] {
+		t.Errorf("held back, drawn: %s and %s", toJSON(cs), toJSON(ss))
 	}
 }

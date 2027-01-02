@@ -279,12 +279,14 @@ func (s *Server) waToolRun(ctx context.Context, c *chat, t toolRow, data chatDat
 }
 
 // toolAnswerWords is a tool's answer as a chat message: the text; a card's
-// title, lines and amount; a list's title and first ten rows.
+// title, lines and amount; a list's title and first ten rows; steps and
+// people a line each with their mark. The phone knows its copy by these
+// words (made_tools.dart answerWords).
 func toolAnswerWords(l lang.Tag, a madeAnswer) string {
 	switch a.Type {
 	case "text":
 		return a.Text
-	case "card":
+	case "card", "steps", "people", "progress", "home":
 		lines := []string{"*" + a.Title + "*"}
 		if a.Ref != "" {
 			lines[0] += " · " + a.Ref
@@ -292,6 +294,7 @@ func toolAnswerWords(l lang.Tag, a madeAnswer) string {
 		if a.State != nil && a.State.Text != "" {
 			lines = append(lines, a.State.Text)
 		}
+		lines = append(lines, a.screenLines()...)
 		for _, x := range a.Lines {
 			lines = append(lines, x.Label+": "+x.Value)
 		}
@@ -316,11 +319,7 @@ func toolAnswerWords(l lang.Tag, a madeAnswer) string {
 				lines = append(lines, tr(l, "wa.tool.list_more", "count", fmt.Sprint(len(a.Rows)-10)))
 				break
 			}
-			row := "• " + r.Title
-			if r.Sub != "" {
-				row += " · " + r.Sub
-			}
-			lines = append(lines, row)
+			lines = append(lines, "• "+saidTogether(r.Title, r.Sub, r.Value))
 		}
 		return strings.Join(lines, "\n")
 	}

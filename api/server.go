@@ -983,6 +983,7 @@ func (s *Server) Handler() http.Handler {
 			r.With(s.need(PermRunStart)).Put("/tools/{command}/settings", s.setToolSettings)
 			r.With(s.need(PermRunStart)).Post("/tools/buttons/{button}", s.pressButtonRoute)
 			r.Get("/runs/{run}/answer", s.runAnswer)
+			r.Get("/runs/{run}/answer/photos/{photo}", s.runAnswerPhoto)
 			r.With(s.need(PermRunRead)).Get("/runs", s.listRuns)
 			r.With(s.need(PermRunRead)).Get("/dashboard", s.dashboard)
 			r.With(s.need(PermRunRead)).Get("/runs/{run}", s.getRun)

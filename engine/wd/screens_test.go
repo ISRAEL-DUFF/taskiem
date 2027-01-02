@@ -38,6 +38,7 @@ func TestDrawScreens(t *testing.T) {
 		group   = `{"type":"people","title":"Week 4","from":"members","item":{"name":"=item.name","state":"=item.status","turn":"=item.collects"},"states":{"Paid":"done","Not yet":"waiting","Owing":"late"}}`
 		fees    = `{"type":"progress","title":"Fees","value":"=outputs.paid","target":"=outputs.total","money":true,"lines":[{"label":"Child","value":"Ada"}]}`
 		visits  = `{"type":"progress","title":"Visits","value":"=outputs.paid","target":"=outputs.total"}`
+		money   = `{"type":"card","title":"Bill","lines":[{"label":"Paid","value":"=outputs.paid_kobo"},{"label":"Items","value":"=outputs.n"},{"label":"Due","value":"=outputs.due_kobo"}]}`
 		welcome = `{"type":"home","text":"Welcome","tiles":[{"label":"Visits","value":"=outputs.visits"},{"label":"You owe","amount":"=outputs.owed","sub":"Due Friday"}]}`
 	)
 	type m = map[string]any
@@ -52,7 +53,7 @@ func TestDrawScreens(t *testing.T) {
 		"steps of a list":                {listed, m{"steps": []any{m{"t": "Paid", "s": "Monday", "at": "done"}, m{"t": "Sent", "at": "now"}}}, `{"type":"steps","title":"Order","steps":[{"title":"Paid","sub":"Monday","state":"done"},{"title":"Sent","state":"now"}]}`},
 		"a step's state not known":       {listed, m{"steps": []any{m{"t": "Paid", "s": "Monday", "at": "done"}, m{"t": "Sent", "s": "By bus", "at": "soon"}}}, `{"type":"card","title":"Order","lines":[{"label":"Paid","value":"Done · Monday"},{"label":"Sent","value":"By bus"}],"why":"step 2 is “soon”, and a step is done, now or next"}`},
 		"no steps":                       {listed, m{"steps": []any{}}, `{"type":"card","title":"Order","why":"there are no steps to show"}`},
-		"people":                         {group, m{"members": []any{m{"name": "Ada", "status": "paid", "collects": true}, m{"name": "Bola", "status": "Owing"}}}, `{"type":"people","title":"Week 4","people":[{"name":"Ada","state":"done","turn":true},{"name":"Bola","state":"late"}]}`},
+		"people":                         {group, m{"members": []any{m{"name": "Ada", "status": "paid", "collects": true}, m{"name": "Bola", "status": "Owing"}}}, `{"type":"people","title":"Week 4","people":[{"name":"Ada","state":"done","turn":true,"word":"paid"},{"name":"Bola","state":"late","word":"Owing"}]}`},
 		"a word nobody explained":        {group, m{"members": []any{m{"name": "Ada", "status": "Paid"}, m{"name": "Bola", "status": "Travelled"}}}, `{"type":"card","title":"Week 4","lines":[{"label":"Ada","value":"Paid"},{"label":"Bola","value":"Travelled"}],"why":"person 2 is “Travelled”, and what that word means is not said"}`},
 		"nobody":                         {group, m{}, `{"type":"card","title":"Week 4","why":"there is nobody to show"}`},
 		"far along, in money":            {fees, m{"paid": 6000000, "total": 10000000}, `{"type":"progress","title":"Fees","lines":[{"label":"Child","value":"Ada"}],"progress":{"value":"₦60,000","target":"₦100,000","percent":60}}`},
@@ -60,6 +61,7 @@ func TestDrawScreens(t *testing.T) {
 		"nearly there is not there":      {visits, m{"paid": 1999.5, "total": 2000}, `{"type":"progress","title":"Visits","progress":{"value":"1,999.5","target":"2,000","percent":99}}`},
 		"nowhere to go":                  {fees, m{"paid": 100, "total": 0}, `{"type":"card","title":"Fees","lines":[{"label":"So far","value":"₦1"},{"label":"Out of","value":"₦0"},{"label":"Child","value":"Ada"}],"why":"where it goes is ₦0, so there is no way to say how far it is"}`},
 		"not numbers":                    {visits, m{"paid": "a few", "total": 10}, `{"type":"card","title":"Visits","lines":[{"label":"Out of","value":"10"}],"why":"how far it is, or where it goes, is not a number"}`},
+		"a line in kobo is money":        {money, m{"paid_kobo": 2500050, "n": 3, "due_kobo": "soon"}, `{"type":"card","title":"Bill","lines":[{"label":"Paid","value":"₦25,000.50"},{"label":"Items","value":"3"},{"label":"Due","value":"soon"}]}`},
 		"home, a figure not known":       {welcome, m{"owed": 1500000}, `{"type":"home","text":"Welcome","tiles":[{"label":"You owe","value":"₦15,000","sub":"Due Friday"}]}`},
 	} {
 		if got := said(drawn(t, c.answer, c.outputs)); got != c.want {

@@ -35,7 +35,8 @@ import { addressLine, addressProblem, chosenAddress, keepProblem, MAX_ADDRESSES,
 import { type PressedButton, type ToolStart } from "../lib/toolanswer";
 import type { KeptTheirRun } from "../lib/theirRuns";
 import { ErrorBox, useLoad } from "../ui";
-import { AnswerView, useAnswer } from "./MadeToolSheet";
+import { useAnswer } from "./MadeToolSheet";
+import { AnswerView } from "./ToolAnswerView";
 import { VoiceTextarea } from "../voiceType";
 import { WalletPay } from "./WalletPay";
 import { orderWalletPays, showWalletPay } from "../lib/walletPay";
@@ -269,8 +270,9 @@ function TheirToolRunner({
  * answer, from what the business made public, read until the run ends and
  * read again when the page is opened again; a button on it opens another
  * of their tools, filled in. */
-export function TheirRunCard({ chat, run, onOpen }: { chat: string; run: KeptTheirRun; onOpen: (command: string, values: Record<string, unknown>) => void }) {
-  const { answer, error } = useAnswer(run.id, (r) => `${base(chat)}/runs/${encodeURIComponent(r)}/answer`);
+export function TheirRunCard({ chat, business, run, onOpen }: { chat: string; /** The business's name. */ business: string; run: KeptTheirRun; onOpen: (command: string, values: Record<string, unknown>) => void }) {
+  const at = `${base(chat)}/runs/${encodeURIComponent(run.id)}/answer`;
+  const { answer, error } = useAnswer(run.id, () => at);
   const press = (token: string) => post<PressedButton>(`${base(chat)}/tools/buttons/${encodeURIComponent(token)}`);
   return (
     <div className="pc-their-run" data-testid="their-run" data-run={run.id}>
@@ -279,7 +281,7 @@ export function TheirRunCard({ chat, run, onOpen }: { chat: string; run: KeptThe
         <span>{run.name}</span>
       </p>
       {answer ? (
-        <AnswerView answer={answer} run={run.id} name={run.name} customer={{ press }} onOpenTool={(command, v) => onOpen(command, v ?? {})} />
+        <AnswerView answer={answer} at={at} run={run.id} name={run.name} customer={{ press, business }} onOpenTool={(command, v) => onOpen(command, v ?? {})} />
       ) : error ? (
         <p className="tk-field-error" role="alert">
           {theirErrorWords(error)}
