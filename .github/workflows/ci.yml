@@ -454,6 +454,15 @@ jobs:
             docker load -i "$RUNNER_TEMP/taskiem.tar"
           fi
           echo "taskiem:ci is $(docker image inspect taskiem:ci --format '{{.Id}}')"
+      # Servers take the deployment kit out of the image on an upgrade
+      # (deploy/vm/taskiem-vps sync_kit), by these same commands.
+      - name: The image carries this commit's deployment kit
+        run: |
+          id=$(docker create taskiem:ci)
+          mkdir "$RUNNER_TEMP/kit"
+          docker cp "$id:/usr/share/taskiem/vm/." "$RUNNER_TEMP/kit"
+          docker rm "$id" >/dev/null
+          diff -r deploy/vm "$RUNNER_TEMP/kit"
       - name: Start the stack
         run: docker compose -f deploy/docker-compose.yml up -d --no-build --wait taskiem
       - name: Bootstrap and sign in

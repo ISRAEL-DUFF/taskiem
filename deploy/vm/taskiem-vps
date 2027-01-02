@@ -426,19 +426,42 @@ save_trusted_root() {
   cmp -s "$f" "$STATE/trusted_root.json" 2>/dev/null || install -m 0644 "$f" "$STATE/trusted_root.json"
 }
 
-# The commit an image was built from (OCI revision label), for the matching kit.
+# The commit an image was built from (OCI revision label).
 image_revision() { docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$1" 2>/dev/null || true; }
 
-# Replace the kit (Compose file, configs, this tool, timers) with the copy
-# from the commit the image was built from. Env files are never touched.
-sync_kit() { # REVISION
-  local rev=$1 tmp
-  [ -n "$rev" ] || { log "image has no revision label: keeping the installed kit"; return 0; }
+# Where the image carries its own deployment kit (Dockerfile).
+IMAGE_KIT=/usr/share/taskiem/vm
+
+# Copy the kit an image carries into DIR; fails if it carries none. The
+# container is only made to copy from, never started.
+kit_from_image() { # REF DIR
+  local id copied=""
+  id=$(docker create "$1" 2>/dev/null) && [ -n "$id" ] || return 1
+  docker cp "$id:$IMAGE_KIT/." "$2" >/dev/null 2>&1 && copied=1
+  docker rm -f "$id" >/dev/null 2>&1 || true
+  [ -n "$copied" ] && [ -f "$2/taskiem-vps" ]
+}
+
+# Replace the kit (Compose file, configs, this tool, timers) with the one
+# the image carries, so the image's signature covers it and the server needs
+# nothing from the repository. A release from before images carried their
+# kit has it fetched from GitHub, from the commit it was built from; that
+# works only while the repository is public. Env files are never touched.
+sync_kit() { # REF
+  local ref=$1 rev tmp
   [ -z "${TASKIEM_VPS_KIT_SOURCE:-}" ] || { log "kit from $TASKIEM_VPS_KIT_SOURCE (local source): not syncing"; return 0; }
   tmp=$(mktemp -d)
-  curl -fsSL "https://codeload.github.com/$REPO_SLUG/tar.gz/$rev" | tar -xz -C "$tmp" --strip-components=3 --wildcards "*/deploy/vm" ||
-    { rm -rf "$tmp"; die "could not fetch the deployment kit for $rev"; }
-  install_kit "$tmp"
+  mkdir "$tmp/image" "$tmp/github"
+  if kit_from_image "$ref" "$tmp/image"; then
+    install_kit "$tmp/image"
+  else
+    rev=$(image_revision "$ref")
+    [ -n "$rev" ] || { rm -rf "$tmp"; log "image has no kit and no revision label: keeping the installed kit"; return 0; }
+    log "$ref does not carry its deployment kit: fetching it from GitHub"
+    curl -fsSL "https://codeload.github.com/$REPO_SLUG/tar.gz/$rev" | tar -xz -C "$tmp/github" --strip-components=3 --wildcards "*/deploy/vm" ||
+      { rm -rf "$tmp"; die "could not fetch the deployment kit for $rev"; }
+    install_kit "$tmp/github"
+  fi
   rm -rf "$tmp"
 }
 
@@ -893,7 +916,7 @@ cmd_setup() {
   set_image "$ref"
   if ! test_mode; then
     docker pull --quiet "$ref" >/dev/null
-    sync_kit "$(image_revision "$ref")" # the kit from the commit this release was built from
+    sync_kit "$ref" # the kit this release was built with
     compose pull --quiet
   fi
 
@@ -1091,7 +1114,7 @@ cmd_update() {
   test_mode || verify_image "$target"
   check_release "$target" "$downgrade"
   test_mode || docker pull --quiet "$target" >/dev/null
-  sync_kit "$(image_revision "$target")"
+  sync_kit "$target"
   printf '%s\n' "$current" >"$STATE/previous"
   set_image "$target"
   ! external_proxy || proxy_prepare
@@ -1110,7 +1133,7 @@ cmd_update() {
   log "the new release did not become healthy: rolling back to $current"
   # With its own kit: the Compose file, configs and this tool of the
   # release being returned to, not of the one that failed.
-  (sync_kit "$(image_revision "$current")") || log "could not restore the deployment kit of $current: keeping $target's"
+  (sync_kit "$current") || log "could not restore the deployment kit of $current: keeping $target's"
   set_image "$current"
   compose up -d --remove-orphans >/dev/null 2>&1 || true
   hold_release "$target"
@@ -1133,7 +1156,7 @@ cmd_rollback() {
   previous=$(cat "$STATE/previous")
   current=$(cat "$STATE/current")
   log "rolling back to $previous"
-  sync_kit "$(image_revision "$previous")" # its own kit, before anything changes
+  sync_kit "$previous" # its own kit, before anything changes
   printf '%s\n' "$current" >"$STATE/previous"
   # Still the newest on the channel: without this the timer installs it
   # again. (They are the same after a failed upgrade, whose release stays

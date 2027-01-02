@@ -46,7 +46,7 @@ Re-run `sudo taskiem-vps setup` any time to change an answer; it keeps every sec
 - Docker comes from Docker's own apt repository, as Docker's documentation installs it: the repository key must have Docker's fingerprint, and apt checks every package against it. (Not the `get.docker.com` script.)
 - cosign is checked against its published checksum.
 - <a id="the-installers-pins"></a>The deployment kit is the tarball of the release named in `install.sh` (`KIT_REF`, a version tag) and must match the checksum beside it (`KIT_SHA256`); a kit that does not match is not unpacked. Cutting a release fills both in: `KIT_REF=v1.2.0` and `KIT_SHA256=$(curl -fsSL https://codeload.github.com/ISRAEL-DUFF/taskiem/tar.gz/v1.2.0 | sha256sum | cut -d' ' -f1)`. **Until the first release is pinned they are empty, and the installer takes the kit from the main branch unverified, with a warning.** To install another ref, give `TASKIEM_VPS_REF` and `TASKIEM_VPS_KIT_SHA256` together.
-- `taskiem-vps setup` then replaces the kit with the one from the commit of the signed release it installs.
+- `taskiem-vps setup` then replaces the kit with the one inside the signed image it installs.
 
 The three timers' units have a time limit (update 45 minutes, backup 6 hours, check 4 minutes), so a hung Docker call cannot hold the update lock for ever.
 
@@ -63,7 +63,19 @@ CI publishes a signed image for every merge to main and every version tag. Serve
 | `staging` | Every merge to main that passes CI | Within 15 minutes, at any time unless a window is set |
 | `production` | A version tag (`git tag v1.2.0 && git push --tags`) is **approved** in the `production` environment on GitHub | In the server's upgrade window (default 01:00–05:00 Lagos time) |
 
-An upgrade checks the signature, fetches the matching deployment kit, runs the migration, starts the new release and waits for it to be healthy behind HTTPS. If the migration fails or the release is not healthy within four minutes, the server **rolls back** to the release it was on (its image and its deployment kit), alerts you, and does not try that release again until a newer one is published (`taskiem-vps update --now` retries it, for example after fixing a setting it needed). Every release works with the schema of the one before it, so rolling back is always safe.
+An upgrade checks the signature, takes the deployment kit out of the image, runs the migration, starts the new release and waits for it to be healthy behind HTTPS. If the migration fails or the release is not healthy within four minutes, the server **rolls back** to the release it was on (its image and its deployment kit), alerts you, and does not try that release again until a newer one is published (`taskiem-vps update --now` retries it, for example after fixing a setting it needed). Every release works with the schema of the one before it, so rolling back is always safe.
+
+Each image carries its own deployment kit, in `/usr/share/taskiem/vm`, so the signature covers the kit too and an upgrade needs nothing from the repository. Releases from before this have no kit inside: for those, `taskiem-vps` downloads it from GitHub, which works only while the repository is public. **Before making the repository private,** check that each server's current and previous releases both carry their kit, or `taskiem-vps rollback` cannot go back:
+
+```sh
+for f in current previous; do
+  ref=$(sudo cat /var/lib/taskiem-vps/$f) && id=$(sudo docker create "$ref") || { echo "$f: could not check"; continue; }
+  sudo docker cp "$id:/usr/share/taskiem/vm/taskiem-vps" - >/dev/null && echo "$f: carries its kit" || echo "$f: no kit"
+  sudo docker rm "$id" >/dev/null
+done
+```
+
+The installer still takes its first kit from GitHub.
 
 An upgrade stops Taskiem for about 30 seconds while workers drain, so keep payroll-heavy hours outside the window. Webhooks sent in that gap are retried by their senders.
 

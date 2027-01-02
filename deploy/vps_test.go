@@ -65,6 +65,9 @@ func newVPS(t *testing.T) *vps {
 	// loaded app.example.com.
 	stub("docker", `img=$(sed -n "s/^TASKIEM_IMAGE='\(.*\)'$/\1/p" "$TASKIEM_VPS_KIT/.env" 2>/dev/null)
 case "$*" in
+  "create "*) echo "create $2" >>"$CALLS"; echo "kit-of-$2" ;;
+  "cp kit-of-"*) ref=${2#kit-of-}; cp -R "$KITS/image-${ref%:/usr/share/taskiem/vm/.}/." "$3" ;;
+  "rm -f kit-of-"*) echo "$*" >>"$CALLS" ;;
   *" up "*|*" up") echo "up $img $(head -1 "$TASKIEM_VPS_KIT/docker-compose.yml")" >>"$CALLS"; echo "compose $*" >>"$CALLS"; [ "$img" != taskiem:broken ] ;;
   "network inspect "*) grep -qx "network create $3" "$CALLS" 2>/dev/null ;;
   "network create "*) echo "$*" >>"$CALLS" ;;
@@ -81,7 +84,7 @@ case "$*" in
 esac
 `)
 	// curl: the kit tarballs codeload would serve; everything else answers.
-	stub("curl", `for a in "$@"; do case $a in https://codeload.github.com/*) echo "kit ${a##*/}" >>"$CALLS"; cat "$KITS/${a##*/}.tgz"; exit 0 ;;
+	stub("curl", `for a in "$@"; do case $a in https://codeload.github.com/*) echo "kit ${a##*/}" >>"$CALLS"; cat "$KITS/${a##*/}.tgz"; exit ;;
   https://alerts.test/*) [ -z "${ALERTS_DOWN:-}" ] || exit 22; echo "alert $(tr -d '\n')" >>"$CALLS"; exit 0 ;;
   --mail-from) shift "$((++n))"; echo "mail-from $1" >>"$CALLS"; exit 0 ;; *) n=$((${n:-0} + 1)) ;; esac; done
 exit 0
@@ -239,6 +242,71 @@ func TestVPSRollbackRestoresTheKit(t *testing.T) {
 	}
 	if ups := v.ups(); ups[len(ups)-1] != "taskiem:good # kit revA" {
 		t.Errorf("rollback started %q, want taskiem:good with revA's kit", ups[len(ups)-1])
+	}
+}
+
+// TestVPSTakesTheKitFromTheImage: a release that carries its deployment kit
+// is installed, and gone back to, with that copy and nothing from GitHub,
+// so a server upgrades and rolls back with the repository private. One that
+// carries none still has it fetched, and if that fails nothing changes.
+func TestVPSTakesTheKitFromTheImage(t *testing.T) {
+	v := newVPS(t)
+	carry := func(image, rev string) {
+		src := filepath.Join(v.dir, "kits", "taskiem-"+rev, "deploy", "vm")
+		if err := os.CopyFS(filepath.Join(v.dir, "kits", "image-"+image), os.DirFS(src)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// The repository is private: GitHub serves no kit.
+	private := func() {
+		for _, rev := range []string{"revA", "revB", "revC"} {
+			if err := os.Remove(filepath.Join(v.dir, "kits", rev+".tgz")); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	check := func(when, image, rev string) {
+		t.Helper()
+		if got := v.read(filepath.Join(v.state, "current")); got != image {
+			t.Errorf("%s: current = %q, want %s", when, got, image)
+		}
+		for _, f := range []string{filepath.Join(v.kit, "docker-compose.yml"), filepath.Join(v.bin, "taskiem-vps")} {
+			if got, _, _ := strings.Cut(v.read(f), "\n"); got != "# kit "+rev {
+				t.Errorf("%s: %s is %q, want %s's", when, filepath.Base(f), got, rev)
+			}
+		}
+	}
+	private()
+
+	// No release carries a kit yet: refused before anything changes.
+	if out, err := v.run("taskiem:good2", "update", "--now"); err == nil || !strings.Contains(out, "could not fetch the deployment kit for revC") {
+		t.Fatalf("an upgrade with no kit anywhere: %v: %s", err, out)
+	}
+	check("after the refused upgrade", "taskiem:good", "revA")
+	if ups := v.ups(); len(ups) != 0 {
+		t.Errorf("the refused upgrade restarted the stack: %q", ups)
+	}
+
+	carry("taskiem:good", "revA")
+	carry("taskiem:broken", "revB")
+	carry("taskiem:good2", "revC")
+	if out, err := v.run("taskiem:broken", "update", "--now"); err == nil {
+		t.Fatalf("the broken release was accepted: %s", out)
+	}
+	check("after the failed upgrade", "taskiem:good", "revA")
+	if out, err := v.run("taskiem:good2", "update", "--now"); err != nil {
+		t.Fatalf("upgrade: %v: %s", err, out)
+	}
+	check("after the upgrade", "taskiem:good2", "revC")
+	if out, err := v.run("", "rollback"); err != nil {
+		t.Fatalf("rollback: %v: %s", err, out)
+	}
+	check("after rollback", "taskiem:good", "revA")
+
+	// Every container made to copy from is removed.
+	calls := v.read(v.log)
+	if made, gone := strings.Count(calls, "create taskiem:"), strings.Count(calls, "rm -f kit-of-taskiem:"); made == 0 || made != gone {
+		t.Errorf("%d containers made for their kit, %d removed", made, gone)
 	}
 }
 

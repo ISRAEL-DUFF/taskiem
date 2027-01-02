@@ -49,6 +49,9 @@ COPY --from=build /out/taskiem /taskiem
 COPY --from=build /out/taskiem-shim /taskiem-shim
 COPY --from=web /src/web/dist /web
 COPY --from=build /src/deploy/plans.yaml /etc/taskiem/plans.yaml
+# The one-VM deployment kit of this release: servers take it from here on an
+# upgrade or a rollback (deploy/vm/taskiem-vps sync_kit, docs/vm.md#releases).
+COPY deploy/vm /usr/share/taskiem/vm
 COPY --from=build --chown=nonroot:nonroot /out/archive /var/lib/taskiem/archive
 COPY --from=build --chown=nonroot:nonroot /out/anchors /var/lib/taskiem/anchors
 ENV TASKIEM_WEB_DIR=/web TASKIEM_BILLING_PLANS=/etc/taskiem/plans.yaml
