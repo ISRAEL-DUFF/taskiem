@@ -60370,6 +60370,82 @@ paths:
                 $ref: '#/components/schemas/Error'
         default:
           $ref: '#/components/responses/Error'
+  /v1/workflows/{wf}/answer-preview:
+    post:
+      operationId: previewAnswer
+      tags:
+      - Workflows
+      summary: See what a tool's answer looks like while it is made
+      description: Draws the answer being made as whoever the tool is for sees it, from what the workflow's last completed run gave back (personal data masked), or from made-up values when there is no run that fits or the caller may not read runs. Nothing is stored and nothing runs.
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: workflow.edit
+      parameters:
+      - name: wf
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: Workflow id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                answer:
+                  type: object
+                  additionalProperties: true
+                  description: The tool's answer, as wd/v1 has it.
+                outputs:
+                  type: array
+                  description: The draft's outputs, as wd/v1 has them.
+                  items:
+                    type: object
+                    additionalProperties: true
+                name:
+                  type: string
+                  description: The tool's name.
+                for:
+                  type: string
+                  enum:
+                  - members
+                  - customers
+                  - linked
+      responses:
+        '200':
+          description: The answer, drawn
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  answer:
+                    $ref: '#/components/schemas/AppAnswer'
+                  note:
+                    type: string
+                    description: Why it is a plain card and not the screen it is made as, or why customers would be shown nothing.
+                  run_at:
+                    type: string
+                    format: date-time
+                    description: When the run its values are from started. Absent when they are made up.
+                  parts:
+                    type: array
+                    description: The names each row of its list has.
+                    items:
+                      type: string
+                  words:
+                    type: array
+                    description: What the rows of its list say their state is.
+                    items:
+                      type: string
+        default:
+          $ref: '#/components/responses/Error'
   /v1/workflows/{wf}/email:
     get:
       operationId: getWorkflowEmail

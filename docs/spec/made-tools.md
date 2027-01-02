@@ -275,7 +275,7 @@ A plan limit, `made_tools` (deployed tools a business may have), joins the other
 
 | Way | Who | How |
 | --- | --- | --- |
-| **Use it from chat** | Everyone | A switch on a workflow that is started by hand, in the builder: its name, its command (suggested from the name), what it is for, who may use it, and **What should it say back?** with three choices (a sentence, a card, a list) filled from the workflow's outputs by picking, never by typing expressions |
+| **Use it from chat** | Everyone | A switch on a workflow that is started by hand, in the builder: its name, its command (suggested from the name), what it is for, who may use it, and **What should it say back?** with every kind of answer of [§7](#7-the-answer), filled from the workflow's outputs by picking, never by typing expressions, and a picture of it beside them (`POST /v1/workflows/{wf}/answer-preview`), from the last run or made-up values. What is picked for a customers' tool is marked public |
 | **Describe it** | Everyone | The AI builder, on the web or in chat: "when I type fuel and an amount, log it and tell me the month's total". It drafts the workflow, its inputs, its outputs and the `tool` block together, read back in plain steps. It saves a draft, as it always does |
 | **A recipe** | Everyone | A template that carries `tool`. Installing it gives the workflow and the tool |
 | **The definition** | Advanced | `tool` in the JSON, the TypeScript SDK (`flow.tool({...})`), Git |

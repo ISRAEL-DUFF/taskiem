@@ -143,7 +143,11 @@ func drawScreen(a *DrawnAnswer, ans *Answer, act map[string]any, word func(strin
 				if now != "" {
 					a.Lines = append([]DrawnLine{{Label: "Now", Value: now}}, a.Lines...)
 				}
-				a.plain(fmt.Sprintf("where it is now is %q, which is not one of the stages", now))
+				why := "nothing says which of the steps it is at now"
+				if now != "" {
+					why = fmt.Sprintf("where it is now is “%s”, which is not one of the steps", now)
+				}
+				a.plain(why)
 				return
 			}
 			for i, x := range ans.Stages {
@@ -165,7 +169,7 @@ func drawScreen(a *DrawnAnswer, ans *Answer, act map[string]any, word func(strin
 				st.Title, st.Sub = word(ans.Item.Title, ia), word(ans.Item.Sub, ia)
 			}
 			if !slices.Contains([]string{"done", "now", "next"}, st.State) && why == "" {
-				why = fmt.Sprintf("step %d is %q, and a step is done, now or next", i+1, st.State)
+				why = fmt.Sprintf("step %d is “%s”, and a step is done, now or next", i+1, st.State)
 			}
 			a.Steps = append(a.Steps, st)
 		}
@@ -192,7 +196,7 @@ func drawScreen(a *DrawnAnswer, ans *Answer, act map[string]any, word func(strin
 			if p.word != "" {
 				p.State = meaning(ans.States, p.word)
 				if p.State == "" && why == "" {
-					why = fmt.Sprintf("person %d is %q, and what that word means is not said", i+1, p.word)
+					why = fmt.Sprintf("person %d is “%s”, and what that word means is not said", i+1, p.word)
 				}
 			}
 			a.People = append(a.People, p)

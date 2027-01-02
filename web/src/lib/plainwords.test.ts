@@ -86,6 +86,7 @@ const OWNER_FILES = [
   "pages/MadeToolSheet.tsx",
   "lib/toolanswer.ts",
   "pages/UseFromChat.tsx",
+  "pages/AnswerEditor.tsx",
   "lib/toolbuild.ts",
   "pages/SearchEverywhere.tsx",
   "pages/Saved.tsx",

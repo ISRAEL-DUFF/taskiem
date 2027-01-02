@@ -1717,3 +1717,45 @@ body:has(.tg-page) { background: var(--panel); }
   .am-commands .am-by { display: none; }
 }
 .ops-sum { min-height: 28px; padding: 4px 0; }
+
+/* What a workflow answers with (pages/AnswerEditor.tsx): the kinds as rows
+   with a small sketch each, what fills the one chosen, and the card itself
+   beside them, as the customer sees it. */
+.ae { display: grid; grid-template-areas: "kinds" "see" "fields"; margin-bottom: 16px; }
+.ae-kinds { grid-area: kinds; }
+.ae-see { grid-area: see; }
+.ae-fields { grid-area: fields; }
+.ae > * { min-width: 0; }
+.ae-kinds { border: 0; margin: 0 0 20px; padding: 0; min-width: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); column-gap: 24px; }
+.ae-kinds legend { font-size: 13px; font-weight: 600; padding: 0; margin-bottom: 4px; }
+.ae-kinds label { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 6px 0; border-bottom: 1px solid var(--border); cursor: pointer; }
+.ae-kinds label > span { flex: 1; min-width: 0; font-weight: 500; line-height: 1.3; }
+.ae-kinds label .hint { display: block; font-weight: 400; }
+.ae-kinds label > input { flex: none; margin: 0 2px 0 0; width: 18px; height: 18px; }
+.ae-kinds label:has(input:checked) > span { font-weight: 650; }
+.ae-kinds label:has(input:checked) .ae-sketch { color: var(--primary); }
+.ae-kinds label:has(input:disabled) { cursor: default; color: var(--muted); }
+.ae-sketch { flex: none; width: 40px; height: 30px; color: var(--muted); transition: color .18s ease; }
+.ae-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 12px; }
+.ae .field span.ae-pick { display: flex; gap: 8px; margin: 0; flex-wrap: nowrap; font-size: inherit; }
+.ae .ae-pick > * { flex: 1 1 0; width: auto; min-width: 0; }
+.ae-line { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.ae-line > input, .ae-line > select { flex: 1 1 0; min-width: 0; }
+.ae-line.num > i { flex: none; width: 18px; color: var(--muted); font-style: normal; font-variant-numeric: tabular-nums; text-align: right; }
+.main button.ae-x, button.ae-x { flex: none; display: grid; place-items: center; width: 36px; height: 36px; min-height: 0; padding: 0; border: 0; border-radius: 50%; background: none; box-shadow: none; color: var(--muted); }
+button.ae-x:hover { background: var(--panel-2); color: var(--text); }
+button.ae-x svg { width: 16px; height: 16px; }
+.main button.ae-add, button.ae-add { text-decoration: none; display: inline-flex; align-items: center; gap: 6px; min-height: 36px; margin-right: 16px; }
+button.ae-add svg { width: 15px; height: 15px; }
+.ae-see { margin: 0 0 20px; }
+.ae-see h3 { margin: 0; font-size: 14px; font-weight: 600; }
+.ae-see .hint { margin: 10px 0 0; }
+.ae-see .am-problems { margin: 12px 0 0; }
+.ae-see .ba-card { animation: ae-in .22s ease-out; }
+.ae-see .ba-progress i i { transition: width .35s ease; }
+@keyframes ae-in { from { opacity: 0; transform: translateY(4px); } }
+@media (min-width: 1000px) {
+  .ae:has(.ae-see) { grid-template-columns: minmax(0, 1fr) 300px; grid-template-rows: auto 1fr; grid-template-areas: "kinds see" "fields see"; column-gap: 28px; }
+  .ae-see { position: sticky; top: 16px; align-self: start; margin: 0; }
+}
+@media (prefers-reduced-motion: reduce) { .ae-see .ba-card { animation: none; } .ae-see .ba-progress i i, .ae-sketch { transition: none; } }

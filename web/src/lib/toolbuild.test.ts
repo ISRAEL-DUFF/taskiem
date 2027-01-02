@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Output } from "@sdk/wd";
 import {
+  answerMissing,
   commandProblem,
   COMMAND,
   firstAnswer,
@@ -12,6 +13,7 @@ import {
   pickValue,
   sentenceParts,
   sentenceText,
+  shownToCustomers,
   suggestCommand,
   toolProblem,
   toolProblemWords,
@@ -147,5 +149,40 @@ describe("toolProblem", () => {
   it("keeps a taken word in its own words, else the server's plain words", () => {
     expect(toolProblem({ path: "/tool/command", message: `"run" is one of Taskiem's own commands; choose another word`, plain: "x" })).toBe("/run is one of Taskiem's own words. Choose another word.");
     expect(toolProblem({ path: "/tool/answer", message: "no output is called \"x\"", plain: "The answer shows something it does not give back." })).toBe("The answer shows something it does not give back.");
+  });
+});
+
+describe("firstAnswer, for every screen", () => {
+  const outs = [out("item", "string", "Item"), out("stage", "string", "Stage"), out("paid_kobo", "integer", "Paid"), out("fees_kobo", "integer", "Fees"), out("members", "list", "Members")];
+  it("starts from the results that fit", () => {
+    expect(firstAnswer("steps", outs, "My order")).toEqual({ type: "steps", title: "=outputs.item", stages: [""], now: "=outputs.stage" });
+    expect(firstAnswer("people", outs, "Ajo")).toMatchObject({ from: "members", item: { name: "=item.name" } });
+    expect(firstAnswer("progress", outs, "Fees")).toMatchObject({ value: "=outputs.paid_kobo", target: "=outputs.fees_kobo", money: true });
+    expect(firstAnswer("home", outs, "Home")).toMatchObject({ tiles: [{ label: "Item", value: "=outputs.item" }, { label: "Stage" }, { label: "Paid", amount: "=outputs.paid_kobo" }, { amount: "=outputs.fees_kobo" }] });
+  });
+  it("gives a card eight lines, the amount one of them", () => {
+    const many = Array.from({ length: 12 }, (_, i) => out(`v${i}`, "string", `V${i}`));
+    expect((firstAnswer("card", many, "T") as { lines: unknown[] }).lines).toHaveLength(8);
+    expect((firstAnswer("card", [...many, out("a_kobo", "integer", "A")], "T") as { lines: unknown[] }).lines).toHaveLength(7);
+  });
+  it("leaves to pick what nothing fits", () => {
+    for (const type of ["list", "people", "steps", "progress", "home"] as const) expect(answerMissing(firstAnswer(type, [], "T")), type).not.toEqual([]);
+  });
+});
+
+describe("answerMissing", () => {
+  it("says what steps still need", () => {
+    expect(answerMissing({ type: "steps", title: "T", stages: ["A", ""] })).toEqual(["Write each step, in order.", "Pick the result that says which step it is at now."]);
+    expect(answerMissing({ type: "steps", title: "T", stages: ["A", "a "], now: "=outputs.x" })).toEqual(["Two steps have the same words. Change one."]);
+    expect(answerMissing({ type: "steps", title: "T", stages: ["A", "B"], now: "=outputs.x" })).toEqual([]);
+  });
+});
+
+describe("shownToCustomers", () => {
+  it("marks what the answer shows, and nothing else", () => {
+    const outs = [out("item", "string", "Item"), out("cost", "string", "Cost"), out("members", "list", "Members")];
+    const got = shownToCustomers(outs, { type: "people", title: "=outputs.item", from: "members", item: { name: "=item.name" } });
+    expect(got.map((o) => !!o.public)).toEqual([true, false, true]);
+    expect(shownToCustomers(got, { type: "text", text: "Hi" })).toBe(got);
   });
 });

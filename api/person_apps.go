@@ -1076,6 +1076,13 @@ func (s *Server) appToolReply(ctx context.Context, tenant uuid.UUID, customer st
 		// It was done: never told as gone wrong, nor offered again.
 		return bizapps.Reply{Answer: &bizapps.Answer{Type: bizapps.TypeText, Text: answerHeldDoneWords}, Held: m.Held}, nil, true, nil
 	}
+	ans, note := drawnForApp(m, button)
+	return bizapps.Reply{Answer: ans, Note: note}, nil, true, nil
+}
+
+// drawnForApp is a workflow's drawn answer as the app's own, and why it is
+// a plain card when it was made as more.
+func drawnForApp(m madeAnswer, button func(answerBtn) *bizapps.Button) (*bizapps.Answer, string) {
 	note := m.Note
 	if ans, why := appScreen(m); ans != nil {
 		for _, b := range m.Buttons {
@@ -1083,7 +1090,7 @@ func (s *Server) appToolReply(ctx context.Context, tenant uuid.UUID, customer st
 				ans.Buttons = append(ans.Buttons, *x)
 			}
 		}
-		return bizapps.Reply{Answer: ans}, nil, true, nil
+		return ans, ""
 	} else if why != "" {
 		m.plainScreen()
 		note = "Shown as a plain card: " + why + "."
@@ -1126,7 +1133,7 @@ func (s *Server) appToolReply(ctx context.Context, tenant uuid.UUID, customer st
 			ans.Rows = append(ans.Rows, row)
 		}
 	}
-	return bizapps.Reply{Answer: ans, Note: note}, nil, true, nil
+	return ans, note
 }
 
 // --- yes, no, and buttons ---

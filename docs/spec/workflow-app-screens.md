@@ -1,6 +1,6 @@
 # Rich screens for workflow apps
 
-Status: **S1 built** (2 January 2027, [0102](../decisions/0102-rich-screens-for-workflow-apps.md)); **S2 built but its builder**, whose screens are drawn first; S3 and S4 are not. Written against `main` at `9b9542652`, the merge of [business apps](business-apps.md) ([0101](../decisions/0101-business-apps.md)).
+Status: **S1 built** (2 January 2027, [0102](../decisions/0102-rich-screens-for-workflow-apps.md)); **S2 built**; S3 and S4 are not. Written against `main` at `9b9542652`, the merge of [business apps](business-apps.md) ([0101](../decisions/0101-business-apps.md)).
 
 Builds on: [business apps](business-apps.md) and its contract [app/v1](../contracts/app-v1.md), [made tools §7](made-tools.md#7-the-answer) ([0073](../decisions/0073-made-tools.md)), [wd/v1](../contracts/wd-v1.md).
 
@@ -57,7 +57,7 @@ By picking, in **Use it from chat** (`web/src/pages/UseFromChat.tsx`), where a s
 3. For Steps, they type the stages once and pick the result that says which one it is now. Taskiem marks the ones before it done and the ones after it next.
 4. For People, they match their own words to what Taskiem draws: "Paid" is done, "Owing" is late.
 5. They may add a photo, and an Open page.
-6. A picture of the phone beside it changes as they pick. It uses the last test run; with none yet, sample values, and says so.
+6. A picture of the phone beside it changes as they pick. It uses the last run; with none yet, made-up values, and says so. The server draws it (`POST /v1/workflows/{wf}/answer-preview`) with the same code a customer's answer is drawn with.
 7. An answer that is not complete says what is missing, in words, before publishing.
 
 The ready-made starts (`engine/bizapps/startflow.go`) use the new kinds where they fit, so that a salon's first version opens on a proper Home card.
@@ -105,7 +105,7 @@ A savings group's week:
 }
 ```
 
-**When a value does not fit.** A word that is not in `states`, a `now` that is not one of the stages, a target of zero, or more people than fit must never draw a wrong screen. The answer falls back to a plain card: the same title, what fits as lines, and no state made up. The business sees why on the run.
+**When a value does not fit.** A word that is not in `states`, a `now` that is not one of the stages, a target of zero, or more people than fit must never draw a wrong screen. The answer falls back to a plain card: the same title, what fits as lines, and no state made up. The business sees why on the run's page, and in the builder before it publishes.
 
 ## 6. The safety check, first
 
@@ -138,7 +138,7 @@ Built, in S1. A company's own system always met it: words that ask the customer 
 | The safety check | `screenAnswer` in `api/tools_answer_words.go` | Every word of the new kinds too |
 | Open | `openAppFull` in `api/person_apps.go` | Refuses a command answered by a workflow today |
 | Photos | `appPhotoOf` in `api/person_apps.go`, `engine/bizapps/full.go` | Only fetches from a website the business proved. Also serve one the business keeps in Taskiem, with the same cleaning and token |
-| Builder | `web/src/pages/UseFromChat.tsx`, `web/src/lib/toolbuild.ts` | The pickers, the matching of words, the picture beside them |
+| Builder | `web/src/pages/AnswerEditor.tsx` in `UseFromChat.tsx`, `web/src/lib/toolbuild.ts`, `api/answer_preview.go` | The pickers, the matching of words, the picture beside them |
 | Starts and drafting | `engine/bizapps/startflow.go`, `engine/ai/builder/prompt.go`, `tools/aieval/rules.go` | Use and know the new kinds |
 | In words | `answerKind` in `engine/wdtext`, in every language it speaks | Names for the new kinds |
 | Tests a business writes | `engine/wdtest` | Expect the new kinds |
@@ -158,7 +158,7 @@ Each phase can be merged by itself and leaves the product working.
 | Phase | What | Done when |
 | --- | --- | --- |
 | **S1. The safety check** (built) | [§6](#6-the-safety-check-first) | A workflow that asks a customer for their PIN shows none of those words and its business is told why |
-| **S2. Home, steps, people, progress** (built but the builder) | Definition, drawing, the app card, builder, starts, and a plain card everywhere else | A salon opens on a Home card with its figures, made without code |
+| **S2. Home, steps, people, progress** (built) | Definition, drawing, the app card, builder, starts, and a plain card everywhere else | A salon opens on a Home card with its figures, made without code |
 | **S3. Photos, Open and more buttons** | The additions of [§3](#3-what-to-build) | A style shows its photo, and a booking opens to its full page |
 | **S4. Everywhere else** | The new kinds drawn in the staff chat and in a business's own chat | Staff see the same steps the customer sees |
 

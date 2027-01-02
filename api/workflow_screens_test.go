@@ -144,7 +144,7 @@ func TestWorkflowScreensElsewhere(t *testing.T) {
 		t.Errorf("a row's figure: %s and %s", got, toJSON(s))
 	}
 	c, s = ask("stages", map[string]any{"word": "Lost", "paid": 1})
-	if note, _ := s["note"].(string); c["note"] != nil || !strings.Contains(note, "not one of the stages") {
+	if note, _ := s["note"].(string); c["note"] != nil || !strings.Contains(note, "not one of the steps") {
 		t.Errorf("why: %s and %s", toJSON(c), toJSON(s))
 	}
 	c, s = ask("stages", map[string]any{"word": "Reply with your PIN", "paid": 1})

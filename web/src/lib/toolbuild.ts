@@ -163,40 +163,97 @@ export const listOutputs = (outputs: Output[]) =>
 export const amountOutputs = (outputs: Output[]) =>
   outputs.filter((o) => o.type === "integer" || o.type === "number");
 
-/** A first answer of a shape, from what the workflow gives back. */
-export function firstAnswer(
-  type: "text" | "card" | "list",
-  outputs: Output[],
-  name: string,
-): Answer {
+/** The names of the outputs an answer shows. */
+export function shownOutputs(a: Answer): string[] {
+  const names = [...JSON.stringify(a).matchAll(/\boutputs\.([a-z][a-z0-9_]*)/g)].map((m) => m[1] ?? "");
+  if ("from" in a && a.from) names.push(a.from);
+  return [...new Set(names)];
+}
+
+/** Outputs, the ones an answer for customers shows marked as theirs to see:
+ * picking one is saying so. The rest stay the business's own. */
+export function shownToCustomers(outputs: Output[], a: Answer): Output[] {
+  const shown = shownOutputs(a);
+  return outputs.some((o) => !o.public && shown.includes(o.name)) ? outputs.map((o) => (!o.public && shown.includes(o.name) ? { ...o, public: true } : o)) : outputs;
+}
+
+/** A first answer of a kind, from what the workflow gives back. */
+export function firstAnswer(type: Answer["type"], outputs: Output[], name: string): Answer {
   const scalars = scalarOutputs(outputs);
   const first = scalars[0];
-  if (type === "text")
-    return {
-      type: "text",
-      text: first
-        ? sentenceText([{ text: `${first.title}: ` }, { output: first.name }])
-        : "Done.",
-    };
-  if (type === "card") {
-    const money = scalars.find((o) => /_kobo$/.test(o.name));
-    return {
-      type: "card",
-      title: name,
-      lines: scalars
-        .filter((o) => o !== money)
-        .slice(0, money ? 7 : 8)
-        .map((o) => ({ label: o.title, value: pickValue({ output: o.name }) })),
-      ...(money ? { amount: pickValue({ output: money.name }) } : {}),
-    };
-  }
   const list = listOutputs(outputs)[0];
-  return {
-    type: "list",
-    from: list?.name ?? "",
-    title: list?.title ?? name,
-    item: { title: "=item.name" },
+  const money = scalars.find((o) => /_kobo$/.test(o.name));
+  const ref = (o: Output | undefined) => (o ? pickValue({ output: o.name }) : "");
+  const lines = (not: (Output | undefined)[], most: number) =>
+    scalars
+      .filter((o) => !not.includes(o))
+      .slice(0, most)
+      .map((o) => ({ label: o.title, value: ref(o) }));
+  switch (type) {
+    case "text":
+      return { type, text: first ? sentenceText([{ text: `${first.title}: ` }, { output: first.name }]) : "Done." };
+    case "card":
+      return { type, title: name, lines: lines([money], money ? 7 : 8), ...(money ? { amount: ref(money) } : {}) };
+    case "list":
+      return { type, from: list?.name ?? "", title: list?.title ?? name, item: { title: "=item.name" } };
+    case "steps": {
+      const now = scalars.find((o) => /^(stage|step|status|state)/.test(o.name));
+      const title = scalars.find((o) => o !== now && o.type === "string");
+      return { type, title: ref(title) || name, stages: [""], ...(now ? { now: ref(now) } : {}) };
+    }
+    case "people":
+      return { type, title: list?.title ?? name, from: list?.name ?? "", item: { name: "=item.name" } };
+    case "progress": {
+      const [value, target] = amountOutputs(outputs);
+      return { type, title: name, value: ref(value), target: ref(target), ...(value && /_kobo$/.test(value.name) ? { money: true } : {}) };
+    }
+    case "home":
+      return { type, tiles: scalars.slice(0, 4).map((o) => ({ label: o.title.slice(0, 24), ...(/_kobo$/.test(o.name) ? { amount: ref(o) } : { value: ref(o) }) })) };
+  }
+}
+
+/** What an answer still needs before it can be shown, in words. */
+export function answerMissing(a: Answer): string[] {
+  const out: string[] = [];
+  const lines = (ls?: { label: string; value: string }[]) => {
+    if (ls?.some((l) => !l.label.trim() || !l.value || l.value === "=outputs.")) out.push("Give every line a label and a result.");
   };
+  const empty = (v?: string) => !v || v === "=outputs.";
+  switch (a.type) {
+    case "text":
+      if (!a.text) out.push("Write what it says.");
+      break;
+    case "card":
+      lines(a.lines);
+      break;
+    case "list":
+      if (!a.from) out.push("Pick the list it shows.");
+      if (!a.item.title) out.push("Say what each row shows.");
+      break;
+    case "steps": {
+      if (a.from) break;
+      const said = (a.stages ?? []).map((x) => x.trim().toLowerCase());
+      if (!said.length || said.some((x) => !x)) out.push("Write each step, in order.");
+      else if (new Set(said).size < said.length) out.push("Two steps have the same words. Change one.");
+      if (empty(a.now)) out.push("Pick the result that says which step it is at now.");
+      break;
+    }
+    case "people":
+      if (!a.from) out.push("Pick the list of people.");
+      if (!a.item.name) out.push("Say which part of the list is each person’s name.");
+      if (Object.keys(a.states ?? {}).some((w) => !w.trim())) out.push("Write the word, or remove its line.");
+      lines(a.lines);
+      break;
+    case "progress":
+      if (empty(a.value)) out.push("Pick the number it has reached.");
+      if (empty(a.target)) out.push("Pick the number it goes to.");
+      lines(a.lines);
+      break;
+    case "home":
+      if (!a.text && !a.tiles?.length) out.push("Add a figure, or some words.");
+      if (a.tiles?.some((t) => !t.label.trim() || (empty(t.value) && empty(t.amount)))) out.push("Give every figure a label and a result.");
+  }
+  return out;
 }
 
 /** An output's name from its words: "Total spent" is total_spent. */
