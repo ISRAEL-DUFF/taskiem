@@ -2,7 +2,7 @@
 
 **From:** Taskiem · **To:** iswallet Engineering, with Compliance for questions 1 to 4 · **Date:** 2 January 2027
 
-Status: **written, not sent.** When the answer comes, keep it beside this file word for word, and put what it settles in [the plan](../spec/pay-together.md) §3.2.
+Status: **answered in draft** ([iswallet's answers](iswallet-answers-2027-01-02-pay-together.md)); the final letter is awaited. What it settles is in [the plan](../spec/pay-together.md) §3.2.
 
 ---
 

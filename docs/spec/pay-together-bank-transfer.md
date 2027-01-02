@@ -59,6 +59,7 @@ The share must be whole **after** the fee. For a share of `S` naira, the amount 
 | ₦150,000 | ₦152,000 | ₦2,000 (the most) | ₦150,000 |
 
 - One function, `engine/together/fee.go` `ToSend(share, rate, cap)`, in kobo and whole numbers only, never a float. It **rounds the fee up** to the kobo. Tested for every whole naira share from ₦1 to ₦200,000: what lands is enough, and one naira less would not be.
+- iswallet passes on the fee its bank partner reports; it computes none. So §5.1 is our estimate, and §5.2 is for when it is wrong.
 - The rate and the most are settings (`TASKIEM_ISWALLET_COLLECT_FEE_BPS=140`, `TASKIEM_ISWALLET_COLLECT_FEE_MAX_KOBO=200000`), not numbers in the code.
 - The page shows "The bank's fee ₦86": what the person pays above their share, rounded to what they see leave their bank.
 - The few kobo left over (₦0.79 here) are that flat's, kept for its next share (§6.3).
@@ -74,9 +75,9 @@ One such gap is enough to raise the alarm, because the setting is then wrong for
 
 ### 5.3 What the group's wallet needs first
 
-The group's wallet may have been opened with nobody's details ([W1](pay-together.md)). **A number cannot be made like that**: iswallet refuses with `KYC_REQUIRED` until the wallet has an email, and a BVN too if it is one of the business types. It says so of account numbers in general; whether one-time numbers differ is asked.
+The group's wallet is opened with a name and an email, and no BVN ([plan §3.2](pay-together.md)). **A number cannot be made like that**: for a business type, iswallet refuses with `KYC_REQUIRED` until a BVN is on it, one-time numbers included.
 
-So the first time a group turns on bank transfer, **the one who asked for the bill** is asked for what is missing, once, and never the person trying to pay. Until then B1 offers the wallet only. How details are added to a wallet already open (`POST /v1/wallets/{id}/kyc`) is to be confirmed by iswallet.
+So the first time a group turns on bank transfer, **the one who asked for the bill** is asked for what is missing, once, and never the person trying to pay. Until then B1 offers the wallet only. **There is no call for it yet:** details are added to an open wallet only by iswallet's staff, or together with a request for a higher tier. We need a call of our own, or groups must be asked for a BVN at the start, which we do not want. It is asked for.
 
 ## 6. What can arrive, and what happens
 
@@ -125,7 +126,7 @@ Too small to send back, so it is kept and **taken off that flat's next share**: 
 
 Asked only when it is needed, never before paying. In this order:
 
-1. **The bank account it came from.** iswallet names it on the credit (`counterparty`: name, account number, bank). Taskiem shows the bank and the last four digits.
+1. **The bank account it came from**, when iswallet names it: `payer` on the event, `counterparty` in the wallet's transactions (name, account number, bank and its code). **It cannot promise to**, and does not know which banks leave it out. Taskiem shows the bank and the last four digits.
 2. **A Taskiem wallet in the same person's name**, when they have one or open one now. The name on the wallet must match the payer's name at the bank (`samePerson` in `api/ops_returns.go`: two names the same). It is free, and the whole amount lands.
 3. **Another bank account they type**, only if iswallet did not name the first one. The bank's name for it must match the payer's name in the same way.
 4. **Staff**, when iswallet gives neither the account nor the name. Two of them, as [decision 0086](../decisions/0086-money-sent-back.md) has it.
@@ -137,7 +138,7 @@ B6 gives them **24 hours to choose**. Choosing nothing sends it to 1. Someone pa
 | To | They get | Fee |
 | --- | --- | --- |
 | A Taskiem wallet | All that landed: ₦6,000.79 | None |
-| A bank | What landed, less the bank's fee for sending: about ₦5,900 | ₦100 until iswallet says what it is (`TASKIEM_ISWALLET_PAYOUT_FEE_KOBO`) |
+| A bank | What landed, less the bank's fee for sending: about ₦5,900 | Read from iswallet before it is shown (`GET /v1/fees`); ₦100 is only the drawing's |
 
 - The first 1.4% cannot be given back: the bank kept it. B2 says "less the banks' fees" **before** they pay.
 - If the fee is less than we set aside, the rest is kept for the flat (§6.3).
@@ -166,7 +167,7 @@ stateDiagram-v2
 
 - **Key:** `together-back:<back id>:<attempt>`. `attempt` goes up only after iswallet clearly says it failed. A lost answer is looked up (`find_request`, `get_payout`), never sent again. Copy `sendReturn` in `api/ops_returns.go`, which does exactly this.
 - **Checked right before each send:** holds ([0085](../decisions/0085-payments-out-on-hold.md)), the frozen accounts list (`numberFrozen`), and the ledger with the bill locked.
-- **The day's limit.** A return to a bank **is a payout, and uses the wallet's day limit** (₦50,000 on a new wallet). Returns to wallets do not. So wallets go first, then banks, oldest first, and what does not fit goes the next day. The person is told the day: "It will be in your bank by Tuesday". A group with one bill of ₦50,000 back to seven banks fits in one day; two bills do not.
+- **The day's limit.** A return to a bank **is a payout, and uses the wallet's day limit** (₦50,000 on a new wallet). Returns to wallets do not use it up, but are refused once it is used up. So wallets go first, then banks, oldest first, and what does not fit goes the next day. The person is told the day: "It will be in your bank by Tuesday". A group with one bill of ₦50,000 back to seven banks fits in one day; two bills do not.
 - **Bounced:** the money is in the group's wallet again. It is never tried again at the same account by itself.
 
 ## 8. "I have sent it"
@@ -178,7 +179,7 @@ The press proves nothing and counts nothing. It changes what the person sees, an
 | At once | Reads the wallet's credits back now (`lookback.ReadBack`), then at 15 s, 45 s, 2 min, 5 min and 15 min | B3. "Most arrive within a minute" |
 | It lands | Counts it, moves the card for everyone | B3 turns into the paid slip |
 | 10 minutes | Nothing new | "Some banks take longer. You can close this. We will tell you" |
-| 30 minutes | "It has been 30 minutes" opens | Three questions: which bank, what time, and the receipt's picture or session id |
+| 30 minutes | "It has been 30 minutes" opens | Four questions: which bank, whose name is on the account, what time, and the receipt's picture or session id |
 | They send those | A support case (`about: money`) with the number, its reference, the amount and the time | "We are asking the bank. You will hear from us today" |
 | Found | Counted by §6.1, as of now | Push |
 
@@ -314,9 +315,9 @@ What to copy, and the traps found in reading it:
 | ⚠ The name on it | `ask()` in the same file | It sets the **tenant's** name on every number. Give it the payer name of §11.2 instead |
 | Money landing | `engine/matching/matching.go` `exact` | Add `together_share_id` to its query and a `TogetherPaid` hook, as `AppPaid`. ⚠ Without it, the money falls to "unmatched" and nobody hears |
 | ⚠ Which amount | The same | The `AmountKobo` matching hands on is what was **sent** (`moneylog.CountableKobo`), and the fee is not handed on at all. In `TogetherPaid` read the line's `fee_kobo` by its id: what landed is the sent amount less the fee. With no fee on the line, do not count it yet (C12) |
-| ⚠ Who paid | `connectors/iswallet/manifest.yaml` `payment.received`; `schemas/capabilities-v1.json`; `engine/moneylog` `FromEvent` and `FromCredit` | **Today a one-time number's payment drops the payer's name, account and bank**, though iswallet may send them. Only permanent numbers keep them. Carry all three in both ways of hearing it, add `PayerBank` to `moneylog.Entry`, sealed. This is done **first**: without it nothing can go back |
+| ⚠ Who paid | `connectors/iswallet/manifest.yaml` `payment.received`; `schemas/capabilities-v1.json`; `engine/moneylog` `FromEvent` and `FromCredit` | **Today a one-time number's payment drops the payer's name, account and bank**, though iswallet may send them. Only permanent numbers keep them. ⚠ **The webhook names them under `payer`, not `counterparty`** as our manifest reads for permanent numbers, so those lose the payer too when the webhook is first (the read-back finds the line there and adds nothing to it). Read either name, in both events; see one real event to be sure. Carry all four with the bank's **code**, add the bank and its code to `moneylog.Entry`, sealed. This is done **first**: without it nothing can go back |
 | The checker | `accounts.go` `check()` and `checkTenant` | Add the new owner, so a rail that can be asked works too |
-| A bank's code from its name | `links.BankCode`, `s.opsBankCode` | As `lookDeposit`. Two banks with one name find none: then it is `needs_account` |
+| A bank's code from its name | `links.BankCode`, `s.opsBankCode` | Only when the credit carried no `bank_code`. As `lookDeposit`. Two banks with one name find none: then it is `needs_account` |
 | Undone | `engine/matching/reversals.go` | C9 and C10 hang here |
 | Look harder | `lookback.ReadBack` | ⚠ Its "missed payments" alert goes to a business's owners. A group has none: send it to staff |
 | Running | The sweep of `api/together*.go` | Looks due, backs due, choices over, numbers closed when a share is paid |
@@ -330,7 +331,7 @@ Under `/v1/me/groups/{id}/togethers/{t}`, but for the link's:
 | --- | --- |
 | `POST /shares/{s}/number` | The number: `{number_id, account_number, bank_name, account_name, send_kobo, share_kobo, fee_kobo, open_until}`. The open one again if there is one. `409` with `paid`, `closed`, `numbers_off`, `too_many` |
 | `POST /shares/{s}/number/{n}/sent` | "I have sent it". Answers where it is: `looking`, `part`, `paid`, `going_back` |
-| `POST /shares/{s}/number/{n}/help` `{bank, at, session_id?, photo_id?}` | The support case |
+| `POST /shares/{s}/number/{n}/help` `{bank, name, at, session_id?, photo_id?}` | The support case |
 | `POST /backs/{b}/to` `{came_from \| wallet \| bank}` | B6 |
 | `POST /shares/{s}/link`, `DELETE …/link` | Make one, end it |
 | `GET /share/{code}`, `POST …/number`, `…/sent`, `…/report` | The public page, at the site's root |
@@ -385,12 +386,14 @@ In this order. Each is its own pull request, behind the switch `together_bank`, 
 | Q8 | May a link (5B) ask for money that goes to a **person**, not a meter? | **Not at first.** Meters only, until we have seen it used |
 | Q9 | Build 5B with 5A, or after? | **After 5A has run for two weeks** |
 
-**iswallet's**, in [the letter](../integrations/iswallet-questions-2027-01-02-pay-together.md), question 10. **The first decides whether money can go back by itself.**
+**iswallet's**, from [their draft of 2 January](../integrations/iswallet-answers-2027-01-02-pay-together.md), question 10:
 
-| # | Question | If the answer is no |
+| # | Question | Answer, and what we do |
 | --- | --- | --- |
-| W8 | Does every credit name the payer's account number and bank? | Everyone is asked for an account before money goes back (§7.1, 3) |
-| W9 | What does a payout to a bank cost? | ₦100 is kept aside |
-| W10 | Does a one-time number take any amount, or refuse a wrong one? | If it refuses, C2 and C3 hardly happen, and B2 says "Your bank will not send another amount" |
-| W11 | How often does a bank take back money that landed, and how long after? | C10 stays rare, and we hold bills for nobody |
-| W12 | May the number show a name we choose? | B2 shows the name iswallet gives, and says "This is the right name" |
+| W8 | Does every credit name the payer's account and bank? | **No promise.** When it does not, we ask the payer for an account before their money goes back (§7.1, 3). Operations will look at real credits |
+| W9 | What does a payout to a bank cost? | `GET /v1/fees` says. There is no call to return a credit: a return is a payout. The 1.4% is never given back |
+| W10 | Does a one-time number refuse a wrong amount, a late or a second payment? | iswallet takes them all. One bank partner refuses a wrong amount and returns it (C11). For Flutterwave it is not known. All of §6.1 stays |
+| W11 | How often is landed money taken back? | No figures. It is taken **even if the wallet goes below zero**, so C10 is real, and sends stop on it |
+| W12 | May the number show a name we choose? | Yes, but the partner may change it. B2 always shows the name that came back |
+| W13 | What do they need to find a payment we cannot see? | The wallet, the number, the amount, the time, the payer's bank and name, and the session id. §8's questions ask for the payer's name too |
+| W14 | A call of our own to add a BVN and email to an open wallet | **To ask for** (§5.3) |

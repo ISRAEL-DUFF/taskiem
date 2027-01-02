@@ -45,38 +45,53 @@ The screens of phase 5 (B1 to B8) are in [its plan](pay-together-bank-transfer.m
 
 ### 3.2 iswallet's
 
-Written out for sending in [the letter to iswallet](../integrations/iswallet-questions-2027-01-02-pay-together.md) (not sent yet). iswallet is the founder's own group's company, so these can be asked directly. **W1 to W3 decide the shape of phase 1: no real money is collected before they are answered.**
+Asked in [our letter](../integrations/iswallet-questions-2027-01-02-pay-together.md); answered in [a draft of 2 January](../integrations/iswallet-answers-2027-01-02-pay-together.md), not final yet. **No real money is collected until Compliance has answered W1 and W2.** Building and testing can go on.
 
-| # | Question | Why it matters |
+| # | Question | Answer |
 | --- | --- | --- |
-| W1 | May a **group** have its own wallet, and which `owner_type`? **With no account number, may it be opened with nobody's email or BVN** (see below)? | The money must not sit in anyone's own wallet. `client_end_user_business` exists for "other people's money" and is held apart at the bank, but asks for a business's director |
-| W2 | In law, **whose money** is it while it waits, and how long may it wait? Is a limit on amount or days needed? | It decides the words on S5 and the 7 days of Q5. A lawyer confirms it with iswallet's compliance |
-| W3 | When the person whose identity opened it **leaves the building**, how is it moved to another? | Buildings change caretakers |
-| W4 | What **tier** does the group's wallet start on? | See the limit below |
-| W5 | How much will the electricity **fee** be, and will it be on the plan (`fee_kobo`)? | None is charged today; one is coming ([21 December](../integrations/iswallet-answers-2026-12-21-bills.md) §3). The ₦100 drawn is an example. Without it the exact light bought is not known before paying |
-| W6 | Is electricity ready for real customers, and its **float** funded and watched? | Airtime and data work. Electricity must be confirmed on a real meter before this ships |
-| W7 | Does a payment now carry the **token**? | On 21 December it did not: "please don't promise customers an on-screen token". **S8 cannot ship without it** |
+| W1 | May a **group** have its own wallet, and of which `owner_type`? | **Open, for Compliance.** The software allows it. Their own rule is that other people's money goes in `client_end_user_business`, kept apart at the bank partner |
+| W2 | **Whose money** is it while it waits, and how long may it wait? | **Open, for Compliance.** The software sets no longest time and no largest balance |
+| W3 | When the person whose details are on it **leaves**? | An email and BVN can be replaced, by iswallet's staff. What a bank partner already opened may keep the first person's |
+| W4 | What **tier** does it start on? | `TIER_1`. How it is raised: **open, for Compliance**. We set no `initial_tier` and ask for no higher tier on a group's wallet until they say |
+| W5 | The electricity **fee** | None today: the wallet pays exactly the bill. There is no `fee_kobo` on the plan; they will not charge before there is |
+| W6 | Is electricity **ready** for real customers? | **Open, for their Operations** |
+| W7 | Does a payment carry the **token**? | **No.** The field is there and empty for every real purchase. No units either, and they cannot say whether the electricity company sends an SMS |
 
-**Is an email and BVN needed at all?** Not settled, and never tried. iswallet's letters tie them to **issuing an account number**, which the group's wallet does not need until phase 5:
+**Email and BVN: settled.** Any wallet opens with only `owner_type`, `owner_ref` and `currency`. What it can do then depends on its type:
 
-- [27 October](../integrations/iswallet-answers-2026-10-27-account-numbers.md) §4 lists both under "what must be set before this call succeeds", and the call is issuing the number: an email for every wallet, a director's BVN for the two business types.
-- [12 October](../integrations/iswallet-answers-2026-10-12-pgdock.md) §1 shows a business wallet made with only `owner_type`, `owner_ref`, currency and `client_id`.
-- But [5 December](../integrations/iswallet-answers-2026-12-05-bills.md) answer 11 says email is needed "to create the wallet **and** issue" a number, and that `TIER_2` needs a BVN. And `KYC_REQUIRED` is among the refusals of a payout, without saying when.
+| With no details on it | `client_end_user`, `client_end_business` | `client_end_user_business` |
+| --- | --- | --- |
+| Receive, and send back to wallets | Yes | Yes |
+| Pay a bill or a payout | Yes | **Needs `business_name` and an email** |
+| An account number (phase 5) | Needs an email (and a BVN for a business) | Needs an email and a BVN |
 
-So: if W1's answer is yes, nobody is asked for anything to start a group's first bill. Someone's details are asked for only when the group needs a higher limit, or a number to pay into by bank.
+**We build for `client_end_user_business`**, their rule for other people's money, with the type in one setting. So starting a group's first bill needs a name the group confirms ([as payers see it](pay-together-bank-transfer.md)) and the asker's email, and **nobody's BVN**. A BVN is asked for only for bank transfer, and perhaps for a higher tier.
 
-**The limit that bites.** A new wallet is `TIER_1`: **₦50,000 in one payment, and in a day**. Bills count towards it, as payouts do; wallet to wallet is held to the one-payment limit only. So each ₦6,000 comes in freely, but a ₦60,000 light bill **could not be bought** from a new group wallet. The next tier is ₦200,000 in one payment and ₦300,000 a day for a person's type of wallet, and ₦500,000 and ₦1,000,000 for a business's type ([iswallet's answers §0.3](../integrations/iswallet-answers-2026-10-05.md)).
+**What the answers change in the build:**
 
-Two rules follow, whatever iswallet answers:
+- **`owner_ref` is `taskiem:group:<group id>`.** It must be unique among all of iswallet's clients.
+- **The name and email go in when the wallet is made.** Adding them later is done by iswallet's staff, by hand; there is no call for us yet. Ask for one.
+- **A bill or a payout may answer `SUBACCOUNT_SYNCING`** just after a share lands. It is tried again shortly, never shown as failed.
+- **A refused bill comes as HTTP 400 `INTERNAL_ERROR`**, with the real code only in its message, until they fix it. Read the limits, `KYC_REQUIRED` and `SUBACCOUNT_SYNCING` from the message as a stopgap, in one place.
+- **iswallet does not refuse a transfer into a frozen or closed wallet.** Taskiem checks the payer's wallet before it gives money back.
+- **A purchase `pending` over an hour** is neither failed nor paid. Staff are alarmed and ask iswallet.
+
+**The limit that bites.** A new wallet is `TIER_1`: **₦50,000 in one payment, and in a day**. Payouts use up the day, and we plan as if bills do. So each ₦6,000 comes in freely, but a ₦60,000 light bill **could not be bought** from a new group wallet. The next tier is ₦500,000 and ₦1,000,000 for a business's type, ₦200,000 and ₦300,000 for a person's. Compliance has yet to confirm these figures.
+
+A transfer does not use up the day, but it **is checked against it**. That bites twice: a group that has just paid out ₦50,000 may be unable to give another bill's money back until tomorrow, and a person who has sent ₦48,000 from their own wallet today may be unable to pay a ₦6,000 share from it. Both are said plainly, and the first is queued.
+
+Two rules follow:
 
 - **The limit is checked as it is asked**, before anyone pays: "This group can pay up to ₦50,000 at once for now." Nobody's money is collected for a bill that cannot be paid.
 - Two bills completing on one day can pass the day's limit. The second waits for tomorrow, says so on its card, and goes by itself.
+
+**Prepaid light waits for the token.** A building that pays ₦42,000 and gets no token is worse off than before Taskiem. So the first bills are the ones that need none: **repairs, water, security, and postpaid light**. Prepaid is offered when a real purchase has shown its token in Taskiem. §11 is in that order.
 
 ### 3.3 If W1 is refused
 
 **Agree now, pay together at the end.** Each person confirms their share with their PIN, and their money stays in their own wallet. When all have agreed, every share is taken at once and the bill is paid within the minute. Nothing waits anywhere.
 
-It is second best: someone's wallet may be empty by then, and "paid" means only "promised". It still needs one wallet for the last minute. The card, the units, the page and the reminders are the same, so phase 2's work is not lost.
+It is second best: someone's wallet may be empty by then, and "paid" means only "promised". It still needs one wallet for the last minute: iswallet suggests Taskiem's own operating account, which they have yet to test, and whether that is allowed is for Compliance too. It is not all-or-nothing: if the fifth share fails, the first four go back. The card, the units, the page and the reminders are the same, so phase 2's work is not lost.
 
 ## 4. What is already there, and what is new
 
@@ -97,14 +112,14 @@ It is second best: someone's wallet may be empty by then, and "paid" means only 
 
 ### 5.1 Where the money is
 
-Each group that pays together gets **a money space of its own**: a tenant of kind `group`, as a person's is `personal` ([money on You §4](personal-money.md)). It has one wallet, `owner_ref` `group:<group id>`. Nobody is a member of it, it is in no switcher, and no one can send from it by hand. Money leaves it only in two ways, each written by the server:
+Each group that pays together gets **a money space of its own**: a tenant of kind `group`, as a person's is `personal` ([money on You §4](personal-money.md)). It has one wallet, `owner_ref` `taskiem:group:<group id>`. Nobody is a member of it, it is in no switcher, and no one can send from it by hand. Money leaves it only in two ways, each written by the server:
 
 1. to the meter or account the card names;
 2. back to the person who paid.
 
 There is no withdraw.
 
-It is opened the first time the group asks for anything. *If iswallet allows it (W1), this asks nobody for an email or BVN.* If it does not, the one asking gives theirs once, sent to iswallet and kept nowhere, as for a person's wallet, and is told in plain words that they open it for the group, and that it is not their money.
+It is opened the first time the group asks for anything. The one asking confirms the name banks will see and gives their email, sent to iswallet and kept nowhere else. **Nobody's BVN is asked for** (§3.2). They are told in plain words that they open it for the group, and that it is not their money.
 
 Several bills can collect at once in one wallet. Each has **its own ledger** (`together_moves`), and nothing may spend what belongs to another. The rule, checked on every move and daily with the other records ([0087](../decisions/0087-records-checked-every-day.md)):
 
@@ -239,7 +254,7 @@ These are the parts that lose real money if wrong. They are built and tested fir
 - Every send has a key made from what it is: `together-buy:<id>:<attempt>`, `together-back:<share>`. `attempt` goes up **only** after a clear refusal.
 - **A lost answer is never sent again.** It is looked up (`find_request`, `get_bill_payment`, `get_payout`) until iswallet says what became of it, as payments do today.
 - A return checks the ledger with the bill locked. What was spent cannot be returned.
-- A return that cannot land (the payer's wallet is closed) stays in the ledger as owed, the person is told, and support sees it. It is never given to the group or to Taskiem.
+- **The payer's wallet is checked before a return**: iswallet would accept money into a frozen or closed one. A return that cannot land stays in the ledger as owed, the person is told, and support sees it. It is never given to the group or to Taskiem.
 - A hold on payments ([0085](../decisions/0085-payments-out-on-hold.md)) stops sends and returns alike, and the card says it is waiting.
 
 ## 8. Safety
@@ -295,10 +310,10 @@ Each is merged by itself behind a switch (`together`, off), and is useful or saf
 
 | Phase | Builds | Done when |
 | --- | --- | --- |
-| **0. Answers** | Q4 and Q6, W1 to W7, a lawyer's word on W2, and the decision written (the next free number in `docs/decisions/`) | The decision is accepted; electricity has bought a real token on a real meter |
+| **0. Answers** | Q4 and Q6, Compliance on W1, W2 and W4, a lawyer's word on W2, and the decision written (the next free number in `docs/decisions/`) | The decision is accepted. **Phases 1 to 3 may be built before it, in test mode only** |
 | **1. The group's money** | Kind `group`, the wallet, the ledger, in and back and nothing else | In the sandbox: open, pay in from three wallets, give back. Killed at every step, no kobo is lost or doubled |
-| **2. Light** | Units, S1 to S8, S10, reminders, phone and web | Seven test people in one group buy one real token, and a second bill left short goes back whole |
-| **3. People** | Bank and wallet payees, the quote's photo, two yeses (S9) | A repair is paid, and the asker alone cannot pay themselves |
+| **2. A repair** | Units, S1 to S7, S9 and S10: bank and wallet payees, the quote's photo, two yeses, reminders, phone and web | Seven test people in one group pay one real repair, the asker alone cannot pay themselves, and a second bill left short goes back whole |
+| **3. Light** | The meter's part of S2 and S8. Postpaid first. **Prepaid only when W7 is a yes** | Postpaid: one real bill paid. Prepaid: seven people buy one real token, and it is read on the card |
 | **4. Every month** | Series, the record, the PDF (S11, S12), the chat's words | Two months run by themselves, with a unit left out and back |
 | **5. Without a wallet** | A share paid by bank transfer, to a number made for that one payment; then a link for a flat that is not on Taskiem. **In full: [its own plan](pay-together-bank-transfer.md)** | Two people pay from two real banks, one sends too little, one bill goes back to both, and every kobo agrees |
 
