@@ -84,7 +84,9 @@ group_unit_people	The books, which the law has a business keep: money in and out
 group_units	The books, which the law has a business keep: money in and out, bills, invoices, receipts, orders, purchases
 together_backs	The books, which the law has a business keep: money in and out, bills, invoices, receipts, orders, purchases
 together_moves	The books, which the law has a business keep: money in and out, bills, invoices, receipts, orders, purchases
+together_outs	The books, which the law has a business keep: money in and out, bills, invoices, receipts, orders, purchases
 together_shares	The books, which the law has a business keep: money in and out, bills, invoices, receipts, orders, purchases
+together_yeses	The books, which the law has a business keep: money in and out, bills, invoices, receipts, orders, purchases
 togethers	The books, which the law has a business keep: money in and out, bills, invoices, receipts, orders, purchases
 business_places	What the books point at: ids and settings; the people in them are sealed, and their keys are destroyed
 deliveries	What the books point at: ids and settings; the people in them are sealed, and their keys are destroyed

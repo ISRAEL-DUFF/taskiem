@@ -155,6 +155,10 @@ CREATE TABLE together_news (
   FOREIGN KEY (tenant_id, together_id) REFERENCES togethers (tenant_id, id)
 );
 CREATE INDEX together_news_due ON together_news (at) WHERE told_at IS NULL;
+-- What was told goes with a removed space; its bills, yeses and payments are
+-- the books, and stay (closing_kept.tsv).
+CREATE POLICY closing ON together_news TO taskiem_closing USING (true);
+GRANT SELECT, DELETE ON together_news TO taskiem_closing;
 
 -- +goose StatementBegin
 DO $$
