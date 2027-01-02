@@ -1884,15 +1884,62 @@ button.ae-x:hover { background: var(--panel-2); color: var(--text); }
 button.ae-x svg { width: 16px; height: 16px; }
 .main button.ae-add, button.ae-add { text-decoration: none; display: inline-flex; align-items: center; gap: 6px; min-height: 36px; margin-right: 16px; }
 button.ae-add svg { width: 15px; height: 15px; }
+/* What any screen may have beside its facts (pages/AnswerMore.tsx). */
+.ae-more { margin-top: 28px; }
+.ae-more > h3 { margin: 0 0 4px; font-size: 13px; font-weight: 600; }
+.ae-thing { border-bottom: 1px solid var(--border); }
+.ae-thing-head { display: flex; align-items: center; gap: 4px; }
+.main .ae-thing-head .ae-row-open.ae-row-open { display: flex; align-items: center; gap: 14px; flex: 1; min-width: 0; min-height: 60px; padding-block: 10px; line-height: 1.3; }
+.ae-thing-head svg { flex: none; }
+.ae-thing-head .ae-row-open > svg { width: 22px; height: 22px; color: var(--muted); }
+.ae-thing.on .ae-row-open > svg { color: var(--primary); }
+.ae-thing-head .ae-row-open > span { flex: 1; min-width: 0; }
+.ae-thing-head .ae-row-open b { font-weight: 500; }
+.ae-thing.on .ae-thing-head .ae-row-open b { font-weight: 650; }
+.ae-thing-head .hint { display: block; margin: 0; overflow-wrap: anywhere; }
+.main .ae-thing-head > button.link { flex: none; min-height: 40px; text-decoration: none; }
+.ae-thing-in { padding: 0 0 18px 36px; animation: ae-in .2s ease-out; }
+.ae-rows { margin: 0 0 6px; padding: 0; list-style: none; }
+.ae-rows > li { border-top: 1px solid var(--border); }
+.ae-rows > li:first-child { border-top: 0; }
+.ae-row { display: flex; align-items: center; gap: 4px; }
+.main button.ae-row-open, button.ae-row-open { flex: 1; min-width: 0; display: block; min-height: 52px; padding: 7px 0; border: 0; border-radius: 8px; background: none; box-shadow: none; color: var(--text); text-align: left; font-weight: 400; line-height: 1.35; }
+button.ae-row-open b { display: block; overflow-wrap: anywhere; font-weight: 550; }
+button.ae-row-open .hint { display: block; margin: 0; overflow-wrap: anywhere; }
+.ae-rows > li.open { margin: 2px 0 10px; padding: 2px 14px 14px; border: 0; border-radius: 16px; background: var(--panel-2); }
+.ae-rows > li.open + li { border-top: 0; }
+.ae-row-in { padding-top: 4px; animation: ae-in .2s ease-out; }
+.main .ae .ae-row-in.ae-row-in.ae-row-in :is(input, select):not([type="checkbox"]) { background-color: var(--panel); }
+.ae-row-in > :last-child { margin-bottom: 0; }
+.ae-row-in .ae-rows > li.open { padding: 2px 0 6px; background: none; }
+.ae-line.fill > span { flex: 1 1 0; min-width: 0; font-size: 14px; }
+.ae-own { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: -4px 0 14px; }
+.ae-own img { width: 72px; height: 48px; border-radius: 10px; object-fit: cover; background: var(--panel-2); }
+.ae-own > input:not([hidden]) { flex: 1 1 180px; min-width: 0; }
+.main select.ae-add-part { width: auto; max-width: 100%; }
+.ae-photo { display: grid; place-content: center; justify-items: center; gap: 6px; color: var(--muted); font-size: 13px; }
+.ae-photo svg { width: 24px; height: 24px; }
+/* Underlined, as tabs are, on a page of any width (open.css does it for the narrow ones). */
+.main .ae-see .ae-which.ae-which { display: flex; gap: 0 22px; margin: 6px 0 0; padding: 0; background: none; border-radius: 0; box-shadow: inset 0 -1px 0 var(--border); }
+.main .ae-see .ae-which.ae-which button { position: relative; flex: none; min-height: 42px; padding: 0; background: none; border-radius: 0; box-shadow: none; color: var(--muted); font-weight: 500; }
+.main .ae-see .ae-which.ae-which button:hover:not(:disabled) { background: none; color: var(--text); }
+.main .ae-see .ae-which.ae-which button[aria-pressed="true"] { background: none; color: var(--text); font-weight: 600; }
+.main .ae-see .ae-which.ae-which button[aria-pressed="true"]::after { content: ""; position: absolute; inset: auto 0 0; height: 3px; border-radius: 3px 3px 0 0; background: var(--primary); }
+.main .ae-see .ae-which.ae-which button:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); border-radius: 8px; }
+.ae-page { margin-top: 14px; padding: 18px 16px 20px; border-radius: 16px; background: var(--panel); }
+.ae-page.ba-full { gap: 22px; }
+.ae-page.ba-full h2 { font-size: 19px; }
+.ae-page.ba-full h3 { font-size: 16px; }
 .ae-see { margin: 0 0 20px; }
 .ae-see h3 { margin: 0; font-size: 14px; font-weight: 600; }
 .ae-see .hint { margin: 10px 0 0; }
 .ae-see .am-problems { margin: 12px 0 0; }
 .ae-see .ba-card { animation: ae-in .22s ease-out; }
 .ae-see .ba-progress i i { transition: width .35s ease; }
+@media (max-width: 600px) { .ae-thing-in { padding-left: 0; } .ae-more .ae-two { grid-template-columns: minmax(0, 1fr); } }
 @keyframes ae-in { from { opacity: 0; transform: translateY(4px); } }
 @media (min-width: 1000px) {
   .ae:has(.ae-see) { grid-template-columns: minmax(0, 1fr) 300px; grid-template-rows: auto 1fr; grid-template-areas: "kinds see" "fields see"; column-gap: 28px; }
   .ae-see { position: sticky; top: 16px; align-self: start; margin: 0; }
 }
-@media (prefers-reduced-motion: reduce) { .ae-see .ba-card { animation: none; } .ae-see .ba-progress i i, .ae-sketch { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .ae-see .ba-card, .ae-thing-in, .ae-row-in { animation: none; } .ae-see .ba-progress i i, .ae-sketch { transition: none; } }

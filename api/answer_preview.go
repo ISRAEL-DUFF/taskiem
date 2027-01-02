@@ -38,6 +38,23 @@ type answerPreview struct {
 	// say their state is.
 	Parts []string `json:"parts,omitempty"`
 	Words []string `json:"words,omitempty"`
+	// Tools are the customers' tools its buttons may open; Sites, the
+	// websites they may.
+	Tools []answerTool `json:"tools,omitempty"`
+	Sites []string     `json:"sites,omitempty"`
+}
+
+// answerTool is a customers' tool as a button may open it, with the fields
+// of its form a button may fill in.
+type answerTool struct {
+	Command string            `json:"command"`
+	Name    string            `json:"name"`
+	Fields  []answerToolField `json:"fields,omitempty"`
+}
+
+type answerToolField struct {
+	Name  string `json:"name"`
+	Title string `json:"title"`
 }
 
 // previewAnswer is POST /v1/workflows/{wf}/answer-preview.
@@ -68,12 +85,17 @@ func (s *Server) previewAnswer(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, out)
 		return
 	}
-	outputs := last
-	if outputs == nil {
-		site, err := s.anySite(r)
-		if err != nil {
+	if d.Tool.Audience() == wd.ToolForCustomers {
+		if out.Tools, out.Sites, err = s.buttonsOpen(r, wf); err != nil {
 			s.fail(w, r, err)
 			return
+		}
+	}
+	outputs := last
+	if outputs == nil {
+		site := ""
+		if len(out.Sites) > 0 {
+			site = "https://" + out.Sites[0]
 		}
 		outputs = sampleOutputs(d, site)
 	} else {
@@ -113,19 +135,75 @@ func (s *Server) previewPhoto(w http.ResponseWriter, r *http.Request) {
 	writeAppPhoto(w, img, "private, max-age=300")
 }
 
-// anySite is a page on a website the business proved, for a made-up value;
-// "" for none.
-func (s *Server) anySite(r *http.Request) (string, error) {
-	var hosts []string
-	err := s.tx(r, func(tx pgx.Tx) error {
-		var err error
-		hosts, err = provedHosts(r.Context(), tx, principalFrom(r.Context()).TenantID)
-		return err
-	})
-	if err != nil || len(hosts) == 0 {
-		return "", err
+// addAnswerPhoto is POST /v1/workflows/{wf}/answer-photo: a picture for a
+// tool's answer, the same one each time, kept with the business's photos.
+func (s *Server) addAnswerPhoto(w http.ResponseWriter, r *http.Request) {
+	wf, err := uuid.Parse(chi.URLParam(r, "wf"))
+	if err != nil {
+		writeErr(w, http.StatusNotFound, "not found")
+		return
 	}
-	return "https://" + hosts[0], nil
+	if err := s.tx(r, func(tx pgx.Tx) error {
+		var one int
+		return tx.QueryRow(r.Context(), `SELECT 1 FROM workflows WHERE id = $1`, wf).Scan(&one)
+	}); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	m, err := s.storeStorefrontImage(r)
+	if err != nil {
+		s.failImage(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, map[string]string{"url": m.URLs.Near(800)})
+}
+
+// buttonsOpen are the business's other customers' tools, each with the
+// fields of its form, and the websites it proved: what a button may open.
+func (s *Server) buttonsOpen(r *http.Request, wf uuid.UUID) (tools []answerTool, hosts []string, err error) {
+	ctx, tenant := r.Context(), principalFrom(r.Context()).TenantID
+	err = s.tx(r, func(tx pgx.Tx) error {
+		if hosts, err = provedHosts(ctx, tx, tenant); err != nil {
+			return err
+		}
+		all, err := customerToolsTx(ctx, tx)
+		if err != nil {
+			return err
+		}
+		for _, t := range all {
+			if t.Workflow == wf {
+				continue
+			}
+			_, d, err := s.customerDefinition(ctx, tx, tenant, t)
+			if notOffered(err) {
+				continue
+			}
+			if err != nil {
+				return err
+			}
+			tools = append(tools, answerTool{Command: t.Command, Name: t.Name, Fields: fillable(d)})
+		}
+		return nil
+	})
+	return tools, hosts, err
+}
+
+// fillable are the fields of a tool's form that hold one value, in the
+// order asked.
+func fillable(d *wd.Definition) []answerToolField {
+	raw, _ := d.InputsSchema()
+	schema, _ := raw.(map[string]any)
+	props, _ := schema["properties"].(map[string]any)
+	var out []answerToolField
+	for _, name := range wd.SchemaOrder(schema) {
+		p, _ := props[name].(map[string]any)
+		if t := p["type"]; t == "array" || t == "object" {
+			continue
+		}
+		title, _ := p["title"].(string)
+		out = append(out, answerToolField{Name: name, Title: cmp.Or(title, name)})
+	}
+	return out
 }
 
 // drawnAsSeen draws a tool's answer as whoever it is for would see it.

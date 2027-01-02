@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import type { Output } from "@sdk/wd";
 import {
   answerMissing,
+  buttonDoes,
+  buttonWords,
   commandProblem,
   COMMAND,
   firstAnswer,
@@ -9,6 +11,7 @@ import {
   itemValue,
   newTool,
   outputName,
+  partTitle,
   pickOf,
   pickValue,
   sentenceParts,
@@ -165,6 +168,9 @@ describe("firstAnswer, for every screen", () => {
     expect((firstAnswer("card", many, "T") as { lines: unknown[] }).lines).toHaveLength(8);
     expect((firstAnswer("card", [...many, out("a_kobo", "integer", "A")], "T") as { lines: unknown[] }).lines).toHaveLength(7);
   });
+  it("starts no line of a card from kobo", () => {
+    expect(firstAnswer("card", outs, "T")).toMatchObject({ amount: "=outputs.paid_kobo", lines: [{ label: "Item" }, { label: "Stage" }] });
+  });
   it("leaves to pick what nothing fits", () => {
     for (const type of ["list", "people", "steps", "progress", "home"] as const) expect(answerMissing(firstAnswer(type, [], "T")), type).not.toEqual([]);
   });
@@ -184,5 +190,50 @@ describe("shownToCustomers", () => {
     const got = shownToCustomers(outs, { type: "people", title: "=outputs.item", from: "members", item: { name: "=item.name" } });
     expect(got.map((o) => !!o.public)).toEqual([true, false, true]);
     expect(shownToCustomers(got, { type: "text", text: "Hi" })).toBe(got);
+  });
+});
+
+describe("more on an answer", () => {
+  const card = { type: "card", title: "T" } as const;
+  it("says what its photo, buttons and longer page still need", () => {
+    expect(answerMissing({ ...card, photo: { value: "", words: "" } })).toEqual(["Pick its photo."]);
+    expect(answerMissing({ ...card, photo: { value: "=outputs.photo", words: " " } })).toEqual(["Say what the photo shows."]);
+    expect(answerMissing({ ...card, buttons: [{ label: "", call: "" }, { label: "Call us", call: " " }, { label: "Styles", link: "" }, { label: "Book", tool: "" }] })).toEqual([
+      "Write what the button says.",
+      "Write the number “Call us” calls.",
+      "Write the page “Styles” opens.",
+      "Pick what “Book” opens.",
+    ]);
+    expect(answerMissing({ ...card, buttons: [{ label: "Show", share: { title: "", buttons: [] } }] })).toEqual(["Give the card “Show” shares a title."]);
+    expect(answerMissing({ ...card, buttons: [{ label: "Show", share: { title: "T", buttons: [] } }] })).toEqual(["Add what a friend can press on the card “Show” shares."]);
+    expect(answerMissing({ ...card, buttons: [{ label: "Show", share: { title: "T", buttons: [{ label: "See", tool: "" }] } }] })).toEqual(["Pick what “See” opens."]);
+    expect(answerMissing({ ...card, full: { title: "T", sections: [] } })).toEqual(["Add a part to the longer page."]);
+    expect(answerMissing({ ...card, full: { title: "T", sections: [card, { type: "steps", title: "T", stages: [""], now: "=outputs.x" }] } })).toEqual(["Part 2 of the longer page: write each step, in order."]);
+    expect(answerMissing({ ...card, photo: { value: "=outputs.photo", words: "A cloth" }, buttons: [{ label: "Call us", call: "0803 123 4567" }], full: { title: "T", sections: [card] } })).toEqual([]);
+  });
+  it("says what a button does", () => {
+    const tools = [{ command: "book", name: "Book a fitting" }];
+    expect(buttonWords({ label: "A", call: "0803 123 4567" }, tools)).toBe("Calls 0803 123 4567");
+    expect(buttonWords({ label: "A", link: "https://ada.example/" }, tools)).toBe("Opens ada.example");
+    expect(buttonWords({ label: "A", link: "=outputs.page" }, tools)).toBe("Opens a page on my website");
+    expect(buttonWords({ label: "A", tool: "book" }, tools)).toBe("Opens Book a fitting");
+    expect(buttonWords({ label: "A", tool: "gone" }, tools)).toBe("Opens /gone");
+    expect(buttonDoes({ label: "A", share: { title: "T", buttons: [] } })).toBe("share");
+  });
+  it("names a part by what it says", () => {
+    const outs = [out("item", "string", "Item")];
+    expect(partTitle({ type: "steps", title: "=outputs.item", stages: [] }, outs)).toBe("Item");
+    expect(partTitle({ type: "text", text: "Bring your shoes." }, outs)).toBe("Bring your shoes.");
+    expect(partTitle({ type: "text", text: "" }, outs)).toBe("A sentence");
+  });
+  it("marks what the longer page, its buttons and its photo show", () => {
+    const outs = [out("item", "string", "Item"), out("cost", "string", "Cost"), out("paid", "list", "Paid"), out("photo", "string", "Photo"), out("ref", "string", "Ref")];
+    const got = shownToCustomers(outs, {
+      ...card,
+      photo: { value: "=outputs.photo", words: "A cloth" },
+      buttons: [{ label: "Book", tool: "book", inputs: { ref: "=outputs.ref" } }],
+      full: { title: "T", sections: [{ type: "list", title: "Paid", from: "paid", item: { title: "=item.when" } }] },
+    });
+    expect(got.map((o) => !!o.public)).toEqual([false, false, true, true, true]);
   });
 });

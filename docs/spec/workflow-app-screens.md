@@ -1,6 +1,6 @@
 # Rich screens for workflow apps
 
-Status: **S1 built** (2 January 2027, [0102](../decisions/0102-rich-screens-for-workflow-apps.md)); **S2 built**; S3 is built on the server and its pickers are not; S4 is not. Written against `main` at `9b9542652`, the merge of [business apps](business-apps.md) ([0101](../decisions/0101-business-apps.md)).
+Status: **S1 built** (2 January 2027, [0102](../decisions/0102-rich-screens-for-workflow-apps.md)); **S2 built**; **S3 built**, its pickers too (**More on it**); S4 is not. Written against `main` at `9b9542652`, the merge of [business apps](business-apps.md) ([0101](../decisions/0101-business-apps.md)).
 
 Builds on: [business apps](business-apps.md) and its contract [app/v1](../contracts/app-v1.md), [made tools §7](made-tools.md#7-the-answer) ([0073](../decisions/0073-made-tools.md)), [wd/v1](../contracts/wd-v1.md).
 
@@ -151,7 +151,7 @@ Built, in S1. A company's own system always met it: words that ask the customer 
 
 **A phone not yet updated.** The app card needs nothing, since it knows all eight. A staff answer, and one in a business's own chat, of a new kind would reach an older phone as an empty card or "Done". The server gives it there as a plain card until that app is new enough to draw it. This comes with S2, not after.
 
-One small change to the database: `workflow_tools` lists the kinds an answer may be (`02580`). App answers are already kept whole and sealed, whatever their kind.
+One small change to the database: `workflow_tools` lists the kinds an answer may be (`02650`). App answers are already kept whole and sealed, whatever their kind.
 
 ## 9. Phases and tests
 

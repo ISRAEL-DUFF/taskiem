@@ -151,7 +151,7 @@ export function UseFromChat({
             </div>
           ) : (
             <>
-              <AnswerEditor workflow={workflow} answer={tool.answer} outputs={outputs} name={tool.name} audience={tool.for} onChange={setAnswer} theirs={tool.for !== "customers" ? outputs : outputs.filter((o) => o.public && !marked.includes(o.name))} />
+              <AnswerEditor workflow={workflow} answer={tool.answer} outputs={outputs} name={tool.name} audience={tool.for} noFull={care && care !== "answers" ? "Only for a tool that just looks things up" : undefined} onChange={setAnswer} theirs={tool.for !== "customers" ? outputs : outputs.filter((o) => o.public && !marked.includes(o.name))} />
               {sources.length > 0 && (
                 <details>
                   <summary>Give back another value</summary>

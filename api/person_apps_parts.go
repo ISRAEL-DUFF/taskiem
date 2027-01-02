@@ -48,6 +48,7 @@ func (p *toolParts) button(b answerBtn) *bizapps.Button {
 	if b.Tool != "" {
 		c := p.command(b.Tool)
 		if c == "" {
+			p.leave("the button “" + b.Label + "”, since your app has no command for the tool it opens")
 			return nil
 		}
 		for _, v := range b.Inputs {
@@ -188,7 +189,14 @@ func (s *Server) anyParts(ctx context.Context, tenant uuid.UUID, m madeAnswer) (
 	}
 	return p, s.tenantTx(ctx, tenant, func(tx pgx.Tx) error {
 		var err error
-		p.hosts, err = provedHosts(ctx, tx, tenant)
+		if p.hosts, err = provedHosts(ctx, tx, tenant); err != nil {
+			return err
+		}
+		// Each tool stands for a command, for the cards its buttons share.
+		tools, err := customerToolsTx(ctx, tx)
+		for _, t := range tools {
+			p.doc.Commands = append(p.doc.Commands, bizapps.Command{Name: t.Command, Workflow: t.Workflow.String()})
+		}
 		return err
 	})
 }

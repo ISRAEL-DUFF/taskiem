@@ -81,7 +81,7 @@ func TestWorkflowPartsInAnApp(t *testing.T) {
 		w.count(t, `SELECT count(*) FROM app_requests WHERE tenant_id = $1 AND why LIKE '%“Call them”%Write the number on the button itself%'`, w.tenant) != 1 {
 		t.Errorf("a person's number on a button: %s", got)
 	}
-	if strings.Contains(got, "storage/v1") || strings.Contains(got, "400") {
+	if strings.Contains(got, "storage/v1") || strings.Contains(got, "our cost") {
 		t.Errorf("told too much: %s", got)
 	}
 	photo := ans["photo"].(map[string]any)["token"].(string)
@@ -120,7 +120,7 @@ func TestWorkflowPartsInAnApp(t *testing.T) {
 	cards := len(appCards(t, tolu.must(200, "GET", "/v1/me/taskiem-chat", nil)))
 	full := tolu.must(200, "POST", "/v1/me/app-requests/"+id+"/open", nil)["card"].(map[string]any)
 	parts, _ := full["full"].(map[string]any)["sections"].([]any)
-	if got = toJSON(full); full["view"] != "full" || len(parts) != 3 || !strings.Contains(got, `"sub":"Cut"`) || !strings.Contains(got, `{"title":"Friday","value":"14:00"}`) || !strings.Contains(got, `{"state":"now","title":"Cut"}`) || strings.Contains(got, "400") {
+	if got = toJSON(full); full["view"] != "full" || len(parts) != 3 || !strings.Contains(got, `"sub":"Cut"`) || !strings.Contains(got, `{"title":"Friday","value":"14:00"}`) || !strings.Contains(got, `{"state":"now","title":"Cut"}`) || strings.Contains(got, "our cost") {
 		t.Fatalf("opened: %s", got)
 	}
 	who := parts[0].(map[string]any)["text"]
@@ -234,5 +234,43 @@ func TestAnswerPreviewParts(t *testing.T) {
 	}
 	if got, raw = see(map[string]any{"type": "card", "title": "Agbada", "photo": map[string]any{"value": "https://bank.example/logo.png", "words": "A bank"}}); !strings.Contains(toJSON(got["note"]), "its photo") {
 		t.Errorf("another's photo: %s", raw)
+	}
+
+	// One chosen while making it is kept, and is the business's own.
+	code, made := w.owner.rawPost(t, at+"/answer-photo", "image/jpeg", photo(t))
+	mine, _ := made["url"].(string)
+	if code != 201 || mine == "" {
+		t.Fatalf("keeping a picture: %d %v", code, made)
+	}
+	if got, raw = see(map[string]any{"type": "card", "title": "Agbada", "photo": map[string]any{"value": mine, "words": "The cloth"}}); got["note"] != nil || !strings.Contains(raw, mine) {
+		t.Errorf("the one kept: %s", raw)
+	}
+	if code, _ := w.owner.rawPost(t, at+"/answer-photo", "image/jpeg", []byte("not a picture")); code != 400 {
+		t.Errorf("not a picture: %d", code)
+	}
+	if code, _ := w.owner.rawPost(t, "/v1/workflows/"+uuid.NewString()+"/answer-photo", "image/jpeg", photo(t)); code != 404 {
+		t.Errorf("no such workflow: %d", code)
+	}
+
+	// The other tools a button may open, with what it may fill in; not
+	// itself, and not for a tool of the staff's.
+	track := publishFlow(t, w.owner, custTrackDef)
+	plain := map[string]any{"type": "card", "title": "Agbada"}
+	got, _ = see(plain)
+	if raw := toJSON(got["tools"]); raw != `[{"command":"track","fields":[{"name":"ref","title":"Order number"}],"name":"Track an order"}]` {
+		t.Errorf("the tools a button may open: %s", raw)
+	}
+	// A card to share is drawn with the tool its button opens.
+	if got, raw = see(map[string]any{"type": "card", "title": "Agbada", "buttons": []any{map[string]any{"label": "Show a friend", "share": map[string]any{"title": "Agbada",
+		"buttons": []any{map[string]any{"label": "Track it", "tool": "track"}}}}}}); got["note"] != nil || !strings.Contains(raw, "Show a friend") {
+		t.Errorf("a card to share: %s", raw)
+	}
+	got = w.owner.must(200, "POST", "/v1/workflows/"+track+"/answer-preview", map[string]any{"answer": plain, "outputs": outputsOf(nil), "name": "Track", "for": "customers"})
+	if got["tools"] != nil {
+		t.Errorf("itself: %s", toJSON(got))
+	}
+	got = w.owner.must(200, "POST", at+"/answer-preview", map[string]any{"answer": plain, "outputs": outputsOf(nil), "name": "My order"})
+	if got["tools"] != nil || got["sites"] != nil {
+		t.Errorf("for staff: %s", toJSON(got))
 	}
 }

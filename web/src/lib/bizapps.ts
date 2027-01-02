@@ -146,6 +146,8 @@ export interface AppAnswer {
 export interface AppPhotoOf {
   words: string;
   token?: string;
+  /** Where it is: for the business making the answer, never for a customer. */
+  link?: string;
 }
 /** A longer answer, on a screen of its own. */
 export interface AppFull {

@@ -60459,6 +60459,37 @@ paths:
                     description: What the rows of its list say their state is.
                     items:
                       type: string
+                  tools:
+                    type: array
+                    description: The business's other customers' tools, which a button may open.
+                    items:
+                      type: object
+                      properties:
+                        command:
+                          type: string
+                        name:
+                          type: string
+                        fields:
+                          type: array
+                          description: The fields of its form a button may fill in.
+                          items:
+                            type: object
+                            properties:
+                              name:
+                                type: string
+                              title:
+                                type: string
+                            required:
+                            - name
+                            - title
+                      required:
+                      - command
+                      - name
+                  sites:
+                    type: array
+                    description: The websites the business proved, whose pages a button may open.
+                    items:
+                      type: string
         default:
           $ref: '#/components/responses/Error'
   /v1/workflows/{wf}/answer-photo:
@@ -60499,6 +60530,55 @@ paths:
               schema:
                 type: string
                 format: binary
+        default:
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: addAnswerPhoto
+      tags:
+      - Workflows
+      summary: Keep a picture for a tool's answer
+      description: The same picture each time the tool answers. Checked, turned upright, stripped of its metadata and kept with the business's photos; the answer's photo takes the address given back.
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: workflow.edit
+      parameters:
+      - name: wf
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: Workflow id
+      requestBody:
+        required: true
+        content:
+          image/jpeg:
+            schema:
+              type: string
+              format: binary
+          image/png:
+            schema:
+              type: string
+              format: binary
+          image/webp:
+            schema:
+              type: string
+              format: binary
+      responses:
+        '201':
+          description: Kept
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  url:
+                    type: string
+                required:
+                - url
         default:
           $ref: '#/components/responses/Error'
   /v1/workflows/{wf}/email:

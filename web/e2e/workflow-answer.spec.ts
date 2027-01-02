@@ -20,6 +20,28 @@ async function signIn(page: Page) {
 
 const given = (name: string, type: string, title: string, more: object = {}) => ({ name, type, title, description: title, value: `=steps.look.output.${name}`, ...more });
 
+async function publish(page: Page, definition: { name: string; [k: string]: unknown }): Promise<string> {
+  const r = await page.request.post("/v1/workflows", { headers: H, data: { name: definition.name, definition } });
+  expect(r.ok(), `${r.status()} ${await r.text()}`).toBeTruthy();
+  const id = String(((await r.json()) as { id: string }).id);
+  const pub = await page.request.post(`/v1/workflows/${id}/versions/1/publish`, { headers: H });
+  expect(pub.ok(), await pub.text()).toBeTruthy();
+  return id;
+}
+
+/** Another tool of theirs, which a button may open. */
+const fitting = (tag: string) => ({
+  schema: "wd/v1",
+  id: `wf_fit${tag}`,
+  version: 1,
+  name: `Book a fitting ${tag}`,
+  trigger: { type: "manual" },
+  inputs: { schema: { type: "object", required: ["ref"], properties: { ref: { type: "string", title: "Order number", maxLength: 20 } } } },
+  outputs: [{ name: "ref", type: "string", title: "Ref", description: "The order", value: "=steps.look.output.ref", public: true }],
+  tool: { name: `Book ${tag}`, command: `fit-${tag}`, about: "Pick a day", for: "customers", answer: { type: "text", text: "=outputs.ref" } },
+  steps: [{ id: "look", type: "transform", config: { output: { ref: "=trigger.body.ref" } } }],
+});
+
 async function tool(page: Page, tag: string): Promise<string> {
   const r = await page.request.post("/v1/workflows", {
     headers: H,
@@ -167,3 +189,134 @@ for (const [width, scheme] of [[1440, "light"], [390, "dark"], [360, "light"]] a
       })
       .toEqual({ answer: { type: "steps", title: "=outputs.item", stages: ["Cutting"], now: "=outputs.stage" }, members: true });
   });
+
+for (const [width, scheme] of [[1440, "dark"], [390, "light"], [360, "dark"]] as const)
+  test(`a photo, buttons and a longer page, ${width} px, ${scheme}`, async ({ page }) => {
+    test.setTimeout(120_000);
+    await page.setViewportSize({ width, height: 900 });
+    await page.addInitScript((t) => localStorage.setItem("taskiem-theme", t), scheme);
+    await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
+    await signIn(page);
+    const tag = `m${width}${Math.random().toString(36).slice(2, 6)}`;
+    await publish(page, fitting(tag));
+    const id = await tool(page, tag);
+    await page.goto(`/workflows/${id}?tab=settings`);
+    const box = page.getByTestId("use-from-chat");
+    const see = box.getByRole("complementary", { name: "What they see" });
+    const card = see.getByRole("article");
+    const thing = (name: string) => box.getByRole("region", { name });
+    const shot = async (name: string) => {
+      const dir = process.env.SHOTS;
+      if (dir) await box.screenshot({ path: `${dir}/${name}-${width}-${scheme}.png` });
+    };
+    await box.getByTestId("tool-says-back").getByRole("radio", { name: /^A card/ }).check();
+    await box.getByLabel("Its title", { exact: true }).selectOption({ label: "What is being made" });
+
+    // A photo: where it goes, before there is one.
+    await box.getByRole("button", { name: "Add a photo" }).click();
+    await expect(see).toContainText("Pick its photo.");
+    await thing("A photo").getByLabel("Which picture?").selectOption({ label: "Stage" });
+    await expect(see).toContainText("Say what the photo shows.");
+    await thing("A photo").getByLabel("What it shows", { exact: true }).selectOption({ label: "Words I type" });
+    await thing("A photo").getByLabel("What it shows: the words").fill("The cloth");
+    await expect(card).toContainText("Your photo goes here");
+    await shot("photo");
+
+    // Buttons: one that calls, and one that opens another tool, filled in.
+    await box.getByRole("button", { name: "Add buttons" }).click();
+    const buttons = thing("Buttons");
+    await buttons.getByLabel("What it says").fill("Call us");
+    await expect(see).toContainText("Write the number “Call us” calls.");
+    await buttons.getByLabel("The number").fill("0803 123 4567");
+    await expect(card.getByRole("button", { name: /Call us/ }).or(card.getByRole("link", { name: /Call us/ }))).toBeVisible();
+    await buttons.getByRole("button", { name: "Add a button" }).click();
+    await buttons.getByLabel("What it says").fill("Book a fitting");
+    await buttons.getByLabel("What it does").selectOption({ label: "Opens another tool" });
+    await buttons.getByLabel("Which one?").selectOption({ label: `Book ${tag}` });
+    await buttons.getByLabel("Order number").selectOption({ label: "What is being made" });
+    await expect(card).toContainText("Book a fitting");
+    // A card for a friend, with what they can press.
+    await buttons.getByRole("button", { name: "Add a button" }).click();
+    await buttons.getByLabel("What it does").first().selectOption({ label: "Shares a card with a friend" });
+    await expect(card).toContainText("Show a friend");
+    await shot("buttons");
+    const bad = await axe(page);
+    expect(bad).toEqual([]);
+
+    // A longer page, seen as it opens.
+    await box.getByRole("button", { name: "Add a longer page" }).click();
+    const longer = thing("A longer page");
+    await expect(see).toContainText("Add a part to the longer page.");
+    await longer.getByLabel("Add a part").selectOption({ label: "Steps" });
+    await expect(see).toContainText("Part 1 of the longer page: write each step, in order.");
+    await longer.getByLabel("Step 1", { exact: true }).fill("Cutting");
+    await longer.getByLabel("Which one is it at now?", { exact: true }).selectOption({ label: "Stage" });
+    await longer.getByLabel("Add a part").selectOption({ label: "A sentence" });
+    await longer.getByRole("button", { name: "Move part 2 up" }).click();
+    await expect(longer.getByRole("button", { name: "Move part 1 up" })).toBeDisabled();
+    await expect(card.getByRole("button", { name: "Open", exact: true })).toBeVisible();
+    await see.getByRole("button", { name: "Opened" }).click();
+    await expect(see.getByLabel("The longer page")).toContainText("Cutting");
+    await shot("longer");
+    expect(await axe(page)).toEqual([]);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+
+    await box.getByRole("button", { name: "Remove a photo" }).click();
+    await page.getByRole("button", { name: /^Save/ }).first().click();
+    await expect
+      .poll(async () => {
+        const w = (await (await page.request.get(`/v1/workflows/${id}/versions/2`)).json()) as { definition?: { tool: { answer: { photo?: unknown; buttons: unknown[]; full: { sections: { type: string }[] } } } } };
+        const a = w.definition?.tool.answer;
+        return a && { photo: a.photo, buttons: a.buttons.slice(0, 2), parts: a.full.sections.map((x) => x.type) };
+      })
+      .toEqual({
+        buttons: [
+          { label: "Call us", call: "0803 123 4567" },
+          { label: "Book a fitting", tool: `fit-${tag}`, inputs: { ref: "=outputs.item" } },
+        ],
+        parts: ["text", "steps"],
+      });
+  });
+
+test("a picture chosen now, or its address on their website", async ({ page }) => {
+  await signIn(page);
+  const id = await tool(page, `p${Math.random().toString(36).slice(2, 6)}`);
+  // The test server keeps no photos and has no website proved: both are
+  // answered here, and by the real code in TestAnswerPreviewParts.
+  const url = "https://media.e2e.example/agbada.png";
+  const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", "base64");
+  let sent = "";
+  await page.route(/\/answer-photo/, async (r) => {
+    if (r.request().method() === "GET") return r.fulfill({ contentType: "image/png", body: png });
+    sent = r.request().headers()["content-type"] ?? "";
+    return r.fulfill({ status: 201, json: { url } });
+  });
+  await page.route(/\/answer-preview/, async (r) => {
+    const res = await r.fetch();
+    return r.fulfill({ response: res, json: { ...((await res.json()) as object), sites: ["ada.example"] } });
+  });
+  await page.goto(`/workflows/${id}?tab=settings`);
+  const box = page.getByTestId("use-from-chat");
+  await box.getByTestId("tool-says-back").getByRole("radio", { name: /^A card/ }).check();
+  await box.getByLabel("Its title", { exact: true }).selectOption({ label: "What is being made" });
+  await box.getByRole("button", { name: "Add a photo" }).click();
+  const photo = box.getByRole("region", { name: "A photo" });
+  await photo.getByLabel("Which picture?").selectOption({ label: "One I choose now" });
+
+  // Its address, typed a letter at a time: the box stays.
+  const address = photo.getByLabel("Or its address on your website");
+  await address.pressSequentially("https://ada.example/agbada.png");
+  await expect(address).toHaveValue("https://ada.example/agbada.png");
+  await address.fill("");
+
+  await photo.getByLabel("A picture", { exact: true }).setInputFiles({ name: "agbada.png", mimeType: "image/png", buffer: png });
+  await expect(photo.getByRole("button", { name: "Change it" })).toBeVisible();
+  await expect(photo.locator("img")).toBeVisible();
+  expect(sent).toMatch(/image\/png|multipart/);
+  await photo.getByLabel("What it shows", { exact: true }).selectOption({ label: "Words I type" });
+  await photo.getByLabel("What it shows: the words").fill("A navy blue agbada");
+  await page.getByRole("button", { name: /^Save/ }).first().click();
+  await expect
+    .poll(async () => ((await (await page.request.get(`/v1/workflows/${id}/versions/2`)).json()) as { definition?: { tool: { answer: { photo?: unknown } } } }).definition?.tool.answer.photo)
+    .toEqual({ value: url, words: "A navy blue agbada" });
+});

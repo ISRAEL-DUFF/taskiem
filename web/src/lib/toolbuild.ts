@@ -3,7 +3,7 @@
 // These helpers suggest its command, and turn what was picked into the
 // tool block's answer (wd-v1 `tool.answer`) and back.
 
-import type { Answer, Output, Tool } from "@sdk/wd";
+import type { Answer, AnswerButton, AnswerPart, Output, Tool } from "@sdk/wd";
 
 /** A command: what follows "/" (wd-v1: 2 to 24, a letter first). */
 export const COMMAND = /^[a-z][a-z0-9-]{1,23}$/;
@@ -166,7 +166,7 @@ export const amountOutputs = (outputs: Output[]) =>
 /** The names of the outputs an answer shows. */
 export function shownOutputs(a: Answer): string[] {
   const names = [...JSON.stringify(a).matchAll(/\boutputs\.([a-z][a-z0-9_]*)/g)].map((m) => m[1] ?? "");
-  if ("from" in a && a.from) names.push(a.from);
+  for (const x of [a, ...(a.full?.sections ?? [])]) if ("from" in x && x.from) names.push(x.from);
   return [...new Set(names)];
 }
 
@@ -177,8 +177,75 @@ export function shownToCustomers(outputs: Output[], a: Answer): Output[] {
   return outputs.some((o) => !o.public && shown.includes(o.name)) ? outputs.map((o) => (!o.public && shown.includes(o.name) ? { ...o, public: true } : o)) : outputs;
 }
 
+/** How many parts a longer page has at most (engine/wd AnswerSections). */
+export const ANSWER_PARTS = 10;
+
+/** What each kind of answer is called. */
+export const KIND_WORDS: Record<Answer["type"], string> = {
+  text: "A sentence",
+  card: "A card",
+  list: "A list",
+  steps: "Steps",
+  people: "People",
+  progress: "Progress",
+  home: "Home",
+};
+
+/** What a button does. */
+export type Does = "call" | "link" | "share" | "tool";
+
+export const buttonDoes = (b: AnswerButton): Does => ("call" in b ? "call" : "link" in b ? "link" : "share" in b ? "share" : "tool");
+
+/** What a button does, in a line. */
+export function buttonWords(b: AnswerButton, tools: { command: string; name: string }[]): string {
+  if ("call" in b) return b.call ? `Calls ${b.call}` : "Calls a number";
+  if ("link" in b) return b.link.startsWith("https://") ? `Opens ${b.link.slice(8).replace(/\/$/, "")}` : "Opens a page on my website";
+  if ("share" in b) return "Shares a card with a friend";
+  return b.tool ? `Opens ${tools.find((t) => t.command === b.tool)?.name ?? `/${b.tool}`}` : "Opens another tool";
+}
+
+/** What a part of a longer page is called in its list. */
+export function partTitle(a: AnswerPart, outputs: Output[]): string {
+  const words = (v?: string) => {
+    const p = pickOf(v);
+    return p ? ("output" in p ? (outputs.find((o) => o.name === p.output)?.title ?? "") : p.text) : "";
+  };
+  const say = a.type === "text" ? (sentenceParts(a.text) ?? []).map((p) => ("text" in p ? p.text : (outputs.find((o) => o.name === p.output)?.title ?? ""))).join("") : a.type === "home" ? words(a.text) : words(a.title);
+  return say.trim() || KIND_WORDS[a.type];
+}
+
+/** What its photo, buttons and longer page still need, in words. */
+function moreMissing(a: AnswerPart & { full?: Answer["full"] }): string[] {
+  const out: string[] = [];
+  const button = (b: AnswerButton): string | undefined => {
+    const say = b.label.trim() ? `“${b.label.trim()}”` : "the button";
+    if (!b.label.trim()) return "Write what the button says.";
+    if ("call" in b && !b.call.trim()) return `Write the number ${say} calls.`;
+    if ("link" in b && !b.link.trim()) return `Write the page ${say} opens.`;
+    if ("tool" in b && !b.tool) return `Pick what ${say} opens.`;
+    if ("share" in b) {
+      if (!b.share.title) return `Give the card ${say} shares a title.`;
+      if (!b.share.buttons.length) return `Add what a friend can press on the card ${say} shares.`;
+      return b.share.buttons.map(button).find(Boolean);
+    }
+    return undefined;
+  };
+  if (a.photo && !a.photo.value) out.push("Pick its photo.");
+  else if (a.photo && !a.photo.words.trim()) out.push("Say what the photo shows.");
+  for (const b of a.buttons ?? []) {
+    const m = button(b);
+    if (m) out.push(m);
+  }
+  if (a.full && !a.full.sections.length) out.push("Add a part to the longer page.");
+  a.full?.sections.forEach((x, i) => {
+    const m = answerMissing(x)[0];
+    if (m) out.push(`Part ${i + 1} of the longer page: ${m.charAt(0).toLowerCase()}${m.slice(1)}`);
+  });
+  return out;
+}
+
 /** A first answer of a kind, from what the workflow gives back. */
-export function firstAnswer(type: Answer["type"], outputs: Output[], name: string): Answer {
+export function firstAnswer(type: Answer["type"], outputs: Output[], name: string): AnswerPart {
   const scalars = scalarOutputs(outputs);
   const first = scalars[0];
   const list = listOutputs(outputs)[0];
@@ -186,7 +253,8 @@ export function firstAnswer(type: Answer["type"], outputs: Output[], name: strin
   const ref = (o: Output | undefined) => (o ? pickValue({ output: o.name }) : "");
   const lines = (not: (Output | undefined)[], most: number) =>
     scalars
-      .filter((o) => !not.includes(o))
+      // A line says a value as it is, and an amount in kobo is no figure to read.
+      .filter((o) => !not.includes(o) && !/_kobo$/.test(o.name))
       .slice(0, most)
       .map((o) => ({ label: o.title, value: ref(o) }));
   switch (type) {
@@ -253,7 +321,7 @@ export function answerMissing(a: Answer): string[] {
       if (!a.text && !a.tiles?.length) out.push("Add a figure, or some words.");
       if (a.tiles?.some((t) => !t.label.trim() || (empty(t.value) && empty(t.amount)))) out.push("Give every figure a label and a result.");
   }
-  return out;
+  return [...out, ...moreMissing(a)];
 }
 
 /** An output's name from its words: "Total spent" is total_spent. */

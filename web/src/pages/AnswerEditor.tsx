@@ -1,8 +1,8 @@
 import { useEffect, useId, useState, type ReactNode } from "react";
-import type { Answer, AnswerLine, Output } from "@sdk/wd";
+import type { Answer, AnswerPart, Output } from "@sdk/wd";
 import { post } from "../api";
 import { ago } from "../lib/alerts";
-import type { AppAnswer } from "../lib/bizapps";
+import type { AppAnswer, AppFull, AppPhotoOf } from "../lib/bizapps";
 import { Icon } from "../icons";
 import {
   amountOutputs,
@@ -17,9 +17,10 @@ import {
   sentenceParts,
   sentenceText,
   type Part,
-  type Pick,
 } from "../lib/toolbuild";
 import { Field } from "../ui";
+import { Add, Lines, OutputSelect, PickField, Remove, outName } from "./AnswerBits";
+import { AnswerMore, photoPath, type ToolOf } from "./AnswerMore";
 import { AppButtons, AppFacts } from "./BizAppCard";
 
 // "What should it say back?" (made tools §13, rich screens for workflow
@@ -61,58 +62,6 @@ function Sketch({ kind }: { kind: Kind | "done" }) {
   );
 }
 
-/** A select of outputs: one to show, or none. */
-export function OutputSelect({ label, outputs, value, onChange, none = "Nothing" }: { label: string; outputs: Output[]; value: string; onChange: (name: string) => void; none?: string }) {
-  return (
-    <select aria-label={label} value={value} onChange={(e) => onChange(e.target.value)}>
-      <option value="">{none}</option>
-      {outputs.map((o) => (
-        <option key={o.name} value={o.name}>
-          {o.title}
-        </option>
-      ))}
-    </select>
-  );
-}
-
-/** A value of a card: words typed, or a value picked. */
-function PickField({ label, outputs, value, onChange }: { label: string; outputs: Output[]; value: Pick | undefined; onChange: (p: Pick | undefined) => void }) {
-  // The words as typed: none yet reads as nothing, and where there must be
-  // some, the answer has others until they are written.
-  const [typed, setTyped] = useState<string>();
-  const picked = value && "output" in value ? value.output : value || typed !== undefined ? "__words" : "";
-  return (
-    <span className="toolbar ae-pick">
-      <select
-        aria-label={label}
-        value={picked}
-        onChange={(e) => {
-          setTyped(e.target.value === "__words" ? "" : undefined);
-          onChange(e.target.value === "" ? undefined : e.target.value === "__words" ? { text: "" } : { output: e.target.value });
-        }}
-      >
-        <option value="">Nothing</option>
-        <option value="__words">Words I type</option>
-        {outputs.map((o) => (
-          <option key={o.name} value={o.name}>
-            {o.title}
-          </option>
-        ))}
-      </select>
-      {picked === "__words" && (
-        <input
-          aria-label={`${label}: the words`}
-          value={typed ?? (value && "text" in value ? value.text : "")}
-          onChange={(e) => {
-            setTyped(e.target.value);
-            onChange({ text: e.target.value });
-          }}
-        />
-      )}
-    </span>
-  );
-}
-
 /** A sentence made of words and values, in order. */
 function SentenceEditor({ parts, outputs, onChange }: { parts: Part[]; outputs: Output[]; onChange: (parts: Part[]) => void }) {
   const set = (i: number, p: Part) => onChange(parts.map((x, j) => (j === i ? p : x)));
@@ -140,46 +89,7 @@ function SentenceEditor({ parts, outputs, onChange }: { parts: Part[]; outputs: 
   );
 }
 
-function Remove({ what, onClick }: { what: string; onClick: () => void }) {
-  return (
-    <button type="button" className="ae-x" title="Remove" aria-label={`Remove ${what}`} onClick={onClick}>
-      <Icon name="close" />
-    </button>
-  );
-}
-
-function Add({ children, onClick, disabled }: { children: ReactNode; onClick: () => void; disabled?: boolean }) {
-  return (
-    <button type="button" className="link ae-add" onClick={onClick} disabled={disabled}>
-      <Icon name="plus" />
-      {children}
-    </button>
-  );
-}
-
-const outName = (v?: string) => {
-  const p = pickOf(v);
-  return p && "output" in p ? p.output : "";
-};
-
-/** A card's lines: a word and a result each. */
-function Lines({ lines, most, outputs, onChange }: { lines: AnswerLine[]; most: number; outputs: Output[]; onChange: (l: AnswerLine[] | undefined) => void }) {
-  return (
-    <fieldset className="sf-choices">
-      <legend>Lines under it</legend>
-      {lines.map((l, i) => (
-        <span className="ae-line two" key={i}>
-          <input aria-label={`Line ${i + 1}: its label`} value={l.label} onChange={(e) => onChange(lines.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)))} />
-          <OutputSelect label={`Line ${i + 1}: its value`} outputs={outputs} value={outName(l.value)} none="Choose…" onChange={(n) => onChange(lines.map((x, j) => (j === i ? { ...x, value: pickValue({ output: n }) } : x)))} />
-          <Remove what={`line ${i + 1}`} onClick={() => onChange(lines.length > 1 ? lines.filter((_, j) => j !== i) : undefined)} />
-        </span>
-      ))}
-      {lines.length < most && outputs.length > 0 && <Add onClick={() => onChange([...lines, { label: outputs[0]?.title ?? "", value: pickValue({ output: outputs[0]?.name ?? "" }) }])}>Add a line</Add>}
-    </fieldset>
-  );
-}
-
-type Screen = Exclude<Answer, { type: "text" }>;
+type Screen = Exclude<AnswerPart, { type: "text" }>;
 
 /** A part of each row of a list, by the name the list has for it. */
 function RowPart({ label, hint, value, parts, onChange, none = "Nothing" }: { label: string; hint?: string; value?: string; parts: string; onChange: (v: string | undefined) => void; none?: string }) {
@@ -240,7 +150,7 @@ function Means({ states, words, onChange }: { states?: Record<string, Means>; wo
   );
 }
 
-function Editor({ a, outputs, name, parts, words, onChange }: { a: Screen; outputs: Output[]; name: string; parts: string; words: string[]; onChange: (a: Answer) => void }) {
+function Editor({ a, outputs, name, parts, words, onChange }: { a: Screen; outputs: Output[]; name: string; parts: string; words: string[]; onChange: (a: AnswerPart) => void }) {
   const scalars = scalarOutputs(outputs);
   const numbers = amountOutputs(outputs);
   const lists = listOutputs(outputs);
@@ -256,7 +166,7 @@ function Editor({ a, outputs, name, parts, words, onChange }: { a: Screen; outpu
   );
   const from = (x: Extract<Screen, { type: "list" | "people" }>) => (
     <Field label="The list">
-      <OutputSelect label="The list" outputs={lists} value={x.from} none="Choose…" onChange={(n) => onChange({ ...x, from: n } as Answer)} />
+      <OutputSelect label="The list" outputs={lists} value={x.from} none="Choose…" onChange={(n) => onChange({ ...x, from: n } as AnswerPart)} />
     </Field>
   );
   switch (a.type) {
@@ -390,7 +300,7 @@ function Editor({ a, outputs, name, parts, words, onChange }: { a: Screen; outpu
 
 /** Whether every part of an answer can be shown as picked: else it was
  * written by hand, and is left as it is. */
-function byPicking(a: Answer): boolean {
+function byPicking(a: AnswerPart): boolean {
   const ok = (...v: (string | undefined)[]) => v.every((x) => !x || !!pickOf(x));
   const part = (...v: (string | undefined)[]) => v.every((x) => itemField(x) !== undefined);
   switch (a.type) {
@@ -421,12 +331,30 @@ export interface Preview {
   /** The parts of each row of a list, and the words of its states. */
   parts?: string[];
   words?: string[];
+  /** The longer page it opens to. */
+  full?: AppFull;
+  /** The tools its buttons may open, and the websites proved. */
+  tools?: ToolOf[];
+  sites?: string[];
   /** It could not be drawn just now. */
   failed?: boolean;
 }
 
+/** Its photo; before there is one, where it goes. */
+function SeePhoto({ workflow, photo, waiting }: { workflow: string; photo?: AppPhotoOf; waiting?: boolean }) {
+  const [gone, setGone] = useState("");
+  if (photo?.link && gone !== photo.link) return <img className="ba-photo" src={photoPath(workflow, photo.link)} alt={photo.words} onError={() => setGone(photo.link ?? "")} />;
+  if (!waiting && !photo) return null;
+  return (
+    <div className="ba-photo ae-photo">
+      <Icon name="image" />
+      {photo ? "It could not be fetched" : "Your photo goes here"}
+    </div>
+  );
+}
+
 /** What the tool says back: its kind, what fills it, and a picture of it. */
-export function AnswerEditor({ workflow, answer, outputs, theirs, name, audience, onChange }: { workflow: string; answer: Answer | undefined; outputs: Output[]; /** The ones a first answer starts from: what customers may see already. */ theirs?: Output[]; name: string; audience?: "members" | "customers" | "linked"; onChange: (a: Answer | undefined) => void }) {
+export function AnswerEditor({ workflow, answer, outputs, theirs, name, audience, noFull, onChange }: { workflow: string; answer: Answer | undefined; outputs: Output[]; /** The ones a first answer starts from: what customers may see already. */ theirs?: Output[]; name: string; audience?: "members" | "customers" | "linked"; /** Said of the longer page before there is one. */ noFull?: string; onChange: (a: Answer | undefined) => void }) {
   const customers = audience === "customers";
   const radio = useId();
   const parts = useId();
@@ -449,6 +377,16 @@ export function AnswerEditor({ workflow, answer, outputs, theirs, name, audience
   }, [asked, workflow]);
   const has = { one: scalarOutputs(outputs).length > 0, number: amountOutputs(outputs).length > 0, list: listOutputs(outputs).length > 0 };
   const a = seen?.answer;
+  const [opened, setOpened] = useState(false);
+  const full = answer?.full && opened ? seen?.full : undefined;
+  const fields = (x: AnswerPart, set: (x: AnswerPart) => void) =>
+    !byPicking(x) ? (
+      <p className="hint">This one was set up by hand. Choose a kind again to pick it here.</p>
+    ) : x.type === "text" ? (
+      <SentenceEditor parts={sentenceParts(x.text) ?? []} outputs={scalarOutputs(outputs)} onChange={(p) => set({ ...x, text: sentenceText(p) })} />
+    ) : (
+      <Editor key={x.type} a={x} outputs={outputs} name={name} parts={parts} words={seen?.words ?? []} onChange={set} />
+    );
   return (
     <div className="ae">
       <fieldset className="ae-kinds" data-testid="tool-says-back">
@@ -479,14 +417,12 @@ export function AnswerEditor({ workflow, answer, outputs, theirs, name, audience
             <option key={p} value={p} />
           ))}
         </datalist>
-        {answer &&
-          (!byPicking(answer) ? (
-            <p className="hint">This one was set up by hand. Choose a kind again to pick it here.</p>
-          ) : answer.type === "text" ? (
-            <SentenceEditor parts={sentenceParts(answer.text) ?? []} outputs={scalarOutputs(outputs)} onChange={(p) => onChange({ type: "text", text: sentenceText(p) })} />
-          ) : (
-            <Editor key={answer.type} a={answer} outputs={outputs} name={name} parts={parts} words={seen?.words ?? []} onChange={onChange} />
-          ))}
+        {answer && (
+          <>
+            {fields(answer, (x) => onChange({ ...x, ...(answer.full ? { full: answer.full } : {}) }))}
+            {customers && <AnswerMore key={`more-${answer.type}`} workflow={workflow} a={answer} outputs={outputs} name={name} tools={seen?.tools ?? []} sites={seen?.sites ?? []} noFull={noFull} onChange={onChange} part={fields} />}
+          </>
+        )}
       </div>
       {answer && (
         <aside className="am-try ae-see" aria-label="What they see">
@@ -499,14 +435,42 @@ export function AnswerEditor({ workflow, answer, outputs, theirs, name, audience
             </ul>
           ) : (
             <>
-              {a && (
-                <div className="am-wall">
-                  <article className="tk-approval tk-slip ba-card" aria-label="The answer">
-                    {a.type === "home" && a.title && <div className="ba-title">{a.title}</div>}
-                    <AppFacts a={a} />
-                    <AppButtons home={a.type === "home"} all={a.buttons ?? []} onButton={() => undefined} />
-                  </article>
+              {answer.full && a?.open && (
+                <div className="segmented ae-which" role="group" aria-label="What to look at">
+                  <button type="button" aria-pressed={!opened} onClick={() => setOpened(false)}>
+                    The card
+                  </button>
+                  <button type="button" aria-pressed={opened} onClick={() => setOpened(true)}>
+                    Opened
+                  </button>
                 </div>
+              )}
+              {full ? (
+                <div className="ae-page ba-full" aria-label="The longer page">
+                  <h2>
+                    {full.title}
+                    {full.sub && <span className="ba-row-sub">{full.sub}</span>}
+                  </h2>
+                  {full.sections.map((x, i) => (
+                    <section key={i}>
+                      <SeePhoto workflow={workflow} photo={x.photo} />
+                      {x.title && <h3>{x.title}</h3>}
+                      <AppFacts a={{ ...x, title: undefined }} />
+                      <AppButtons all={x.buttons ?? []} onButton={() => undefined} />
+                    </section>
+                  ))}
+                </div>
+              ) : (
+                a && (
+                  <div className="am-wall">
+                    <article className="tk-approval tk-slip ba-card" aria-label="The answer">
+                      <SeePhoto workflow={workflow} photo={a.photo} waiting={!!answer.photo && !seen?.run_at} />
+                      {a.type === "home" && a.title && <div className="ba-title">{a.title}</div>}
+                      <AppFacts a={a} />
+                      <AppButtons home={a.type === "home"} all={a.buttons ?? []} onButton={() => undefined} first={a.open ? { onClick: () => setOpened(true) } : undefined} />
+                    </article>
+                  </div>
+                )
               )}
               {seen?.note && <p className="am-problems one">{seen.note}</p>}
               {seen?.failed ? (
