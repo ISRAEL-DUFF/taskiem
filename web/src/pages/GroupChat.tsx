@@ -60,6 +60,7 @@ import { useConfirm } from "./ConfirmSheet";
 import { asDataURL, CardSheet, DeleteAsk, PeopleCardView, PeopleTicks, PlaceSheet, PlaceView, REACTION_NAMES, ShareSheet, SplitSheet } from "./PeopleChat";
 import { ForwardSheet } from "./ForwardSheet";
 import { livePoll, usePeopleLive } from "./PeopleLive";
+import { TogetherAskSheet, TogetherSheet } from "./Together";
 
 // A people group on You (docs/spec/people-chatting.md §9, §13; "As built:
 // stage 5b, groups (server)" and "…, group safety (server)"): everything a
@@ -87,6 +88,8 @@ export function GroupChatPage() {
   const nav = useNavigate();
   const loc = useLocation();
   const at = new URLSearchParams(loc.search).get("at") ?? undefined;
+  // A reminder's link: a bill of the group (pay-together.md §6).
+  const bill = new URLSearchParams(loc.search).get("pay") ?? undefined;
   const base = `/v1/me/groups/${encodeURIComponent(id)}`;
   const group = useLoad(() => get<Group>(base), [base]);
   const g = group.data;
@@ -105,7 +108,7 @@ export function GroupChatPage() {
   const [sendError, setSendError] = useState<unknown>();
   const kept = useRef<KeptSend | undefined>(undefined);
   const [sheet, setSheet] = useState<
-    | { k: "share" | "split" | "place" }
+    | { k: "share" | "split" | "place" | "pay" }
     | { k: "forward" | "card" | "delete" | "info" | "reactions"; m: GroupMessage }
     | undefined
   >();
@@ -640,7 +643,11 @@ export function GroupChatPage() {
         {g && sheet?.k === "card" && <CardSheet base={base} m={sheet.m} onClose={() => setSheet(undefined)} />}
         {g && sheet?.k === "info" && <ReadBySheet base={base} m={sheet.m} onClose={() => setSheet(undefined)} />}
         {g && sheet?.k === "reactions" && <ReactionsSheet base={base} m={sheet.m} onClose={() => setSheet(undefined)} />}
-        {g && sheet?.k === "share" && <ShareSheet onClose={() => setSheet(undefined)} onSend={(card) => sendOther({ card })} onSplit={() => setSheet({ k: "split" })} onPlace={() => setSheet({ k: "place" })} together={g.can_post ? { group_id: id } : undefined} />}
+        {g && sheet?.k === "share" && <ShareSheet onClose={() => setSheet(undefined)} onSend={(card) => sendOther({ card })} onSplit={() => setSheet({ k: "split" })} onPlace={() => setSheet({ k: "place" })} onPay={g.can_post ? () => setSheet({ k: "pay" }) : undefined} together={g.can_post ? { group_id: id } : undefined} />}
+        {g && sheet?.k === "pay" && (
+          <TogetherAskSheet group={id} name={g.name} admin={g.role === "admin"} members={members} onClose={() => (setSheet(undefined), void pull(false).catch(setPollError))} />
+        )}
+        {g && bill && !sheet && <TogetherSheet key={bill} group={id} id={bill} onClose={() => nav(loc.pathname, { replace: true })} />}
         {g && sheet?.k === "place" && <PlaceSheet name={g.name} onClose={() => setSheet(undefined)} onSend={(location) => sendOther({ location })} />}
         {g && sheet?.k === "split" && <SplitSheet name={g.name} onClose={() => setSheet(undefined)} onSend={(card) => sendOther({ card })} />}
         {g && sheet?.k === "delete" && (
@@ -775,7 +782,7 @@ function GroupBubble({
                   {onEdit && <EditItem onClick={() => (close(), onEdit())} />}
                   {!card && m.body && <SaveAsItem text={m.body} onSave={onSaveAs} close={close} />}
                   {m.attachment?.kind === "photo" && <PhotoAccountItems url={fileURL} message={m.id} close={close} saveAccount={onSavePhoto} />}
-                  {card?.type !== "split" && card?.type !== "basket" && card?.type !== "app" && (
+                  {card?.type !== "split" && card?.type !== "basket" && card?.type !== "app" && card?.type !== "together" && card?.type !== "units" && (
                     <PopItem icon="forward" onClick={() => (close(), onSheet("forward"))}>
                       Forward
                     </PopItem>
@@ -851,7 +858,7 @@ function GroupBubble({
           <Icon name="minus" /> {m.mine ? "You deleted this message" : "This message was deleted"}
         </span>
       )}
-      {card && <PeopleCardView card={card} at={live && !m.local ? { group, message: m.id } : undefined} onOpen={card.type !== "split" ? () => onSheet("card") : undefined} mine={m.mine} onPaid={card.type === "split" && live && current ? onPaid : undefined} busy={busy} wallet={wallet} />}
+      {card && <PeopleCardView card={card} at={live && !m.local ? { group, message: m.id } : undefined} onOpen={card.type !== "split" && card.type !== "together" && card.type !== "units" ? () => onSheet("card") : undefined} mine={m.mine} onPaid={card.type === "split" && live && current ? onPaid : undefined} busy={busy} wallet={wallet} />}
       {m.attachment && !m.deleted && <AppAttachmentView a={m.attachment} at={m.created_at} src={m.local ? undefined : fileURL} preview={m.localPreview} who={who} mine={m.mine} />}
       {m.location && !m.deleted && <PlaceView place={m.location} />}
       {m.preview && !m.deleted && !m.local && <LinkCard p={m.preview} src={previewURL} />}

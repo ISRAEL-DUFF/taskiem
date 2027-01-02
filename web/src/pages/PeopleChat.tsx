@@ -52,6 +52,7 @@ import {
 import { clientFor, mayHaveArrived, shopPhotosVia, REPORT_REASONS, type KeptSend, type ShopItem } from "../lib/personchat";
 import { AT_FIND_WORDS, atFindState, chatWithPresence, typingWords, checkPlace, FIND_PAGES, type AtFind, mapURL, placeFigures, placeProblem, threadWithGone, threadWithLive, TypingGate, type Place } from "../lib/peoplelive";
 import { livePoll, usePeopleLive } from "./PeopleLive";
+import { TogetherCardBody, TogetherUnitsBody } from "./Together";
 import { useThread } from "../lib/useThread";
 import type { PersonOrderDetail, PersonOrders } from "../lib/youorders";
 import { EmptyState, ErrorBox, fmtTime, Items, Modal, Row, Skeleton, useAction, useLoad } from "../ui";
@@ -907,12 +908,20 @@ export function PeopleCardView({
       </article>
     );
   }
+  // Paying together (pay-together.md): a group's bill, or which flat is whose.
+  if ((card.type === "together" || card.type === "units") && at?.group) {
+    return (
+      <article className="tk-ref app-card" aria-label={card.type === "units" ? "Which flat is yours?" : card.title} data-testid="people-card" data-type={card.type}>
+        {card.type === "together" && card.together_id ? <TogetherCardBody group={at.group} id={card.together_id} title={card.title} /> : <TogetherUnitsBody group={at.group} />}
+      </article>
+    );
+  }
   const line = split
     ? card.pay_to
       ? `Pay to ${card.pay_to.account_name}, ${card.pay_to.bank} ${card.pay_to.account_number}`
       : ""
     : [card.business && card.business !== card.title ? card.business : "", card.price_kobo !== undefined ? naira(card.price_kobo) : "", card.reference ?? "", card.area ?? ""].filter(Boolean).join(" · ");
-  const icon = { product: "tag", business: "store", order: "orders", delivery: "package", split: "split", basket: "orders", saved: "note", app: "tag" }[card.type];
+  const icon = { product: "tag", business: "store", order: "orders", delivery: "package", split: "split", basket: "orders", saved: "note", app: "tag", together: "money", units: "home" }[card.type];
   return (
     <article className="tk-ref app-card" aria-label={`${cardKind(card)}: ${title}`} data-testid="people-card" data-type={card.type}>
       <span className="tk-ref-top">
@@ -1265,11 +1274,14 @@ export function ShareSheet({
   onSplit,
   onPlace,
   together,
+  onPay,
 }: {
   onClose: () => void;
   onSend: (c: CardAsk) => Promise<boolean>;
   onSplit: () => void;
   onPlace: () => void;
+  /** Paying together (pay-together.md), in a group. */
+  onPay?: () => void;
   /** Ordering together here (5b C): the group or the people chat. */
   together?: { group_id?: string; chat_id?: string };
 }) {
@@ -1331,6 +1343,13 @@ export function ShareSheet({
             <Row icon="orders" title="Order together" sub={<span className="sub">A shared basket from one business: each adds their own</span>}>
               <button type="button" onClick={() => setStep("together")} data-testid="share-together">
                 Choose a business
+              </button>
+            </Row>
+          )}
+          {onPay && (
+            <Row icon="members" title="Pay together" sub={<span className="sub">One bill, shared between you</span>}>
+              <button type="button" onClick={onPay} data-testid="share-pay">
+                Ask the group
               </button>
             </Row>
           )}

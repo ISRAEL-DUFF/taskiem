@@ -69,9 +69,14 @@ export function Refusal({ error, action }: { error: unknown; action?: ReactNode 
 /** What a step-up on You is given: the PIN, or a passkey asked for it. */
 export type YouProof = { pin?: string; passkey?: unknown };
 
+/** What a passkey is asked for, where it is for one thing only: a bill
+ * ("together:<id>"). */
+export type YouProofBy = { operation: string; target: string };
+
 interface Asked {
   title: string;
   operation: string;
+  target?: string;
   methods: string[];
   message: string;
   pinLimit?: number;
@@ -88,16 +93,17 @@ interface Asked {
  * that operation), and it is sent again with it. The web has no
  * fingerprint: the app's phones do.
  */
-export function useYouProof(): { request: <T>(title: string, send: (p: YouProof) => Promise<T>) => Promise<T>; modal: ReactNode } {
+export function useYouProof(): { request: <T>(title: string, send: (p: YouProof) => Promise<T>, by?: YouProofBy) => Promise<T>; modal: ReactNode } {
   const [asked, setAsked] = useState<Asked | null>(null);
   const ref = useRef<Asked | null>(null);
-  const request = <T,>(title: string, send: (p: YouProof) => Promise<T>): Promise<T> =>
+  const request = <T,>(title: string, send: (p: YouProof) => Promise<T>, by?: YouProofBy): Promise<T> =>
     send({}).catch((e: unknown) => {
       if (!(e instanceof ApiError) || e.status !== 403 || e.body.step_up !== "required") throw e;
       return new Promise<T>((resolve, reject) => {
         const a: Asked = {
           title,
-          operation: String(e.body.operation ?? "you.withdraw"),
+          operation: by?.operation ?? String(e.body.operation ?? "you.withdraw"),
+          target: by?.target,
           methods: Array.isArray(e.body.methods) ? (e.body.methods as string[]) : [],
           message: e.message,
           pinLimit: typeof e.body.pin_limit_kobo === "number" ? e.body.pin_limit_kobo : undefined,
@@ -187,7 +193,7 @@ function ProofModal({ a, onClose, onDone, onFail }: { a: Asked; onClose: () => v
             type="button"
             className={pinOK ? undefined : "primary"}
             disabled={busy}
-            onClick={() => void send(async () => ({ passkey: await assert("/v1/me/wallet/step-up/options", { operation: a.operation }) }))}
+            onClick={() => void send(async () => ({ passkey: await assert("/v1/me/wallet/step-up/options", { operation: a.operation, target: a.target }) }))}
             data-testid="proof-passkey"
           >
             {pinOK ? "Use my passkey instead" : "Confirm with my passkey"}

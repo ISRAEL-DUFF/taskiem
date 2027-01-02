@@ -115,6 +115,9 @@ const paths: Record<string, string> = {
   phone: "M8 3h8a1 1 0 011 1v16a1 1 0 01-1 1H8a1 1 0 01-1-1V4a1 1 0 011-1zM11 18h2",
   data: "M3 9a13 13 0 0118 0M6 12.5a8.5 8.5 0 0112 0M9 16a4 4 0 016 0M12 19.5h.01",
   tv: "M3 7h18v12H3zM8 3l4 4 4-4M9 22h6",
+  // Paying together (docs/spec/pay-together.md): water, a repair.
+  drop: "M12 3.5s6 6.4 6 10.5a6 6 0 01-12 0c0-4.1 6-10.5 6-10.5zM9.5 14.5a2.5 2.5 0 002 2.4",
+  wrench: "M14.5 6.5a4 4 0 015-1.2l-2.6 2.6 1.9 1.9 2.6-2.6a4 4 0 01-5.3 5L9 19.3a2 2 0 01-2.9-2.9l7.1-7.1a4 4 0 011.3-2.8z",
 };
 
 export function Icon({ name, className }: { name: string; className?: string }) {

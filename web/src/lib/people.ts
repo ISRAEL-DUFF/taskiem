@@ -177,8 +177,11 @@ export interface PayoutAccount {
 
 /** A card in a people chat (§10.1, §11 A). */
 export interface PeopleCard {
-  type: "product" | "business" | "order" | "delivery" | "split" | "basket" | "saved" | "app";
+  type: "product" | "business" | "order" | "delivery" | "split" | "basket" | "saved" | "app" | "together" | "units";
   title: string;
+  /** A bill a group pays together (pay-together.md): read live by its id.
+   * `units` asks the members which flat is theirs. */
+  together_id?: string;
   /** A saved thing shared (saved objects S1), as it was when sent. */
   saved?: SavedCard;
   /** An app's card, as the company made it. */
@@ -420,7 +423,7 @@ function nairaPlain(kobo: number): string {
 
 /** A card's line above its title. */
 export function cardKind(c: Pick<PeopleCard, "type">): string {
-  return { product: "Product", business: "Business", order: "Order", delivery: "Delivery", split: "Your share", basket: "Order together", saved: "Shared", app: "From an app" }[c.type];
+  return { product: "Product", business: "Business", order: "Order", delivery: "Delivery", split: "Your share", basket: "Order together", saved: "Shared", app: "From an app", together: "Pay together", units: "Pay together" }[c.type];
 }
 
 /** The code in a person's link, typed or pasted as a link or bare: "", when it is not one. */

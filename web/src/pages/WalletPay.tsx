@@ -31,6 +31,9 @@ interface Held {
   ownBank?: CardBankAccount | null;
   /** The registered name of who is paid, as Taskiem checked it. */
   to?: string;
+  /** What to know first, and where the money is kept (a shared bill). */
+  careful?: string[];
+  note?: string;
   onPaid?: () => void;
   onChanged?: () => void;
 }
@@ -120,7 +123,18 @@ function WalletPayFlow({ held, inline = false, onClose }: { held: Held; inline?:
           </p>
         </div>
       )}
+      {prepared &&
+        held.careful?.map((c) => (
+          <div key={c} className="pay-warn warn" role="note" data-testid="wallet-pay-careful">
+            {c}
+          </div>
+        ))}
       <PayCheck x={x} />
+      {prepared && held.note && (
+        <p className="hint" data-testid="wallet-pay-note">
+          {held.note}
+        </p>
+      )}
       {sent ? <Sent x={sent} /> : pay.view}
       {changed && held.onChanged && (
         <LookAgain
@@ -178,6 +192,8 @@ export function WalletPay({
   ownBank,
   words = WALLET_PAY_WORDS,
   to,
+  careful,
+  note,
 }: {
   pays: WalletPays;
   /** An invoice whose card offers the business's own bank account: that
@@ -187,6 +203,9 @@ export function WalletPay({
   words?: string;
   /** The registered name of who is paid, to say on the check. */
   to?: string;
+  /** What to know before paying it, and a line under the check. */
+  careful?: string[];
+  note?: string;
   /** What the person sees due: the server refuses when it is not so now. */
   amountKobo?: number;
   /** For a screen reader: which order, invoice or share. */
@@ -221,7 +240,7 @@ export function WalletPay({
     try {
       const r = await postOnce<{ payment: Payment }>("/v1/me/payments", key, walletPayBody(pays, amount));
       setKey(walletPayKeyAfter(key));
-      const h: Held = { payment: r.payment, onPaid, onChanged, ownBank, to };
+      const h: Held = { payment: r.payment, onPaid, onChanged, ownBank, to, careful, note };
       if (host && !inline) host(h);
       else setHeld(h);
     } catch (e) {

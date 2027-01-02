@@ -17,6 +17,7 @@ export type WalletPays =
   | { order: { business_id: string; reference: string } }
   | { invoice: { chat_id: string; invoice_id: string } }
   | { app: { payment_id: string } }
+  | { together: { group_id: string; id: string; unit_id: string } }
   | { share: { chat_id: string; message_id: string } | { group_id: string; message_id: string } };
 
 /** An order paid from the wallet: by its business's id and its reference;

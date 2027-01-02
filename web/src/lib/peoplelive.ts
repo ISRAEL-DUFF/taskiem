@@ -8,6 +8,7 @@ import { keepWalletPay } from "./walletPay";
 import { mergePeople, type ChatListItem, type PeopleChat, type PeopleMessage } from "./people";
 import type { LiveGroup, LiveGroupInvite, LiveGroupMessage, LiveGroupReceipts } from "./groups";
 import type { LiveBasket } from "./baskets";
+import type { LiveTogether } from "./together";
 
 // --- the live connection's events ---
 
@@ -45,6 +46,8 @@ export type PeopleLiveEvent =
   | { type: "group_invite"; data: LiveGroupInvite }
   /** Ordering together (5b C): a shared basket changed, or its order moved. */
   | { type: "basket"; data: LiveBasket }
+  /** Paying together (pay-together.md): a bill of a group changed. */
+  | { type: "together"; data: LiveTogether }
   /** The connection opened (again): what was missed while it was down is read once. */
   | { type: "ready" };
 

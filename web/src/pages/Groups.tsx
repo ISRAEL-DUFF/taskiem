@@ -37,6 +37,7 @@ import { useConfirm } from "./ConfirmSheet";
 import { Copy } from "./Forms";
 import { MoreRows } from "./MoreRows";
 import { usePeopleLive } from "./PeopleLive";
+import { TogetherFlats } from "./Together";
 import { useSwitch } from "./Switch";
 import { VoiceTextarea } from "../voiceType";
 
@@ -564,6 +565,7 @@ export function GroupInfoPage() {
           {admin && <AdminSettings g={g} busy={act.busy} set={setGroup} />}
           {admin && <LinkCard g={g} base={base} onWaiting={reloadMembers} />}
 
+          {!g.left && !g.closed && <TogetherFlats group={id} admin={admin} />}
           <section className="card" aria-labelledby="group-kept-h">
             <h2 id="group-kept-h">How groups are kept</h2>
             <p className="hint" data-testid="group-kept">
