@@ -24,9 +24,9 @@ export function SlipActs({ children }: { children: ReactNode }) {
 }
 
 /** One of them: go, what is asked for; quiet, leaving it. */
-export function SlipAct({ quiet = false, disabled, what, onClick, children, testid }: { quiet?: boolean; disabled?: boolean; what?: string; onClick: () => void; children: ReactNode; testid?: string }) {
+export function SlipAct({ quiet = false, disabled, what, onClick, children, testid, spent }: { quiet?: boolean; disabled?: boolean; what?: string; onClick: () => void; children: ReactNode; testid?: string; /** Used once already, and not again. */ spent?: boolean }) {
   return (
-    <button type="button" className={`tk-slip-act${quiet ? " quiet" : ""}`} disabled={disabled} onClick={onClick} data-testid={testid}>
+    <button type="button" className={`tk-slip-act${quiet ? " quiet" : ""}`} disabled={disabled || spent} onClick={onClick} data-testid={testid} data-spent={spent ? "" : undefined}>
       {children}
       {what && <span className="sr-only"> {what}</span>}
     </button>

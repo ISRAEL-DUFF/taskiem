@@ -46,7 +46,7 @@ func TestToolBlock(t *testing.T) {
 			path: "/tool/answer/text", want: "only a list's item"},
 		"a list from a number": {doc: doc(manual, `{"name":"Rows","command":"rows","about":"x","answer":{"type":"list","from":"left","item":{"title":"=item.title"}}}`, inputs, outs),
 			path: "/tool/answer/from", want: "of type list"},
-		"seven lines": {doc: doc(manual, `{"name":"L","command":"leave-left","about":"x","answer":{"type":"card","title":"L","lines":[`+strings.Repeat(`{"label":"a","value":"b"},`, 6)+`{"label":"a","value":"b"}]}}`, inputs, outs),
+		"nine lines": {doc: doc(manual, `{"name":"L","command":"leave-left","about":"x","answer":{"type":"card","title":"L","lines":[`+strings.Repeat(`{"label":"a","value":"b"},`, 8)+`{"label":"a","value":"b"}]}}`, inputs, outs),
 			path: "/tool/answer", want: ""},
 		"three row buttons": {doc: doc(manual, `{"name":"Rows","command":"rows","about":"x","answer":{"type":"list","from":"rows","item":{"title":"=item.title"},"actions":[`+
 			strings.Repeat(`{"label":"a","tool":"take-row"},`, 2)+`{"label":"a","tool":"take-row"}]}}`, inputs, outs), path: "/tool/answer", want: ""},

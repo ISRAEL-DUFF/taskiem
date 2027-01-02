@@ -673,7 +673,7 @@ func (s *Server) openAppFull(ctx context.Context, who appWho, id string) (appCar
 	} else if err != nil {
 		return appCard{}, err
 	}
-	if c, ok := a.Doc.Command(command); ok && (c.Workflow != "" || !c.AnswersAtOnce) {
+	if c, ok := a.Doc.Command(command); ok && c.Workflow == "" && !c.AnswersAtOnce {
 		return appCard{}, errAppRequestGone // it changed since
 	}
 	return s.askAppHow(ctx, who, a, command, input, nil, true)
@@ -710,6 +710,9 @@ func (s *Server) askAppHow(ctx context.Context, who appWho, a *personApp, comman
 	err = s.appDoorTx(ctx, who.person, a.Tenant, "app.use", map[string]any{"reads": "true"}, func(tx pgx.Tx) error {
 		if err := s.appFormTx(ctx, tx, a, j); err != nil || len(j.probs) > 0 {
 			return err
+		}
+		if j.full && !j.reads {
+			return errAppRequestGone // it changed since, and now does more than look
 		}
 		if j.reads && j.tool != nil && !s.appRunAllowed(who, a) {
 			return errAppBusy
@@ -984,6 +987,10 @@ func (s *Server) keepAppAnswer(ctx context.Context, tx pgx.Tx, tenant uuid.UUID,
 	var kind, why any
 	if t != nil {
 		kind, why = t.Kind, cutRunes(t.Why, 500)
+	} else if reply.Held != "" {
+		kind, why = bizapps.Nonsense, cutRunes(reply.Held, 500)
+	} else if reply.Note != "" {
+		why = cutRunes(reply.Note, 500)
 	}
 	// One let go meanwhile (its app removed) stays so; and nothing of a person
 	// who deleted their account is kept after it.
@@ -1111,9 +1118,12 @@ func (s *Server) runAppTool(ctx context.Context, who appWho, a *personApp, j *ap
 // the person on the way.
 func (s *Server) waitAppRun(ctx context.Context, a *personApp, j *appJob, run uuid.UUID, card appCard) (appCard, error) {
 	for until := time.Now().Add(appToolWait); ; {
-		reply, t, ended, err := s.appToolReply(ctx, a.Tenant, j.cust.ID, run, j.reads)
+		reply, t, ended, err := s.appToolReply(ctx, a.Tenant, j.cust.ID, run, j.reads, j.full)
 		if err != nil {
 			return card, err
+		}
+		if f := reply.Full; f != nil {
+			f.Title = cmp.Or(f.Title, j.cmd.Label())
 		}
 		if ended {
 			card.State = "" // a run that failed did not leave it unknown
@@ -1121,6 +1131,10 @@ func (s *Server) waitAppRun(ctx context.Context, a *personApp, j *appJob, run uu
 		}
 		if asks, err := s.appRunAsks(ctx, a, j.id, &card); err != nil || asks {
 			return card, err
+		}
+		if time.Now().After(until) && j.full {
+			// The page is looked at now, and not kept to be filled in later.
+			return s.settleApp(ctx, a, j, bizapps.Result{}, &bizapps.Trouble{Kind: bizapps.Slow, Why: "the workflow took too long"}, card)
 		}
 		if time.Now().After(until) {
 			card.View, card.State, card.Help = "waiting", "working", &a.Doc.Help
@@ -1157,13 +1171,10 @@ func asMap(v any) map[string]any {
 
 // appToolReply is what a workflow answered, as an app's answer; ended
 // false while it runs. One that changes things and failed may have done some
-// of it, so nobody is offered to try it again.
-func (s *Server) appToolReply(ctx context.Context, tenant uuid.UUID, customer string, run uuid.UUID, reads bool) (bizapps.Reply, *bizapps.Trouble, bool, error) {
-	m, err := s.customerAnswer(ctx, tenant, run, appRunActor(customer), bizapps.MaxRows)
-	if err != nil {
-		return bizapps.Reply{}, nil, false, err
-	}
-	button, err := s.appToolButtons(ctx, tenant, customer, m)
+// of it, so nobody is offered to try it again. full asks for its longer
+// answer.
+func (s *Server) appToolReply(ctx context.Context, tenant uuid.UUID, customer string, run uuid.UUID, reads, full bool) (bizapps.Reply, *bizapps.Trouble, bool, error) {
+	m, err := s.customerScreen(ctx, tenant, run, appRunActor(customer), bizapps.MaxRows)
 	if err != nil {
 		return bizapps.Reply{}, nil, false, err
 	}
@@ -1178,45 +1189,29 @@ func (s *Server) appToolReply(ctx context.Context, tenant uuid.UUID, customer st
 	default:
 		return bizapps.Reply{}, nil, false, nil
 	}
-	ans := &bizapps.Answer{Type: bizapps.TypeText, Text: "Done."}
-	state := func(x *answerState) *bizapps.State {
-		if x == nil {
-			return nil
-		}
-		if x.Text == "" {
-			return nil // nothing to say, as an empty line is
-		}
-		return &bizapps.State{Text: x.Text, Tone: x.Tone}
+	if m.Held != "" && reads {
+		return bizapps.Reply{}, &bizapps.Trouble{Kind: bizapps.Nonsense, Why: m.Held}, true, nil
 	}
-	switch m.Type {
-	case "text":
-		ans.Text = cmp.Or(m.Text, ans.Text)
-	case "card":
-		ans = &bizapps.Answer{Type: bizapps.TypeCard, Title: m.Title, Sub: m.Ref, State: state(m.State)}
-		if m.Amount != nil {
-			ans.Pairs = append(ans.Pairs, bizapps.Pair{Label: "Amount", Value: naira(*m.Amount)})
-		}
-		for _, l := range m.Lines {
-			if l.Value != "" {
-				ans.Pairs = append(ans.Pairs, bizapps.Pair{Label: l.Label, Value: l.Value})
-			}
-		}
-		for _, b := range m.Buttons {
-			if x := button(b); x != nil {
-				ans.Buttons = append(ans.Buttons, *x)
-			}
-		}
-	case "list":
-		ans = &bizapps.Answer{Type: bizapps.TypeList, Title: m.Title, Empty: m.Empty}
-		for _, x := range m.Rows {
-			row := bizapps.Row{Title: x.Title, Sub: x.Sub, State: state(x.State)}
-			if len(x.Actions) > 0 {
-				row.Button = button(x.Actions[0])
-			}
-			ans.Rows = append(ans.Rows, row)
-		}
+	if m.Held != "" {
+		// It was done: never told as gone wrong, nor offered again.
+		return bizapps.Reply{Answer: &bizapps.Answer{Type: bizapps.TypeText, Text: answerHeldDoneWords}, Held: m.Held}, nil, true, nil
 	}
-	return bizapps.Reply{Answer: ans}, nil, true, nil
+	p, err := s.appParts(ctx, tenant, customer, m)
+	if err != nil {
+		return bizapps.Reply{}, nil, false, err
+	}
+	if full {
+		if m.Full != nil && m.Full.Held != "" {
+			return bizapps.Reply{}, &bizapps.Trouble{Kind: bizapps.Nonsense, Why: m.Full.Held}, true, nil
+		}
+		out := p.full(m)
+		return bizapps.Reply{Full: out, Note: sentences(p.notes...)}, nil, true, nil
+	}
+	ans, note := drawnForApp(m, p, false)
+	if ans.Open = reads && m.Full != nil && m.Full.Held == ""; m.Full != nil && m.Full.Held != "" {
+		note = sentences(note, "Its longer answer is not offered: "+m.Full.Held+".")
+	}
+	return bizapps.Reply{Answer: ans, Note: note}, nil, true, nil
 }
 
 // --- yes, no, and buttons ---
@@ -2154,51 +2149,6 @@ func (s *Server) pressAppButton(w http.ResponseWriter, r *http.Request) {
 	s.saidApp(w, r, who, card, err)
 }
 
-// appToolButtons gives a workflow's buttons as the app's own: each starts
-// the command its tool answers. One whose tool answers none of them is left
-// out, and so is one with a value missing (the number of a booking when
-// there is no booking).
-func (s *Server) appToolButtons(ctx context.Context, tenant uuid.UUID, customer string, m madeAnswer) (func(answerBtn) *bizapps.Button, error) {
-	none := func(answerBtn) *bizapps.Button { return nil }
-	if len(m.Buttons) == 0 && !slices.ContainsFunc(m.Rows, func(r answerRow) bool { return len(r.Actions) > 0 }) {
-		return none, nil
-	}
-	commands := map[string]string{} // a tool's word to the app's command
-	err := s.tenantTx(ctx, tenant, func(tx pgx.Tx) error {
-		a, err := liveAppTx(ctx, tx, tenant, customer)
-		if err != nil || a == nil {
-			return err
-		}
-		tools, err := customerToolsTx(ctx, tx)
-		if err != nil {
-			return err
-		}
-		for _, t := range tools {
-			for _, c := range a.Doc.Commands {
-				if c.Workflow == t.Workflow.String() {
-					commands[t.Command] = c.Name
-				}
-			}
-		}
-		return nil
-	})
-	if errors.Is(err, pgx.ErrNoRows) {
-		return none, nil
-	}
-	return func(b answerBtn) *bizapps.Button {
-		c := commands[b.Tool]
-		if c == "" {
-			return nil
-		}
-		for _, v := range b.Inputs {
-			if v == nil || v == "" {
-				return nil
-			}
-		}
-		return &bizapps.Button{Label: b.Label, Command: c, Input: b.Inputs}
-	}, err
-}
-
 // openAppRequest is POST /v1/me/app-requests/{id}/open: the longer answer
 // of one that has it, or what went wrong; a card that is not kept.
 func (s *Server) openAppRequest(w http.ResponseWriter, r *http.Request) {
@@ -2215,16 +2165,21 @@ func (s *Server) openAppRequest(w http.ResponseWriter, r *http.Request) {
 // appPhoto is GET /v1/me/app-photos/{token}: a photo of an answer the
 // person was given, fetched from the company's website by Taskiem, checked
 // and made anew, so nothing hidden in it reaches the person. 404 once the
-// answer is let go (7 days), or the company has it no more.
+// answer is let go (7 days), or the company has it no more. A workflow's
+// may also be one the business keeps in Taskiem.
 func (s *Server) appPhoto(w http.ResponseWriter, r *http.Request) {
 	img, err := s.appPhotoOf(r.Context(), appInsideOr(r.Context()), chi.URLParam(r, "token"))
 	if err != nil {
 		s.personFail(w, r, err)
 		return
 	}
+	writeAppPhoto(w, img, "private, max-age=604800, immutable")
+}
+
+func writeAppPhoto(w http.ResponseWriter, img media.LinkImage, keep string) {
 	w.Header().Set("Content-Type", img.Type)
 	w.Header().Set("Content-Length", strconv.Itoa(len(img.Big)))
-	w.Header().Set("Cache-Control", "private, max-age=604800, immutable")
+	w.Header().Set("Cache-Control", keep)
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	_, _ = w.Write(img.Big)
 }
@@ -2249,6 +2204,7 @@ func (s *Server) appPhotoOf(ctx context.Context, person uuid.UUID, token string)
 		return img, errAppRequestGone // by Taskiem: nothing of it is shown
 	}
 	link := ""
+	var hosts []string
 	if err := s.appDoorTx(ctx, person, a.Tenant, "app.look", nil, func(tx pgx.Tx) error {
 		var env map[string]any
 		if err := tx.QueryRow(ctx, `SELECT answer FROM app_requests WHERE id = $1 AND person_id = $2`, req, person).Scan(&env); err != nil {
@@ -2258,12 +2214,11 @@ func (s *Server) appPhotoOf(ctx context.Context, person uuid.UUID, token string)
 		if got == nil {
 			return nil
 		}
-		hosts, err := provedHosts(ctx, tx, a.Tenant)
-		if ps := got.Photos(); err == nil && at >= 0 && at < len(ps) && photoMark(ps[at].Link) == mark {
-			if u, bad := url.Parse(ps[at].Link); bad == nil && bizapps.OnHosts(u.Hostname(), hosts) {
-				link = ps[at].Link
-			}
+		if ps := got.Photos(); at >= 0 && at < len(ps) && photoMark(ps[at].Link) == mark {
+			link = ps[at].Link
 		}
+		var err error
+		hosts, err = provedHosts(ctx, tx, a.Tenant)
 		return err
 	}); err != nil {
 		return img, err
@@ -2271,13 +2226,26 @@ func (s *Server) appPhotoOf(ctx context.Context, person uuid.UUID, token string)
 	if link == "" {
 		return img, errAppRequestGone
 	}
-	raw, err := s.appCaller().Photo(ctx, a.Tenant, link)
+	return s.businessPhoto(ctx, a.Tenant, link, hosts)
+}
+
+// businessPhoto is a picture of a business's made anew: one on a website it
+// proved (hosts), or one it keeps in Taskiem. Nothing else is fetched.
+func (s *Server) businessPhoto(ctx context.Context, tenant uuid.UUID, link string, hosts []string) (media.LinkImage, error) {
+	var img media.LinkImage
+	var raw []byte
+	err := errors.New("not the business's own")
+	if u, bad := url.Parse(link); bad == nil && bizapps.OnHosts(u.Hostname(), hosts) {
+		raw, err = s.appCaller().Photo(ctx, tenant, link)
+	} else if s.keepsPhoto(ctx, tenant, link) {
+		raw, _, err = s.Media.FetchPublic(ctx, tenant, link)
+	}
 	if err == nil {
 		img, err = media.CleanLinkImage(raw)
 	}
 	if err != nil {
 		if ctx.Err() == nil {
-			s.Logger.Info("apps: a photo is not shown", "tenant", a.Tenant, "err", err)
+			s.Logger.Info("apps: a photo is not shown", "tenant", tenant, "err", err)
 		}
 		return img, customerSendErr{http.StatusNotFound, "The photo could not be shown."}
 	}

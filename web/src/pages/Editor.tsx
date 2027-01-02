@@ -903,7 +903,7 @@ function SettingsTab({
   const advanced = useAdvanced();
   return (
     <>
-    <div className="card" style={{ maxWidth: 760 }}>
+    <div className="card" style={{ maxWidth: def.tool ? 980 : 760 }}>
       <Field label="Name">
         <input value={def.name} onChange={(e) => onChange({ ...def, name: e.target.value })} />
       </Field>
@@ -914,7 +914,7 @@ function SettingsTab({
         value={def.roles ?? []}
         onChange={(roles) => onChange({ ...def, roles: roles.length ? roles : undefined } as WorkflowDefinition)}
       />
-      <UseFromChat def={def} onChange={onChange} problems={problems} sources={stepSources} care={toolCare} />
+      <UseFromChat workflow={workflow} def={def} onChange={onChange} problems={problems} sources={stepSources} care={toolCare} />
       <h2>{advanced ? "Trigger" : "When it runs"}</h2>
       <Field label={advanced ? "Type" : "It runs"}>
         <select

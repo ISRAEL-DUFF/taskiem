@@ -3,6 +3,7 @@ package wd
 import (
 	"encoding/json"
 	"fmt"
+	"regexp"
 	"strings"
 
 	"github.com/israel-duff/taskiem/engine/expr"
@@ -26,6 +27,18 @@ type DrawnAnswer struct {
 	Buttons []DrawnButton `json:"buttons,omitempty"`
 	Rows    []DrawnRow    `json:"rows,omitempty"`
 	Empty   string        `json:"empty,omitempty"`
+	// The screens of screens.go.
+	Steps    []DrawnStep    `json:"steps,omitempty"`
+	People   []DrawnPerson  `json:"people,omitempty"`
+	Progress *DrawnProgress `json:"progress,omitempty"`
+	Tiles    []DrawnTile    `json:"tiles,omitempty"`
+	// The parts any of them may have (parts.go).
+	Photo *DrawnPhoto `json:"photo,omitempty"`
+	Full  *DrawnFull  `json:"full,omitempty"`
+	// Why a screen came out as a plain card, and Left, what was left out of
+	// it and why, for the business.
+	Why  string   `json:"why,omitempty"`
+	Left []string `json:"left,omitempty"`
 }
 
 // DrawnState is a card's or a row's state, in words, with its tone.
@@ -41,12 +54,19 @@ type DrawnLine struct {
 }
 
 // DrawnButton is a button on an answer: the tool it opens and the values
-// it fills. Token is set by whoever mints it (the API), never here.
+// it fills, or the one other thing it does. Token is set by whoever mints
+// it (the API), never here.
 type DrawnButton struct {
 	Label  string         `json:"label"`
-	Tool   string         `json:"tool"`
+	Tool   string         `json:"tool,omitempty"`
+	Call   string         `json:"call,omitempty"`
+	Link   string         `json:"link,omitempty"`
+	Share  *DrawnShare    `json:"share,omitempty"`
 	Inputs map[string]any `json:"inputs,omitempty"`
 	Once   bool           `json:"once,omitempty"`
+	// Icon is the picture the business gave the tool it opens, set by the
+	// API.
+	Icon string `json:"icon,omitempty"`
 	// Token presses it (POST /v1/tools/buttons/{token}); a button whose
 	// tool is not there is left out of the answer.
 	Token string `json:"token,omitempty"`
@@ -56,6 +76,7 @@ type DrawnButton struct {
 type DrawnRow struct {
 	Title   string        `json:"title"`
 	Sub     string        `json:"sub,omitempty"`
+	Value   string        `json:"value,omitempty"`
 	State   *DrawnState   `json:"state,omitempty"`
 	Actions []DrawnButton `json:"actions,omitempty"`
 }
@@ -94,9 +115,16 @@ func DrawAnswer(ans *Answer, outputs map[string]any, words func(string) string) 
 		}
 		return &DrawnState{Text: word(st.Text, act), Tone: st.Tone}
 	}
-	buttons := func(bs []Button, act map[string]any) []DrawnButton {
+	var buttons func(bs []Button, act map[string]any) []DrawnButton
+	buttons = func(bs []Button, act map[string]any) []DrawnButton {
 		var out []DrawnButton
 		for _, b := range bs {
+			if b.Tool == "" {
+				if x, ok := drawButton(b, act, word, buttons); ok {
+					out = append(out, x)
+				}
+				continue
+			}
 			in := map[string]any{}
 			for k, v := range b.Inputs {
 				if got, err := answerEngine.Resolve(v, act, false); err == nil {
@@ -117,10 +145,11 @@ func DrawAnswer(ans *Answer, outputs map[string]any, words func(string) string) 
 			text = string(r[:AnswerTextMax-1]) + "…"
 		}
 		a.Text = text
+		a.Buttons = buttons(ans.Buttons, act)
 	case "card":
 		a.Title, a.Ref, a.State = word(ans.Title, act), word(ans.Ref, act), state(ans.State, act)
 		for _, l := range ans.Lines {
-			a.Lines = append(a.Lines, DrawnLine{Label: l.Label, Value: word(l.Value, act)})
+			a.Lines = append(a.Lines, DrawnLine{Label: l.Label, Value: lineValue(l.Value, act, word)})
 		}
 		if ans.Amount != "" {
 			if v, err := answerEngine.Resolve(ans.Amount, act, false); err == nil {
@@ -131,7 +160,7 @@ func DrawAnswer(ans *Answer, outputs map[string]any, words func(string) string) 
 		}
 		a.Buttons = buttons(ans.Buttons, act)
 	case "list":
-		a.Title, a.Empty = word(ans.Title, act), ans.Empty
+		a.Title, a.Empty, a.Buttons = word(ans.Title, act), ans.Empty, buttons(ans.Buttons, act)
 		items, _ := outputs[ans.From].([]any)
 		a.Rows = []DrawnRow{}
 		for _, it := range items {
@@ -139,10 +168,20 @@ func DrawAnswer(ans *Answer, outputs map[string]any, words func(string) string) 
 			row := DrawnRow{Actions: buttons(ans.Actions, ia)}
 			if ans.Item != nil {
 				row.Title, row.Sub, row.State = word(ans.Item.Title, ia), word(ans.Item.Sub, ia), state(ans.Item.State, ia)
+				row.Value = word(ans.Item.Value, ia)
+				if ans.Item.Amount != "" {
+					if n, ok := numberOf(ans.Item.Amount, ia); ok {
+						row.Value = nairaWords(int64(n))
+					}
+				}
 			}
 			a.Rows = append(a.Rows, row)
 		}
+	case "steps", "people", "progress", "home":
+		a.Buttons = buttons(ans.Buttons, act)
+		drawScreen(&a, ans, act, word)
 	}
+	drawParts(&a, ans, act, word, words)
 	return a
 }
 
@@ -176,6 +215,21 @@ func AnswerWord(v string, act map[string]any) string {
 	}
 	b, _ := json.Marshal(got)
 	return string(b)
+}
+
+// koboOutput is a value that is one output in kobo, by its name, and nothing
+// else.
+var koboOutput = regexp.MustCompile(`^=\s*(?:outputs|item)\.(?:[A-Za-z0-9_.]*_)?kobo\s*$`)
+
+// lineValue is a line's value in words: an amount in kobo is money, as the
+// card's own amount is, never a bare number.
+func lineValue(v string, act map[string]any, word func(string, map[string]any) string) string {
+	if koboOutput.MatchString(v) {
+		if n, ok := numberOf(v, act); ok {
+			return nairaWords(int64(n))
+		}
+	}
+	return word(v, act)
 }
 
 func toKobo(v any) (int64, bool) {

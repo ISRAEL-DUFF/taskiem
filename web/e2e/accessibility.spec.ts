@@ -1,3 +1,4 @@
+import { answerWith, drawnAnswers, type Drawn } from "./drawnAnswers";
 import { expect, test, type Page } from "@playwright/test";
 import { axe, describe } from "./a11y";
 import { PUBLIC, familyLink, familySchool } from "./familyschool";
@@ -2059,6 +2060,54 @@ for (const scheme of ["light", "dark"] as const)
       await expect(answer).toHaveAttribute("data-status", "completed", { timeout: 30_000 });
       await expect(answer).toContainText("₦4,500");
       await check("/chat (a tool's card answer)");
+      expect(found, found.join("\n\n")).toEqual([]);
+    });
+
+// A tool's answer of every kind (docs/spec/workflow-app-screens.md, S4), as
+// a slip in the tool's sheet, its longer answer opened, and its buttons.
+for (const scheme of ["light", "dark"] as const)
+  for (const width of [1440, 390, 360])
+    test(`A tool's answers of every kind pass axe and fit ${width} px, ${scheme} theme`, async ({ page }) => {
+      test.setTimeout(120_000);
+      await page.setViewportSize({ width, height: 900 });
+      await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
+      await signIn(page);
+      const command = await aTool(page);
+      const found: string[] = [];
+      const check = async (where: string) => {
+        const vs = await axe(page);
+        if (vs.length > 0) found.push(describe(where, vs));
+        expect(await page.evaluate(() => document.documentElement.scrollWidth), where).toBeLessThanOrEqual(width);
+        await page.screenshot({ path: `test-results/answer-${where}-${width}-${scheme}.png` });
+      };
+      const sheet = page.getByTestId("made-tool-sheet");
+      const answer = sheet.getByTestId("tool-answer");
+      for (const kind of Object.keys(drawnAnswers) as Drawn[]) {
+        const asked = await answerWith(page, kind);
+        await page.goto(`/tools/${command}`);
+        await sheet.getByLabel("What for").fill("Diesel");
+        await sheet.getByRole("button", { name: "Go" }).click();
+        await expect(answer).toHaveAttribute("data-status", "completed", { timeout: 30_000 });
+        expect(asked[0]).toContain("?draws=screens");
+        await expect(answer).toHaveAttribute("data-kind", drawnAnswers[kind].type);
+        if (kind === "photo") {
+          await expect(answer.getByRole("img", { name: "A navy blue agbada" })).toBeVisible();
+          await expect(answer.getByRole("link", { name: "Call Musa" })).toHaveAttribute("href", "tel:+2348030000000");
+          await expect(answer.getByRole("link", { name: /See it/ })).toHaveAttribute("href", "https://www.ada.example/agbada");
+        }
+        if (kind === "people") await expect(answer.getByRole("listitem").filter({ hasText: "Funmi Ade" })).toContainText("Owing");
+        if (kind === "list") {
+          await expect(answer.getByRole("listitem").first()).toContainText("₦20,000");
+          await answer.getByRole("button", { name: "See all" }).click();
+          await expect(answer.getByRole("button", { name: /^Remind\s*: Tunde Bello$/ })).toBeVisible();
+        }
+        await check(kind);
+        if (kind === "steps") {
+          await answer.getByRole("button", { name: /^Open/ }).click();
+          await expect(page.getByTestId("answer-full")).toContainText("Bring your shoes");
+          await check("full");
+        }
+      }
       expect(found, found.join("\n\n")).toEqual([]);
     });
 

@@ -1,29 +1,12 @@
-import { useId, useState } from "react";
+import { useState } from "react";
 import type { Answer, Output, Tool, WorkflowDefinition } from "@sdk/wd";
 import type { Problem } from "../api";
 import { ValuePicker } from "../canvas/PlainPickers";
 import type { Source } from "../lib/plaincanvas";
 import { careWords } from "../lib/toolanswer";
-import {
-  amountOutputs,
-  commandProblem,
-  firstAnswer,
-  itemField,
-  itemValue,
-  listOutputs,
-  newTool,
-  outputName,
-  pickOf,
-  pickValue,
-  scalarOutputs,
-  sentenceParts,
-  sentenceText,
-  suggestCommand,
-  toolProblem,
-  type Part,
-  type Pick,
-} from "../lib/toolbuild";
+import { commandProblem, firstAnswer, newTool, outputName, shownToCustomers, suggestCommand, toolProblem } from "../lib/toolbuild";
 import { Field } from "../ui";
+import { AnswerEditor } from "./AnswerEditor";
 
 // "Use it from chat" (made tools §13), in the builder's Settings beside
 // Who can start it: a workflow started by hand becomes one of the
@@ -31,133 +14,6 @@ import { Field } from "../ui";
 // is for, and What should it say back?: a sentence, a card or a list,
 // filled by picking from what the workflow gives back. It writes the
 // definition's tool block, and takes it away when switched off.
-
-type Shape = "text" | "card" | "list";
-
-const SHAPES: { value: Shape; label: string; hint: string }[] = [
-  { value: "text", label: "A sentence", hint: "Words with values in them" },
-  { value: "card", label: "A card", hint: "A title, lines and an amount" },
-  { value: "list", label: "A list", hint: "A row for each one" },
-];
-
-/** A select of outputs: one to show, or none. */
-function OutputSelect({
-  label,
-  outputs,
-  value,
-  onChange,
-  none = "Nothing",
-}: {
-  label: string;
-  outputs: Output[];
-  value: string;
-  onChange: (name: string) => void;
-  none?: string;
-}) {
-  return (
-    <select aria-label={label} value={value} onChange={(e) => onChange(e.target.value)}>
-      <option value="">{none}</option>
-      {outputs.map((o) => (
-        <option key={o.name} value={o.name}>
-          {o.title}
-        </option>
-      ))}
-    </select>
-  );
-}
-
-/** A value of a card: words typed, or a value picked. */
-function PickField({
-  label,
-  outputs,
-  value,
-  onChange,
-}: {
-  label: string;
-  outputs: Output[];
-  value: Pick | undefined;
-  onChange: (p: Pick | undefined) => void;
-}) {
-  const picked = value && "output" in value ? value.output : value ? "__words" : "";
-  return (
-    <span className="toolbar">
-      <select
-        aria-label={label}
-        value={picked}
-        onChange={(e) =>
-          onChange(
-            e.target.value === ""
-              ? undefined
-              : e.target.value === "__words"
-                ? { text: "" }
-                : { output: e.target.value },
-          )
-        }
-      >
-        <option value="">Nothing</option>
-        <option value="__words">Words I type</option>
-        {outputs.map((o) => (
-          <option key={o.name} value={o.name}>
-            {o.title}
-          </option>
-        ))}
-      </select>
-      {value && "text" in value && (
-        <input
-          aria-label={`${label}: the words`}
-          value={value.text}
-          onChange={(e) => onChange({ text: e.target.value })}
-        />
-      )}
-    </span>
-  );
-}
-
-/** A sentence made of words and values, in order. */
-function SentenceEditor({
-  parts,
-  outputs,
-  onChange,
-}: {
-  parts: Part[];
-  outputs: Output[];
-  onChange: (parts: Part[]) => void;
-}) {
-  const set = (i: number, p: Part) => onChange(parts.map((x, j) => (j === i ? p : x)));
-  const drop = (i: number) => onChange(parts.filter((_, j) => j !== i));
-  const shown = parts
-    .map((p) => ("text" in p ? p.text : `[${outputs.find((o) => o.name === p.output)?.title ?? p.output}]`))
-    .join("");
-  return (
-    <div className="tool-sentence" data-testid="tool-sentence">
-      {parts.map((p, i) => (
-        <span className="toolbar" key={i}>
-          {"text" in p ? (
-            <input aria-label={`Words, part ${i + 1}`} value={p.text} onChange={(e) => set(i, { text: e.target.value })} />
-          ) : (
-            <OutputSelect label={`Value, part ${i + 1}`} outputs={outputs} value={p.output} none="Choose…" onChange={(name) => set(i, { output: name })} />
-          )}
-          <button type="button" className="link" onClick={() => drop(i)}>
-            Remove<span className="sr-only"> part {i + 1}</span>
-          </button>
-        </span>
-      ))}
-      <p className="toolbar">
-        <button type="button" onClick={() => onChange([...parts, { text: " " }])} disabled={parts.length > 0 && "text" in (parts[parts.length - 1] ?? {})}>
-          Add words
-        </button>
-        <button type="button" onClick={() => onChange([...parts, { output: outputs[0]?.name ?? "" }])} disabled={outputs.length === 0}>
-          Add a value
-        </button>
-      </p>
-      {shown.trim() && (
-        <p className="hint">
-          It says: <q>{shown}</q>
-        </p>
-      )}
-    </div>
-  );
-}
 
 /** Adds an output from a step's value: what the tool can then show. */
 function AddOutput({ sources, taken, onAdd }: { sources: Source[]; taken: string[]; onAdd: (o: Output) => void }) {
@@ -193,137 +49,16 @@ function AddOutput({ sources, taken, onAdd }: { sources: Source[]; taken: string
   );
 }
 
-/** What the tool says back, by its shape, from what was picked. */
-function AnswerEditor({ answer, outputs, name, onChange }: { answer: Answer | undefined; outputs: Output[]; name: string; onChange: (a: Answer | undefined) => void }) {
-  const scalars = scalarOutputs(outputs);
-  const lists = listOutputs(outputs);
-  const shape = answer?.type;
-  const choose = (s: Shape) => onChange(firstAnswer(s, outputs, name));
-  const radio = useId();
-  let body = null;
-  if (answer?.type === "text") {
-    const parts = sentenceParts(answer.text);
-    body = parts ? (
-      <SentenceEditor parts={parts} outputs={scalars} onChange={(p) => onChange({ type: "text", text: sentenceText(p) })} />
-    ) : (
-      <p className="hint">Its sentence was set up by hand. Choose a shape again to pick it here.</p>
-    );
-  } else if (answer?.type === "card") {
-    const a = answer;
-    const title = pickOf(a.title);
-    const lines = a.lines ?? [];
-    const linePicks = lines.map((l) => pickOf(l.value));
-    const byHand = !title || (a.ref && !pickOf(a.ref)) || (a.state && !pickOf(a.state.text)) || (a.amount && !pickOf(a.amount)) || linePicks.some((p) => !p);
-    const outName = (v?: string) => {
-      const p = pickOf(v);
-      return p && "output" in p ? p.output : "";
-    };
-    body = byHand ? (
-      <p className="hint">Its card was set up by hand. Choose a shape again to pick it here.</p>
-    ) : (
-      <div data-testid="tool-card">
-        <Field label="Its title">
-          <PickField label="Its title" outputs={scalars} value={title} onChange={(p) => onChange({ ...a, title: pickValue(p) || name })} />
-        </Field>
-        <div className="row">
-          <Field label="Its reference">
-            <OutputSelect label="Its reference" outputs={scalars} value={outName(a.ref)} onChange={(n) => onChange({ ...a, ref: n ? pickValue({ output: n }) : undefined })} />
-          </Field>
-          <Field label="Its status">
-            <OutputSelect label="Its status" outputs={scalars} value={outName(a.state?.text)} onChange={(n) => onChange({ ...a, state: n ? { text: pickValue({ output: n }), tone: "plain" } : undefined })} />
-          </Field>
-        </div>
-        <Field label="An amount" hint="Shown in naira, from a whole amount the workflow gives back.">
-          <OutputSelect label="An amount" outputs={amountOutputs(outputs)} value={outName(a.amount)} onChange={(n) => onChange({ ...a, amount: n ? pickValue({ output: n }) : undefined })} />
-        </Field>
-        <fieldset className="sf-choices">
-          <legend>Its lines</legend>
-          {lines.map((l, i) => (
-            <span className="toolbar" key={i}>
-              <input aria-label={`Line ${i + 1}: its label`} value={l.label} onChange={(e) => onChange({ ...a, lines: lines.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)) })} />
-              <OutputSelect label={`Line ${i + 1}: its value`} outputs={scalars} value={outName(l.value)} none="Choose…" onChange={(n) => onChange({ ...a, lines: lines.map((x, j) => (j === i ? { ...x, value: pickValue({ output: n }) } : x)) })} />
-              <button type="button" className="link" onClick={() => onChange({ ...a, lines: lines.filter((_, j) => j !== i) })}>
-                Remove<span className="sr-only"> line {i + 1}</span>
-              </button>
-            </span>
-          ))}
-          {lines.length < 6 && scalars.length > 0 && (
-            <p>
-              <button type="button" onClick={() => onChange({ ...a, lines: [...lines, { label: scalars[0]?.title ?? "", value: pickValue({ output: scalars[0]?.name ?? "" }) }] })}>
-                Add a line
-              </button>
-            </p>
-          )}
-        </fieldset>
-      </div>
-    );
-  } else if (answer?.type === "list") {
-    const a = answer;
-    const titleField = itemField(a.item.title);
-    const subField = itemField(a.item.sub);
-    body =
-      titleField === undefined || subField === undefined ? (
-        <p className="hint">Its list was set up by hand. Choose a shape again to pick it here.</p>
-      ) : (
-        <div data-testid="tool-list">
-          <Field label="The list">
-            <OutputSelect label="The list" outputs={lists} value={a.from} none="Choose…" onChange={(n) => onChange({ ...a, from: n })} />
-          </Field>
-          <Field label="Its heading">
-            <input value={a.title ?? ""} onChange={(e) => onChange({ ...a, title: e.target.value || undefined })} />
-          </Field>
-          <div className="row">
-            <Field label="Each row shows" hint="The name of the part of each row, as the list has it (name, amount).">
-              <input value={titleField} placeholder="name" onChange={(e) => onChange({ ...a, item: { ...a.item, title: itemValue(e.target.value) } })} />
-            </Field>
-            <Field label="Under it">
-              <input value={subField} placeholder="Nothing" onChange={(e) => onChange({ ...a, item: { ...a.item, sub: itemValue(e.target.value) || undefined } })} />
-            </Field>
-          </div>
-          <Field label="When there are none">
-            <input value={a.empty ?? ""} placeholder="Nothing to show." onChange={(e) => onChange({ ...a, empty: e.target.value || undefined })} />
-          </Field>
-        </div>
-      );
-  }
-  return (
-    <>
-      <fieldset className="sf-choices" data-testid="tool-says-back">
-        <legend>What should it say back?</legend>
-        {SHAPES.map((s) => (
-          <label key={s.value} className="row">
-            <input
-              type="radio"
-              name={radio}
-              checked={shape === s.value}
-              disabled={s.value === "list" ? lists.length === 0 : s.value === "text" ? scalars.length === 0 : false}
-              onChange={() => choose(s.value)}
-            />
-            <span>
-              {s.label} <span className="hint">{s.value === "list" && lists.length === 0 ? "It gives back no list" : s.hint}</span>
-            </span>
-          </label>
-        ))}
-        <label className="row">
-          <input type="radio" name={radio} checked={!shape} onChange={() => onChange(undefined)} />
-          <span>
-            Just that it is done <span className="hint">How the run ended</span>
-          </span>
-        </label>
-      </fieldset>
-      {body}
-    </>
-  );
-}
-
 /** The tool block of a definition, as the builder edits it. */
 export function UseFromChat({
+  workflow,
   def,
   onChange,
   problems,
   sources,
   care,
 }: {
+  workflow: string;
   def: WorkflowDefinition;
   onChange: (d: WorkflowDefinition) => void;
   /** The validator's and the last publish's problems. */
@@ -349,7 +84,29 @@ export function UseFromChat({
     const next = { ...def, outputs: [...outputs, o] } as WorkflowDefinition;
     // What gives back is called with inputs, even none.
     if (!next.inputs?.schema) next.inputs = { schema: { type: "object", properties: {} } };
-    if (next.tool && !next.tool.answer) next.tool = { ...next.tool, answer: firstAnswer("text", next.outputs ?? [], next.tool.name) };
+    if (next.tool && !next.tool.answer) {
+      const answer = firstAnswer("text", next.tool.for === "customers" ? [o] : (next.outputs ?? []), next.tool.name);
+      next.tool = { ...next.tool, answer };
+      if (next.tool.for === "customers") next.outputs = shownToCustomers(next.outputs ?? [], answer) as WorkflowDefinition["outputs"];
+    }
+    onChange(next);
+  };
+  /** The results customers see only because they are picked here. */
+  const [marked, setMarked] = useState<string[]>([]);
+  const setAnswer = (answer: Answer | undefined) => {
+    if (!tool) return;
+    const next = { ...def, tool: { ...tool, answer } } as WorkflowDefinition;
+    if (answer && tool.for === "customers") {
+      // One marked only by being picked here is the business's own again
+      // once it is not shown.
+      const mine = outputs.map((o) => {
+        if (!marked.includes(o.name)) return o;
+        return { ...o, public: undefined };
+      });
+      const now = shownToCustomers(mine, answer);
+      setMarked(now.filter((o, i) => o.public && !mine[i]?.public).map((o) => o.name));
+      next.outputs = now as WorkflowDefinition["outputs"];
+    }
     onChange(next);
   };
   return (
@@ -363,7 +120,7 @@ export function UseFromChat({
           <span>Use it from chat</span>
         </label>
       )}
-      <p className="hint">Your people call it from the chat by a word, like /my-expense, and it answers there.</p>
+      <p className="hint">{tool?.for === "customers" ? "Your customers ask for it in your app, and it answers there." : "Your people call it from the chat by a word, like /my-expense, and it answers there."}</p>
       {tool && !manual && <p className="error" role="alert">Only a workflow you start by hand can be used from chat. Change when it runs, or switch this off.</p>}
       {tool && (
         <>
@@ -394,7 +151,7 @@ export function UseFromChat({
             </div>
           ) : (
             <>
-              <AnswerEditor answer={tool.answer} outputs={outputs} name={tool.name} onChange={(answer) => patch({ answer })} />
+              <AnswerEditor workflow={workflow} answer={tool.answer} outputs={outputs} name={tool.name} audience={tool.for} noFull={care && care !== "answers" ? "Only for a tool that just looks things up" : undefined} onChange={setAnswer} theirs={tool.for !== "customers" ? outputs : outputs.filter((o) => o.public && !marked.includes(o.name))} />
               {sources.length > 0 && (
                 <details>
                   <summary>Give back another value</summary>

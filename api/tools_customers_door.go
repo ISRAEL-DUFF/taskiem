@@ -35,7 +35,7 @@ const customerToolChannel = "customer_app"
 // customerToolPersonRoutes are the person's routes for customers' tools
 // (personalAllowed).
 var customerToolPersonRoutes = regexp.MustCompile(`^(GET /v1/me/chats/[^/]+/tools|POST /v1/me/chats/[^/]+/tools/[^/]+/(start|confirm)|` +
-	`POST /v1/me/chats/[^/]+/tools/buttons/[^/]+|GET /v1/me/chats/[^/]+/runs/[^/]+/answer)$`)
+	`POST /v1/me/chats/[^/]+/tools/buttons/[^/]+|GET /v1/me/chats/[^/]+/runs/[^/]+/answer(/photos/[^/]+)?)$`)
 
 func (s *Server) customerToolRoutes(r chi.Router) {
 	r.Get("/me/chats/{id}/tools", s.doorTools)
@@ -43,6 +43,7 @@ func (s *Server) customerToolRoutes(r chi.Router) {
 	r.Post("/me/chats/{id}/tools/{command}/start", s.doorToolStart)
 	r.Post("/me/chats/{id}/tools/{command}/confirm", s.doorToolConfirm)
 	r.Get("/me/chats/{id}/runs/{run}/answer", s.doorToolAnswer)
+	r.Get("/me/chats/{id}/runs/{run}/answer/photos/{photo}", s.doorAnswerPhoto)
 }
 
 // doorToolLimited answers 429 when the person has asked too much of one
@@ -282,36 +283,49 @@ func (s *Server) doorToolConfirm(w http.ResponseWriter, r *http.Request) {
 // doorToolAnswer is GET /v1/me/chats/{id}/runs/{run}/answer: the answer
 // of a run the person started in this chat, from its public outputs.
 func (s *Server) doorToolAnswer(w http.ResponseWriter, r *http.Request) {
-	ctx := r.Context()
-	person, err := personOf(r)
-	if err != nil {
-		s.personFail(w, r, err)
+	// Asked again until the run ends.
+	person, business, run, ok := s.doorAnswerRun(w, r, "answer", time.Second, 20)
+	if !ok {
 		return
 	}
-	run, err := uuid.Parse(chi.URLParam(r, "run"))
-	if err != nil {
-		writeErr(w, http.StatusNotFound, "not found")
-		return
+	draw := s.customerAnswer
+	if drawsScreens(r) {
+		draw = s.customerScreens
 	}
-	// Asked again until the run ends: checked by the door (a block, the
-	// chat), not written to the business's chain each time.
-	if s.doorToolLimited(w, person, chi.URLParam(r, "id"), "answer", time.Second, 20) {
-		return
-	}
-	var business uuid.UUID
-	if err := s.doorOnce(ctx, person, chi.URLParam(r, "id"), "customer.answer", map[string]any{"run": run}, func(_ pgx.Tx, c personChat) error {
-		business = c.Business
-		return nil
-	}); err != nil {
-		s.personFail(w, r, err)
-		return
-	}
-	a, err := s.customerAnswer(ctx, business, run, customerAppActor(person), buttonRows)
+	a, err := draw(r.Context(), business, run, customerAppActor(person), buttonRows)
 	if err != nil {
 		s.personFail(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, a)
+}
+
+// doorAnswerRun is the run an answer, or a photo of it, is asked for, and
+// the business of the chat: checked by the door (a block, the chat), not
+// written to the business's chain each time. False when it was refused,
+// and said why.
+func (s *Server) doorAnswerRun(w http.ResponseWriter, r *http.Request, what string, every time.Duration, burst int) (person, business, run uuid.UUID, ok bool) {
+	ctx := r.Context()
+	person, err := personOf(r)
+	if err != nil {
+		s.personFail(w, r, err)
+		return person, business, run, false
+	}
+	if run, err = uuid.Parse(chi.URLParam(r, "run")); err != nil {
+		writeErr(w, http.StatusNotFound, "not found")
+		return person, business, run, false
+	}
+	if s.doorToolLimited(w, person, chi.URLParam(r, "id"), what, every, burst) {
+		return person, business, run, false
+	}
+	if err := s.doorOnce(ctx, person, chi.URLParam(r, "id"), "customer.answer", map[string]any{"run": run}, func(_ pgx.Tx, c personChat) error {
+		business = c.Business
+		return nil
+	}); err != nil {
+		s.personFail(w, r, err)
+		return person, business, run, false
+	}
+	return person, business, run, true
 }
 
 // doorToolButton is POST /v1/me/chats/{id}/tools/buttons/{token}: a

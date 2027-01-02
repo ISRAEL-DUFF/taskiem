@@ -583,24 +583,23 @@ func (s *Server) waSendRunOutcome(ctx context.Context, it whatsapp.OutboxItem) e
 	// who started it is the one it goes to.
 	var buttons []whatsapp.Button
 	var list *whatsapp.List
+	var reach []answerBtn
 	if status == "completed" {
-		if a, err := s.answerOf(ctx, it.Tenant, *it.Run, func(string, string) bool { return true }, chatRows); err == nil && a.Type != "outcome" {
+		if a, err := s.answerInWords(ctx, it.Tenant, *it.Run, func(string, string) bool { return true }, chatRows); err == nil && a.Type != "outcome" {
 			if words := toolAnswerWords(l, a); words != "" {
 				title, body = words, ""
 			}
 			// A card's buttons as the chat's reply buttons (tools_buttons.go).
-			buttons = chatButtons(a.Buttons)
+			buttons, reach = chatButtons(a.Buttons), append([]answerBtn(nil), a.Buttons...)
 			// A list's rows with their buttons (tools_rows.go): on WhatsApp a
 			// list message, a row chosen offers its buttons; elsewhere a
 			// button for each row's action.
-			if rowsPressable(a) {
-				if ch.Name() == "whatsapp" {
-					title, list = answerListHead(l, a), answerList(l, *it.Run, a)
-					if title == "" {
-						title = wf // a list message has words over it
-					}
-				} else {
-					buttons = rowButtons(a)
+			if ch.Name() != "whatsapp" {
+				buttons, reach = append(buttons, rowButtons(a)...), append(reach, rowReach(a)...)
+			} else if rowsPressable(a) {
+				title, list = answerListHead(l, a), answerList(l, *it.Run, a)
+				if title == "" {
+					title = wf // a list message has words over it
 				}
 			}
 		}
@@ -614,10 +613,11 @@ func (s *Server) waSendRunOutcome(ctx context.Context, it whatsapp.OutboxItem) e
 	m := whatsapp.AlertMessage(name, kind, title, body, link, map[string]any{"workflow": wf, "environment": env})
 	m.Tenant = it.Tenant
 	m.Buttons, m.List = buttons, list
+	m.Text = withReach(m.Text, link, reach)
 	if ch.OwnTenant() != uuid.Nil {
 		m.Text = strings.TrimPrefix(m.Text, "["+name+"] ")
 	}
-	if _, err := ch.Send(ctx, number, m); err != nil {
+	if err := s.sendToolAnswer(ctx, ch, l, number, m); err != nil {
 		return fmt.Errorf("to %s: %w", whatsapp.MaskNumber(number), err)
 	}
 	return nil

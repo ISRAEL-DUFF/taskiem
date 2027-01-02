@@ -556,12 +556,17 @@ func (s *Server) sendCustomerAnswer(ctx context.Context, wa *whatsapp.Platform, 
 	reference := strings.ToUpper(run.String()[:8])
 	m := whatsapp.Message{Tenant: wa.Tenant, Text: tr(l, "wa.public.failed", "label", label, "reference", reference)}
 	if status == "completed" {
-		a, err := s.customerAnswer(ctx, wa.Tenant, run, customerWAActor(number), chatRows)
+		a, err := s.customerInWords(ctx, wa.Tenant, run, customerWAActor(number), chatRows)
 		if err != nil {
 			return err
 		}
 		m.Text = customerAnswerWords(l, a)
-		if m.Text == "" {
+		switch {
+		case a.Held != "" && a.Did:
+			m.Text = tr(l, "wa.public.held_done", "label", label, "reference", reference)
+		case a.Held != "":
+			m.Text = tr(l, "wa.public.held", "label", label, "reference", reference)
+		case m.Text == "":
 			m.Text = tr(l, "wa.public.done", "label", label, "reference", reference)
 		}
 		m.Buttons = chatButtons(a.Buttons)
@@ -573,9 +578,9 @@ func (s *Server) sendCustomerAnswer(ctx context.Context, wa *whatsapp.Platform, 
 				m.Text = whatsapp.SafeText(label)
 			}
 		}
+		m.Text = withReach(m.Text, "", a.Buttons)
 	}
-	_, err := wa.Send(ctx, number, m)
-	return err
+	return s.sendToolAnswer(ctx, wa, l, number, m)
 }
 
 // customerListHead is a customer's list answer's words over its list
@@ -602,7 +607,7 @@ func (s *Server) waPublicRow(ctx context.Context, wa *whatsapp.Platform, number,
 	if err != nil || ierr != nil || i < 0 || i >= chatRows {
 		return say(tr(l, "wa.public.button_gone"))
 	}
-	a, err := s.customerAnswer(ctx, wa.Tenant, run, customerWAActor(number), chatRows)
+	a, err := s.customerInWords(ctx, wa.Tenant, run, customerWAActor(number), chatRows)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return say(tr(l, "wa.tool.row_not_yours"))
 	}
@@ -614,17 +619,17 @@ func (s *Server) waPublicRow(ctx context.Context, wa *whatsapp.Platform, number,
 	}
 	r := a.Rows[i]
 	bs := chatButtons(r.Actions)
-	if len(bs) == 0 {
+	if len(bs) == 0 && !reachable(r.Actions) {
 		return say(tr(l, "wa.public.button_gone"))
 	}
 	text := "*" + whatsapp.SafeText(r.Title) + "*"
-	if r.Sub != "" {
-		text += " · " + whatsapp.SafeText(r.Sub)
+	if more := saidTogether(r.Sub, r.Value); more != "" {
+		text += " · " + whatsapp.SafeText(more)
 	}
 	if r.State != nil && r.State.Text != "" {
 		text += "\n" + whatsapp.SafeText(r.State.Text)
 	}
-	return say(text, bs...)
+	return say(withReach(text, "", r.Actions), bs...)
 }
 
 // customerAnswerWords is a customer's answer as a chat message: as a

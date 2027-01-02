@@ -2690,11 +2690,33 @@
       }
     },
     "toolButton": {
+      "description": "A button does one thing: it opens a tool with its form filled in, calls a number, opens a page of the business's own website, or gives a card to share in a chat.",
       "type": "object",
       "additionalProperties": false,
       "required": [
-        "label",
-        "tool"
+        "label"
+      ],
+      "oneOf": [
+        {
+          "required": [
+            "tool"
+          ]
+        },
+        {
+          "required": [
+            "call"
+          ]
+        },
+        {
+          "required": [
+            "link"
+          ]
+        },
+        {
+          "required": [
+            "share"
+          ]
+        }
       ],
       "properties": {
         "label": {
@@ -2711,11 +2733,134 @@
         },
         "once": {
           "type": "boolean"
+        },
+        "call": {
+          "description": "A phone number, in an app.",
+          "$ref": "#/$defs/answerValue"
+        },
+        "link": {
+          "description": "An https page on a website the business proved is its own, in an app.",
+          "$ref": "#/$defs/answerValue"
+        },
+        "share": {
+          "$ref": "#/$defs/answerShare"
+        }
+      }
+    },
+    "answerShare": {
+      "description": "A card the person may send in one of their own chats. Its buttons open a tool or a page.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "title",
+        "buttons"
+      ],
+      "properties": {
+        "title": {
+          "$ref": "#/$defs/answerValue"
+        },
+        "sub": {
+          "$ref": "#/$defs/answerValue"
+        },
+        "lines": {
+          "$ref": "#/$defs/answerLines"
+        },
+        "progress": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "value",
+            "target"
+          ],
+          "properties": {
+            "value": {
+              "$ref": "#/$defs/answerValue"
+            },
+            "target": {
+              "$ref": "#/$defs/answerValue"
+            },
+            "money": {
+              "description": "value and target are in kobo.",
+              "type": "boolean"
+            }
+          }
+        },
+        "buttons": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 2,
+          "items": {
+            "$ref": "#/$defs/toolButton"
+          }
+        }
+      }
+    },
+    "answerPhoto": {
+      "description": "A picture over the answer, in an app: value is its https address on a website the business proved is its own, or a photo it keeps in Taskiem; words say what it shows.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "value",
+        "words"
+      ],
+      "properties": {
+        "value": {
+          "$ref": "#/$defs/answerValue"
+        },
+        "words": {
+          "$ref": "#/$defs/answerValue"
+        }
+      }
+    },
+    "answerFull": {
+      "description": "A longer answer, opened in an app: 1 to 10 parts, each an answer with no full of its own. Only for a workflow that only reads.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "title",
+        "sections"
+      ],
+      "properties": {
+        "title": {
+          "$ref": "#/$defs/answerValue"
+        },
+        "sub": {
+          "$ref": "#/$defs/answerValue"
+        },
+        "sections": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 10,
+          "items": {
+            "$ref": "#/$defs/answer"
+          }
+        }
+      }
+    },
+    "answerLines": {
+      "type": "array",
+      "maxItems": 8,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "label",
+          "value"
+        ],
+        "properties": {
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40
+          },
+          "value": {
+            "$ref": "#/$defs/answerValue"
+          }
         }
       }
     },
     "answer": {
-      "description": "What a tool's run says when it ends (made tools §7): a text, a card or a list, drawn by the API from the run's outputs.",
+      "description": "What a tool's run says when it ends (made tools §7): a text, a card, a list, steps, people, progress or a home card, drawn by the API from the run's outputs.",
       "type": "object",
       "required": [
         "type"
@@ -2733,6 +2878,19 @@
             },
             "text": {
               "$ref": "#/$defs/answerValue"
+            },
+            "buttons": {
+              "type": "array",
+              "maxItems": 4,
+              "items": {
+                "$ref": "#/$defs/toolButton"
+              }
+            },
+            "photo": {
+              "$ref": "#/$defs/answerPhoto"
+            },
+            "full": {
+              "$ref": "#/$defs/answerFull"
             }
           }
         },
@@ -2756,36 +2914,23 @@
               "$ref": "#/$defs/answerState"
             },
             "lines": {
-              "type": "array",
-              "maxItems": 6,
-              "items": {
-                "type": "object",
-                "additionalProperties": false,
-                "required": [
-                  "label",
-                  "value"
-                ],
-                "properties": {
-                  "label": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 40
-                  },
-                  "value": {
-                    "$ref": "#/$defs/answerValue"
-                  }
-                }
-              }
+              "$ref": "#/$defs/answerLines"
             },
             "amount": {
               "$ref": "#/$defs/answerValue"
             },
             "buttons": {
               "type": "array",
-              "maxItems": 3,
+              "maxItems": 4,
               "items": {
                 "$ref": "#/$defs/toolButton"
               }
+            },
+            "photo": {
+              "$ref": "#/$defs/answerPhoto"
+            },
+            "full": {
+              "$ref": "#/$defs/answerFull"
             }
           }
         },
@@ -2822,6 +2967,12 @@
                 },
                 "state": {
                   "$ref": "#/$defs/answerState"
+                },
+                "value": {
+                  "$ref": "#/$defs/answerValue"
+                },
+                "amount": {
+                  "$ref": "#/$defs/answerValue"
                 }
               }
             },
@@ -2836,6 +2987,265 @@
               "items": {
                 "$ref": "#/$defs/toolButton"
               }
+            },
+            "buttons": {
+              "type": "array",
+              "maxItems": 4,
+              "items": {
+                "$ref": "#/$defs/toolButton"
+              }
+            },
+            "photo": {
+              "$ref": "#/$defs/answerPhoto"
+            },
+            "full": {
+              "$ref": "#/$defs/answerFull"
+            }
+          }
+        },
+        {
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "title"
+          ],
+          "properties": {
+            "type": {
+              "const": "steps"
+            },
+            "title": {
+              "$ref": "#/$defs/answerValue"
+            },
+            "stages": {
+              "description": "Every step in order, in words, with now saying which one it is at.",
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 10,
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80
+              }
+            },
+            "now": {
+              "$ref": "#/$defs/answerValue"
+            },
+            "from": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]{0,39}$"
+            },
+            "item": {
+              "description": "Or each step from a list: state is done, now or next.",
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "title",
+                "state"
+              ],
+              "properties": {
+                "title": {
+                  "$ref": "#/$defs/answerValue"
+                },
+                "sub": {
+                  "$ref": "#/$defs/answerValue"
+                },
+                "state": {
+                  "$ref": "#/$defs/answerValue"
+                }
+              }
+            },
+            "buttons": {
+              "type": "array",
+              "maxItems": 4,
+              "items": {
+                "$ref": "#/$defs/toolButton"
+              }
+            },
+            "photo": {
+              "$ref": "#/$defs/answerPhoto"
+            },
+            "full": {
+              "$ref": "#/$defs/answerFull"
+            }
+          }
+        },
+        {
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "title",
+            "from",
+            "item"
+          ],
+          "properties": {
+            "type": {
+              "const": "people"
+            },
+            "title": {
+              "$ref": "#/$defs/answerValue"
+            },
+            "text": {
+              "$ref": "#/$defs/answerValue"
+            },
+            "from": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]{0,39}$"
+            },
+            "item": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "name"
+              ],
+              "properties": {
+                "name": {
+                  "$ref": "#/$defs/answerValue"
+                },
+                "sub": {
+                  "$ref": "#/$defs/answerValue"
+                },
+                "state": {
+                  "$ref": "#/$defs/answerValue"
+                },
+                "turn": {
+                  "$ref": "#/$defs/answerValue"
+                }
+              }
+            },
+            "states": {
+              "description": "The business's own words for what each has done, and what each means.",
+              "type": "object",
+              "minProperties": 1,
+              "maxProperties": 12,
+              "propertyNames": {
+                "minLength": 1,
+                "maxLength": 40
+              },
+              "additionalProperties": {
+                "enum": [
+                  "done",
+                  "waiting",
+                  "late",
+                  "no"
+                ]
+              }
+            },
+            "lines": {
+              "$ref": "#/$defs/answerLines"
+            },
+            "buttons": {
+              "type": "array",
+              "maxItems": 4,
+              "items": {
+                "$ref": "#/$defs/toolButton"
+              }
+            },
+            "photo": {
+              "$ref": "#/$defs/answerPhoto"
+            },
+            "full": {
+              "$ref": "#/$defs/answerFull"
+            }
+          }
+        },
+        {
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "title",
+            "value",
+            "target"
+          ],
+          "properties": {
+            "type": {
+              "const": "progress"
+            },
+            "title": {
+              "$ref": "#/$defs/answerValue"
+            },
+            "text": {
+              "$ref": "#/$defs/answerValue"
+            },
+            "value": {
+              "$ref": "#/$defs/answerValue"
+            },
+            "target": {
+              "$ref": "#/$defs/answerValue"
+            },
+            "money": {
+              "description": "value and target are in kobo.",
+              "type": "boolean"
+            },
+            "lines": {
+              "$ref": "#/$defs/answerLines"
+            },
+            "buttons": {
+              "type": "array",
+              "maxItems": 4,
+              "items": {
+                "$ref": "#/$defs/toolButton"
+              }
+            },
+            "photo": {
+              "$ref": "#/$defs/answerPhoto"
+            },
+            "full": {
+              "$ref": "#/$defs/answerFull"
+            }
+          }
+        },
+        {
+          "additionalProperties": false,
+          "required": [
+            "type"
+          ],
+          "properties": {
+            "type": {
+              "const": "home"
+            },
+            "text": {
+              "$ref": "#/$defs/answerValue"
+            },
+            "tiles": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 4,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "label"
+                ],
+                "properties": {
+                  "label": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 24
+                  },
+                  "value": {
+                    "$ref": "#/$defs/answerValue"
+                  },
+                  "amount": {
+                    "$ref": "#/$defs/answerValue"
+                  },
+                  "sub": {
+                    "$ref": "#/$defs/answerValue"
+                  }
+                }
+              }
+            },
+            "buttons": {
+              "type": "array",
+              "maxItems": 4,
+              "items": {
+                "$ref": "#/$defs/toolButton"
+              }
+            },
+            "photo": {
+              "$ref": "#/$defs/answerPhoto"
+            },
+            "full": {
+              "$ref": "#/$defs/answerFull"
             }
           }
         }

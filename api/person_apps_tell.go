@@ -358,7 +358,7 @@ func (s *Server) TellAppRuns(ctx context.Context) (int, error) {
 }
 
 func (s *Server) tellAppRun(ctx context.Context, tenant, req, run, person uuid.UUID, customer string, reads bool) (bool, error) {
-	reply, t, ended, err := s.appToolReply(ctx, tenant, customer, run, reads)
+	reply, t, ended, err := s.appToolReply(ctx, tenant, customer, run, reads, false)
 	if err != nil || !ended {
 		return false, err
 	}

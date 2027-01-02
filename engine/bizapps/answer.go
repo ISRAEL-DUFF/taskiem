@@ -14,6 +14,7 @@ import (
 
 	"github.com/israel-duff/taskiem/engine/people"
 	"github.com/israel-duff/taskiem/engine/phone"
+	"github.com/israel-duff/taskiem/engine/wd"
 )
 
 // What a company's system may answer (docs/contracts/app-v1.md, "The
@@ -40,11 +41,11 @@ const (
 	maxText     = 600
 	maxLine     = 80
 	maxValue    = 40
-	maxPairs    = 8
+	maxPairs    = wd.AnswerCardLines
 	MaxRows     = 20
-	maxSteps    = 10
-	maxTiles    = 4
-	maxButtons  = 4
+	maxSteps    = wd.AnswerSteps
+	maxTiles    = wd.AnswerTiles
+	maxButtons  = wd.AnswerCardButton
 	maxLabel    = 24
 )
 
@@ -142,6 +143,12 @@ type Reply struct {
 	Full *Full `json:"full,omitempty"`
 	// Called answers a request of kind call.
 	Called *Called `json:"called,omitempty"`
+	// Held is why what a workflow answered is not shown (words.go), Answer
+	// then saying only that it was done: for the business alone.
+	Held string `json:"-"`
+	// Note is why a workflow's screen is a plain card instead, for the
+	// business alone.
+	Note string `json:"-"`
 }
 
 // Called is what a company's system answered one of its own workflows.
@@ -319,6 +326,9 @@ type reader struct {
 	wrong string
 	// section: a part of a longer answer, which may have no title.
 	section bool
+	// staff: for the business's own people, whose own words are not held to
+	// what a customer may be asked or told.
+	staff bool
 }
 
 func (r *reader) fail(format string, args ...any) {
@@ -338,11 +348,13 @@ func (r *reader) text(at, s string, longest int, need bool) string {
 		}
 		return ""
 	}
-	if asksForCode(s) {
-		r.fail("%s asks the person for a PIN, a code, a password, a BVN or a card", at)
-		return ""
+	if !r.staff {
+		if asksForCode(s) {
+			r.fail("%s asks the person for %s", at, neverAsked)
+			return ""
+		}
+		s = holdAccount(s)
 	}
-	s = holdAccount(s)
 	if utf8.RuneCountInString(s) > longest {
 		s = strings.TrimSpace(string([]rune(s)[:longest-1])) + "…"
 	}
@@ -360,11 +372,14 @@ func (r *reader) figure(at, label, s string) string {
 		r.fail("%s has %d letters, and a value has %d at most, so that no figure is cut", at, n, maxValue)
 		return ""
 	}
+	if r.staff {
+		return s
+	}
 	if held := holdAccount(label + " " + s); held != label+" "+s {
 		return strings.TrimPrefix(held, label+" ")
 	}
 	if asksForCode(label + " " + s) {
-		r.fail("%s asks the person for a PIN, a code, a password, a BVN or a card", at)
+		r.fail("%s asks the person for %s", at, neverAsked)
 		return ""
 	}
 	return s
@@ -542,6 +557,9 @@ var (
 
 var sentences = regexp.MustCompile(`[.!?\n]+`)
 
+// neverAsked is what no answer may ask a person for.
+const neverAsked = "a PIN, a code, a password, a BVN or a card"
+
 // asksForCode reports words that ask a person for a secret.
 func asksForCode(s string) bool {
 	for _, part := range sentences.Split(strings.ReplaceAll(s, "’", "'"), -1) {
@@ -565,8 +583,11 @@ func holdAccount(s string) string {
 	if !people.AsksForTransfer(s) {
 		return s
 	}
-	return digitsRe.ReplaceAllStringFunc(s, func(d string) string { return "••••••" + d[len(d)-4:] })
+	return digitsRe.ReplaceAllStringFunc(s, lastFour)
 }
+
+// lastFour is a number shown by its last four alone.
+func lastFour(d string) string { return "••••••" + d[len(d)-4:] }
 
 // cleanLine is words as one plain line: no control or direction characters,
 // no web scheme for a screen to make a link of, spaces as one.

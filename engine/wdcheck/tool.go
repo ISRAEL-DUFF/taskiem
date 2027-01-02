@@ -174,8 +174,9 @@ var spendsMoney = map[string]bool{
 
 // toolProblems are the tool rules that need the platform: a command or a
 // phrase Taskiem's own commands use, in any language (made tools §12),
-// and a step that moves money in a tool for customers or linked
-// businesses. def is the definition with its templates expanded.
+// a step that moves money in a tool for customers or linked businesses,
+// and a longer answer, which is asked for again each time it is opened, of
+// one that does more than read. def is the definition with its templates expanded.
 func toolProblems(def *wd.Definition, reg connector.Lookup) []Problem {
 	t := def.Tool
 	if t == nil {
@@ -201,6 +202,9 @@ func toolProblems(def *wd.Definition, reg connector.Lookup) []Problem {
 				out = append(out, pr(path, "this step moves money, and only a member, with a passkey, may start a run that pays: a tool for customers cannot have it"))
 			}
 		})
+	}
+	if t.Answer != nil && t.Answer.Full != nil && !onlyReads(def, reg) {
+		out = append(out, pr("/tool/answer/full", "Open runs the workflow again each time it is pressed, so it is only for a workflow that looks things up. This one changes something."))
 	}
 	return out
 }
@@ -281,9 +285,14 @@ func AppFit(doc []byte, reg connector.Lookup, find expansion.Templates) (reads b
 	if err != nil {
 		return false, nil, steps, err
 	}
-	reads = true
+	return onlyReads(def, reg), TypedLookups(def, reg), appSteps(def), nil
+}
+
+// onlyReads is whether no step changes anything, nor waits for a person.
+func onlyReads(def *wd.Definition, reg connector.Lookup) bool {
+	reads := true
 	def.Walk(func(st *wd.Step) { reads = reads && stepCare(st, reg) == CareAnswers })
-	return reads, TypedLookups(def, reg), appSteps(def), nil
+	return reads
 }
 
 // typedPerson are inputs that say who somebody is: a phone number, an

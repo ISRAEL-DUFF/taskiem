@@ -108,7 +108,8 @@ test("an owner makes a workflow a tool, uses it from chat, and makes it ask firs
   await expect(card.getByRole("radio", { name: /A sentence/ })).toBeChecked();
   await card.getByLabel("Words, part 1").fill("Noted: ");
   await expect(card.getByLabel("Value, part 2")).toHaveValue("what");
-  await expect(card).toContainText("It says: Noted: [What for]");
+  // As they will see it, with values made up until it has run.
+  await expect(card.getByLabel("The answer", { exact: true })).toContainText("Noted: ");
   expect(await axe(page)).toEqual([]);
   await page.getByRole("button", { name: "Publish" }).click();
   await expect(page.getByText(/is published; new runs use it/)).toBeVisible();
@@ -234,10 +235,10 @@ test("a list's Assign to me opens its tool filled in, once: the next person is t
 
   // The owner lists the tickets and takes No Wi-Fi.
   let sheet = await openTool(page, "open-tickets", "Open tickets");
-  const listed = page.waitForResponse((r) => /\/v1\/runs\/[^/]+\/answer$/.test(r.url()) && r.ok());
+  const listed = page.waitForResponse((r) => /\/v1\/runs\/[^/]+\/answer\?/.test(r.url()) && r.ok());
   await sheet.getByRole("button", { name: "Go" }).click();
   await expect(sheet.getByTestId("tool-answer")).toContainText("No Wi-Fi", { timeout: 30_000 });
-  const run = /\/v1\/runs\/([^/]+)\/answer$/.exec((await listed).url())?.[1] ?? "";
+  const run = /\/v1\/runs\/([^/]+)\/answer\?/.exec((await listed).url())?.[1] ?? "";
   await sheet.getByRole("button", { name: "See all" }).click();
   const pressed = page.waitForRequest((q) => q.url().includes("/v1/tools/buttons/") && q.method() === "POST");
   await sheet.getByRole("button", { name: /^Assign to me\s*: No Wi-Fi$/ }).click();
@@ -260,8 +261,8 @@ test("a list's Assign to me opens its tool filled in, once: the next person is t
   await bo.getByLabel("Password").fill("correct horse battery");
   await bo.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(bo.getByRole("heading", { level: 1, name: /^Good (morning|afternoon|evening)/ })).toBeVisible();
-  await bo.route(/\/v1\/runs\/[^/]+\/answer$/, async (route) =>
-    route.fulfill({ response: await route.fetch({ url: route.request().url().replace(/runs\/[^/]+\/answer$/, `runs/${run}/answer`) }) }),
+  await bo.route(/\/v1\/runs\/[^/]+\/answer\?/, async (route) =>
+    route.fulfill({ response: await route.fetch({ url: route.request().url().replace(/runs\/[^/]+\/answer(?=\?)/, `runs/${run}/answer`) }) }),
   );
   sheet = await openTool(bo, "open-tickets", "Open tickets");
   await sheet.getByRole("button", { name: "Go" }).click();

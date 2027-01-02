@@ -80,6 +80,8 @@ export function RunPage({ beside }: { beside?: boolean }) {
     }
     return m;
   }, [reads.data]);
+  // What whoever asked was shown, when that is not the answer it was made with.
+  const answer = useLoad(() => (status === "completed" ? get<{ note?: string }>(`/v1/runs/${id}/answer`) : Promise.resolve({} as { note?: string })), [id, status]);
   useEffect(() => {
     setStreamed([]);
     if (!data || reveal || TERMINAL.has(data.run.status) || typeof EventSource === "undefined") return;
@@ -218,6 +220,11 @@ export function RunPage({ beside }: { beside?: boolean }) {
   );
   const notices = (
     <>
+        {answer.data?.note && (
+          <div className="notice" data-testid="run-answer-note">
+            {answer.data.note}
+          </div>
+        )}
         {reversing && !TERMINAL.has(shownStatus) && (
           <div className="notice">
             {r.status === "needs_reconciliation"

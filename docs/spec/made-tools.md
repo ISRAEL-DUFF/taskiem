@@ -153,13 +153,19 @@ A tool's answer is built from the workflow's `outputs`, which already exist with
   "actions": [ { "label": "Assign to me", "tool": "assign-ticket", "inputs": { "ref": "=item.ref" } } ] }
 ```
 
+**`steps`, `people`, `progress` and `home`.** What a company's own system can show in its app, from a workflow ([rich screens for workflow apps](workflow-app-screens.md), [wd/v1](../contracts/wd-v1.md#tools)). Drawn in a business's app, in the staff chat and in the business's own chat. An app that has not been updated is given a plain card of the same facts.
+
+**A photo, a longer answer, and buttons that call, open a page or share.** On any kind of answer. A share is a button in a business's app alone ([wd/v1](../contracts/wd-v1.md#tools)).
+
 | Limit | Value | Why |
 | --- | --- | --- |
 | Text | 1,500 characters | As `notify.tell` |
-| Card lines | 6 | The card frame |
-| Buttons on a card | 3 | WhatsApp carries three reply buttons |
+| Card lines | 8, the amount one of them | As a company's own system's card in its app |
+| Buttons | 4 | The same. WhatsApp carries three reply buttons, and shows the first three |
 | Rows shown in chat | 10, then "and 14 more" with **See all** | WhatsApp's list message; **See all** opens the tool's sheet on the web and the app, where every row and its buttons are |
 | Row buttons | 2 | A row on a phone |
+| Parts of a longer answer | 10 | As a company's own system's |
+| A photo | 1, to 2 MB | The same |
 
 The WhatsApp figures are from memory of Meta's limits and have to be checked against its current documentation before they are built in.
 
@@ -244,6 +250,7 @@ A workflow that starts by itself is not a tool, but it should be able to lead to
 - Everything the public menu promised stays: inputs by form only, a summary and **yes** (customers' tools never answer at once without it, whatever their care), runs as `whatsapp_public:<number>` with no roles, the same rate limits, and nothing else reachable.
 - **New: the answer.** A customer now gets the tool's answer, where today they get only a reference. This closes an item in WhatsApp's "Not yet".
 - A customer's answer shows only outputs the workflow marks `public: true`. Anything else is left out, so a workflow written for staff does not leak when someone later opens it to customers.
+- **Its words are checked** ([0102](../decisions/0102-rich-screens-for-workflow-apps.md)): one that asks for a PIN, a code, a password, a BVN or a card is not shown, in any place a customer sees it, and an account number beside banking words shows its last four. The customer is told it is done (or, when it only reads, that it cannot be shown), and the owners are told why.
 
 **Linked businesses** (`for: "linked"`). A tool appears in the other business's side of the conversation ([business chat tools](business-chat-tools.md) §3), under "Their tools". The run is the offering business's, started by `link:<business>` with no roles, inputs by form, always **yes**, answer from `public` outputs only. This is the last phase, and it has [its own plan](made-tools-linked.md), written 19 November 2026 and marked for later.
 
@@ -257,7 +264,8 @@ When a version with `tool` is validated (`wdcheck`), and again when it is deploy
 | A `command` another deployed workflow of the business has, or a word of Taskiem's own commands in any language | One meaning for a word. The reserved words are read from the same lists the reader uses (`engine/lang`), so a new built-in command reserves its word |
 | A `says` phrase that starts with a reserved word | The same |
 | An `answer` naming an output the workflow does not declare, or a `list` whose `from` is not an output of type `list` | It could not be drawn |
-| More than three buttons, six lines, two row actions | §7 |
+| More than four buttons, eight lines, two row actions | §7 |
+| For customers: fixed words that ask for a secret, or a fixed title, value or state longer than a customer's card shows | §11 |
 | A button whose `inputs` name a field its tool does not have | Checked at deploy against the tool then deployed; a button to a tool that does not exist is a warning, and the button says "This is not available" if pressed |
 | `for: "customers"` with inputs a form cannot carry (nested, more than ten) | Customers are never asked in chat |
 | `for: "customers"` or `"linked"` with an `answer` that reads an output not marked `public` | §11 |
@@ -271,7 +279,7 @@ A plan limit, `made_tools` (deployed tools a business may have), joins the other
 
 | Way | Who | How |
 | --- | --- | --- |
-| **Use it from chat** | Everyone | A switch on a workflow that is started by hand, in the builder: its name, its command (suggested from the name), what it is for, who may use it, and **What should it say back?** with three choices (a sentence, a card, a list) filled from the workflow's outputs by picking, never by typing expressions |
+| **Use it from chat** | Everyone | A switch on a workflow that is started by hand, in the builder: its name, its command (suggested from the name), what it is for, who may use it, and **What should it say back?** with every kind of answer of [§7](#7-the-answer), filled from the workflow's outputs by picking, never by typing expressions, and a picture of it beside them (`POST /v1/workflows/{wf}/answer-preview`), from the last run or made-up values. **More on it** adds a photo (from the workflow, or chosen there: `POST /v1/workflows/{wf}/answer-photo`), buttons and a longer page, and says in plain words what is missing or will be left out. What is picked for a customers' tool is marked public |
 | **Describe it** | Everyone | The AI builder, on the web or in chat: "when I type fuel and an amount, log it and tell me the month's total". It drafts the workflow, its inputs, its outputs and the `tool` block together, read back in plain steps. It saves a draft, as it always does |
 | **A recipe** | Everyone | A template that carries `tool`. Installing it gives the workflow and the tool |
 | **The definition** | Advanced | `tool` in the JSON, the TypeScript SDK (`flow.tool({...})`), Git |

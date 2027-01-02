@@ -3664,6 +3664,16 @@
       "reviewed": false,
       "context": "Draft, not reviewed: Customers' tools: the run failed or was stopped; nothing of why is said to a customer"
     },
+    "wa.public.held": {
+      "text": "A ò lè fi ìdáhùn yẹn hàn níbí. Nọ́mbà ìtọ́kasí rẹ ni {reference}. Kọ̀wé sí wa níbí, a ó ràn ọ́ lọ́wọ́.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Customers' tools: the run only read, and what it says asks for a secret, so it is not shown"
+    },
+    "wa.public.held_done": {
+      "text": "A ti ṣe é, ṣùgbọ́n a ò lè fi àlàyé rẹ̀ hàn níbí. Nọ́mbà ìtọ́kasí rẹ ni {reference}. Kọ̀wé sí wa níbí, a ó ràn ọ́ lọ́wọ́.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Customers' tools: the run ended well and did something, but what it says asks for a secret, so it is not shown"
+    },
     "wa.public.list_more": {
       "text": "…àti {count} mìíràn.",
       "reviewed": false,
@@ -7792,6 +7802,26 @@
       "text": "àkójọ kan",
       "reviewed": false,
       "context": "Draft, not reviewed: Fills {kind} in wd.change.answer_now: an answer that is a list of rows"
+    },
+    "wd.change.answer.steps": {
+      "text": "àwọn ìgbésẹ̀, ibi tí nǹkan dé",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Fills {kind} in wd.change.answer_now: an answer that is the steps of something, done, now and next"
+    },
+    "wd.change.answer.people": {
+      "text": "àwọn ènìyàn, àti ẹni tí ó ti ṣe tirẹ̀",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Fills {kind} in wd.change.answer_now: an answer that is a list of people and what each has done"
+    },
+    "wd.change.answer.progress": {
+      "text": "bí nǹkan ṣe dé ibi tí ó dé",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Fills {kind} in wd.change.answer_now: an answer that is how far along something is, such as fees paid"
+    },
+    "wd.change.answer.home": {
+      "text": "káàdì ilé pẹ̀lú àwọn iye",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Fills {kind} in wd.change.answer_now: an answer that is an app's first card, with up to four figures"
     },
     "wd.tool.called": {
       "text": "Lò ó nínú ìjíròrò pẹ̀lú {command}: {name}",

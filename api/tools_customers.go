@@ -279,6 +279,15 @@ func (s *Server) startForCustomer(ctx context.Context, tenant uuid.UUID, c custo
 // customerAnswer is a customer's run's answer: only to the customer who
 // started it, in prod, drawn from the public outputs alone.
 func (s *Server) customerAnswer(ctx context.Context, tenant, run uuid.UUID, actor string, rows int) (madeAnswer, error) {
+	a, err := s.customerScreen(ctx, tenant, run, actor, rows)
+	a.plain()
+	a.Note = ""
+	return a, err
+}
+
+// customerScreen is customerAnswer with the screens only an app draws, and
+// why one is a plain card, which is not the customer's to read.
+func (s *Server) customerScreen(ctx context.Context, tenant, run uuid.UUID, actor string, rows int) (madeAnswer, error) {
 	return s.answerAs(ctx, tenant, run, func(startedBy, env string) bool { return env == "prod" && startedBy == actor }, rows, true)
 }
 

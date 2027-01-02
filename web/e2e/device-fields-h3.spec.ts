@@ -185,7 +185,7 @@ test("a site visit takes a location, a photo and a signature on the tool's sheet
       json({ run_id: "run-h3", care: "answers", created: true, values: [{ name: "where", label: "where", value: "your location, read now" }, { name: "proof", label: "proof", value: "a photo" }] }, 201),
     );
   });
-  await page.route("**/v1/runs/run-h3/answer", (r) => r.fulfill(json({ type: "text", text: "Visit recorded", status: "completed" })));
+  await page.route(/\/v1\/runs\/run-h3\/answer/, (r) => r.fulfill(json({ type: "text", text: "Visit recorded", status: "completed" })));
 
   await context.grantPermissions(["geolocation"]);
   await context.setGeolocation({ latitude: 6.5243, longitude: 3.3792, accuracy: 12 });

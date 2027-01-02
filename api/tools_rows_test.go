@@ -157,3 +157,85 @@ func TestToolListRowsTelegram(t *testing.T) {
 		t.Errorf("assigned: %+v", last)
 	}
 }
+
+// publishEveryButton publishes a list tool whose answer has buttons of its own and rows
+// with a number to call, and a card tool with four buttons.
+func publishEveryButton(t *testing.T, owner *client) {
+	t.Helper()
+	publishTicketTools(t, owner, 1)
+	tool := func(name, command, answer string) {
+		def := `{"schema":"wd/v1","id":"wf_` + strings.ReplaceAll(command, "-", "") + `","version":1,"name":"` + name + `","trigger":{"type":"manual"},
+		"inputs":{"schema":{"type":"object","properties":{}}},
+		"outputs":[{"name":"styles","type":"list","title":"Styles","description":"Styles","value":"=steps.find.output.styles"}],
+		"tool":{"name":"` + name + `","command":"` + command + `","about":"See them","answer":` + answer + `},
+		"steps":[{"id":"find","type":"transform","config":{"output":{"styles":[{"ref":"T-1","title":"Agbada"},{"ref":"T-2","title":"Kaftan"}]}}}]}`
+		wf := owner.must(201, "POST", "/v1/workflows", map[string]any{"name": name, "definition": json.RawMessage(def)})["id"].(string)
+		owner.must(200, "POST", "/v1/workflows/"+wf+"/versions/1/publish", nil)
+	}
+	open := `"tool":"assign-ticket","inputs":{"ref":"T-9"}}`
+	tool("Styles", "styles", `{"type":"list","from":"styles","title":"Our styles","item":{"title":"=item.title"},
+		"actions":[{"label":"Take it","tool":"assign-ticket","inputs":{"ref":"=item.ref"}},{"label":"Ask","call":"08031234567"}],
+		"buttons":[{"label":"Take all",`+open+`,{"label":"Call us","call":"08039998877"}]}`)
+	tool("My day", "my-day", `{"type":"card","title":"My day","lines":[{"label":"Late","value":"2"}],
+		"buttons":[{"label":"One",`+open+`,{"label":"Two",`+open+`,{"label":"Three",`+open+`,{"label":"Four",`+open+`]}`)
+}
+
+// On WhatsApp an answer's own buttons come after its list, a fourth button
+// in a message of its own, and a row chosen says its number beside its
+// button.
+func TestToolAnswerEveryButtonWhatsApp(t *testing.T) {
+	w := newWAWorld(t)
+	owner := w.tenant(t, "Acme", "owner@every.test")
+	publishEveryButton(t, owner)
+	ada := w.member(t, owner, "ada@every.test", "operator")
+	const on = "+2348010000071"
+	w.bind(t, ada, on)
+	ask := func(say string) []whatsapptest.Sent {
+		t.Helper()
+		w.say(t, on, say)
+		before := len(w.graph.Sent(on))
+		w.env.Drain(t)
+		w.tick(t)
+		return w.graph.Sent(on)[before:]
+	}
+	got := ask("styles")
+	if len(got) != 2 || len(got[0].List) != 2 || !strings.Contains(got[0].Text, "Call us: +2348039998877") || len(got[1].Buttons) != 1 || got[1].Buttons[0].Title != "Take all" {
+		t.Fatalf("a list and its buttons: %+v", got)
+	}
+	row := w.send(t, on, whatsapptest.ListReply(got[0].List[1].ID, "Kaftan"))
+	if len(row) != 1 || len(row[0].Buttons) != 1 || !strings.Contains(row[0].Text, "Ask: +2348031234567") {
+		t.Errorf("a row: %+v", row)
+	}
+	got = ask("my-day")
+	if len(got) != 2 || len(got[0].Buttons) != 3 || len(got[1].Buttons) != 1 || got[1].Buttons[0].Title != "Four" || got[1].Text == "" {
+		t.Errorf("four buttons: %+v", got)
+	}
+}
+
+// On Telegram one message has them all.
+func TestToolAnswerEveryButtonTelegram(t *testing.T) {
+	w := newTGWorld(t)
+	owner := w.tenant(t, "Acme", "owner@tgevery.test")
+	publishEveryButton(t, owner)
+	ada := w.member(t, owner, "ada@tgevery.test", "operator")
+	const on = int64(7301)
+	w.link(t, ada, on, "ada")
+	for say, want := range map[string][]string{"styles": {"Take all", "Agbada · Take it", "Kaftan · Take it"}, "my-day": {"One", "Two", "Three", "Four"}} {
+		w.say(t, on, say)
+		w.env.Drain(t)
+		w.tick(t)
+		m := w.bot.Last(t, on)
+		var names []string
+		for _, r := range m.Keyboard {
+			for _, b := range r {
+				names = append(names, b.Text)
+			}
+		}
+		if strings.Join(names, "|") != strings.Join(want, "|") {
+			t.Errorf("%s: %q, want %q", say, names, want)
+		}
+		if say == "styles" && !strings.Contains(m.Text, "Agbada · Ask: +2348031234567") {
+			t.Errorf("a row's number: %q", m.Text)
+		}
+	}
+}

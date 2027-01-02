@@ -848,7 +848,7 @@ export function PersonChatPage() {
           if ("theirRun" in m)
             return (
               <BubbleShell id={m.id} mine={false} first={first} testid="person-their-run" className="card-bubble" what={m.theirRun.name}>
-                <TheirRunCard chat={id} run={m.theirRun} onOpen={openTheirTool} />
+                <TheirRunCard chat={id} business={name} run={m.theirRun} onOpen={openTheirTool} />
               </BubbleShell>
             );
           if (isNotice(m)) return <ThreadLine testid="voice-notice">{m.body}</ThreadLine>;

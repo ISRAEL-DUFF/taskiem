@@ -53,6 +53,10 @@ describe("the answer", () => {
     expect(pressable(bs).map(({ b, i }) => [b.label, i])).toEqual([["Assign to me", 0], ["Close", 2]]);
     expect(pressable(undefined)).toEqual([]);
   });
+  it("shows those that call or open a page too", () => {
+    const bs = [{ label: "Call us", call: "+2348031234567" }, { label: "Old", tool: "x" }, { label: "See it", link: "https://ada.example" }];
+    expect(pressable(bs).map(({ b, i }) => [b.label, i])).toEqual([["Call us", 0], ["See it", 2]]);
+  });
   it("puts the values in a line", () => {
     expect(valuesLine([{ name: "a", label: "Amount", value: "4500" }, { name: "w", label: "What for", value: "Diesel" }])).toBe("Amount: 4500 · What for: Diesel");
   });

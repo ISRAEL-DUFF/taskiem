@@ -101,6 +101,9 @@ type StartCommand struct {
 	Sub   string   `json:"sub,omitempty"`
 	State string   `json:"state,omitempty"`
 	Lines []string `json:"lines,omitempty"`
+	// Tiles makes one row a home card: these of its columns are its
+	// figures, the rest its words.
+	Tiles []string `json:"tiles,omitempty"`
 	// Empty is what is said when there is nothing; Done when it is done.
 	Empty string `json:"empty,omitempty"`
 	Done  string `json:"done,omitempty"`
@@ -356,6 +359,14 @@ func (s *Start) commandProblems(at string, c StartCommand, bad func(path, format
 			if need("/lines", col); col == ColCustomer || col == ColPhone {
 				bad(at+"/lines", "%s cannot show %s.", c.Name, col)
 			}
+		}
+	}
+	if len(c.Tiles) > maxTiles || len(c.Tiles) > 0 && (c.Does != DoesShow || c.List) {
+		bad(at+"/tiles", "%s has figures, and a home card is one row with at most %d.", c.Name, maxTiles)
+	}
+	for _, col := range c.Tiles {
+		if col != c.Sub && col != c.State && !slices.Contains(c.Lines, col) {
+			bad(at+"/tiles", "%s has a figure, %s, that is not one of the columns it shows.", c.Name, col)
 		}
 	}
 	if len(c.Lines) > maxStartLines {

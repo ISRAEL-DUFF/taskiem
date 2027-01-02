@@ -35,14 +35,20 @@ import (
 func (s *Server) chatToolsOf(ctx context.Context, tenant uuid.UUID) ([]toolRow, error) {
 	var out []toolRow
 	err := db0(ctx, s, tenant, func(tx pgx.Tx) error {
-		rows, err := tx.Query(ctx, `SELECT `+toolCols+` FROM workflow_tools WHERE environment = 'prod' AND audience = 'members' ORDER BY name`)
-		if err != nil {
-			return err
-		}
-		out, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (toolRow, error) { return scanTool(row) })
+		var err error
+		out, err = memberToolsTx(ctx, tx)
 		return err
 	})
 	return out, err
+}
+
+// memberToolsTx are the business's tools in prod, for its own people.
+func memberToolsTx(ctx context.Context, tx pgx.Tx) ([]toolRow, error) {
+	rows, err := tx.Query(ctx, `SELECT `+toolCols+` FROM workflow_tools WHERE environment = 'prod' AND audience = 'members' ORDER BY name`)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (toolRow, error) { return scanTool(row) })
 }
 
 // toolCalled finds the tool a message calls, and what follows its words:
@@ -279,12 +285,14 @@ func (s *Server) waToolRun(ctx context.Context, c *chat, t toolRow, data chatDat
 }
 
 // toolAnswerWords is a tool's answer as a chat message: the text; a card's
-// title, lines and amount; a list's title and first ten rows.
+// title, lines and amount; a list's title and first ten rows; steps and
+// people a line each with their mark. The phone knows its copy by these
+// words (made_tools.dart answerWords).
 func toolAnswerWords(l lang.Tag, a madeAnswer) string {
 	switch a.Type {
 	case "text":
 		return a.Text
-	case "card":
+	case "card", "steps", "people", "progress", "home":
 		lines := []string{"*" + a.Title + "*"}
 		if a.Ref != "" {
 			lines[0] += " · " + a.Ref
@@ -292,6 +300,7 @@ func toolAnswerWords(l lang.Tag, a madeAnswer) string {
 		if a.State != nil && a.State.Text != "" {
 			lines = append(lines, a.State.Text)
 		}
+		lines = append(lines, a.screenLines()...)
 		for _, x := range a.Lines {
 			lines = append(lines, x.Label+": "+x.Value)
 		}
@@ -316,11 +325,7 @@ func toolAnswerWords(l lang.Tag, a madeAnswer) string {
 				lines = append(lines, tr(l, "wa.tool.list_more", "count", fmt.Sprint(len(a.Rows)-10)))
 				break
 			}
-			row := "• " + r.Title
-			if r.Sub != "" {
-				row += " · " + r.Sub
-			}
-			lines = append(lines, row)
+			lines = append(lines, "• "+saidTogether(r.Title, r.Sub, r.Value))
 		}
 		return strings.Join(lines, "\n")
 	}

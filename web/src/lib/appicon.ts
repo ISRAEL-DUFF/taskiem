@@ -25,7 +25,10 @@ export const appIcon = (words: string): string => WORDS.find(([match]) => match.
  * two), and more than four go three to a row. */
 export function actsAcross(labels: string[]): number {
   const most = labels.length > 4 ? 3 : labels.length;
-  const longest = Math.max(0, ...labels.flatMap((l) => l.split(/\s+/)).map((w) => w.length));
+  const words = labels.flatMap((l) => l.split(/\s+/));
+  const longest = Math.max(0, ...words.map((w) => w.length));
+  // Among four, a thin letter is half of one and a wide one half as much again.
+  const widest = Math.max(0, ...words.map((w) => w.length - (w.match(/[iljtfr.]/g)?.length ?? 0) / 2 + (w.match(/[mwMW]/g)?.length ?? 0) / 2));
   if (longest > 20) return 1;
-  return (most === 4 && longest > 9) || (most === 3 && longest > 12) ? 2 : most;
+  return (most === 4 && widest > 9) || (most === 3 && longest > 12) ? 2 : most;
 }

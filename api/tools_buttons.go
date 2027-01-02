@@ -130,16 +130,27 @@ const buttonRows = 100
 // the first rows rows') its id; a button whose tool is not there is left
 // out.
 func (s *Server) mintAnswerButtons(ctx context.Context, tenant uuid.UUID, env string, run uuid.UUID, a *madeAnswer, rows int, audience string) error {
+	return s.mintButtonsAt(ctx, tenant, env, run, a, rows, audience, "")
+}
+
+// mintButtonsAt is mintAnswerButtons of a part of a longer answer, at its
+// own place in it.
+func (s *Server) mintButtonsAt(ctx context.Context, tenant uuid.UUID, env string, run uuid.UUID, a *madeAnswer, rows int, audience, at string) error {
 	// A customer's answer has buttons of its own, apart from those a
 	// member drawing the same run is given.
 	prefix := ""
 	if audience != wd.ToolForMembers {
 		prefix = audience + "/"
 	}
+	prefix += at
 	return db0(ctx, s, tenant, func(tx pgx.Tx) error {
 		mint := func(place string, bs []answerBtn) ([]answerBtn, error) {
 			var out []answerBtn
 			for i, b := range bs {
+				if b.Tool == "" { // it opens no tool: nothing to keep
+					out = append(out, b)
+					continue
+				}
 				id, err := mintButtonFor(ctx, tx, tenant, env, run, prefix+place+"/"+strconv.Itoa(i), b, audience)
 				if err != nil {
 					return nil, err
@@ -335,11 +346,12 @@ func (s *Server) pressButtonRoute(w http.ResponseWriter, r *http.Request) {
 }
 
 // chatButtons are an answer's card buttons as a chat's reply buttons
-// (three at most, labels cut to the chat's twenty characters).
+// (labels cut to the chat's twenty characters): all of them, which
+// answerMessages shares out where a message takes three.
 func chatButtons(bs []answerBtn) []whatsapp.Button {
 	var out []whatsapp.Button
 	for _, b := range bs {
-		if b.Token == "" || len(out) == 3 {
+		if b.Token == "" {
 			continue
 		}
 		label := b.Label

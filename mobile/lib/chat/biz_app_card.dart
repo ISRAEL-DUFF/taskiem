@@ -775,10 +775,7 @@ class _AppChatCardState extends State<AppChatCard> {
       if (a.text.isNotEmpty) _says(a.text),
       if (a.tiles.isNotEmpty) ...[
         const SizedBox(height: 11),
-        TkTileGrid([
-          for (final (i, x) in a.tiles.indexed)
-            TkFigureTile(tone: const [TkTileTone.phone, TkTileTone.account, TkTileTone.email, TkTileTone.address][i % 4], value: x.value, label: x.label, sub: x.sub),
-        ]),
+        AppTiles(a.tiles),
       ],
       if (a.people.isNotEmpty) AppPeople(a.people),
       if (a.progress != null) AppProgressBar(a.progress!),
@@ -788,7 +785,7 @@ class _AppChatCardState extends State<AppChatCard> {
       if (a.paper case final p? when p.link.isNotEmpty) Align(alignment: Alignment.centerLeft, child: TkSlipWord(slipAnswer(_named(p), _tap(() => _press(p))), size: 14.5)),
       if (a.type == 'list' && a.rows.isEmpty) Padding(padding: const EdgeInsets.only(top: 8), child: TkSlipSmall(a.empty.isEmpty ? 'Nothing here yet.' : a.empty, size: 14.5)),
       if (a.rows.isNotEmpty) ..._rows(a.rows),
-      if (a.steps.isNotEmpty) ..._steps(a.steps),
+      if (a.steps.isNotEmpty) AppSteps(a.steps),
     ];
   }
 
@@ -833,49 +830,6 @@ class _AppChatCardState extends State<AppChatCard> {
         ),
       ],
       if (shown.length < rows.length) TkSlipAnswers([slipAnswer('See all ${rows.length}', () => setState(() => _all = true))], start: true),
-    ];
-  }
-
-  List<Widget> _steps(List<({String title, String sub, String state})> steps) {
-    final t = TkTheme.tokens(context);
-    final look = TkPaperLook.of(context);
-    return [
-      const SizedBox(height: 6),
-      for (final x in steps)
-        Semantics(
-          container: true,
-          label: '${x.title}${x.sub.isEmpty ? '' : ', ${x.sub}'}: ${switch (x.state) { 'done' => 'done', 'now' => 'now', _ => 'next' }}',
-          excludeSemantics: true,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 7),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                SizedBox(
-                  width: 24,
-                  height: MediaQuery.textScalerOf(context).scale(20),
-                  child: Center(
-                    child: switch (x.state) {
-                      'done' => TkIcon('b-check', size: 19, stroke: 2.3, color: look.good),
-                      'now' => TkIcon('b-clock', size: 19, stroke: 2, color: look.warn),
-                      _ => Container(width: 13, height: 13, decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: t.muted.withValues(alpha: 0.6), width: 1.6))),
-                    },
-                  ),
-                ),
-                const SizedBox(width: 11),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(x.title, style: tkText(size: 15.3, weight: x.state == 'next' ? 400 : 570, lineHeight: 1.32, color: x.state == 'next' ? t.muted : t.text)),
-                      if (x.sub.isNotEmpty) Text(x.sub, style: tkText(size: 13.5, lineHeight: 1.35, color: t.muted)),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
     ];
   }
 
@@ -1143,7 +1097,7 @@ class _AppChatCardState extends State<AppChatCard> {
         figure,
         TkSlipSmall(state == 'checking' ? '${p.shop ? 'Paid' : 'You paid'}, for ${p.what}' : 'For ${p.what}', size: 14.5),
         if (state == 'checking') TkSlipSays('b-clock', '$n has your money and has not confirmed it yet. We keep asking. You will not pay twice.', iconInk: TkPaperLook.of(context).warn, size: 15),
-        if (steps.isNotEmpty) ..._steps(steps),
+        if (steps.isNotEmpty) AppSteps(steps),
         if (says.isNotEmpty) _overLine(says),
         if (p.shop && p.people.isNotEmpty) _pairs(p.people),
         if (state == 'expired' && c.note.isNotEmpty) _overLine(c.note),
@@ -1339,11 +1293,79 @@ class _AppChatCardState extends State<AppChatCard> {
   }
 }
 
+/// The figures of a home, small, in tiles of their own colours.
+class AppTiles extends StatelessWidget {
+  const AppTiles(this.tiles, {super.key});
+  final List<({String label, String value, String sub})> tiles;
+
+  @override
+  Widget build(BuildContext context) => TkTileGrid([
+    for (final (i, x) in tiles.indexed)
+      TkFigureTile(tone: const [TkTileTone.phone, TkTileTone.account, TkTileTone.email, TkTileTone.address][i % 4], value: x.value, label: x.label, sub: x.sub),
+  ]);
+}
+
+/// Where something is: each step done, now or next.
+class AppSteps extends StatelessWidget {
+  const AppSteps(this.steps, {super.key});
+  final List<({String title, String sub, String state})> steps;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TkTheme.tokens(context);
+    final look = TkPaperLook.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SizedBox(height: 6),
+        for (final x in steps)
+          Semantics(
+            container: true,
+            label: '${x.title}${x.sub.isEmpty ? '' : ', ${x.sub}'}: ${switch (x.state) { 'done' => 'done', 'now' => 'now', _ => 'next' }}',
+            excludeSemantics: true,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 7),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SizedBox(
+                    width: 24,
+                    height: MediaQuery.textScalerOf(context).scale(20),
+                    child: Center(
+                      child: switch (x.state) {
+                        'done' => TkIcon('b-check', size: 19, stroke: 2.3, color: look.good),
+                        'now' => TkIcon('b-clock', size: 19, stroke: 2, color: look.warn),
+                        _ => Container(width: 13, height: 13, decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: t.muted.withValues(alpha: 0.6), width: 1.6))),
+                      },
+                    ),
+                  ),
+                  const SizedBox(width: 11),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(x.title, style: tkText(size: 15.3, weight: x.state == 'next' ? 400 : 570, lineHeight: 1.32, color: x.state == 'next' ? t.muted : t.text)),
+                        if (x.sub.isNotEmpty) Text(x.sub, style: tkText(size: 13.5, lineHeight: 1.35, color: t.muted)),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
 /// A photo of an answer, twice as wide as it is high; nothing when it cannot
 /// be fetched.
 class AppPhoto extends StatelessWidget {
-  const AppPhoto({super.key, required this.auth, required this.photo});
+  const AppPhoto({super.key, required this.auth, required this.photo, this.path});
   final Auth auth;
+
+  /// Where it is read from, when not an app's answer.
+  final String? path;
   final ({String words, String token}) photo;
 
   @override
@@ -1353,7 +1375,7 @@ class AppPhoto extends StatelessWidget {
     child: LayoutBuilder(
       builder: (context, box) => ApiImage(
         transport: auth.transport,
-        path: AppsApi(auth).photo(photo.token),
+        path: path ?? AppsApi(auth).photo(photo.token),
         width: box.maxWidth,
         height: box.maxWidth / 2,
         placeholder: const SizedBox(width: double.infinity),

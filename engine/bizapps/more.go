@@ -6,6 +6,8 @@ import (
 	"regexp"
 	"slices"
 	"unicode/utf8"
+
+	"github.com/israel-duff/taskiem/engine/wd"
 )
 
 // The rest of what an answer may hold (docs/contracts/app-v1.md, "The
@@ -14,7 +16,7 @@ import (
 // and the choices of a form that only the company's system knows.
 
 const (
-	maxPeople  = 30
+	maxPeople  = wd.AnswerPeople
 	maxLines   = 12
 	maxChoice  = 50
 	maxShareBs = 2
@@ -28,6 +30,9 @@ type Person struct {
 	State string `json:"state,omitempty"`
 	// Turn: it is theirs now.
 	Turn bool `json:"turn,omitempty"`
+	// Word is the business's own word for the state ("Paid"), in what its
+	// own people are shown (Taskiem's alone to give).
+	Word string `json:"word,omitempty"`
 }
 
 // Progress is how far along something is.

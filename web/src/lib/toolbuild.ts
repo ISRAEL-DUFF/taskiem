@@ -3,7 +3,7 @@
 // These helpers suggest its command, and turn what was picked into the
 // tool block's answer (wd-v1 `tool.answer`) and back.
 
-import type { Answer, Output, Tool } from "@sdk/wd";
+import type { Answer, AnswerButton, AnswerPart, Output, Tool } from "@sdk/wd";
 
 /** A command: what follows "/" (wd-v1: 2 to 24, a letter first). */
 export const COMMAND = /^[a-z][a-z0-9-]{1,23}$/;
@@ -163,40 +163,172 @@ export const listOutputs = (outputs: Output[]) =>
 export const amountOutputs = (outputs: Output[]) =>
   outputs.filter((o) => o.type === "integer" || o.type === "number");
 
-/** A first answer of a shape, from what the workflow gives back. */
-export function firstAnswer(
-  type: "text" | "card" | "list",
-  outputs: Output[],
-  name: string,
-): Answer {
+/** The names of the outputs an answer shows. */
+export function shownOutputs(a: Answer): string[] {
+  const names = [...JSON.stringify(a).matchAll(/\boutputs\.([a-z][a-z0-9_]*)/g)].map((m) => m[1] ?? "");
+  for (const x of [a, ...(a.full?.sections ?? [])]) if ("from" in x && x.from) names.push(x.from);
+  return [...new Set(names)];
+}
+
+/** Outputs, the ones an answer for customers shows marked as theirs to see:
+ * picking one is saying so. The rest stay the business's own. */
+export function shownToCustomers(outputs: Output[], a: Answer): Output[] {
+  const shown = shownOutputs(a);
+  return outputs.some((o) => !o.public && shown.includes(o.name)) ? outputs.map((o) => (!o.public && shown.includes(o.name) ? { ...o, public: true } : o)) : outputs;
+}
+
+/** How many parts a longer page has at most (engine/wd AnswerSections). */
+export const ANSWER_PARTS = 10;
+
+/** What each kind of answer is called. */
+export const KIND_WORDS: Record<Answer["type"], string> = {
+  text: "A sentence",
+  card: "A card",
+  list: "A list",
+  steps: "Steps",
+  people: "People",
+  progress: "Progress",
+  home: "Home",
+};
+
+/** What a button does. */
+export type Does = "call" | "link" | "share" | "tool";
+
+export const buttonDoes = (b: AnswerButton): Does => ("call" in b ? "call" : "link" in b ? "link" : "share" in b ? "share" : "tool");
+
+/** What a button does, in a line. */
+export function buttonWords(b: AnswerButton, tools: { command: string; name: string }[]): string {
+  if ("call" in b) return b.call ? `Calls ${b.call}` : "Calls a number";
+  if ("link" in b) return b.link.startsWith("https://") ? `Opens ${b.link.slice(8).replace(/\/$/, "")}` : "Opens a page on my website";
+  if ("share" in b) return "Shares a card with a friend";
+  return b.tool ? `Opens ${tools.find((t) => t.command === b.tool)?.name ?? `/${b.tool}`}` : "Opens another tool";
+}
+
+/** What a part of a longer page is called in its list. */
+export function partTitle(a: AnswerPart, outputs: Output[]): string {
+  const words = (v?: string) => {
+    const p = pickOf(v);
+    return p ? ("output" in p ? (outputs.find((o) => o.name === p.output)?.title ?? "") : p.text) : "";
+  };
+  const say = a.type === "text" ? (sentenceParts(a.text) ?? []).map((p) => ("text" in p ? p.text : (outputs.find((o) => o.name === p.output)?.title ?? ""))).join("") : a.type === "home" ? words(a.text) : words(a.title);
+  return say.trim() || KIND_WORDS[a.type];
+}
+
+/** What its photo, buttons and longer page still need, in words. */
+function moreMissing(a: AnswerPart & { full?: Answer["full"] }): string[] {
+  const out: string[] = [];
+  const button = (b: AnswerButton): string | undefined => {
+    const say = b.label.trim() ? `“${b.label.trim()}”` : "the button";
+    if (!b.label.trim()) return "Write what the button says.";
+    if ("call" in b && !b.call.trim()) return `Write the number ${say} calls.`;
+    if ("link" in b && !b.link.trim()) return `Write the page ${say} opens.`;
+    if ("tool" in b && !b.tool) return `Pick what ${say} opens.`;
+    if ("share" in b) {
+      if (!b.share.title) return `Give the card ${say} shares a title.`;
+      if (!b.share.buttons.length) return `Add what a friend can press on the card ${say} shares.`;
+      return b.share.buttons.map(button).find(Boolean);
+    }
+    return undefined;
+  };
+  if (a.photo && !a.photo.value) out.push("Pick its photo.");
+  else if (a.photo && !a.photo.words.trim()) out.push("Say what the photo shows.");
+  for (const b of a.buttons ?? []) {
+    const m = button(b);
+    if (m) out.push(m);
+  }
+  if (a.full && !a.full.sections.length) out.push("Add a part to the longer page.");
+  a.full?.sections.forEach((x, i) => {
+    const m = answerMissing(x)[0];
+    if (m) out.push(`Part ${i + 1} of the longer page: ${m.charAt(0).toLowerCase()}${m.slice(1)}`);
+  });
+  return out;
+}
+
+/** A figure of a home's value: an amount in kobo is money, anything else as
+ * it is. */
+export function figureOf(output: string): { value?: string; amount?: string } {
+  const v = pickValue({ output });
+  return /_kobo$/.test(output) ? { value: undefined, amount: v } : { value: v, amount: undefined };
+}
+
+/** A first answer of a kind, from what the workflow gives back. */
+export function firstAnswer(type: Answer["type"], outputs: Output[], name: string): AnswerPart {
   const scalars = scalarOutputs(outputs);
   const first = scalars[0];
-  if (type === "text")
-    return {
-      type: "text",
-      text: first
-        ? sentenceText([{ text: `${first.title}: ` }, { output: first.name }])
-        : "Done.",
-    };
-  if (type === "card") {
-    const money = scalars.find((o) => /_kobo$/.test(o.name));
-    return {
-      type: "card",
-      title: name,
-      lines: scalars
-        .filter((o) => o !== money)
-        .slice(0, 6)
-        .map((o) => ({ label: o.title, value: pickValue({ output: o.name }) })),
-      ...(money ? { amount: pickValue({ output: money.name }) } : {}),
-    };
-  }
   const list = listOutputs(outputs)[0];
-  return {
-    type: "list",
-    from: list?.name ?? "",
-    title: list?.title ?? name,
-    item: { title: "=item.name" },
+  const money = scalars.find((o) => /_kobo$/.test(o.name));
+  const ref = (o: Output | undefined) => (o ? pickValue({ output: o.name }) : "");
+  const lines = (not: (Output | undefined)[], most: number) =>
+    scalars
+      // A line says a value as it is, and an amount in kobo is no figure to read.
+      .filter((o) => !not.includes(o) && !/_kobo$/.test(o.name))
+      .slice(0, most)
+      .map((o) => ({ label: o.title, value: ref(o) }));
+  switch (type) {
+    case "text":
+      return { type, text: first ? sentenceText([{ text: `${first.title}: ` }, { output: first.name }]) : "Done." };
+    case "card":
+      return { type, title: name, lines: lines([money], money ? 7 : 8), ...(money ? { amount: ref(money) } : {}) };
+    case "list":
+      return { type, from: list?.name ?? "", title: list?.title ?? name, item: { title: "=item.name" } };
+    case "steps": {
+      const now = scalars.find((o) => /^(stage|step|status|state)/.test(o.name));
+      const title = scalars.find((o) => o !== now && o.type === "string");
+      return { type, title: ref(title) || name, stages: [""], ...(now ? { now: ref(now) } : {}) };
+    }
+    case "people":
+      return { type, title: list?.title ?? name, from: list?.name ?? "", item: { name: "=item.name" } };
+    case "progress": {
+      const [value, target] = amountOutputs(outputs);
+      return { type, title: name, value: ref(value), target: ref(target), ...(value && /_kobo$/.test(value.name) ? { money: true } : {}) };
+    }
+    case "home":
+      return { type, tiles: scalars.slice(0, 4).map((o) => ({ label: o.title.slice(0, 24), ...figureOf(o.name) })) };
+  }
+}
+
+/** What an answer still needs before it can be shown, in words. */
+export function answerMissing(a: Answer): string[] {
+  const out: string[] = [];
+  const lines = (ls?: { label: string; value: string }[]) => {
+    if (ls?.some((l) => !l.label.trim() || !l.value || l.value === "=outputs.")) out.push("Give every line a label and a result.");
   };
+  const empty = (v?: string) => !v || v === "=outputs.";
+  switch (a.type) {
+    case "text":
+      if (!a.text) out.push("Write what it says.");
+      break;
+    case "card":
+      lines(a.lines);
+      break;
+    case "list":
+      if (!a.from) out.push("Pick the list it shows.");
+      if (!a.item.title) out.push("Say what each row shows.");
+      break;
+    case "steps": {
+      if (a.from) break;
+      const said = (a.stages ?? []).map((x) => x.trim().toLowerCase());
+      if (!said.length || said.some((x) => !x)) out.push("Write each step, in order.");
+      else if (new Set(said).size < said.length) out.push("Two steps have the same words. Change one.");
+      if (empty(a.now)) out.push("Pick the result that says which step it is at now.");
+      break;
+    }
+    case "people":
+      if (!a.from) out.push("Pick the list of people.");
+      if (!a.item.name) out.push("Say which part of the list is each person’s name.");
+      if (Object.keys(a.states ?? {}).some((w) => !w.trim())) out.push("Write the word, or remove its line.");
+      lines(a.lines);
+      break;
+    case "progress":
+      if (empty(a.value)) out.push("Pick the number it has reached.");
+      if (empty(a.target)) out.push("Pick the number it goes to.");
+      lines(a.lines);
+      break;
+    case "home":
+      if (!a.text && !a.tiles?.length) out.push("Add a figure, or some words.");
+      if (a.tiles?.some((t) => !t.label.trim() || (empty(t.value) && empty(t.amount)))) out.push("Give every figure a label and a result.");
+  }
+  return [...out, ...moreMissing(a)];
 }
 
 /** An output's name from its words: "Total spent" is total_spent. */

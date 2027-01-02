@@ -4169,6 +4169,16 @@
       "reviewed": true,
       "context": "Customers' tools: the run failed or was stopped; nothing of why is said to a customer"
     },
+    "wa.public.held": {
+      "text": "We can't show that answer here. Your reference is {reference}. Write to us here and we'll help.",
+      "reviewed": true,
+      "context": "Customers' tools: the run only read, and what it says asks for a secret, so it is not shown"
+    },
+    "wa.public.held_done": {
+      "text": "This is done, but its details can't be shown here. Your reference is {reference}. Write to us here and we'll help.",
+      "reviewed": true,
+      "context": "Customers' tools: the run ended well and did something, but what it says asks for a secret, so it is not shown"
+    },
     "wa.public.list_more": {
       "text": "…and {count} more.",
       "reviewed": true,
@@ -9138,6 +9148,26 @@
       "text": "a list",
       "reviewed": true,
       "context": "Fills {kind} in wd.change.answer_now: an answer that is a list of rows"
+    },
+    "wd.change.answer.steps": {
+      "text": "steps, where something has reached",
+      "reviewed": true,
+      "context": "Fills {kind} in wd.change.answer_now: an answer that is the steps of something, done, now and next"
+    },
+    "wd.change.answer.people": {
+      "text": "people, and who has done their part",
+      "reviewed": true,
+      "context": "Fills {kind} in wd.change.answer_now: an answer that is a list of people and what each has done"
+    },
+    "wd.change.answer.progress": {
+      "text": "how far along something is",
+      "reviewed": true,
+      "context": "Fills {kind} in wd.change.answer_now: an answer that is how far along something is, such as fees paid"
+    },
+    "wd.change.answer.home": {
+      "text": "a home card with figures",
+      "reviewed": true,
+      "context": "Fills {kind} in wd.change.answer_now: an answer that is an app's first card, with up to four figures"
     },
     "wd.tool.called": {
       "text": "Use it from the chat with {command}: {name}",

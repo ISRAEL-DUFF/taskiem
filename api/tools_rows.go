@@ -32,7 +32,8 @@ const chatRows = 10
 // rowReplyPrefix is a list message row's id: "tr:<run>:<row>".
 const rowReplyPrefix = "tr:"
 
-// rowsPressable reports whether any row a chat shows has a button.
+// rowsPressable reports whether any row a chat shows has a button, or a
+// number or page of its own, which is said when it is chosen.
 func rowsPressable(a madeAnswer) bool {
 	if a.Type != "list" {
 		return false
@@ -42,7 +43,7 @@ func rowsPressable(a madeAnswer) bool {
 			break
 		}
 		for _, b := range r.Actions {
-			if b.Token != "" {
+			if b.Token != "" || b.Call != "" || b.Link != "" {
 				return true
 			}
 		}
@@ -75,10 +76,11 @@ func answerList(l lang.Tag, run uuid.UUID, a madeAnswer) *whatsapp.List {
 		if title == "" {
 			title = strconv.Itoa(i + 1)
 		}
-		desc := r.Sub
-		if r.State != nil && r.State.Text != "" {
-			desc = strings.TrimPrefix(desc+" · "+r.State.Text, " · ")
+		state := ""
+		if r.State != nil {
+			state = r.State.Text
 		}
+		desc := saidTogether(r.Sub, r.Value, state)
 		list.Sections[0].Rows = append(list.Sections[0].Rows, whatsapp.ListRow{
 			ID: fmt.Sprintf("%s%s:%d", rowReplyPrefix, run, i), Title: whatsapp.SafeText(title), Description: whatsapp.SafeText(desc)})
 	}
@@ -108,6 +110,24 @@ func rowButtons(a madeAnswer) []whatsapp.Button {
 	return out
 }
 
+// rowReach are the first rows' numbers to call and pages to open, each named
+// by its row, for a chat that shows a list in one message.
+func rowReach(a madeAnswer) []answerBtn {
+	var out []answerBtn
+	for i, r := range a.Rows {
+		if i == chatRows {
+			break
+		}
+		for _, b := range r.Actions {
+			if b.Call != "" || b.Link != "" {
+				b.Label = saidTogether(clip(strings.TrimSpace(r.Title), 40), b.Label)
+				out = append(out, b)
+			}
+		}
+	}
+	return out
+}
+
 // waToolRow is a list message's row chosen: that row's buttons, as reply
 // buttons, for the person the answer went to, in this business, while
 // they last.
@@ -122,7 +142,7 @@ func (s *Server) waToolRow(ctx context.Context, c *chat, ref string) error {
 		return c.say(ctx, s, c.t("wa.run.denied", "org", c.tenant.Name))
 	}
 	me := c.p.Actor()
-	a, err := s.answerOf(ctx, c.tenant.ID, run, func(startedBy, _ string) bool { return startedBy != "" && startedBy == me }, chatRows)
+	a, err := s.answerInWords(ctx, c.tenant.ID, run, func(startedBy, _ string) bool { return startedBy != "" && startedBy == me }, chatRows)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return c.say(ctx, s, c.t("wa.tool.row_not_yours"))
 	}
@@ -134,16 +154,16 @@ func (s *Server) waToolRow(ctx context.Context, c *chat, ref string) error {
 	}
 	r := a.Rows[i]
 	bs := chatButtons(r.Actions)
-	if len(bs) == 0 && len(r.Actions) > 0 {
+	if len(bs) == 0 && len(r.Actions) > 0 && !reachable(r.Actions) {
 		// Its buttons' seven days are over, or their tools are gone.
 		return c.say(ctx, s, c.t("wa.tool.button_gone"))
 	}
 	text := "*" + whatsapp.SafeText(r.Title) + "*"
-	if r.Sub != "" {
-		text += " · " + whatsapp.SafeText(r.Sub)
+	if more := saidTogether(r.Sub, r.Value); more != "" {
+		text += " · " + whatsapp.SafeText(more)
 	}
 	if r.State != nil && r.State.Text != "" {
 		text += "\n" + whatsapp.SafeText(r.State.Text)
 	}
-	return c.say(ctx, s, text, bs...)
+	return c.say(ctx, s, withReach(text, "", r.Actions), bs...)
 }

@@ -67,10 +67,13 @@ String installedWords(TemplateInstantiatedTool r) {
 }
 
 /// A recipe's icon among the app's.
-String recipeIcon(TemplateTool t) {
-  final n = 'b-${t.icon ?? ''}';
+String recipeIcon(TemplateTool t) => madeToolIcon(t.icon);
+
+/// A tool's icon, by the name its workflow gives it, among the app's.
+String madeToolIcon(String? icon) {
+  final n = 'b-${icon ?? ''}';
   if (tkLookIcons.containsKey(n)) return n;
-  return switch (t.icon) {
+  return switch (icon) {
     'list' => 'b-list',
     'chart' => 'b-bars',
     'wrench' => 'b-tools',

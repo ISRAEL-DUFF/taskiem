@@ -38,6 +38,7 @@ import 'composer.dart';
 import 'wallet_page.dart' show openWalletSend;
 import 'connect.dart';
 import 'live.dart';
+import 'made_answer.dart';
 import 'made_tools.dart';
 import 'explore.dart' show showExploreCard;
 import 'menu.dart';
@@ -1705,7 +1706,7 @@ class _TaskiemScreenState extends State<TaskiemScreen> with Polling {
             return Padding(
               key: _runKeys.putIfAbsent(x.run!.id, GlobalKey.new),
               padding: const EdgeInsets.only(top: 6),
-              child: MadeAnswerCard(run: x.run!, auth: d.chats.auth, onButton: _answerButton),
+              child: MadeAnswerCard(run: x.run!, auth: d.chats.auth, now: d.chats.now, onButton: _answerButton),
             );
           }
           if (m.kind == 'menu') {

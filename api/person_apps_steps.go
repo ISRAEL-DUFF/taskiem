@@ -486,7 +486,7 @@ func (s *Server) tellAppRunPaid(ctx context.Context, y appPayRow) error {
 // endAppRun keeps what a workflow answered once it was paid, if it is over;
 // the request's state then.
 func (s *Server) endAppRun(ctx context.Context, y appPayRow) (string, error) {
-	reply, t, ended, err := s.appToolReply(ctx, y.Tenant, y.Customer, *y.Run, false)
+	reply, t, ended, err := s.appToolReply(ctx, y.Tenant, y.Customer, *y.Run, false, false)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "trouble", nil // let go since: what it said was never read
 	}
