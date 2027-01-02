@@ -44,6 +44,11 @@ export const ALARMS: Record<MoneyAlarm["kind"], { title: string; todo: string; a
     todo: "A group was paying a bill together, and this must go back to the person who paid. It is still in the group’s wallet. See why it has not gone; never send it a second time before the bank says the first did not go.",
     at: "money-a-group-owes-back",
   },
+  group_out: {
+    title: "A payment a group agreed to has not gone",
+    todo: "A group paid a bill together and agreed to send it. Ask the bank what became of it; never send it a second time before the bank says the first did not go. When it took a larger fee than the bill held, put the difference back into the group’s wallet.",
+    at: "a-payment-a-group-agreed-to",
+  },
 };
 
 export function MoneyAlarms() {

@@ -12691,6 +12691,46 @@
       "text": "Pass one of your orders end with {reference}: talk the whole number, like \"pay order {example}\".",
       "reviewed": false
     },
+    "together.tell.paid": {
+      "text": "{paid} out of {all} don pay for {what}.",
+      "reviewed": false
+    },
+    "together.tell.needs_yes": {
+      "text": "Everybody don pay for {what}. Say yes, make {amount} go to {to}.",
+      "reviewed": false
+    },
+    "together.tell.no": {
+      "text": "{name} say no to send the money for {what}.",
+      "reviewed": false
+    },
+    "together.tell.done": {
+      "text": "Dem don send {amount} give {to} for {what}.",
+      "reviewed": false
+    },
+    "together.tell.short": {
+      "text": "{what} never complete: {amount} still remain. Talk wetin to do next, or everybody go collect their money back for 7 days.",
+      "reviewed": false
+    },
+    "together.tell.admin": {
+      "text": "{what} never still complete, and {name} never talk wetin to do. As admin for the group, you fit.",
+      "reviewed": false
+    },
+    "together.tell.remind": {
+      "text": "Make you pay your {amount} for {what} by {day}. You fit pay am from your wallet for the group.",
+      "reviewed": false
+    },
+    "together.tell.share_gap": {
+      "text": "Some people no pay for {what}. Your part for wetin remain na {amount}, make you pay by {day}. Nobody go take am unless you pay am yourself.",
+      "reviewed": false
+    },
+    "together.tell.cant": {
+      "text": "{name} say e never fit pay for {what} now.",
+      "reviewed": false
+    },
+    "together.tell.stuck": {
+      "text": "Bank no send the {amount} for {what}. The money still dey the group wallet: try again, or give am back.",
+      "reviewed": false
+    },
     "you.pays.together_ended": {
       "text": "Dem no dey collect money for this one again.",
       "reviewed": false

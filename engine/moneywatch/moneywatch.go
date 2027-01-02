@@ -46,6 +46,9 @@ const (
 	// GroupBack: money a people's group owes back to one of its members has
 	// not gone for a day, or cannot go (docs/spec/pay-together.md §7.1).
 	GroupBack = "group_back"
+	// GroupOut: a payment a people's group agreed to has not gone for a day,
+	// or took more than its bill held (docs/spec/pay-together.md).
+	GroupOut = "group_out"
 )
 
 // Kinds are the kinds, each with what it is in words, one and many.
@@ -56,6 +59,7 @@ var Kinds = []struct{ Kind, One, Many string }{
 	{RecordsDiffer, "a day of records does not agree with the payment company's", "days of records do not agree with the payment company's"},
 	{AppUntold, "a payment in an app its company never answered about", "payments in apps their companies never answered about"},
 	{GroupBack, "money a group owes back has not gone", "payments groups owe back have not gone"},
+	{GroupOut, "a payment a group agreed to has not gone", "payments groups agreed to have not gone"},
 }
 
 // Alarm is one thing for a person to deal with.

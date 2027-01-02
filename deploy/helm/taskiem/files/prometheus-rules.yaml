@@ -823,6 +823,18 @@ groups:
     for: 0m
     labels:
       severity: ticket
+  - alert: TaskiemGroupPaymentStuck
+    annotations:
+      description: A group paid a bill together and agreed to send the money, and
+        for a day and a half the bank has not taken it, or does not say whether it
+        arrived; or it took a larger fee than the bill held. Up until someone deals
+        with it and says so (Money alarms in the staff console).
+      runbook_url: https://github.com/israel-duff/taskiem/blob/main/docs/reliability.md#runbook-taskiemgrouppaymentstuck
+      summary: A payment a group agreed to has not gone
+    expr: max(taskiem_money_alarms_open{kind="group_out"}) > 0
+    for: 0m
+    labels:
+      severity: ticket
   - alert: TaskiemMoneyJobStopped
     annotations:
       description: 'A background job that moves or counts money has not finished a

@@ -251,6 +251,7 @@ func (s *Server) peopleLive(w http.ResponseWriter, r *http.Request) {
 	msgs, chats, gone := &liveWindow{since}, &liveWindow{since}, &liveWindow{since}
 	groups := newGroupLive(since)
 	baskets := newBasketLive(since)
+	togethers := newTogetherLive(since)
 
 	rc := http.NewResponseController(w)
 	h := w.Header()
@@ -302,6 +303,7 @@ func (s *Server) peopleLive(w http.ResponseWriter, r *http.Request) {
 		}
 		var out []liveEvent
 		var basketIDs []uuid.UUID
+		var bills []togetherChanged
 		more := false
 		err := db.InPersonTx(ctx, s.Store.Pool, person, func(tx pgx.Tx) error {
 			out = nil
@@ -492,6 +494,14 @@ func (s *Server) peopleLive(w http.ResponseWriter, r *http.Request) {
 			basketIDs = bids
 			more = more || bmore
 
+			// The bills their groups pay together (together_live.go).
+			changed, tmore, err := togethers.changedTx(ctx, tx)
+			if err != nil {
+				return err
+			}
+			bills = changed
+			more = more || tmore
+
 			// The person's groups (people_group_live.go).
 			gev, gnow, gmore, err := s.liveGroupsTx(ctx, tx, person, groups)
 			if err != nil {
@@ -577,6 +587,7 @@ func (s *Server) peopleLive(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		out = append(out, s.basketEvents(ctx, person, baskets, basketIDs)...)
+		out = append(out, s.togetherEvents(ctx, person, togethers, bills)...)
 		// Changes in the order they were made (typing and presence last).
 		k := 0
 		for k < len(out) && out[k].id > 0 {

@@ -110,9 +110,9 @@ func (s *Server) youPaysTogetherOf(ctx context.Context, person uuid.UUID, in you
 			return err
 		}
 		switch {
-		case b.State == togetherReturning || b.State == togetherReturned:
+		case b.State == togetherReturning || b.State == togetherReturned || state == shareLeftOut:
 			return errPaysTogetherEnded
-		case state != shareAsked || b.State != togetherCollecting:
+		case state != shareAsked || !b.takes():
 			return errPaysPaid
 		}
 		if err := wl.ready(s.receiveMode()); err != nil {
@@ -319,7 +319,7 @@ func (s *Server) groupPayWorkflowTx(r *http.Request, tx pgx.Tx, rl invoicing.Rai
 
 // togetherPaidTx counts a payment's line (entry) in the group's money log
 // towards the share it pays (tx: in the group's money space), once, with the
-// bill held: kept, and the bill complete with the last of them; or
+// bill held: kept, and the bill waiting for its yeses with the last of them; or
 // going_back, when the bill ended or the share was paid meanwhile, with the
 // return to send. Two last shares at once complete the bill once.
 func (s *Server) togetherPaidTx(ctx context.Context, tx pgx.Tx, space uuid.UUID, y youPaysRow, entry uuid.UUID, amount int64) ([]uuid.UUID, string, error) {
@@ -330,7 +330,7 @@ func (s *Server) togetherPaidTx(ctx context.Context, tx pgx.Tx, space uuid.UUID,
 	}
 	// Heard of before: as it was counted then.
 	var in, back bool
-	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM together_moves WHERE payment_id = $1 AND direction = 'in'), EXISTS (SELECT 1 FROM together_backs WHERE payment_id = $1 AND reason <> 'ended')`,
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM together_moves WHERE payment_id = $1 AND direction = 'in'), EXISTS (SELECT 1 FROM together_backs WHERE payment_id = $1 AND reason IN ('late', 'twice'))`,
 		y.payment).Scan(&in, &back); err != nil {
 		return nil, "", err
 	}
@@ -352,9 +352,9 @@ func (s *Server) togetherPaidTx(ctx context.Context, tx pgx.Tx, space uuid.UUID,
 	if err := matching.MatchedTx(ctx, tx, space, entry); err != nil {
 		return nil, "", err
 	}
-	if b.State != togetherCollecting || state != shareAsked || due != amount {
+	if !b.takes() || state != shareAsked || due != amount {
 		reason := "late"
-		if b.open() && state == sharePaid {
+		if (b.open() || b.State == togetherSending || b.State == togetherDone) && state == sharePaid {
 			reason = "twice"
 		}
 		person := y.person
@@ -367,6 +367,12 @@ func (s *Server) togetherPaidTx(ctx context.Context, tx pgx.Tx, space uuid.UUID,
 	if _, err := tx.Exec(ctx, `UPDATE together_shares SET state = 'paid', payment_id = $2, paid_from = $3, paid_by = $4, paid_at = now() WHERE id = $1`, pays.share, y.payment, y.space, y.person); err != nil {
 		return nil, "", err
 	}
-	_, err = tx.Exec(ctx, `UPDATE togethers SET state = 'complete', state_since = now() WHERE id = $1 AND NOT EXISTS (SELECT 1 FROM together_shares WHERE together_id = $1 AND state <> 'paid')`, b.ID)
+	if err := togetherNewsTx(ctx, tx, space, b.ID, "paid", &y.person, &pays.share); err != nil {
+		return nil, "", err
+	}
+	tag, err := tx.Exec(ctx, `UPDATE togethers SET state = 'waiting_yes', state_since = now() WHERE id = $1 AND NOT EXISTS (SELECT 1 FROM together_shares WHERE together_id = $1 AND state = 'asked')`, b.ID)
+	if err == nil && tag.RowsAffected() > 0 {
+		err = togetherNewsTx(ctx, tx, space, b.ID, "needs_yes", nil, nil)
+	}
 	return nil, "kept", err
 }

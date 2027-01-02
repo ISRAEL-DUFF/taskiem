@@ -12419,6 +12419,46 @@
       "text": "Ó ju order kan lọ nínú tiyín tó parí pẹ̀lú {reference}: ẹ sọ nọ́ńbà rẹ̀ lódindi, bíi \"pay order {example}\".",
       "reviewed": false
     },
+    "together.tell.paid": {
+      "text": "{paid} nínú {all} ti san owó {what}.",
+      "reviewed": false
+    },
+    "together.tell.needs_yes": {
+      "text": "Gbogbo ènìyàn ti san owó {what}. Ẹ sọ bẹ́ẹ̀ni, kí a lè fi {amount} ránṣẹ́ sí {to}.",
+      "reviewed": false
+    },
+    "together.tell.no": {
+      "text": "{name} sọ rárá sí fífi owó {what} ránṣẹ́.",
+      "reviewed": false
+    },
+    "together.tell.done": {
+      "text": "A ti fi {amount} ránṣẹ́ sí {to} fún {what}.",
+      "reviewed": false
+    },
+    "together.tell.short": {
+      "text": "{what} kò tíì pé: ó ku {amount}. Ẹ sọ ohun tí a ó ṣe, tàbí kí owó padà sọ́dọ̀ gbogbo ènìyàn ní ọjọ́ 7.",
+      "reviewed": false
+    },
+    "together.tell.admin": {
+      "text": "{what} kò tíì pé síbẹ̀, {name} kò sì tíì sọ ohun tí a ó ṣe. Gẹ́gẹ́ bí alábòójútó ẹgbẹ́, ẹ lè sọ ọ́.",
+      "reviewed": false
+    },
+    "together.tell.remind": {
+      "text": "Ẹ ní láti san {amount} yín fún {what} títí {day}. Ẹ lè san án láti inú àpò owó yín nínú ẹgbẹ́ náà.",
+      "reviewed": false
+    },
+    "together.tell.share_gap": {
+      "text": "Àwọn kan kò san owó {what}. Ìpín yín nínú ohun tó kù jẹ́ {amount}, ẹ san án títí {day}. A kò ní mú ohunkóhun àfi tí ẹ bá san án fúnra yín.",
+      "reviewed": false
+    },
+    "together.tell.cant": {
+      "text": "{name} sọ pé àwọn kò tíì lè san owó {what}.",
+      "reviewed": false
+    },
+    "together.tell.stuck": {
+      "text": "Ilé ìfowópamọ́ kò fi {amount} ránṣẹ́ fún {what}. Owó náà ṣì wà nínú àpò owó ẹgbẹ́ náà: ẹ gbìyànjú lẹ́ẹ̀kan síi, tàbí kí ẹ dá a padà.",
+      "reviewed": false
+    },
     "you.pays.together_ended": {
       "text": "A kò gba owó fún èyí mọ́.",
       "reviewed": false

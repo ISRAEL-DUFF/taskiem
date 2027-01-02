@@ -138,7 +138,8 @@ var groupPersonRoutes = regexp.MustCompile(`^((GET|POST) /v1/me/groups|GET /v1/m
 	`(GET|PUT|DELETE) /v1/me/groups/[^/]+/photo|GET /v1/me/groups/[^/]+/(members|link|link/qr|joins|messages|media|files/[^/]+|previews/[^/]+)|(PUT|DELETE) /v1/me/groups/[^/]+/members/[^/]+|` +
 	`POST /v1/me/groups/[^/]+/members/[^/]+/block|DELETE /v1/me/groups/[^/]+/(invites/[^/]+|link)|POST /v1/me/groups/[^/]+/joins/[^/]+/(approve|decline)|` +
 	`(PUT|PATCH|DELETE) /v1/me/groups/[^/]+/messages/[^/]+|GET /v1/me/groups/[^/]+/messages/[^/]+/(info|reactions|card)|POST /v1/me/groups/[^/]+/messages/[^/]+/paid|` +
-	`(GET|POST) /v1/me/groups/[^/]+/money|POST /v1/me/groups/[^/]+/togethers|GET /v1/me/groups/[^/]+/togethers/[^/]+|POST /v1/me/groups/[^/]+/togethers/[^/]+/cancel)$`)
+	`(GET|POST) /v1/me/groups/[^/]+/(money|togethers)|GET /v1/me/groups/[^/]+/togethers/[^/]+|POST /v1/me/groups/[^/]+/togethers/[^/]+/(cancel|yes|choose|again|remind|cant)|` +
+	`(GET|PUT) /v1/me/groups/[^/]+/units|PUT /v1/me/groups/[^/]+/units/mine)$`)
 
 // --- the group as kept ---
 
@@ -260,6 +261,11 @@ type groupEvent struct {
 	Type   string     `json:"type"`
 	Actor  uuid.UUID  `json:"actor"`
 	Target *uuid.UUID `json:"target,omitempty"`
+	// A line of a bill the group pays together (together_tell.go): the flat,
+	// what the bill is for, and how much.
+	Unit       string `json:"unit,omitempty"`
+	What       string `json:"what,omitempty"`
+	AmountKobo int64  `json:"amount_kobo,omitempty"`
 	// Until: when a group Taskiem's moderators closed is deleted
 	// (taskiem_closed).
 	Until *time.Time `json:"until,omitempty"`
@@ -268,10 +274,14 @@ type groupEvent struct {
 // groupEventTx keeps an event in the group, sent by the person in scope
 // (who must be in the group now), and bumps the group.
 func groupEventTx(ctx context.Context, tx pgx.Tx, group, actor uuid.UUID, typ string, target *uuid.UUID) error {
-	ev := groupEvent{Type: typ, Actor: actor, Target: target}
+	return groupEventOfTx(ctx, tx, group, groupEvent{Type: typ, Actor: actor, Target: target})
+}
+
+// groupEventOfTx is groupEventTx of an event with more to it.
+func groupEventOfTx(ctx context.Context, tx pgx.Tx, group uuid.UUID, ev groupEvent) error {
 	raw, _ := json.Marshal(ev)
 	if _, err := tx.Exec(ctx, `INSERT INTO group_messages (group_id, id, sender_id, kind, event) VALUES ($1, $2, $3, 'event', $4)`,
-		group, uuid.Must(uuid.NewV7()), actor, raw); err != nil {
+		group, uuid.Must(uuid.NewV7()), ev.Actor, raw); err != nil {
 		return err
 	}
 	return bumpGroupTx(ctx, tx, group)
@@ -419,7 +429,7 @@ func eventWords(ev groupEvent, names map[uuid.UUID]string) string {
 	case "settings":
 		return a + " changed the group's settings"
 	}
-	return ""
+	return togetherEventWords(ev, a, names)
 }
 
 // groupViewsTx turns groups into what the person's side shows.

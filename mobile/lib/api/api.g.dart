@@ -1773,6 +1773,90 @@ class TaskiemApi {
     return AppealGroupResponse.fromJson(j as Map<String, dynamic>);
   }
 
+  /// A group's own wallet (`GET /v1/me/groups/{id}/money`)
+  Future<GroupMoney> groupMoney({required String id}) async {
+    final j = await _t.send('GET', '/v1/me/groups/${Uri.encodeComponent(id)}/money');
+    return GroupMoney.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// Open a group's wallet (`POST /v1/me/groups/{id}/money`)
+  Future<GroupMoney> openGroupMoney({required OpenGroupMoneyRequest body, required String id}) async {
+    final j = await _t.send('POST', '/v1/me/groups/${Uri.encodeComponent(id)}/money', body: body.toJson());
+    return GroupMoney.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// A group's flats (`GET /v1/me/groups/{id}/units`)
+  Future<GroupUnits> groupUnits({required String id}) async {
+    final j = await _t.send('GET', '/v1/me/groups/${Uri.encodeComponent(id)}/units');
+    return GroupUnits.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// Say what a group is, and name its flats (`PUT /v1/me/groups/{id}/units`)
+  Future<GroupUnits> putGroupUnits({required PutGroupUnitsRequest body, required String id}) async {
+    final j = await _t.send('PUT', '/v1/me/groups/${Uri.encodeComponent(id)}/units', body: body.toJson());
+    return GroupUnits.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// Say which flat is yours (`PUT /v1/me/groups/{id}/units/mine`)
+  Future<GroupUnits> putMyUnits({required PutMyUnitsRequest body, required String id}) async {
+    final j = await _t.send('PUT', '/v1/me/groups/${Uri.encodeComponent(id)}/units/mine', body: body.toJson());
+    return GroupUnits.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// The bills a group pays together (`GET /v1/me/groups/{id}/togethers`)
+  Future<ListTogethersResponse> listTogethers({required String id, String? cursor}) async {
+    final j = await _t.send('GET', '/v1/me/groups/${Uri.encodeComponent(id)}/togethers', query: {'cursor': ?cursor});
+    return ListTogethersResponse.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// Ask a group to pay a bill together (`POST /v1/me/groups/{id}/togethers`)
+  Future<AskTogetherResponse> askTogether({required AskTogetherRequest body, required String id, String? idempotencyKey}) async {
+    final j = await _t.send('POST', '/v1/me/groups/${Uri.encodeComponent(id)}/togethers', body: body.toJson(), headers: {'Idempotency-Key': ?idempotencyKey});
+    return AskTogetherResponse.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// A bill a group pays together (`GET /v1/me/groups/{id}/togethers/{together}`)
+  Future<GetTogetherResponse> getTogether({required String id, required String together}) async {
+    final j = await _t.send('GET', '/v1/me/groups/${Uri.encodeComponent(id)}/togethers/${Uri.encodeComponent(together)}');
+    return GetTogetherResponse.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// Cancel a bill, giving everyone's money back (`POST /v1/me/groups/{id}/togethers/{together}/cancel`)
+  Future<CancelTogetherResponse> cancelTogether({required String id, required String together}) async {
+    final j = await _t.send('POST', '/v1/me/groups/${Uri.encodeComponent(id)}/togethers/${Uri.encodeComponent(together)}/cancel');
+    return CancelTogetherResponse.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// Agree to send what came in, or not (`POST /v1/me/groups/{id}/togethers/{together}/yes`)
+  Future<YesTogetherResponse> yesTogether({required YesTogetherRequest body, required String id, required String together}) async {
+    final j = await _t.send('POST', '/v1/me/groups/${Uri.encodeComponent(id)}/togethers/${Uri.encodeComponent(together)}/yes', body: body.toJson());
+    return YesTogetherResponse.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// Say what happens to a bill that is not complete (`POST /v1/me/groups/{id}/togethers/{together}/choose`)
+  Future<ChooseTogetherResponse> chooseTogether({required ChooseTogetherRequest body, required String id, required String together}) async {
+    final j = await _t.send('POST', '/v1/me/groups/${Uri.encodeComponent(id)}/togethers/${Uri.encodeComponent(together)}/choose', body: body.toJson());
+    return ChooseTogetherResponse.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// Send a refused payment again (`POST /v1/me/groups/{id}/togethers/{together}/again`)
+  Future<AgainTogetherResponse> againTogether({required String id, required String together}) async {
+    final j = await _t.send('POST', '/v1/me/groups/${Uri.encodeComponent(id)}/togethers/${Uri.encodeComponent(together)}/again');
+    return AgainTogetherResponse.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// Remind who has not paid (`POST /v1/me/groups/{id}/togethers/{together}/remind`)
+  Future<RemindTogetherResponse> remindTogether({required String id, required String together}) async {
+    final j = await _t.send('POST', '/v1/me/groups/${Uri.encodeComponent(id)}/togethers/${Uri.encodeComponent(together)}/remind');
+    return RemindTogetherResponse.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// Say you cannot pay yet (`POST /v1/me/groups/{id}/togethers/{together}/cant`)
+  Future<CantTogetherResponse> cantTogether({required String id, required String together}) async {
+    final j = await _t.send('POST', '/v1/me/groups/${Uri.encodeComponent(id)}/togethers/${Uri.encodeComponent(together)}/cant');
+    return CantTogetherResponse.fromJson(j as Map<String, dynamic>);
+  }
+
   /// Order together (`POST /v1/me/baskets`)
   Future<StartBasketResponse> startBasket({required StartBasketRequest body}) async {
     final j = await _t.send('POST', '/v1/me/baskets', body: body.toJson());
@@ -7111,7 +7195,7 @@ class ChatAttachment {
 /// rider's progress when shared), or a share (amount, what for, the account to
 /// pay to, paid).
 class PeopleCard {
-  const PeopleCard({this.amountKobo, this.app, this.area, this.basketId, this.business, this.businessId, this.delivery, this.for_, this.forId, this.itemId, this.paid, this.paidAt, this.paidByMe, this.payFromWallet, this.payTo, this.priceKobo, this.reference, this.saved, this.state, required this.title, required this.type, this.what});
+  const PeopleCard({this.amountKobo, this.app, this.area, this.basketId, this.business, this.businessId, this.delivery, this.for_, this.forId, this.itemId, this.paid, this.paidAt, this.paidByMe, this.payFromWallet, this.payTo, this.priceKobo, this.reference, this.saved, this.state, required this.title, this.togetherId, required this.type, this.what});
 
   final int? amountKobo;
   final AppShareCard? app;
@@ -7144,6 +7228,9 @@ class PeopleCard {
   final SavedCard? saved;
   final String? state;
   final String title;
+  /// A bill the group pays together: made by the server; GET
+  /// /v1/me/groups/{id}/togethers/{together_id} reads it.
+  final String? togetherId;
   final String type;
   final String? what;
 
@@ -7168,6 +7255,7 @@ class PeopleCard {
         saved: j['saved'] == null ? null : SavedCard.fromJson(j['saved'] as Map<String, dynamic>),
         state: j['state'] == null ? null : j['state'] as String,
         title: j['title'] as String,
+        togetherId: j['together_id'] == null ? null : j['together_id'] as String,
         type: j['type'] as String,
         what: j['what'] == null ? null : j['what'] as String,
       );
@@ -7193,6 +7281,7 @@ class PeopleCard {
         'saved': ?saved?.toJson(),
         'state': ?state,
         'title': title,
+        'together_id': ?togetherId,
         'type': type,
         'what': ?what,
       };
@@ -7524,8 +7613,10 @@ class GroupMessageEvent {
 
   final String actorId;
   final String? targetId;
-  /// The taskiem_ events are Taskiem's moderators' (sender "Taskiem", actor the
-  /// nil id): the group closed, reopened, its link turned off or allowed again.
+  /// unit: someone said which flat is theirs; the together_ events are of a
+  /// bill the group pays together (docs/spec/pay-together.md). The taskiem_
+  /// events are Taskiem's moderators' (sender "Taskiem", actor the nil id): the
+  /// group closed, reopened, its link turned off or allowed again.
   final String type;
 
   factory GroupMessageEvent.fromJson(Map<String, dynamic> j) => GroupMessageEvent(
@@ -20504,6 +20595,741 @@ class AppealGroupResponse {
       };
 }
 
+/// A people's group's own wallet (docs/spec/pay-together.md).
+class GroupMoney {
+  const GroupMoney({required this.available, required this.bankFeeKobo, this.limits, this.name, this.onHold, required this.open, this.suggestedName, this.test});
+
+  /// A group can collect money here.
+  final bool available;
+  /// What a bill that pays a bank account leaves for the bank's fee, on top of
+  /// its amount.
+  final int bankFeeKobo;
+  /// What it can move at once and in a day, where known.
+  final GroupMoneyLimits? limits;
+  /// What people's banks show.
+  final String? name;
+  final bool? onHold;
+  final bool open;
+  /// The group's own name, to confirm, before its wallet is open.
+  final String? suggestedName;
+  /// No real money moves.
+  final bool? test;
+
+  factory GroupMoney.fromJson(Map<String, dynamic> j) => GroupMoney(
+        available: j['available'] as bool,
+        bankFeeKobo: (j['bank_fee_kobo'] as num).toInt(),
+        limits: j['limits'] == null ? null : GroupMoneyLimits.fromJson(j['limits'] as Map<String, dynamic>),
+        name: j['name'] == null ? null : j['name'] as String,
+        onHold: j['on_hold'] == null ? null : j['on_hold'] as bool,
+        open: j['open'] as bool,
+        suggestedName: j['suggested_name'] == null ? null : j['suggested_name'] as String,
+        test: j['test'] == null ? null : j['test'] as bool,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'available': available,
+        'bank_fee_kobo': bankFeeKobo,
+        'limits': ?limits?.toJson(),
+        'name': ?name,
+        'on_hold': ?onHold,
+        'open': open,
+        'suggested_name': ?suggestedName,
+        'test': ?test,
+      };
+}
+
+/// What it can move at once and in a day, where known.
+class GroupMoneyLimits {
+  const GroupMoneyLimits({required this.dayKobo, required this.paymentKobo, required this.words});
+
+  final int dayKobo;
+  final int paymentKobo;
+  final String words;
+
+  factory GroupMoneyLimits.fromJson(Map<String, dynamic> j) => GroupMoneyLimits(
+        dayKobo: (j['day_kobo'] as num).toInt(),
+        paymentKobo: (j['payment_kobo'] as num).toInt(),
+        words: j['words'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'day_kobo': dayKobo,
+        'payment_kobo': paymentKobo,
+        'words': words,
+      };
+}
+
+class OpenGroupMoneyRequest {
+  const OpenGroupMoneyRequest({required this.email, required this.name});
+
+  final String email;
+  final String name;
+
+  factory OpenGroupMoneyRequest.fromJson(Map<String, dynamic> j) => OpenGroupMoneyRequest(
+        email: j['email'] as String,
+        name: j['name'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'email': email,
+        'name': name,
+      };
+}
+
+/// What a group said it is, and its flats (docs/spec/pay-together.md §4).
+class GroupUnits {
+  const GroupUnits({this.building, required this.canEdit, required this.onlyAdminsAsk, required this.units});
+
+  /// null until someone says.
+  final Object? building;
+  /// The person may name the flats: an admin, or anyone while nobody has said
+  /// what the group is.
+  final bool canEdit;
+  final bool onlyAdminsAsk;
+  final List<GroupUnitsUnitsItem> units;
+
+  factory GroupUnits.fromJson(Map<String, dynamic> j) => GroupUnits(
+        building: j['building'],
+        canEdit: j['can_edit'] as bool,
+        onlyAdminsAsk: j['only_admins_ask'] as bool,
+        units: (j['units'] as List).map((e) => GroupUnitsUnitsItem.fromJson(e as Map<String, dynamic>)).toList(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'building': ?building,
+        'can_edit': canEdit,
+        'only_admins_ask': onlyAdminsAsk,
+        'units': units.map((e) => e.toJson()).toList(),
+      };
+}
+
+class GroupUnitsUnitsItem {
+  const GroupUnitsUnitsItem({required this.id, required this.label, required this.mine, required this.people});
+
+  final String id;
+  final String label;
+  final bool mine;
+  final List<TogetherPerson> people;
+
+  factory GroupUnitsUnitsItem.fromJson(Map<String, dynamic> j) => GroupUnitsUnitsItem(
+        id: j['id'] as String,
+        label: j['label'] as String,
+        mine: j['mine'] as bool,
+        people: (j['people'] as List).map((e) => TogetherPerson.fromJson(e as Map<String, dynamic>)).toList(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'label': label,
+        'mine': mine,
+        'people': people.map((e) => e.toJson()).toList(),
+      };
+}
+
+class TogetherPerson {
+  const TogetherPerson({required this.name, required this.personId});
+
+  final String name;
+  final String personId;
+
+  factory TogetherPerson.fromJson(Map<String, dynamic> j) => TogetherPerson(
+        name: j['name'] as String,
+        personId: j['person_id'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'name': name,
+        'person_id': personId,
+      };
+}
+
+class PutGroupUnitsRequest {
+  const PutGroupUnitsRequest({required this.building, this.mine, this.onlyAdminsAsk, this.units});
+
+  final bool building;
+  final List<int>? mine;
+  /// Only the group's admins ask for bills.
+  final bool? onlyAdminsAsk;
+  final List<PutGroupUnitsRequestUnitsItem>? units;
+
+  factory PutGroupUnitsRequest.fromJson(Map<String, dynamic> j) => PutGroupUnitsRequest(
+        building: j['building'] as bool,
+        mine: j['mine'] == null ? null : (j['mine'] as List).map((e) => (e as num).toInt()).toList(),
+        onlyAdminsAsk: j['only_admins_ask'] == null ? null : j['only_admins_ask'] as bool,
+        units: j['units'] == null ? null : (j['units'] as List).map((e) => PutGroupUnitsRequestUnitsItem.fromJson(e as Map<String, dynamic>)).toList(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'building': building,
+        'mine': ?mine?.map((e) => e).toList(),
+        'only_admins_ask': ?onlyAdminsAsk,
+        'units': ?units?.map((e) => e.toJson()).toList(),
+      };
+}
+
+class PutGroupUnitsRequestUnitsItem {
+  const PutGroupUnitsRequestUnitsItem({this.id, required this.label, this.people});
+
+  final String? id;
+  final String label;
+  final List<String>? people;
+
+  factory PutGroupUnitsRequestUnitsItem.fromJson(Map<String, dynamic> j) => PutGroupUnitsRequestUnitsItem(
+        id: j['id'] == null ? null : j['id'] as String,
+        label: j['label'] as String,
+        people: j['people'] == null ? null : (j['people'] as List).map((e) => e as String).toList(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'id': ?id,
+        'label': label,
+        'people': ?people?.map((e) => e).toList(),
+      };
+}
+
+class PutMyUnitsRequest {
+  const PutMyUnitsRequest({required this.unitIds});
+
+  final List<String> unitIds;
+
+  factory PutMyUnitsRequest.fromJson(Map<String, dynamic> j) => PutMyUnitsRequest(
+        unitIds: (j['unit_ids'] as List).map((e) => e as String).toList(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'unit_ids': unitIds.map((e) => e).toList(),
+      };
+}
+
+class ListTogethersResponse {
+  const ListTogethersResponse({this.nextCursor, required this.togethers});
+
+  final String? nextCursor;
+  final List<Together> togethers;
+
+  factory ListTogethersResponse.fromJson(Map<String, dynamic> j) => ListTogethersResponse(
+        nextCursor: j['next_cursor'] == null ? null : j['next_cursor'] as String,
+        togethers: (j['togethers'] as List).map((e) => Together.fromJson(e as Map<String, dynamic>)).toList(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'next_cursor': ?nextCursor,
+        'togethers': togethers.map((e) => e.toJson()).toList(),
+      };
+}
+
+/// A bill a group pays together, as the person sees it.
+class Together {
+  const Together({required this.amountKobo, required this.askedBy, this.askerId, required this.back, required this.building, required this.can, required this.careful, required this.createdAt, required this.dueOn, this.endsAt, required this.feeKobo, this.gap, required this.groupId, required this.id, this.messageId, required this.mine, required this.moreDaysLeft, required this.paidKobo, this.payee, this.photoMessageId, this.sentAt, required this.shares, required this.state, this.stuckWhy, required this.title, required this.totalKobo, this.waits, required this.what, this.why, required this.yesNeeded, required this.yeses});
+
+  /// What who it pays gets.
+  final int amountKobo;
+  final String askedBy;
+  final String? askerId;
+  /// The person's own money going back to them.
+  final List<TogetherBackItem> back;
+  /// Its shares belong to flats.
+  final bool building;
+  final List<String> can;
+  /// What to know before paying: the group is younger than a day; who asked
+  /// came in by its link in the last day; who asked is not in the person's
+  /// contacts.
+  final List<String> careful;
+  final DateTime createdAt;
+  /// The day to pay by, in Lagos.
+  final String dueOn;
+  /// When the money goes back by itself if nobody does anything.
+  final DateTime? endsAt;
+  /// What the bank may take on top; what is left of it goes back.
+  final int feeKobo;
+  /// What is missing, when it can be shared among who paid.
+  final TogetherGap? gap;
+  final String groupId;
+  final String id;
+  /// Its card in the group.
+  final String? messageId;
+  /// The person asked for it.
+  final bool mine;
+  /// How often it can still be given two more days.
+  final int moreDaysLeft;
+  /// What came in and is still here for it.
+  final int paidKobo;
+  final TogetherPayee? payee;
+  /// The picture of the bill or the quote, a message of the group.
+  final String? photoMessageId;
+  final DateTime? sentAt;
+  final List<TogetherSharesItem> shares;
+  /// Collecting; short (its day passed and it is not complete); waiting_yes
+  /// (every share is in, and two must agree); sending; done; stuck (the bank
+  /// did not pay it); returning (giving it back); returned.
+  final String state;
+  final String? stuckWhy;
+  final String title;
+  /// The whole, which the shares come to.
+  final int totalKobo;
+  /// Why the payment has not gone yet: a limit (it goes the next day), a hold,
+  /// or the bank.
+  final String? waits;
+  final String what;
+  /// Why it gives the money back.
+  final String? why;
+  /// How many more must agree.
+  final int yesNeeded;
+  /// Who agreed to send it, or did not.
+  final List<TogetherYesesItem> yeses;
+
+  factory Together.fromJson(Map<String, dynamic> j) => Together(
+        amountKobo: (j['amount_kobo'] as num).toInt(),
+        askedBy: j['asked_by'] as String,
+        askerId: j['asker_id'] == null ? null : j['asker_id'] as String,
+        back: (j['back'] as List).map((e) => TogetherBackItem.fromJson(e as Map<String, dynamic>)).toList(),
+        building: j['building'] as bool,
+        can: (j['can'] as List).map((e) => e as String).toList(),
+        careful: (j['careful'] as List).map((e) => e as String).toList(),
+        createdAt: DateTime.parse(j['created_at'] as String),
+        dueOn: j['due_on'] as String,
+        endsAt: j['ends_at'] == null ? null : DateTime.parse(j['ends_at'] as String),
+        feeKobo: (j['fee_kobo'] as num).toInt(),
+        gap: j['gap'] == null ? null : TogetherGap.fromJson(j['gap'] as Map<String, dynamic>),
+        groupId: j['group_id'] as String,
+        id: j['id'] as String,
+        messageId: j['message_id'] == null ? null : j['message_id'] as String,
+        mine: j['mine'] as bool,
+        moreDaysLeft: (j['more_days_left'] as num).toInt(),
+        paidKobo: (j['paid_kobo'] as num).toInt(),
+        payee: j['payee'] == null ? null : TogetherPayee.fromJson(j['payee'] as Map<String, dynamic>),
+        photoMessageId: j['photo_message_id'] == null ? null : j['photo_message_id'] as String,
+        sentAt: j['sent_at'] == null ? null : DateTime.parse(j['sent_at'] as String),
+        shares: (j['shares'] as List).map((e) => TogetherSharesItem.fromJson(e as Map<String, dynamic>)).toList(),
+        state: j['state'] as String,
+        stuckWhy: j['stuck_why'] == null ? null : j['stuck_why'] as String,
+        title: j['title'] as String,
+        totalKobo: (j['total_kobo'] as num).toInt(),
+        waits: j['waits'] == null ? null : j['waits'] as String,
+        what: j['what'] as String,
+        why: j['why'] == null ? null : j['why'] as String,
+        yesNeeded: (j['yes_needed'] as num).toInt(),
+        yeses: (j['yeses'] as List).map((e) => TogetherYesesItem.fromJson(e as Map<String, dynamic>)).toList(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'amount_kobo': amountKobo,
+        'asked_by': askedBy,
+        'asker_id': ?askerId,
+        'back': back.map((e) => e.toJson()).toList(),
+        'building': building,
+        'can': can.map((e) => e).toList(),
+        'careful': careful.map((e) => e).toList(),
+        'created_at': createdAt.toUtc().toIso8601String(),
+        'due_on': dueOn,
+        'ends_at': ?endsAt?.toUtc().toIso8601String(),
+        'fee_kobo': feeKobo,
+        'gap': ?gap?.toJson(),
+        'group_id': groupId,
+        'id': id,
+        'message_id': ?messageId,
+        'mine': mine,
+        'more_days_left': moreDaysLeft,
+        'paid_kobo': paidKobo,
+        'payee': ?payee?.toJson(),
+        'photo_message_id': ?photoMessageId,
+        'sent_at': ?sentAt?.toUtc().toIso8601String(),
+        'shares': shares.map((e) => e.toJson()).toList(),
+        'state': state,
+        'stuck_why': ?stuckWhy,
+        'title': title,
+        'total_kobo': totalKobo,
+        'waits': ?waits,
+        'what': what,
+        'why': ?why,
+        'yes_needed': yesNeeded,
+        'yeses': yeses.map((e) => e.toJson()).toList(),
+      };
+}
+
+class TogetherBackItem {
+  const TogetherBackItem({required this.amountKobo, required this.reason, this.sentAt, required this.state});
+
+  final int amountKobo;
+  /// The bill ended, it came after the end, or second for one share; or it is
+  /// what was left of the bank's fee.
+  final String reason;
+  final DateTime? sentAt;
+  /// On its way, in their wallet, or with Taskiem's support.
+  final String state;
+
+  factory TogetherBackItem.fromJson(Map<String, dynamic> j) => TogetherBackItem(
+        amountKobo: (j['amount_kobo'] as num).toInt(),
+        reason: j['reason'] as String,
+        sentAt: j['sent_at'] == null ? null : DateTime.parse(j['sent_at'] as String),
+        state: j['state'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'amount_kobo': amountKobo,
+        'reason': reason,
+        'sent_at': ?sentAt?.toUtc().toIso8601String(),
+        'state': state,
+      };
+}
+
+/// What is missing, when it can be shared among who paid.
+class TogetherGap {
+  const TogetherGap({required this.eachKobo, required this.kobo, required this.payers, required this.units});
+
+  /// The most one of them adds.
+  final int eachKobo;
+  final int kobo;
+  /// How many would share it.
+  final int payers;
+  /// How many did not pay.
+  final int units;
+
+  factory TogetherGap.fromJson(Map<String, dynamic> j) => TogetherGap(
+        eachKobo: (j['each_kobo'] as num).toInt(),
+        kobo: (j['kobo'] as num).toInt(),
+        payers: (j['payers'] as num).toInt(),
+        units: (j['units'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'each_kobo': eachKobo,
+        'kobo': kobo,
+        'payers': payers,
+        'units': units,
+      };
+}
+
+class TogetherPayee {
+  const TogetherPayee({required this.asker, this.bank, required this.kind, this.last4, required this.name, this.personId});
+
+  /// It goes to who asked, so two others must agree.
+  final bool asker;
+  final String? bank;
+  final String kind;
+  final String? last4;
+  /// As the bank has it.
+  final String name;
+  /// Who of the group it is, as far as is known.
+  final String? personId;
+
+  factory TogetherPayee.fromJson(Map<String, dynamic> j) => TogetherPayee(
+        asker: j['asker'] as bool,
+        bank: j['bank'] == null ? null : j['bank'] as String,
+        kind: j['kind'] as String,
+        last4: j['last4'] == null ? null : j['last4'] as String,
+        name: j['name'] as String,
+        personId: j['person_id'] == null ? null : j['person_id'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'asker': asker,
+        'bank': ?bank,
+        'kind': kind,
+        'last4': ?last4,
+        'name': name,
+        'person_id': ?personId,
+      };
+}
+
+class TogetherSharesItem {
+  const TogetherSharesItem({required this.amountKobo, this.cant, required this.id, required this.mine, required this.name, this.paidAt, this.paidBy, required this.people, required this.round, required this.state, required this.unitId});
+
+  final int amountKobo;
+  /// They said they cannot pay yet: seen by them and by who asked.
+  final bool? cant;
+  final String id;
+  final bool mine;
+  /// The flat, or the member.
+  final String name;
+  final DateTime? paidAt;
+  final String? paidBy;
+  final List<TogetherPerson> people;
+  /// 1, or more for a part of what others did not pay.
+  final int round;
+  final String state;
+  final String unitId;
+
+  factory TogetherSharesItem.fromJson(Map<String, dynamic> j) => TogetherSharesItem(
+        amountKobo: (j['amount_kobo'] as num).toInt(),
+        cant: j['cant'] == null ? null : j['cant'] as bool,
+        id: j['id'] as String,
+        mine: j['mine'] as bool,
+        name: j['name'] as String,
+        paidAt: j['paid_at'] == null ? null : DateTime.parse(j['paid_at'] as String),
+        paidBy: j['paid_by'] == null ? null : j['paid_by'] as String,
+        people: (j['people'] as List).map((e) => TogetherPerson.fromJson(e as Map<String, dynamic>)).toList(),
+        round: (j['round'] as num).toInt(),
+        state: j['state'] as String,
+        unitId: j['unit_id'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'amount_kobo': amountKobo,
+        'cant': ?cant,
+        'id': id,
+        'mine': mine,
+        'name': name,
+        'paid_at': ?paidAt?.toUtc().toIso8601String(),
+        'paid_by': ?paidBy,
+        'people': people.map((e) => e.toJson()).toList(),
+        'round': round,
+        'state': state,
+        'unit_id': unitId,
+      };
+}
+
+class TogetherYesesItem {
+  const TogetherYesesItem({required this.at, required this.mine, required this.name, required this.personId, required this.yes});
+
+  final DateTime at;
+  final bool mine;
+  final String name;
+  final String personId;
+  final bool yes;
+
+  factory TogetherYesesItem.fromJson(Map<String, dynamic> j) => TogetherYesesItem(
+        at: DateTime.parse(j['at'] as String),
+        mine: j['mine'] as bool,
+        name: j['name'] as String,
+        personId: j['person_id'] as String,
+        yes: j['yes'] as bool,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'at': at.toUtc().toIso8601String(),
+        'mine': mine,
+        'name': name,
+        'person_id': personId,
+        'yes': yes,
+      };
+}
+
+class AskTogetherRequest {
+  const AskTogetherRequest({required this.amountKobo, this.dueOn, required this.payee, this.photoMessageId, this.shares, required this.title, required this.what});
+
+  /// What who it pays gets, in whole naira.
+  final int amountKobo;
+  final String? dueOn;
+  /// A bank account, whose name the bank gives; or someone in the group with a
+  /// Taskiem wallet.
+  final AskTogetherRequestPayee payee;
+  /// The photo of the bill or the quote: a picture the person sent in the
+  /// group.
+  final String? photoMessageId;
+  final List<AskTogetherRequestSharesItem>? shares;
+  final String title;
+  final String what;
+
+  factory AskTogetherRequest.fromJson(Map<String, dynamic> j) => AskTogetherRequest(
+        amountKobo: (j['amount_kobo'] as num).toInt(),
+        dueOn: j['due_on'] == null ? null : j['due_on'] as String,
+        payee: AskTogetherRequestPayee.fromJson(j['payee'] as Map<String, dynamic>),
+        photoMessageId: j['photo_message_id'] == null ? null : j['photo_message_id'] as String,
+        shares: j['shares'] == null ? null : (j['shares'] as List).map((e) => AskTogetherRequestSharesItem.fromJson(e as Map<String, dynamic>)).toList(),
+        title: j['title'] as String,
+        what: j['what'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'amount_kobo': amountKobo,
+        'due_on': ?dueOn,
+        'payee': payee.toJson(),
+        'photo_message_id': ?photoMessageId,
+        'shares': ?shares?.map((e) => e.toJson()).toList(),
+        'title': title,
+        'what': what,
+      };
+}
+
+/// A bank account, whose name the bank gives; or someone in the group with a
+/// Taskiem wallet.
+class AskTogetherRequestPayee {
+  const AskTogetherRequestPayee({this.accountNumber, this.bankCode, this.personId});
+
+  final String? accountNumber;
+  final String? bankCode;
+  final String? personId;
+
+  factory AskTogetherRequestPayee.fromJson(Map<String, dynamic> j) => AskTogetherRequestPayee(
+        accountNumber: j['account_number'] == null ? null : j['account_number'] as String,
+        bankCode: j['bank_code'] == null ? null : j['bank_code'] as String,
+        personId: j['person_id'] == null ? null : j['person_id'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'account_number': ?accountNumber,
+        'bank_code': ?bankCode,
+        'person_id': ?personId,
+      };
+}
+
+class AskTogetherRequestSharesItem {
+  const AskTogetherRequestSharesItem({this.amountKobo, this.personId, this.unitId});
+
+  final int? amountKobo;
+  final String? personId;
+  final String? unitId;
+
+  factory AskTogetherRequestSharesItem.fromJson(Map<String, dynamic> j) => AskTogetherRequestSharesItem(
+        amountKobo: j['amount_kobo'] == null ? null : (j['amount_kobo'] as num).toInt(),
+        personId: j['person_id'] == null ? null : j['person_id'] as String,
+        unitId: j['unit_id'] == null ? null : j['unit_id'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'amount_kobo': ?amountKobo,
+        'person_id': ?personId,
+        'unit_id': ?unitId,
+      };
+}
+
+class AskTogetherResponse {
+  const AskTogetherResponse({required this.together});
+
+  final Together together;
+
+  factory AskTogetherResponse.fromJson(Map<String, dynamic> j) => AskTogetherResponse(
+        together: Together.fromJson(j['together'] as Map<String, dynamic>),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'together': together.toJson(),
+      };
+}
+
+class GetTogetherResponse {
+  const GetTogetherResponse({required this.together});
+
+  final Together together;
+
+  factory GetTogetherResponse.fromJson(Map<String, dynamic> j) => GetTogetherResponse(
+        together: Together.fromJson(j['together'] as Map<String, dynamic>),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'together': together.toJson(),
+      };
+}
+
+class CancelTogetherResponse {
+  const CancelTogetherResponse({required this.together});
+
+  final Together together;
+
+  factory CancelTogetherResponse.fromJson(Map<String, dynamic> j) => CancelTogetherResponse(
+        together: Together.fromJson(j['together'] as Map<String, dynamic>),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'together': together.toJson(),
+      };
+}
+
+class YesTogetherRequest {
+  const YesTogetherRequest({this.passkey, this.pin, required this.yes});
+
+  final Map<String, dynamic>? passkey;
+  final String? pin;
+  final bool yes;
+
+  factory YesTogetherRequest.fromJson(Map<String, dynamic> j) => YesTogetherRequest(
+        passkey: j['passkey'] == null ? null : j['passkey'] as Map<String, dynamic>,
+        pin: j['pin'] == null ? null : j['pin'] as String,
+        yes: j['yes'] as bool,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'passkey': ?passkey,
+        'pin': ?pin,
+        'yes': yes,
+      };
+}
+
+class YesTogetherResponse {
+  const YesTogetherResponse({required this.together});
+
+  final Together together;
+
+  factory YesTogetherResponse.fromJson(Map<String, dynamic> j) => YesTogetherResponse(
+        together: Together.fromJson(j['together'] as Map<String, dynamic>),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'together': together.toJson(),
+      };
+}
+
+class ChooseTogetherRequest {
+  const ChooseTogetherRequest({required this.choice});
+
+  final String choice;
+
+  factory ChooseTogetherRequest.fromJson(Map<String, dynamic> j) => ChooseTogetherRequest(
+        choice: j['choice'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'choice': choice,
+      };
+}
+
+class ChooseTogetherResponse {
+  const ChooseTogetherResponse({required this.together});
+
+  final Together together;
+
+  factory ChooseTogetherResponse.fromJson(Map<String, dynamic> j) => ChooseTogetherResponse(
+        together: Together.fromJson(j['together'] as Map<String, dynamic>),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'together': together.toJson(),
+      };
+}
+
+class AgainTogetherResponse {
+  const AgainTogetherResponse({required this.together});
+
+  final Together together;
+
+  factory AgainTogetherResponse.fromJson(Map<String, dynamic> j) => AgainTogetherResponse(
+        together: Together.fromJson(j['together'] as Map<String, dynamic>),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'together': together.toJson(),
+      };
+}
+
+class RemindTogetherResponse {
+  const RemindTogetherResponse({required this.together});
+
+  final Together together;
+
+  factory RemindTogetherResponse.fromJson(Map<String, dynamic> j) => RemindTogetherResponse(
+        together: Together.fromJson(j['together'] as Map<String, dynamic>),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'together': together.toJson(),
+      };
+}
+
+class CantTogetherResponse {
+  const CantTogetherResponse({required this.together});
+
+  final Together together;
+
+  factory CantTogetherResponse.fromJson(Map<String, dynamic> j) => CantTogetherResponse(
+        together: Together.fromJson(j['together'] as Map<String, dynamic>),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'together': together.toJson(),
+      };
+}
+
 class StartBasketRequest {
   const StartBasketRequest({required this.businessId, this.chatId, this.groupId});
 
@@ -33091,7 +33917,7 @@ class YouStepUpOptionsRequest {
   const YouStepUpOptionsRequest({this.operation, this.target});
 
   final String? operation;
-  /// For money.pay, `payment:<id>`
+  /// For money.pay, `payment:<id>;` for together.yes, `together:<id>`
   final String? target;
 
   factory YouStepUpOptionsRequest.fromJson(Map<String, dynamic> j) => YouStepUpOptionsRequest(

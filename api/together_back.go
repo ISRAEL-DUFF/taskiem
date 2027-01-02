@@ -87,7 +87,9 @@ func (s *Server) sendTogetherBacksNow(ctx context.Context, space uuid.UUID, ids 
 }
 
 // RunTogetherMoney does what is due with groups' money: bills whose group is
-// gone or was closed end, and money owed back goes. Answers how many it did.
+// gone or was closed end, as do those nobody decided on; money owed back and
+// bills agreed to go; a day passed makes a bill short; and what happened is
+// told. Answers how many it did.
 // It runs whatever the switch says.
 func (s *Server) RunTogetherMoney(ctx context.Context) (int, error) {
 	type due struct {
@@ -107,11 +109,27 @@ func (s *Server) RunTogetherMoney(ctx context.Context) (int, error) {
 	for _, d := range list {
 		switch d.What {
 		case "gone":
-			err = s.endTogetherGone(ctx, d.Space, d.ID, "group_gone")
+			err = s.endTogetherBy(ctx, d.Space, d.ID, "group_gone", nil)
 		case "closed":
-			err = s.endTogetherGone(ctx, d.Space, d.ID, "group_closed")
-		default:
+			err = s.endTogetherBy(ctx, d.Space, d.ID, "group_closed", nil)
+		case "back":
 			err = s.sendTogetherBack(ctx, d.Space, d.ID)
+		case "out":
+			err = s.sendTogetherOut(ctx, d.Space, d.ID)
+		case "undone":
+			err = s.undoTogetherOut(ctx, d.Space, d.ID)
+		case "short":
+			err = s.shortTogether(ctx, d.Space, d.ID)
+		case "silence":
+			err = s.silentTogether(ctx, d.Space, d.ID)
+		case "admin":
+			err = s.adminTogether(ctx, d.Space, d.ID)
+		case "remind":
+			err = s.dayTogether(ctx, d.Space, d.ID)
+		case "news":
+			err = s.tellTogether(ctx, d.Space, d.ID)
+		default:
+			err = errors.New("nobody knows what this is")
 		}
 		if err != nil {
 			s.warn("together: money due; tried again soon", "what", d.What, "space", d.Space, "id", d.ID, "err", err)

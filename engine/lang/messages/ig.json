@@ -12417,6 +12417,46 @@
       "text": "Ihe karịrị otu n'ime order gị na-ejedebe na {reference}: kwuo nọmba ya niile, dị ka \"pay order {example}\".",
       "reviewed": false
     },
+    "together.tell.paid": {
+      "text": "{paid} n'ime {all} akwụọla ụgwọ {what}.",
+      "reviewed": false
+    },
+    "together.tell.needs_yes": {
+      "text": "Onye ọ bụla akwụọla ụgwọ {what}. Kwuo ee, ka e zigara {to} {amount}.",
+      "reviewed": false
+    },
+    "together.tell.no": {
+      "text": "{name} kwuru mba na izipu ego {what}.",
+      "reviewed": false
+    },
+    "together.tell.done": {
+      "text": "E zigarala {to} {amount} maka {what}.",
+      "reviewed": false
+    },
+    "together.tell.short": {
+      "text": "{what} ezubeghị: {amount} ka fọdụrụ. Kwuo ihe a ga-eme, ma ọ bụ onye ọ bụla anata ego ya n'ime ụbọchị 7.",
+      "reviewed": false
+    },
+    "together.tell.admin": {
+      "text": "{what} ezubeghị ruo ugbu a, {name} ekwubeghịkwa ihe a ga-eme. Dị ka onye nlekọta otu ahụ, ị nwere ike.",
+      "reviewed": false
+    },
+    "together.tell.remind": {
+      "text": "A ga-akwụ {amount} gị maka {what} tupu {day}. I nwere ike ịkwụ ya site na wallet gị n'ime otu ahụ.",
+      "reviewed": false
+    },
+    "together.tell.share_gap": {
+      "text": "Ụfọdụ akwụghị ụgwọ {what}. Oke gị n'ihe fọdụrụ bụ {amount}, a ga-akwụ ya tupu {day}. A gaghị ewere ihe ọ bụla ma ọ bụrụ na ị kwụghị ya n'onwe gị.",
+      "reviewed": false
+    },
+    "together.tell.cant": {
+      "text": "{name} kwuru na ya enwebeghị ike ịkwụ ụgwọ {what}.",
+      "reviewed": false
+    },
+    "together.tell.stuck": {
+      "text": "Ụlọ akụ ezipụghị {amount} maka {what}. Ego ahụ ka nọ na wallet otu ahụ: nwaa ọzọ, ma ọ bụ weghachi ya.",
+      "reviewed": false
+    },
     "you.pays.together_ended": {
       "text": "A naghịzi anakọta ego maka nke a.",
       "reviewed": false

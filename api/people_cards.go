@@ -93,7 +93,8 @@ func (a *payoutAccount) check() error {
 // peopleCard is a card in a people chat.
 type peopleCard struct {
 	// Type: product, business, order, delivery, split ("your share"), basket,
-	// saved (a saved thing shared) or app (a business app's card).
+	// saved (a saved thing shared), app (a business app's card), together (a
+	// bill a group pays together) or units (which flat is whose).
 	Type  string `json:"type"`
 	Title string `json:"title"`
 	// Saved is the saved thing shared, as it was when sent.
@@ -125,6 +126,9 @@ type peopleCard struct {
 	// A shared basket of ordering together (5b C): made by the server
 	// when someone starts one; opening it reads the basket live.
 	BasketID *uuid.UUID `json:"basket_id,omitempty"`
+	// A bill the group pays together (togethers.go), made by the server when
+	// someone asks for one; opening it reads the bill live.
+	TogetherID *uuid.UUID `json:"together_id,omitempty"`
 	// A share sent from a basket (5b C2, "I'll pay all"): who it is for,
 	// as the sender named them (in a group, one card per member).
 	ForID *uuid.UUID `json:"for_id,omitempty"`

@@ -322,6 +322,7 @@ func RulesTestYAML() ([]byte, error) {
 					{Series: `taskiem_money_alarms_open{kind="records_differ",instance="a"}`, Values: "0x50"},
 					{Series: `taskiem_money_alarms_open{kind="app_untold",instance="a"}`, Values: "0x50"},
 					{Series: `taskiem_money_alarms_open{kind="group_back",instance="a"}`, Values: "0x50"},
+					{Series: `taskiem_money_alarms_open{kind="group_out",instance="a"}`, Values: "0x50"},
 				},
 				AlertRuleTests: []promAlertTest{
 					{EvalTime: "5m", Alertname: "TaskiemBusinessChargedTwice", ExpAlerts: []promAlert{}},
@@ -331,6 +332,7 @@ func RulesTestYAML() ([]byte, error) {
 					{EvalTime: "20m", Alertname: "TaskiemRecordsDiffer", ExpAlerts: []promAlert{}},
 					{EvalTime: "20m", Alertname: "TaskiemAppPaymentUntold", ExpAlerts: []promAlert{}},
 					{EvalTime: "20m", Alertname: "TaskiemGroupMoneyBack", ExpAlerts: []promAlert{}},
+					{EvalTime: "20m", Alertname: "TaskiemGroupPaymentStuck", ExpAlerts: []promAlert{}},
 					{EvalTime: "40m", Alertname: "TaskiemBusinessChargedTwice", ExpAlerts: []promAlert{}},
 				},
 			},

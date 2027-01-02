@@ -16,9 +16,9 @@ import (
 	"github.com/israel-duff/taskiem/engine/peoplechats"
 )
 
-// Pay together, phase 1 (docs/spec/pay-together.md): a group's wallet, its
-// ledger, money in from its members' wallets and back to them, and nothing
-// else. After every step what the group's wallet holds is what its records
+// Pay together (docs/spec/pay-together.md): a group's wallet, its ledger, and
+// money in from its members' wallets and back to them; what it pays is in
+// together_repair_test.go. After every step what the group's wallet holds is what its records
 // say, and every naira is somebody's.
 
 // togetherMember is one of them, with what they started with.
@@ -36,10 +36,18 @@ type togetherWorld struct {
 	wallet string
 	start  int64
 	people []togetherMember
+	// ours is what Taskiem owes the group's wallet, of a fee larger than a
+	// bill left for it; kept what the bank kept of a payment it sent back.
+	ours, kept int64
 }
 
+var togetherNames = []string{"Musa Landlord", "Ada Obi", "Tolu Ade", "Chidi Eze", "Zainab Bello", "Emeka Nwosu", "Funke Alabi", "Ibrahim Sani", "Bisi Cole"}
+
+// togetherAccount is a bank account nobody of the group has.
+const togetherAccount = "0123456789"
+
 // newTogetherWorld is Unity House: n people with wallets and PINs in one
-// group, the first its admin, and the group's wallet opened.
+// group, the first its admin, and the group's wallet opened; not a building.
 func newTogetherWorld(t *testing.T, n int) *togetherWorld {
 	t.Helper()
 	w := &togetherWorld{youPayWorld: newYouPayWorld(t)}
@@ -49,7 +57,7 @@ func newTogetherWorld(t *testing.T, n int) *togetherWorld {
 	for i := range n {
 		c, id, space, wallet := w.person(t, fmt.Sprintf("+23480311170%02d", i+1))
 		w.pin(t, id)
-		w.exec(t, `UPDATE users SET created_at = now() - interval '30 days', name = $2 WHERE id = $1`, id, []string{"Musa Landlord", "Ada Obi", "Tolu Ade"}[i])
+		w.exec(t, `UPDATE users SET created_at = now() - interval '30 days', name = $2 WHERE id = $1`, id, togetherNames[i])
 		w.people = append(w.people, togetherMember{client: c, id: id, space: space, wallet: wallet, start: w.sv.Balance(wallet)})
 		if i > 0 {
 			adds(t, w.people[0].client, c)
@@ -71,15 +79,35 @@ func newTogetherWorld(t *testing.T, n int) *togetherWorld {
 		t.Fatal(err)
 	}
 	w.start = w.sv.Balance(w.wallet)
+	w.sv.Names[togetherAccount] = "KUNLE PUMPS LTD"
+	w.people[0].must(200, "PUT", w.at("units"), map[string]any{"building": false})
 	return w
 }
 
 func (w *togetherWorld) at(path string) string { return "/v1/me/groups/" + w.group + "/" + path }
 
+// togetherFee is what a bill that pays a bank leaves for its fee.
+const togetherFee = 100_00
+
+// asks is a bill of total in all, paid to a plumber's bank.
+func asks(title string, total int64) map[string]any {
+	return map[string]any{"what": "repair", "title": title, "amount_kobo": total - togetherFee, "payee": map[string]any{"bank_code": "058", "account_number": togetherAccount}}
+}
+
 // ask asks for a bill, everyone the same.
-func (w *togetherWorld) ask(t *testing.T, by int, title string, kobo int64) map[string]any {
+func (w *togetherWorld) ask(t *testing.T, by int, title string, total int64) map[string]any {
 	t.Helper()
-	return w.people[by].must(201, "POST", w.at("togethers"), map[string]any{"title": title, "total_kobo": kobo})["together"].(map[string]any)
+	return w.askFor(t, by, asks(title, total))
+}
+
+func sharing(body map[string]any, shares []any) map[string]any {
+	body["shares"] = shares
+	return body
+}
+
+func (w *togetherWorld) askFor(t *testing.T, by int, body map[string]any) map[string]any {
+	t.Helper()
+	return w.people[by].must(201, "POST", w.at("togethers"), body)["together"].(map[string]any)
 }
 
 func (w *togetherWorld) see(t *testing.T, who int, id any) map[string]any {
@@ -145,6 +173,7 @@ func (w *togetherWorld) soon(t *testing.T) {
 	t.Helper()
 	w.exec(t, `BEGIN; SET LOCAL session_replication_role = replica;
 		UPDATE together_backs SET next_at = now() - interval '1 second' WHERE state IN ('due', 'waiting');
+		UPDATE together_outs SET next_at = now() - interval '1 second' WHERE state IN ('due', 'waiting', 'pending');
 		UPDATE you_pays SET next_at = now() - interval '1 second' WHERE next_at > now();
 		UPDATE wallet_transfers_in SET next_at = now() - interval '1 second' WHERE done_at IS NULL;
 		UPDATE tasks SET lease_until = now() - interval '1 second' WHERE lease_owner IS NOT NULL;
@@ -164,26 +193,35 @@ func (w *togetherWorld) exec(t *testing.T, q string, args ...any) {
 func (w *togetherWorld) agrees(t *testing.T) {
 	t.Helper()
 	held := w.sv.Balance(w.wallet) - w.start
-	in := int64(w.count(t, `SELECT COALESCE(sum(amount_kobo), 0) FROM together_moves WHERE tenant_id = $1 AND direction = 'in'`, w.space))
-	sent := int64(w.count(t, `SELECT COALESCE(sum(amount_kobo), 0) FROM together_backs WHERE tenant_id = $1 AND state = 'sent'`, w.space))
-	if in-sent != held {
-		t.Errorf("the ledger holds %d, the wallet %d", in-sent, held)
+	ledger := int64(w.count(t, `SELECT COALESCE(sum(CASE WHEN direction IN ('in', 'undone') THEN amount_kobo ELSE -amount_kobo END), 0) FROM together_moves WHERE tenant_id = $1`, w.space))
+	// Money going back is out of its bill from when it is owed.
+	going := int64(w.count(t, `SELECT COALESCE(sum(amount_kobo), 0) FROM together_backs WHERE tenant_id = $1 AND state <> 'sent'`, w.space))
+	if ledger+going != held+w.ours {
+		t.Errorf("the ledger holds %d, with %d going back, the wallet %d, and Taskiem owes it %d", ledger, going, held, w.ours)
 	}
-	log := int64(w.count(t, `SELECT COALESCE(sum(CASE direction WHEN 'in' THEN amount_kobo ELSE -amount_kobo END), 0) FROM money_entries WHERE tenant_id = $1`, w.space))
-	if log != held {
+	sent := int64(w.count(t, `SELECT COALESCE(sum(amount_kobo), 0) FROM together_backs WHERE tenant_id = $1 AND state = 'sent'`, w.space))
+	if back := int64(w.count(t, `SELECT COALESCE(sum(amount_kobo), 0) FROM together_moves WHERE tenant_id = $1 AND direction = 'back'`, w.space)); sent+going != back {
+		t.Errorf("%d went back and %d is going, and the ledger says %d", sent, going, back)
+	}
+	log := int64(w.count(t, `SELECT COALESCE(sum(CASE direction WHEN 'in' THEN amount_kobo ELSE -amount_kobo - COALESCE(fee_kobo, 0) END), 0) FROM money_entries WHERE tenant_id = $1 AND status NOT IN ('failed', 'reversed')`, w.space))
+	if log != held+w.kept {
 		t.Errorf("the money log holds %d, the wallet %d", log, held)
 	}
-	paid := int64(w.count(t, `SELECT COALESCE(sum(amount_kobo), 0) FROM together_shares WHERE tenant_id = $1 AND state = 'paid'`, w.space))
-	free := int64(w.count(t, `SELECT COALESCE(sum(CASE direction WHEN 'in' THEN amount_kobo ELSE -amount_kobo END), 0) FROM together_moves WHERE tenant_id = $1`, w.space))
-	if paid != free {
-		t.Errorf("shares paid come to %d, the ledger to %d", paid, free)
+	paid := int64(w.count(t, `SELECT COALESCE(sum(h.amount_kobo), 0) FROM together_shares h JOIN togethers t ON t.id = h.together_id WHERE h.tenant_id = $1 AND h.state = 'paid' AND t.state <> 'done'`, w.space))
+	if paid != ledger {
+		t.Errorf("shares paid come to %d, the ledger to %d", paid, ledger)
 	}
-	var total int64
+	var total, out int64
 	for _, p := range w.people {
 		total += w.sv.Balance(p.wallet) - p.start
 	}
-	if total+held != 0 {
-		t.Errorf("%d kobo appeared or was lost", total+held)
+	for _, o := range w.sv.Outflows() {
+		if o.WalletID == w.wallet && o.Status != "failed" {
+			out += o.AmountKobo + o.FeeKobo
+		}
+	}
+	if total+held+out+w.kept != 0 {
+		t.Errorf("%d kobo appeared or was lost", total+held+out+w.kept)
 	}
 }
 
@@ -227,7 +265,7 @@ func TestTogetherInAndBack(t *testing.T) {
 		w.agrees(t)
 	}
 	now := w.see(t, 1, bill["id"])
-	if now["state"] != "complete" || now["paid_kobo"] != 45_000_00.0 {
+	if now["state"] != "waiting_yes" || now["paid_kobo"] != 45_000_00.0 {
 		t.Fatalf("all paid: %v", now)
 	}
 	// Only who asked, or an admin, cancels.
@@ -294,7 +332,7 @@ func TestTogetherAtOnce(t *testing.T) {
 	if got := both(w.prepare(t, 0, bill), w.prepare(t, 2, bill), w.people[0].client, w.people[2].client); fmt.Sprint(got) != "[202 202]" {
 		t.Fatalf("confirmed: %v", got)
 	}
-	if now = w.see(t, 0, bill["id"]); now["state"] != "complete" || now["paid_kobo"] != 9_000_00.0 {
+	if now = w.see(t, 0, bill["id"]); now["state"] != "waiting_yes" || now["paid_kobo"] != 9_000_00.0 {
 		t.Fatalf("complete: %v", now)
 	}
 
@@ -372,7 +410,7 @@ func TestTogetherLostAnswers(t *testing.T) {
 	w.env.Drain(t)
 	w.round(t)
 	w.agrees(t)
-	if now := w.see(t, 0, bill["id"]); now["state"] != "complete" {
+	if now := w.see(t, 0, bill["id"]); now["state"] != "waiting_yes" {
 		t.Fatalf("once it is known: %v", now)
 	}
 
@@ -532,7 +570,7 @@ func TestTogetherWho(t *testing.T) {
 		m, p string
 		b    any
 	}{{"GET", w.at("money"), nil}, {"POST", w.at("money"), map[string]any{"name": "Mine now", "email": "a@you.test"}},
-		{"POST", w.at("togethers"), map[string]any{"title": "x", "total_kobo": 1000}}, {"GET", w.at("togethers/" + id), nil}, {"POST", w.at("togethers/" + id + "/cancel"), nil},
+		{"POST", w.at("togethers"), asks("x", 1000_00)}, {"GET", w.at("togethers/" + id), nil}, {"POST", w.at("togethers/" + id + "/cancel"), nil},
 		{"POST", "/v1/me/payments", w.wants(bill, w.unit(t, bill, 0))}} {
 		if code, out := other.do(r.m, r.p, r.b); code != 404 {
 			t.Errorf("a stranger's %s %s: %d %s", r.m, r.p, code, out)
@@ -552,6 +590,20 @@ func TestTogetherWho(t *testing.T) {
 	if code, _ := w.people[2].do("POST", w.at("togethers/"+id+"/cancel"), nil); code == 200 {
 		t.Error("cancelled after leaving")
 	}
+	// Someone who joins now sees what is asked from now on.
+	adds(t, w.people[0].client, other)
+	adds(t, other, w.people[0].client)
+	w.people[0].must(200, "POST", w.at("members"), map[string]any{"person_ids": []uuid.UUID{otherID}})
+	if code, out := other.do("GET", w.at("togethers/"+id), nil); code != 404 {
+		t.Errorf("a bill asked before they joined: %d %s", code, out)
+	}
+	if out := other.must(200, "GET", w.at("togethers"), nil); len(out["togethers"].([]any)) != 0 {
+		t.Errorf("listed to who just joined: %v", out)
+	}
+	now := w.ask(t, 0, "Now", 4_000_00)
+	if out := other.must(200, "GET", w.at("togethers"), nil)["togethers"].([]any); len(out) != 1 || out[0].(map[string]any)["id"] != now["id"] {
+		t.Errorf("listed after: %v", out)
+	}
 	w.people[1].must(200, "POST", w.at("togethers/"+id+"/cancel"), nil) // who asked
 	w.round(t)
 	w.agrees(t)
@@ -564,13 +616,13 @@ func TestTogetherWho(t *testing.T) {
 		}
 	}
 	a, b := w.people[0].id, w.people[1].id
-	refused("title", 400, map[string]any{"title": " ", "total_kobo": 1000_00})
-	refused("amount", 400, map[string]any{"title": "x", "total_kobo": 1000_50})
-	refused("shares", 400, map[string]any{"title": "x", "total_kobo": 1000_00, "shares": []any{map[string]any{"person_id": a, "amount_kobo": 500_00}, map[string]any{"person_id": b, "amount_kobo": 400_00}}})
-	refused("shares", 400, map[string]any{"title": "x", "total_kobo": 1000_00, "shares": []any{map[string]any{"person_id": a, "amount_kobo": 500_00}, map[string]any{"person_id": otherID, "amount_kobo": 500_00}}})
+	refused("title", 400, asks(" ", 1000_00))
+	refused("amount", 400, asks("x", 1000_50))
+	refused("shares", 400, sharing(asks("x", 1000_00), []any{map[string]any{"person_id": a, "amount_kobo": 500_00}, map[string]any{"person_id": b, "amount_kobo": 400_00}}))
+	refused("shares", 400, sharing(asks("x", 1000_00), []any{map[string]any{"person_id": a, "amount_kobo": 500_00}, map[string]any{"person_id": uuid.New(), "amount_kobo": 500_00}}))
 
 	w.exec(t, `UPDATE receive_money SET tier = 'TIER_1' WHERE tenant_id = $1`, w.space)
-	refused("too_big", 409, map[string]any{"title": "x", "total_kobo": 50_001_00})
+	refused("too_big", 409, asks("x", 50_001_00))
 
 	// A payment of a share shows nobody the group's wallet, and the group's
 	// money space is nobody's business to enter.
@@ -578,7 +630,7 @@ func TestTogetherWho(t *testing.T) {
 		t.Errorf("%d members of the money space", n)
 	}
 	w.srv.TogetherMoney = false
-	refused("not_available", 409, map[string]any{"title": "x", "total_kobo": 1000_00})
+	refused("not_available", 409, asks("x", 1000_00))
 	if out := w.people[0].must(409, "POST", "/v1/me/payments", w.wants(next, w.unit(t, next, 0))); !strings.Contains(toJSON(out), "not_available") {
 		t.Errorf("paid with it off: %v", out)
 	}
@@ -590,14 +642,14 @@ func TestTogetherWho(t *testing.T) {
 // The same key again is the same bill; another bill under it is refused.
 func TestTogetherAskedOnce(t *testing.T) {
 	w := newTogetherWorld(t, 2)
-	body := map[string]any{"title": "Water", "total_kobo": 5_000_00}
+	body := asks("Water", 5_000_00)
 	key := uuid.NewString()
 	first := w.people[0].must(201, "POST", w.at("togethers"), body, "Idempotency-Key", key)
 	again := w.people[0].must(200, "POST", w.at("togethers"), body, "Idempotency-Key", key)
 	if first["together"].(map[string]any)["id"] != again["together"].(map[string]any)["id"] {
 		t.Error("two bills")
 	}
-	body["total_kobo"] = 6_000_00
+	body["amount_kobo"] = 6_000_00
 	w.people[0].must(409, "POST", w.at("togethers"), body, "Idempotency-Key", key)
 }
 
@@ -696,7 +748,7 @@ func TestTogetherKilledAtEveryStep(t *testing.T) {
 			}
 			rounds()
 			w.agrees(t)
-			if now := w.see(t, 0, bill["id"]); now["state"] != "complete" {
+			if now := w.see(t, 0, bill["id"]); now["state"] != "waiting_yes" {
 				t.Fatalf("paid in: %v", now)
 			}
 			// Again, on the way back.

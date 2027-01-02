@@ -598,6 +598,9 @@ tests:
   - alertname: TaskiemGroupMoneyBack
     eval_time: 20m
     exp_alerts: []
+  - alertname: TaskiemGroupPaymentStuck
+    eval_time: 20m
+    exp_alerts: []
   - alertname: TaskiemBusinessChargedTwice
     eval_time: 40m
     exp_alerts: []
@@ -615,6 +618,8 @@ tests:
   - series: taskiem_money_alarms_open{kind="app_untold",instance="a"}
     values: "0x50"
   - series: taskiem_money_alarms_open{kind="group_back",instance="a"}
+    values: "0x50"
+  - series: taskiem_money_alarms_open{kind="group_out",instance="a"}
     values: "0x50"
   interval: 1m
   name: a business is charged twice, until someone deals with it; the other money

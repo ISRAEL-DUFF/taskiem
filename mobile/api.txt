@@ -389,6 +389,22 @@ groupLinkPreview
 reportGroup
 appealGroup
 
+# Paying together (docs/spec/pay-together.md)
+groupMoney
+openGroupMoney
+groupUnits
+putGroupUnits
+putMyUnits
+listTogethers
+askTogether
+getTogether
+cancelTogether
+yesTogether
+chooseTogether
+againTogether
+remindTogether
+cantTogether
+
 # Ordering together (people-chatting §10.3, 5b C)
 startBasket
 getBasket

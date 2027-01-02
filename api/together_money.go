@@ -22,7 +22,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/secrets"
 )
 
-// Pay together (docs/spec/pay-together.md), phase 1: the group's money. A
+// Pay together (docs/spec/pay-together.md): the group's money. A
 // people's group has one money space of its own (group_money_spaces), a
 // tenant of kind group, as a person's is personal. It holds one Taskiem
 // wallet, with no account number. Nobody is a member of the money space, it is
@@ -75,9 +75,18 @@ func (s *Server) togetherFail(w http.ResponseWriter, r *http.Request, err error)
 func (s *Server) togetherRoutes(r chi.Router) {
 	r.Get("/me/groups/{id}/money", s.getGroupMoney)
 	r.Post("/me/groups/{id}/money", s.openGroupMoney)
+	r.Get("/me/groups/{id}/units", s.getGroupUnits)
+	r.Put("/me/groups/{id}/units", s.putGroupUnits)
+	r.Put("/me/groups/{id}/units/mine", s.putMyUnits)
+	r.Get("/me/groups/{id}/togethers", s.listTogethers)
 	r.Post("/me/groups/{id}/togethers", s.askTogether)
 	r.Get("/me/groups/{id}/togethers/{together}", s.getTogether)
 	r.Post("/me/groups/{id}/togethers/{together}/cancel", s.cancelTogether)
+	r.Post("/me/groups/{id}/togethers/{together}/yes", s.yesTogether)
+	r.Post("/me/groups/{id}/togethers/{together}/choose", s.chooseTogether)
+	r.Post("/me/groups/{id}/togethers/{together}/again", s.againTogether)
+	r.Post("/me/groups/{id}/togethers/{together}/remind", s.remindTogether)
+	r.Post("/me/groups/{id}/togethers/{together}/cant", s.cantTogether)
 }
 
 // groupSpaceTx is the money space of one of the person's groups (tx: theirs),
@@ -163,6 +172,9 @@ type groupMoneyView struct {
 	SuggestedName string `json:"suggested_name,omitempty"`
 	// Limits: what it can move at once and in a day, where known.
 	Limits *tierLimits `json:"limits,omitempty"`
+	// BankFeeKobo is what a bill that pays a bank account leaves for the
+	// bank's fee, on top of its amount.
+	BankFeeKobo int64 `json:"bank_fee_kobo"`
 	// Test: no real money moves.
 	Test bool `json:"test,omitempty"`
 }
@@ -184,7 +196,7 @@ func (s *Server) getGroupMoney(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) groupMoneyOf(ctx context.Context, person uuid.UUID, group string) (groupMoneyView, error) {
-	out := groupMoneyView{Available: s.togetherOn()}
+	out := groupMoneyView{Available: s.togetherOn(), BankFeeKobo: s.togetherFeeKobo()}
 	var space uuid.UUID
 	if err := s.peopleTx(ctx, person, func(tx pgx.Tx) error {
 		g, err := groupTx(ctx, tx, person, group, false)

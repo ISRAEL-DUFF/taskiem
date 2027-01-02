@@ -12418,6 +12418,46 @@
       "text": "Fiye da oda ɗaya na ku ta ƙare da {reference}: ku faɗi cikakkiyar lambarta, kamar \"pay order {example}\".",
       "reviewed": false
     },
+    "together.tell.paid": {
+      "text": "{paid} cikin {all} sun biya kuɗin {what}.",
+      "reviewed": false
+    },
+    "together.tell.needs_yes": {
+      "text": "Kowa ya biya kuɗin {what}. Ku ce eh, domin a tura {amount} zuwa ga {to}.",
+      "reviewed": false
+    },
+    "together.tell.no": {
+      "text": "{name} ya ce a'a game da tura kuɗin {what}.",
+      "reviewed": false
+    },
+    "together.tell.done": {
+      "text": "An tura {amount} zuwa ga {to} don {what}.",
+      "reviewed": false
+    },
+    "together.tell.short": {
+      "text": "{what} bai cika ba: saura {amount}. Ku faɗi abin da za a yi, ko kuma a mayar wa kowa kuɗinsa cikin kwana 7.",
+      "reviewed": false
+    },
+    "together.tell.admin": {
+      "text": "{what} har yanzu bai cika ba, kuma {name} bai faɗi abin da za a yi ba. A matsayin mai kula da ƙungiya, kuna iya.",
+      "reviewed": false
+    },
+    "together.tell.remind": {
+      "text": "Za ku biya {amount} naku na {what} kafin {day}. Kuna iya biya daga walat ɗinku a cikin ƙungiyar.",
+      "reviewed": false
+    },
+    "together.tell.share_gap": {
+      "text": "Wasu ba su biya kuɗin {what} ba. Naku kason abin da ya rage shi ne {amount}, a biya kafin {day}. Ba za a ɗauki komai ba sai kun biya da kanku.",
+      "reviewed": false
+    },
+    "together.tell.cant": {
+      "text": "{name} ya ce ba zai iya biyan {what} ba tukuna.",
+      "reviewed": false
+    },
+    "together.tell.stuck": {
+      "text": "Banki bai tura {amount} na {what} ba. Kuɗin har yanzu yana cikin walat ɗin ƙungiyar: ku sake gwadawa, ko ku mayar da shi.",
+      "reviewed": false
+    },
     "you.pays.together_ended": {
       "text": "An daina karɓar kuɗi don wannan.",
       "reviewed": false

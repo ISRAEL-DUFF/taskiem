@@ -80,6 +80,14 @@ A bill a people's [group was paying together](../spec/pay-together.md) ended, or
 3. **The bank never said whether it went**: **never send another first.** Ask iswallet about the transfer with the group's wallet, the amount and the day.
 4. Close the alarm with what was done.
 
+### A payment a group agreed to
+
+A people's [group paid a bill together](../spec/pay-together.md), two of them agreed to send it, and it has not gone for a day and a half; or the bank took a larger fee than the bill held. `why` says which, and `bill` names the bill.
+
+1. **It waits** (a limit, a hold, too little there): Taskiem goes on trying by itself, at least once an hour. Lift the hold when it is over ([payouts on hold](../operator-console.md#payouts-on-hold)).
+2. **The bank does not say** whether it went or arrived: **never send another first.** Ask iswallet about the payment with the group's wallet, the amount and the day. Once it answers, Taskiem sees it by itself.
+3. **The fee was more than the bill left for it**: who was paid has all of it, and the difference came out of other bills' money. Put that much from Taskiem's own wallet into the group's, then set `TASKIEM_ISWALLET_PAYOUT_FEE_KOBO` to what the bank really takes.
+
 ## What is not covered
 
 - Deposits to a wallet nobody holds from before these alarms were counted by the day only: `SELECT * FROM app_event_drops WHERE connector IN ('iswallet@1', 'iswallet')`.

@@ -671,8 +671,17 @@ func (s *Server) youStepUpOptions(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		scope = stepUpScope(payOpConfirm, "payment:"+id.String())
+	case youTogetherYesOp:
+		// A yes to a bill their group paid together (together_yes.go): for
+		// that bill only.
+		id, err := uuid.Parse(strings.TrimPrefix(in.Target, "together:"))
+		if err != nil || !strings.HasPrefix(in.Target, "together:") {
+			s.payFail(w, r, refusePay(http.StatusBadRequest, "target", "Name the bill: together:<id>."))
+			return
+		}
+		scope = youScope(p.UserID, togetherYesOp(id))
 	default:
-		s.payFail(w, r, refusePay(http.StatusBadRequest, "operation", "The operation is you.withdraw, you.bank_account, you.pay_limit or money.pay."))
+		s.payFail(w, r, refusePay(http.StatusBadRequest, "operation", "The operation is you.withdraw, you.bank_account, you.pay_limit, together.yes or money.pay."))
 		return
 	}
 	if scope == "" {
@@ -1035,6 +1044,9 @@ func (s *Server) youProof(w http.ResponseWriter, r *http.Request, op string, amo
 		}
 	}
 	what := map[string]string{youWithdrawOp: "the withdrawal", youBankOp: "the change to your bank account", youPayLimitOp: "the higher daily limit"}[op]
+	if strings.HasPrefix(op, youTogetherYesOp+":") {
+		op, what = youTogetherYesOp, "your yes"
+	}
 	msg := "Confirm " + what + " with your PIN or passkey."
 	if len(methods) == 0 {
 		msg = "Set a PIN, or add a passkey under Account, first: " + what + " needs one."

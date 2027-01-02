@@ -14319,6 +14319,56 @@
       "reviewed": true,
       "context": "On You, the person said pay order with the end of a number that several of their orders have; example is one of them"
     },
+    "together.tell.paid": {
+      "text": "{paid} of {all} have paid for {what}.",
+      "reviewed": true,
+      "context": "Pay together: told to one person, as a push and in their Taskiem chat; to who asked a group to pay a bill together: how many shares are paid of all. what is the bill's name"
+    },
+    "together.tell.needs_yes": {
+      "text": "Everyone has paid for {what}. Say yes, so that {amount} is sent to {to}.",
+      "reviewed": true,
+      "context": "Pay together: told to one person, as a push and in their Taskiem chat; every share is paid and this person may agree to send the money. to is the name on the bank account"
+    },
+    "together.tell.no": {
+      "text": "{name} said no to sending the money for {what}.",
+      "reviewed": true,
+      "context": "Pay together: told to one person, as a push and in their Taskiem chat; to who asked: someone did not agree to send the money"
+    },
+    "together.tell.done": {
+      "text": "{amount} was sent to {to} for {what}.",
+      "reviewed": true,
+      "context": "Pay together: told to one person, as a push and in their Taskiem chat; to everyone who shared it: the bill is paid"
+    },
+    "together.tell.short": {
+      "text": "{what} is not complete: {amount} is missing. Say what to do next, or everyone gets their money back in 7 days.",
+      "reviewed": true,
+      "context": "Pay together: told to one person, as a push and in their Taskiem chat; to who asked: the day to pay by passed and some did not pay"
+    },
+    "together.tell.admin": {
+      "text": "{what} is still not complete, and {name} has not said what to do. As an admin of the group, you can.",
+      "reviewed": true,
+      "context": "Pay together: told to one person, as a push and in their Taskiem chat; to an admin of the group, two days after the day passed. name is who asked"
+    },
+    "together.tell.remind": {
+      "text": "Your {amount} for {what} is to be paid by {day}. You can pay it from your wallet in the group.",
+      "reviewed": true,
+      "context": "Pay together: told to one person, as a push and in their Taskiem chat; a reminder to someone whose share is not paid, never shown in the group"
+    },
+    "together.tell.share_gap": {
+      "text": "Some did not pay for {what}. Your part of what is missing is {amount}, to be paid by {day}. Nothing is taken unless you pay it yourself.",
+      "reviewed": true,
+      "context": "Pay together: told to one person, as a push and in their Taskiem chat; to someone who paid: what others did not pay is shared among those who did"
+    },
+    "together.tell.cant": {
+      "text": "{name} said they cannot pay for {what} yet.",
+      "reviewed": true,
+      "context": "Pay together: told to one person, as a push and in their Taskiem chat; to who asked only: someone said they cannot pay yet"
+    },
+    "together.tell.stuck": {
+      "text": "The bank did not send {amount} for {what}. The money is still in the group's wallet: try again, or give it back.",
+      "reviewed": true,
+      "context": "Pay together: told to one person, as a push and in their Taskiem chat; to who asked: the payment was refused or sent back by the bank"
+    },
     "you.pays.together_ended": {
       "text": "This is no longer being collected.",
       "reviewed": true,

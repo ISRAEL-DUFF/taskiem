@@ -1795,8 +1795,8 @@ func (s *Server) groupDraftOf(ctx context.Context, person, group, msg uuid.UUID)
 		if err != nil {
 			return err
 		}
-		if v.Card != nil && (v.Card.Type == "split" || v.Card.Type == "basket" || v.Card.Type == "saved") {
-			return customerSendErr{http.StatusConflict, "A share card, a shared basket or a saved thing is not forwarded."}
+		if v.Card != nil && (v.Card.Type == "split" || v.Card.Type == "basket" || v.Card.Type == "saved" || v.Card.Type == "together" || v.Card.Type == "units") {
+			return customerSendErr{http.StatusConflict, "A share card, a shared basket, a bill paid together or a saved thing is not forwarded."}
 		}
 		if v.Card != nil && v.Card.Type == "app" {
 			return errAppShareForward

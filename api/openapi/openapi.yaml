@@ -42819,13 +42819,188 @@ paths:
                 $ref: '#/components/schemas/GroupMoney'
         default:
           $ref: '#/components/responses/Error'
+  /v1/me/groups/{id}/units:
+    get:
+      operationId: groupUnits
+      tags:
+      - People
+      summary: A group's flats
+      description: 'For the group''s members: whether it is a building, and its flats with who lives in each. 409 `not_open` before the group has a wallet.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: What the group is
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GroupUnits'
+        default:
+          $ref: '#/components/responses/Error'
+    put:
+      operationId: putGroupUnits
+      tags:
+      - People
+      summary: Say what a group is, and name its flats
+      description: 'An admin; anyone while nobody has said (403 `admins_only`). `units` are the flats in order, whole: one with an `id` is renamed, one without is new, one left out is removed (a bill asked of it stays as it was). `people` (an admin only) are who lives in it; `mine` the places in the list of the flats the person lives in. The first time it is a building, a card in the group (type `units`) asks the others which flat is theirs. 400 `units`; 409 `not_available`, `not_open`, `units` (they changed meanwhile).'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [building]
+              properties:
+                building:
+                  type: boolean
+                units:
+                  type: array
+                  maxItems: 256
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [label]
+                    properties:
+                      id:
+                        type: string
+                        format: uuid
+                      label:
+                        type: string
+                        minLength: 1
+                        maxLength: 40
+                      people:
+                        type: array
+                        items:
+                          type: string
+                          format: uuid
+                mine:
+                  type: array
+                  items:
+                    type: integer
+                    minimum: 0
+                only_admins_ask:
+                  type: boolean
+                  description: Only the group's admins ask for bills.
+      responses:
+        '200':
+          description: As saved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GroupUnits'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/groups/{id}/units/mine:
+    put:
+      operationId: putMyUnits
+      tags:
+      - People
+      summary: Say which flat is yours
+      description: 'The flats the person lives in, whole; none is not in a flat. The group sees a line of a flat they took. 409 `units` (they changed meanwhile); 429 `slow_down`.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [unit_ids]
+              properties:
+                unit_ids:
+                  type: array
+                  maxItems: 256
+                  items:
+                    type: string
+                    format: uuid
+      responses:
+        '200':
+          description: As saved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GroupUnits'
+        default:
+          $ref: '#/components/responses/Error'
   /v1/me/groups/{id}/togethers:
+    get:
+      operationId: listTogethers
+      tags:
+      - People
+      summary: The bills a group pays together
+      description: 'Newest first, 20 at a time, for the group''s members; none before the group has a wallet.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: cursor
+        in: query
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The bills
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [togethers]
+                properties:
+                  togethers:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Together'
+                  next_cursor:
+                    type: string
+        default:
+          $ref: '#/components/responses/Error'
     post:
       operationId: askTogether
       tags:
       - People
       summary: Ask a group to pay a bill together
-      description: 'Any member. `shares` left out, everyone in the group pays the same, in whole naira; given, they come to `total_kobo` exactly. 400 `title`, `amount`, `shares`; 409 `not_available`, `not_open` (the group has no wallet yet), `too_big` (over what its wallet can move at once), `too_many`, `key_reused`; 423 `on_hold`; 429 `slow_down`.'
+      description: 'Any member, or its admins where they said so. Its card (type `together`) goes in the group. To a bank account, `bank_fee_kobo` (GET …/money) is added to `amount_kobo` for the bank''s fee, and what is left of it goes back; the whole is what the shares come to. `shares` name flats (`unit_id`) in a building and members (`person_id`) in any other group: left out, all pay the same; with no amounts, those named do. 400 `what`, `title`, `amount`, `due_on`, `payee`, `shares`, `photo`; 403 `admins_only`; 409 `not_available`, `not_open` (the group has no wallet yet), `units` (nobody said whether it is a building), `yeses` (too few could agree to send it), `too_big` (over what its wallet can move at once), `too_many`, `key_reused`; 423 `on_hold`; 429 `slow_down`; 502 `provider` (the bank did not name the account).'
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -42851,24 +43026,43 @@ paths:
             schema:
               type: object
               additionalProperties: false
-              required: [title, total_kobo]
+              required: [what, title, amount_kobo, payee]
               properties:
+                what:
+                  type: string
+                  enum: [water, repair, security, other]
                 title:
                   type: string
                   minLength: 1
                   maxLength: 60
-                total_kobo:
+                amount_kobo:
                   type: integer
                   format: int64
                   minimum: 100
+                  description: What who it pays gets, in whole naira.
+                payee:
+                  type: object
+                  additionalProperties: false
+                  description: 'A bank account, whose name the bank gives; or someone in the group with a Taskiem wallet.'
+                  properties:
+                    bank_code:
+                      type: string
+                    account_number:
+                      type: string
+                    person_id:
+                      type: string
+                      format: uuid
                 shares:
                   type: array
                   minItems: 2
+                  maxItems: 256
                   items:
                     type: object
                     additionalProperties: false
-                    required: [person_id, amount_kobo]
                     properties:
+                      unit_id:
+                        type: string
+                        format: uuid
                       person_id:
                         type: string
                         format: uuid
@@ -42876,6 +43070,13 @@ paths:
                         type: integer
                         format: int64
                         minimum: 100
+                due_on:
+                  type: string
+                  format: date
+                photo_message_id:
+                  type: string
+                  format: uuid
+                  description: 'The photo of the bill or the quote: a picture the person sent in the group.'
       responses:
         '200':
           description: Asked before with the same key
@@ -42967,6 +43168,229 @@ paths:
       responses:
         '200':
           description: The bill, as it ends
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [together]
+                properties:
+                  together:
+                    $ref: '#/components/schemas/Together'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/groups/{id}/togethers/{together}/yes:
+    post:
+      operationId: yesTogether
+      tags:
+      - People
+      summary: Agree to send what came in, or not
+      description: 'Two people of two homes that paid agree before any money leaves: who asked and one other; two others when it goes to who asked. Never who it goes to. A yes needs `pin` or `passkey` (POST /v1/me/wallet/step-up/options with operation together.yes and target together:<id>); a no does not, and either may be changed until it is sent. With the second yes it is sent. 403 `not_you`, `step_up`, `pin_wrong`, `pin_locked`, `no_pin`, `passkey_wrong`; 409 `not_now`.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: together
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: ['yes']
+              properties:
+                'yes':
+                  type: boolean
+                pin:
+                  type: string
+                passkey:
+                  type: object
+                  additionalProperties: true
+      responses:
+        '200':
+          description: The bill, as it is now
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [together]
+                properties:
+                  together:
+                    $ref: '#/components/schemas/Together'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/groups/{id}/togethers/{together}/choose:
+    post:
+      operationId: chooseTogether
+      tags:
+      - People
+      summary: Say what happens to a bill that is not complete
+      description: 'Who asked, or an admin (403 `not_yours`). `more_days`: two more days, three times at most. `share_gap`: what is missing is a new share of each that paid, which each pays themselves; who did not pay is left out. `give_back`: everyone''s money goes back; also for a payment the bank did not make. 409 `not_now`.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: together
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [choice]
+              properties:
+                choice:
+                  type: string
+                  enum: [more_days, share_gap, give_back]
+      responses:
+        '200':
+          description: The bill, as it is now
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [together]
+                properties:
+                  together:
+                    $ref: '#/components/schemas/Together'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/groups/{id}/togethers/{together}/again:
+    post:
+      operationId: againTogether
+      tags:
+      - People
+      summary: Send a refused payment again
+      description: 'A payment the bank refused, as it was agreed to; who asked, or an admin (403 `not_yours`). 409 `not_now`.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: together
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The bill, as it is now
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [together]
+                properties:
+                  together:
+                    $ref: '#/components/schemas/Together'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/groups/{id}/togethers/{together}/remind:
+    post:
+      operationId: remindTogether
+      tags:
+      - People
+      summary: Remind who has not paid
+      description: 'Who asked, or an admin (403 `not_yours`), once a day (409 `reminded`): each is told in their own Taskiem chat, and the group sees nothing of it.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: together
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The bill, as it is now
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [together]
+                properties:
+                  together:
+                    $ref: '#/components/schemas/Together'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/groups/{id}/togethers/{together}/cant:
+    post:
+      operationId: cantTogether
+      tags:
+      - People
+      summary: Say you cannot pay yet
+      description: 'Only who asked is told, and the reminders of the person''s share stop.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: together
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The bill, as it is now
           content:
             application/json:
               schema:
@@ -45879,10 +46303,10 @@ paths:
               properties:
                 operation:
                   type: string
-                  enum: [you.withdraw, you.bank_account, you.pay_limit, money.pay]
+                  enum: [you.withdraw, you.bank_account, you.pay_limit, money.pay, together.yes]
                 target:
                   type: string
-                  description: For money.pay, payment:<id>
+                  description: 'For money.pay, payment:<id>; for together.yes, together:<id>'
       responses:
         '200':
           description: The challenge
@@ -76669,9 +77093,13 @@ components:
     GroupMoney:
       type: object
       additionalProperties: false
-      required: [available, open]
+      required: [available, open, bank_fee_kobo]
       description: A people's group's own wallet (docs/spec/pay-together.md).
       properties:
+        bank_fee_kobo:
+          type: integer
+          format: int64
+          description: What a bill that pays a bank account leaves for the bank's fee, on top of its amount.
         available:
           type: boolean
           description: A group can collect money here.
@@ -76702,10 +77130,52 @@ components:
         test:
           type: boolean
           description: No real money moves.
+    GroupUnits:
+      type: object
+      additionalProperties: false
+      required: [building, units, only_admins_ask, can_edit]
+      description: 'What a group said it is, and its flats (docs/spec/pay-together.md §4).'
+      properties:
+        building:
+          type: [boolean, 'null']
+          description: null until someone says.
+        units:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, label, people, mine]
+            properties:
+              id:
+                type: string
+                format: uuid
+              label:
+                type: string
+              people:
+                type: array
+                items:
+                  $ref: '#/components/schemas/TogetherPerson'
+              mine:
+                type: boolean
+        only_admins_ask:
+          type: boolean
+        can_edit:
+          type: boolean
+          description: 'The person may name the flats: an admin, or anyone while nobody has said what the group is.'
+    TogetherPerson:
+      type: object
+      additionalProperties: false
+      required: [person_id, name]
+      properties:
+        person_id:
+          type: string
+          format: uuid
+        name:
+          type: string
     Together:
       type: object
       additionalProperties: false
-      required: [id, group_id, title, total_kobo, paid_kobo, state, asked_by, mine, created_at, shares, back, can]
+      required: [id, group_id, what, title, total_kobo, amount_kobo, fee_kobo, paid_kobo, state, due_on, asked_by, mine, created_at, building, shares, yeses, yes_needed, more_days_left, careful, back, can]
       description: A bill a group pays together, as the person sees it.
       properties:
         id:
@@ -76714,49 +77184,126 @@ components:
         group_id:
           type: string
           format: uuid
+        message_id:
+          type: string
+          format: uuid
+          description: 'Its card in the group.'
+        photo_message_id:
+          type: string
+          format: uuid
+          description: 'The picture of the bill or the quote, a message of the group.'
+        what:
+          type: string
+          enum: [light, water, repair, security, other]
         title:
           type: string
         total_kobo:
           type: integer
           format: int64
+          description: 'The whole, which the shares come to.'
+        amount_kobo:
+          type: integer
+          format: int64
+          description: 'What who it pays gets.'
+        fee_kobo:
+          type: integer
+          format: int64
+          description: 'What the bank may take on top; what is left of it goes back.'
         paid_kobo:
           type: integer
           format: int64
-          description: What came in and is still here for it.
+          description: 'What came in and is still here for it.'
         state:
           type: string
-          enum: [collecting, complete, returning, returned]
+          enum: [collecting, short, waiting_yes, sending, done, stuck, returning, returned]
+          description: 'Collecting; short (its day passed and it is not complete); waiting_yes (every share is in, and two must agree); sending; done; stuck (the bank did not pay it); returning (giving it back); returned.'
         why:
           type: string
-          enum: [cancelled, group_gone, group_closed]
-          description: Why it gives the money back.
+          enum: [cancelled, given_back, silence, group_gone, group_closed]
+          description: 'Why it gives the money back.'
+        ends_at:
+          type: string
+          format: date-time
+          description: 'When the money goes back by itself if nobody does anything.'
+        waits:
+          type: string
+          enum: [limit, hold, bank]
+          description: 'Why the payment has not gone yet: a limit (it goes the next day), a hold, or the bank.'
+        stuck_why:
+          type: string
+          enum: [refused, reversed]
+        sent_at:
+          type: string
+          format: date-time
+        payee:
+          type: object
+          additionalProperties: false
+          required: [kind, name, asker]
+          properties:
+            kind:
+              type: string
+              enum: [bank, wallet]
+            name:
+              type: string
+              description: 'As the bank has it.'
+            bank:
+              type: string
+            last4:
+              type: string
+            asker:
+              type: boolean
+              description: 'It goes to who asked, so two others must agree.'
+            person_id:
+              type: string
+              format: uuid
+              description: 'Who of the group it is, as far as is known.'
+        due_on:
+          type: string
+          format: date
+          description: 'The day to pay by, in Lagos.'
         asked_by:
           type: string
+        asker_id:
+          type: string
+          format: uuid
         mine:
           type: boolean
-          description: The person asked for it.
+          description: 'The person asked for it.'
         created_at:
           type: string
           format: date-time
+        building:
+          type: boolean
+          description: 'Its shares belong to flats.'
         shares:
           type: array
           items:
             type: object
             additionalProperties: false
-            required: [unit_id, name, amount_kobo, state, mine]
+            required: [id, unit_id, name, people, round, amount_kobo, state, mine]
             properties:
+              id:
+                type: string
+                format: uuid
               unit_id:
                 type: string
                 format: uuid
               name:
                 type: string
-                description: The flat, or the member.
+                description: 'The flat, or the member.'
+              people:
+                type: array
+                items:
+                  $ref: '#/components/schemas/TogetherPerson'
+              round:
+                type: integer
+                description: '1, or more for a part of what others did not pay.'
               amount_kobo:
                 type: integer
                 format: int64
               state:
                 type: string
-                enum: [asked, paid, returning, returned]
+                enum: [asked, left_out, paid, returning, returned]
               paid_by:
                 type: string
               paid_at:
@@ -76764,9 +77311,63 @@ components:
                 format: date-time
               mine:
                 type: boolean
+              cant:
+                type: boolean
+                description: 'They said they cannot pay yet: seen by them and by who asked.'
+        yeses:
+          type: array
+          description: 'Who agreed to send it, or did not.'
+          items:
+            type: object
+            additionalProperties: false
+            required: [person_id, name, 'yes', at, mine]
+            properties:
+              person_id:
+                type: string
+                format: uuid
+              name:
+                type: string
+              'yes':
+                type: boolean
+              at:
+                type: string
+                format: date-time
+              mine:
+                type: boolean
+        yes_needed:
+          type: integer
+          description: 'How many more must agree.'
+        gap:
+          type: object
+          additionalProperties: false
+          required: [kobo, units, payers, each_kobo]
+          description: 'What is missing, when it can be shared among who paid.'
+          properties:
+            kobo:
+              type: integer
+              format: int64
+            units:
+              type: integer
+              description: 'How many did not pay.'
+            payers:
+              type: integer
+              description: 'How many would share it.'
+            each_kobo:
+              type: integer
+              format: int64
+              description: 'The most one of them adds.'
+        more_days_left:
+          type: integer
+          description: 'How often it can still be given two more days.'
+        careful:
+          type: array
+          description: 'What to know before paying: the group is younger than a day; who asked came in by its link in the last day; who asked is not in the person''s contacts.'
+          items:
+            type: string
+            enum: [new_group, by_link, not_contact]
         back:
           type: array
-          description: The person's own money going back to them.
+          description: 'The person''s own money going back to them.'
           items:
             type: object
             additionalProperties: false
@@ -76781,7 +77382,8 @@ components:
                 description: 'On its way, in their wallet, or with Taskiem''s support.'
               reason:
                 type: string
-                enum: [ended, late, twice]
+                enum: [ended, late, twice, change]
+                description: 'The bill ended, it came after the end, or second for one share; or it is what was left of the bank''s fee.'
               sent_at:
                 type: string
                 format: date-time
@@ -76789,7 +77391,7 @@ components:
           type: array
           items:
             type: string
-            enum: [pay, cancel]
+            enum: [pay, cancel, remind, cant, 'yes', 'no', more_days, share_gap, give_back, again]
     PaymentPays:
       type: object
       additionalProperties: false
@@ -80833,8 +81435,8 @@ components:
           properties:
             type:
               type: string
-              enum: [created, added, joined, left, removed, admin, unadmin, info, photo, settings, taskiem_closed, taskiem_reopened, taskiem_link_off, taskiem_link_back]
-              description: 'The taskiem_ events are Taskiem''s moderators'' (sender "Taskiem", actor the nil id): the group closed, reopened, its link turned off or allowed again.'
+              enum: [created, added, joined, left, removed, admin, unadmin, info, photo, settings, unit, together_paid, together_done, together_more_days, together_gap, together_cancelled, together_given_back, together_silence, taskiem_closed, taskiem_reopened, taskiem_link_off, taskiem_link_back]
+              description: 'unit: someone said which flat is theirs; the together_ events are of a bill the group pays together (docs/spec/pay-together.md). The taskiem_ events are Taskiem''s moderators'' (sender "Taskiem", actor the nil id): the group closed, reopened, its link turned off or allowed again.'
             actor_id:
               type: string
               format: uuid
@@ -81598,7 +82200,7 @@ components:
       properties:
         type:
           type: string
-          enum: [product, business, order, delivery, split, basket, saved, app]
+          enum: [product, business, order, delivery, split, basket, saved, app, together, units]
         title:
           type: string
         saved:
@@ -81641,6 +82243,10 @@ components:
           type: string
           format: uuid
           description: 'A shared basket (5b C): made by the server; GET /v1/me/baskets/{basket_id} reads it.'
+        together_id:
+          type: string
+          format: uuid
+          description: 'A bill the group pays together: made by the server; GET /v1/me/groups/{id}/togethers/{together_id} reads it.'
         for_id:
           type: string
           format: uuid
