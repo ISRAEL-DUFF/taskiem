@@ -168,7 +168,7 @@ class _TogetherPageState extends State<TogetherPage> {
     final not = homes.where((h) => !h.paid).toList(), paid = homes.where((h) => h.paid).toList();
     final pays = b.can.contains('pay');
     final p = b.payee;
-    Widget face(TogetherHome h) => h.people.isEmpty ? TogetherRound(icon: 'b-home', ink: t.muted, size: 42) : TkFace(tkInitials(h.people.first.name), size: 42, name: h.people.first.name);
+    Widget face(TogetherHome h) => h.people.isEmpty ? TogetherRound(icon: 'b-home', ink: t.muted, size: 42) : TkFace(tkInitials(_book.faceOf(h.people.first)), size: 42, name: _book.faceOf(h.people.first));
     String title(TogetherHome h) => !b.building ? (h.mine ? 'You' : h.name) : (h.who.isEmpty ? h.name : '${h.name} · ${h.mine ? 'You' : h.who}');
     return [
       if (not.isNotEmpty)
@@ -457,7 +457,7 @@ class _TogetherFlatsPageState extends State<TogetherFlatsPage> {
                       titleLines: 2,
                       sub: x.people.isEmpty ? 'No one yet' : [for (final p in x.people) p.personId == _you ? 'You' : p.name].join(', '),
                       subLines: 2,
-                      face: x.people.isEmpty ? TogetherRound(icon: 'b-home', ink: t.muted, size: 42) : TkFace(tkInitials(x.people.first.name), size: 42, name: x.people.first.name),
+                      face: x.people.isEmpty ? TogetherRound(icon: 'b-home', ink: t.muted, size: 42) : TkFace(tkInitials(_book.faceOf(x.people.first)), size: 42, name: _book.faceOf(x.people.first)),
                       trailing: x.mine ? TkEndWords('Yours', ink: TkLook.of(context).accent) : const TkGoes(),
                       onTap: _busy ? null : () => _tap(u, x),
                     ),

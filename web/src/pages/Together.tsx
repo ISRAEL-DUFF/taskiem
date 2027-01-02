@@ -140,6 +140,14 @@ function Bar({ b }: { b: Together }) {
   );
 }
 
+/** A person's face: one's own by their name, which the API says as "You". */
+function Face({ home }: { home: TogetherHome }) {
+  const own = useAuth().me?.user?.name;
+  const p = home.people[0];
+  if (!p) return <Icon name="home" />;
+  return <ChatAvatar name={home.mine && p.name === "You" && own ? own : p.name} />;
+}
+
 /** Who a bill asks, a face each with a tick once paid; +N for the rest. */
 function Faces({ homes, building }: { homes: TogetherHome[]; building: boolean }) {
   const shown = homes.length > 8 ? homes.slice(0, 7) : homes;
@@ -148,7 +156,7 @@ function Faces({ homes, building }: { homes: TogetherHome[]; building: boolean }
     <span className="tog-faces" role="img" aria-label={paid.length ? `Paid: ${paid.join(", ")}` : "Nobody has paid yet"}>
       {shown.map((h) => (
         <span key={h.unit} className={h.paid ? "tog-face paid" : "tog-face"} aria-hidden="true">
-          {h.people[0] ? <ChatAvatar name={h.people[0].name} /> : <Icon name="home" />}
+          <Face home={h} />
           {h.paid && (
             <span className="tog-tick">
               <Icon name="tick" />
@@ -457,7 +465,7 @@ function BillView({ b, group, acts, onChoose, onPaid }: { b: Together; group: st
   const back = togetherBackWords(b.back);
   const busy = acts.act.busy;
   const title = (h: TogetherHome) => (!b.building ? (h.mine ? "You" : h.name) : h.who ? `${h.name} · ${h.mine ? "You" : h.who}` : h.name);
-  const face = (h: TogetherHome) => <span className="tog-face">{h.people[0] ? <ChatAvatar name={h.people[0].name} /> : <Icon name="home" />}</span>;
+  const face = (h: TogetherHome) => <span className="tog-face"><Face home={h} /></span>;
   const paidLine = (h: TogetherHome) => {
     const s = [...h.shares].reverse().find((x) => x.paid_at);
     if (!s?.paid_at) return "";

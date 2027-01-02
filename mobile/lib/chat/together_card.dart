@@ -55,7 +55,8 @@ class TogetherRound extends StatelessWidget {
 /// have not are faint, those who have carry a tick. More than eight: the
 /// first seven, and how many more.
 class TogetherFaces extends StatelessWidget {
-  const TogetherFaces(this.homes, {super.key});
+  const TogetherFaces(this.homes, {super.key, required this.faceOf});
+  final String Function(TogetherPerson p) faceOf;
   final List<TogetherHome> homes;
 
   @override
@@ -91,7 +92,7 @@ class TogetherFaces extends StatelessWidget {
                             AnimatedOpacity(
                               duration: tkStill(context) ? Duration.zero : const Duration(milliseconds: 320),
                               opacity: h.paid ? 1 : 0.42,
-                              child: TkFace(h.people.isEmpty ? togetherShort(h.name, all) : tkInitials(h.people.first.name), size: face, name: h.people.isEmpty ? h.name : h.people.first.name),
+                              child: TkFace(h.people.isEmpty ? togetherShort(h.name, all) : tkInitials(faceOf(h.people.first)), size: face, name: h.people.isEmpty ? h.name : faceOf(h.people.first)),
                             ),
                             if (h.paid)
                               Positioned(
@@ -347,7 +348,7 @@ class _TogetherSlipState extends State<TogetherSlip> {
           ],
         ),
         const SizedBox(height: 9),
-        if (!back) TogetherFaces(homes),
+        if (!back) TogetherFaces(homes, faceOf: widget.book.faceOf),
         if (open) ...[
           const SizedBox(height: 10),
           TogetherBar(part: b.totalKobo == 0 ? 0 : b.paidKobo / b.totalKobo, color: b.state == 'short' ? look.warn : null),

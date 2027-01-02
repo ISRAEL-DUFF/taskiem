@@ -194,6 +194,13 @@ class TogetherBook extends ChangeNotifier {
 
   TaskiemApi get api => auth.api;
 
+  /// The name a person's face is drawn from: the reader's own, whom the
+  /// server calls "You".
+  String faceOf(TogetherPerson p) {
+    final own = auth.me?.user?.name ?? '';
+    return p.name == 'You' && own.isNotEmpty ? own : p.name;
+  }
+
   Together? operator [](String id) => _by[id];
 
   /// Not the reader's to see (asked before they joined).
