@@ -12417,6 +12417,10 @@
       "text": "Ihe karịrị otu n'ime order gị na-ejedebe na {reference}: kwuo nọmba ya niile, dị ka \"pay order {example}\".",
       "reviewed": false
     },
+    "you.pays.together_ended": {
+      "text": "A naghịzi anakọta ego maka nke a.",
+      "reviewed": false
+    },
     "you.pays.slow_down": {
       "text": "Ọtụtụ mgbalị. Chere ntakịrị ma nwaa ọzọ.",
       "reviewed": false

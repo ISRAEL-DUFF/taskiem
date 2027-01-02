@@ -12691,6 +12691,10 @@
       "text": "Pass one of your orders end with {reference}: talk the whole number, like \"pay order {example}\".",
       "reviewed": false
     },
+    "you.pays.together_ended": {
+      "text": "Dem no dey collect money for this one again.",
+      "reviewed": false
+    },
     "you.pays.slow_down": {
       "text": "You don try too many times. Wait small, then try again.",
       "reviewed": false

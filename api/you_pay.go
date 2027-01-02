@@ -115,7 +115,10 @@ func youPayFitsTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, x payment) e
 	if err != nil {
 		return err
 	}
-	return youLimitsFit(x.AmountKobo, today, deref(tier), own, x.Route == "wallet")
+	// A share of a group's bill is held to the tier's day too: iswallet checks
+	// a transfer against it (pay-together.md §3.2).
+	free := x.Route == "wallet" && (x.Pays == nil || x.Pays.Kind != "together")
+	return youLimitsFit(x.AmountKobo, today, deref(tier), own, free)
 }
 
 func (s *Server) youPayRoutes(r chi.Router) {

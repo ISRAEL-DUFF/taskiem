@@ -39,6 +39,11 @@ export const ALARMS: Record<MoneyAlarm["kind"], { title: string; todo: string; a
     todo: "The money is in the company’s wallet and the person was sent to them. Reach the company: its system must answer for the payment, or send it back. If it keeps doing this, pause its app.",
     at: "a-company-that-does-not-answer-for-a-payment",
   },
+  group_back: {
+    title: "Money a group owes back has not gone",
+    todo: "A group was paying a bill together, and this must go back to the person who paid. It is still in the group’s wallet. See why it has not gone; never send it a second time before the bank says the first did not go.",
+    at: "money-a-group-owes-back",
+  },
 };
 
 export function MoneyAlarms() {

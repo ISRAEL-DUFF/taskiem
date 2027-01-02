@@ -122,6 +122,7 @@ func (s *Server) groupRoutes(r chi.Router) {
 	r.Post("/me/groups/{id}/typing", s.typingGroup)
 	r.Post("/me/groups/{id}/report", s.reportGroup)
 	r.Post("/me/groups/{id}/appeal", s.appealGroup)
+	s.togetherRoutes(r)
 }
 
 // groupPublicRoutes are for anyone holding a group's link: its preview.
@@ -136,7 +137,8 @@ var groupPersonRoutes = regexp.MustCompile(`^((GET|POST) /v1/me/groups|GET /v1/m
 	`POST /v1/me/forward|(POST|DELETE) /v1/me/group-links/[^/]+/join|(GET|PUT|DELETE) /v1/me/groups/[^/]+|PUT /v1/me/groups/[^/]+/me|POST /v1/me/groups/[^/]+/(leave|read|typing|messages|files|members|link|report|appeal)|` +
 	`(GET|PUT|DELETE) /v1/me/groups/[^/]+/photo|GET /v1/me/groups/[^/]+/(members|link|link/qr|joins|messages|media|files/[^/]+|previews/[^/]+)|(PUT|DELETE) /v1/me/groups/[^/]+/members/[^/]+|` +
 	`POST /v1/me/groups/[^/]+/members/[^/]+/block|DELETE /v1/me/groups/[^/]+/(invites/[^/]+|link)|POST /v1/me/groups/[^/]+/joins/[^/]+/(approve|decline)|` +
-	`(PUT|PATCH|DELETE) /v1/me/groups/[^/]+/messages/[^/]+|GET /v1/me/groups/[^/]+/messages/[^/]+/(info|reactions|card)|POST /v1/me/groups/[^/]+/messages/[^/]+/paid)$`)
+	`(PUT|PATCH|DELETE) /v1/me/groups/[^/]+/messages/[^/]+|GET /v1/me/groups/[^/]+/messages/[^/]+/(info|reactions|card)|POST /v1/me/groups/[^/]+/messages/[^/]+/paid|` +
+	`(GET|POST) /v1/me/groups/[^/]+/money|POST /v1/me/groups/[^/]+/togethers|GET /v1/me/groups/[^/]+/togethers/[^/]+|POST /v1/me/groups/[^/]+/togethers/[^/]+/cancel)$`)
 
 // --- the group as kept ---
 

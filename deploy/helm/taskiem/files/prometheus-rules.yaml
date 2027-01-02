@@ -811,6 +811,18 @@ groups:
     for: 0m
     labels:
       severity: ticket
+  - alert: TaskiemGroupMoneyBack
+    annotations:
+      description: A bill a group was paying together ended, or a payment came too
+        late for it, and the money has not gone back to the person who paid for a
+        day, or cannot go. It is still in the group's wallet. Up until someone deals
+        with it and says so (Money alarms in the staff console).
+      runbook_url: https://github.com/israel-duff/taskiem/blob/main/docs/reliability.md#runbook-taskiemgroupmoneyback
+      summary: Money a group owes back to someone has not gone
+    expr: max(taskiem_money_alarms_open{kind="group_back"}) > 0
+    for: 0m
+    labels:
+      severity: ticket
   - alert: TaskiemMoneyJobStopped
     annotations:
       description: 'A background job that moves or counts money has not finished a

@@ -12418,6 +12418,10 @@
       "text": "Fiye da oda ɗaya na ku ta ƙare da {reference}: ku faɗi cikakkiyar lambarta, kamar \"pay order {example}\".",
       "reviewed": false
     },
+    "you.pays.together_ended": {
+      "text": "An daina karɓar kuɗi don wannan.",
+      "reviewed": false
+    },
     "you.pays.slow_down": {
       "text": "Gwaje-gwaje sun yi yawa. Ku jira ɗan lokaci ku sake gwadawa.",
       "reviewed": false

@@ -84,11 +84,14 @@ type youPaysReq struct {
 	Share   *youPaysShare   `json:"share,omitempty"`
 	// App is a payment an app the person added asked for (person_apps_pay.go).
 	App *youPaysApp `json:"app,omitempty"`
+	// Together is a unit's share of a bill a group pays together
+	// (together_pay.go).
+	Together *youPaysTogether `json:"together,omitempty"`
 }
 
 func (q youPaysReq) given() int {
 	n := 0
-	for _, b := range []bool{q.Order != nil, q.Invoice != nil, q.Share != nil, q.App != nil} {
+	for _, b := range []bool{q.Order != nil, q.Invoice != nil, q.Share != nil, q.App != nil, q.Together != nil} {
 		if b {
 			n++
 		}
@@ -113,7 +116,7 @@ type paymentPays struct {
 }
 
 // paysCol is a payment's paymentPays, as paymentCols reads it.
-const paysCol = `(SELECT jsonb_build_object('kind', y.kind, 'title', y.title, 'business_id', y.business_id, 'reference', y.reference,
+const paysCol = `(SELECT jsonb_build_object('kind', y.kind, 'title', y.title, 'business_id', CASE WHEN y.kind <> 'together' THEN y.business_id END, 'reference', y.reference,
 	'chat_id', y.chat_id, 'group_id', y.group_id, 'settled', y.settled_at IS NOT NULL, 'own_bank', y.to_own_bank) FROM you_pays y WHERE y.payment_id = payments.id)`
 
 // youPaysTarget is what is paid, read now: how much is due, and where it
@@ -232,6 +235,8 @@ func (s *Server) youPaysResolve(ctx context.Context, person uuid.UUID, req youPa
 		t, err = s.youPaysInvoiceOf(ctx, person, *req.Invoice, issue, noWallet)
 	case req.App != nil:
 		t, err = s.youPaysAppOf(ctx, person, *req.App, noWallet)
+	case req.Together != nil:
+		t, err = s.youPaysTogetherOf(ctx, person, *req.Together)
 	default:
 		t, err = s.youPaysShareOf(ctx, person, *req.Share, noWallet)
 	}
@@ -672,6 +677,10 @@ func youPaysBusyTx(ctx context.Context, tx pgx.Tx, key string) (string, error) {
 // youPaysResolve says, by bank when the other side's wallet cannot be paid
 // wallet to wallet from here.
 func (s *Server) youPaysPrepare(ctx context.Context, p *Principal, req youPaysReq, asked int64, from, where string) (payment, error) {
+	if req.Together != nil && req.given() == 1 {
+		// Into a group's wallet, which has no account number to check.
+		return s.youTogetherPrepare(ctx, p, *req.Together, asked, from, where)
+	}
 	t, err := s.youPaysResolve(ctx, p.UserID, req, true, false)
 	if err != nil {
 		return payment{}, err
@@ -779,8 +788,10 @@ func (s *Server) youPaysDrop(ctx context.Context, tenant, id uuid.UUID, why stri
 
 // youPaysRow is a payment's target as kept.
 type youPaysRow struct {
-	payment   uuid.UUID
-	person    uuid.UUID
+	payment uuid.UUID
+	person  uuid.UUID
+	// space is the payer's money space.
+	space     uuid.UUID
 	kind      string
 	business  *uuid.UUID
 	reference string
@@ -804,10 +815,10 @@ type youPaysRow struct {
 }
 
 const youPaysRowCols = `y.payment_id, y.person_id, y.kind, y.business_id, y.reference, y.chat_id, y.group_id, y.to_wallet, y.state, y.settled_at IS NOT NULL, p.payout_ref, y.amount_kobo,
-	COALESCE(y.outcome, ''), y.undone_at IS NOT NULL, y.to_own_bank`
+	COALESCE(y.outcome, ''), y.undone_at IS NOT NULL, y.to_own_bank, y.tenant_id`
 
 func (y *youPaysRow) dest() []any {
-	return []any{&y.payment, &y.person, &y.kind, &y.business, &y.reference, &y.chat, &y.group, &y.toWallet, &y.state, &y.settled, &y.payoutRef, &y.amount, &y.outcome, &y.undone, &y.toOwnBank}
+	return []any{&y.payment, &y.person, &y.kind, &y.business, &y.reference, &y.chat, &y.group, &y.toWallet, &y.state, &y.settled, &y.payoutRef, &y.amount, &y.outcome, &y.undone, &y.toOwnBank, &y.space}
 }
 
 func scanYouPays(row pgx.Row) (*youPaysRow, error) {
@@ -835,6 +846,8 @@ func (y youPaysRow) req() youPaysReq {
 	case "app":
 		id, _ := uuid.Parse(y.reference)
 		return youPaysReq{App: &youPaysApp{PaymentID: id}}
+	case "together":
+		return youPaysReq{Together: togetherPaysOf(y.group, y.reference)}
 	}
 	id, _ := uuid.Parse(y.reference)
 	return youPaysReq{Share: &youPaysShare{ChatID: y.chat, GroupID: y.group, MessageID: id}}
@@ -883,6 +896,8 @@ func (s *Server) youPaysFresh(r *http.Request, id uuid.UUID) error {
 		err = refusePays(http.StatusConflict, "changed", "you.pays.changed_amount", "amount", invoicing.Naira(t.amount), "was", invoicing.Naira(x.AmountKobo))
 	case t.number != number || t.wallet != y.toWallet || t.ownBank != y.toOwnBank:
 		err = errPaysMoved
+	case y.kind == "together":
+		// The wallet itself was compared: there is no bank to.
 	default:
 		// The same number at another bank is another account.
 		same, e := s.youPaysSameBank(ctx, p.TenantID, x, t)
@@ -1369,6 +1384,17 @@ func (s *Server) youPaysCountTx(ctx context.Context, tx pgx.Tx, business uuid.UU
 			s.background(ctx, "app paid", func(ctx context.Context) { s.tellAppPaidNow(ctx, business, id) })
 			return nil
 		}, outcome, sp.Commit(ctx)
+	case "together":
+		// Kept for the unit's share of a group's bill, or going back to who
+		// paid when it came too late (together_pay.go).
+		back, outcome, err := s.togetherPaidTx(ctx, sp, business, y, entry, amount)
+		if err != nil {
+			return nil, "", err
+		}
+		return func(ctx context.Context) error {
+			s.sendTogetherBacksNow(ctx, business, back)
+			return nil
+		}, outcome, sp.Commit(ctx)
 	default:
 		return nil, "", fmt.Errorf("you: %s is not counted by a business", y.kind)
 	}
@@ -1431,7 +1457,7 @@ func (s *Server) youPaysOnLine(ctx context.Context, payer uuid.UUID, transfer st
 	err := s.tenantTx(ctx, payer, func(tx pgx.Tx) error {
 		var err error
 		y, err = scanYouPays(tx.QueryRow(ctx, `SELECT `+youPaysRowCols+` FROM you_pays y JOIN payments p ON p.id = y.payment_id
-			WHERE y.tenant_id = $1 AND p.payout_ref = $2 AND y.kind IN ('order', 'invoice', 'app') AND y.to_wallet AND y.settled_at IS NULL`, payer, transfer))
+			WHERE y.tenant_id = $1 AND p.payout_ref = $2 AND y.kind IN ('order', 'invoice', 'app', 'together') AND y.to_wallet AND y.settled_at IS NULL`, payer, transfer))
 		return err
 	})
 	return y, err
@@ -1444,7 +1470,7 @@ func (s *Server) youPaysOnLine(ctx context.Context, payer uuid.UUID, transfer st
 func (s *Server) youPaysHold(ctx context.Context, tx pgx.Tx, payer uuid.UUID) (bool, error) {
 	var hold bool
 	err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM you_pays y JOIN payments p ON p.id = y.payment_id
-		WHERE y.tenant_id = $1 AND y.state = 'live' AND y.to_wallet AND y.kind IN ('order', 'invoice', 'app') AND p.payout_ref IS NULL)`, payer).Scan(&hold)
+		WHERE y.tenant_id = $1 AND y.state = 'live' AND y.to_wallet AND y.kind IN ('order', 'invoice', 'app', 'together') AND p.payout_ref IS NULL)`, payer).Scan(&hold)
 	return hold, err
 }
 
@@ -1664,6 +1690,8 @@ func (q youPaysReq) kind() string {
 		return "invoice"
 	case q.App != nil:
 		return "app"
+	case q.Together != nil:
+		return "together"
 	}
 	return "share"
 }

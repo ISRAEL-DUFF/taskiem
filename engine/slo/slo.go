@@ -215,6 +215,12 @@ var Alerts = []Alert{
 		Expr:        `max(taskiem_money_alarms_open{kind="app_untold"}) > 0`,
 	},
 	{
+		Name: "TaskiemGroupMoneyBack", Severity: "ticket", For: "0m",
+		Summary:     "Money a group owes back to someone has not gone",
+		Description: "A bill a group was paying together ended, or a payment came too late for it, and the money has not gone back to the person who paid for a day, or cannot go. It is still in the group's wallet. Up until someone deals with it and says so (Money alarms in the staff console).",
+		Expr:        `max(taskiem_money_alarms_open{kind="group_back"}) > 0`,
+	},
+	{
 		Name: "TaskiemMoneyJobStopped", Severity: "page", For: "2m",
 		Summary:     "A background job that moves or counts money has stopped",
 		Description: "A background job that moves or counts money has not finished a round for 15 minutes to an hour, by the job: payments wait, or are not seen. Background jobs in the staff console lists the jobs, and why one cannot finish.",

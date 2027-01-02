@@ -14319,6 +14319,11 @@
       "reviewed": true,
       "context": "On You, the person said pay order with the end of a number that several of their orders have; example is one of them"
     },
+    "you.pays.together_ended": {
+      "text": "This is no longer being collected.",
+      "reviewed": true,
+      "context": "On You, paying a share of a bill a group pays together: it was cancelled, and the money goes back to who paid"
+    },
     "you.pays.slow_down": {
       "text": "Too many tries. Wait a moment and try again.",
       "reviewed": true,

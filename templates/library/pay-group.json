@@ -1,0 +1,249 @@
+{
+  "id": "pay-group",
+  "title": "Pay your share into a group's wallet, safely",
+  "summary": "Pays one person's share of a bill their group pays together, from their wallet into the group's, once they confirm it.",
+  "description": "Taskiem's own workflow for paying a share of a bill a people's group pays together (Pay together). The person paying confirms it with a PIN, fingerprint or passkey in Taskiem, which approves it here. Then it is paid once, Taskiem wallet to Taskiem wallet, at once and with no fee (a retry never pays twice), and how it ended is recorded on the payment. A group's wallet has no account number, so there is no name to check and no bank to fall back to: refused, nothing leaves the payer's wallet.",
+  "category": "payments",
+  "tags": [
+    "managed"
+  ],
+  "keywords": [
+    "pay together",
+    "group",
+    "share"
+  ],
+  "requires": [],
+  "connectors": [
+    "payments@1",
+    "capability:pay_wallet"
+  ],
+  "variables": [],
+  "params": [
+    {
+      "name": "rail_connection",
+      "type": "connection",
+      "capability": [
+        "pay_wallet"
+      ],
+      "title": "Pay from",
+      "description": "The payments account the share is paid from: the payer's Taskiem wallet.",
+      "required": false,
+      "default": "",
+      "example": ""
+    },
+    {
+      "name": "funding_account",
+      "type": "string",
+      "title": "Wallet to pay from",
+      "description": "The payer's own wallet.",
+      "required": false,
+      "default": "",
+      "example": "",
+      "max_length": 100
+    }
+  ],
+  "definition": {
+    "schema": "wd/v1",
+    "id": "wf_payGroup",
+    "version": 1,
+    "name": "Pay a share into a group's wallet, safely",
+    "trigger": {
+      "type": "manual"
+    },
+    "inputs": {
+      "schema": {
+        "type": "object",
+        "required": [
+          "payment_id",
+          "payee",
+          "bank_code",
+          "wallet_id",
+          "amount_kobo",
+          "narration",
+          "needs_ok",
+          "needs"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "payment_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60,
+            "title": "Payment"
+          },
+          "payee": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120,
+            "title": "The group's wallet"
+          },
+          "bank_code": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 20,
+            "title": "Where it goes",
+            "description": "taskiem: a Taskiem wallet"
+          },
+          "wallet_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255,
+            "title": "The group's wallet, by its id"
+          },
+          "amount_kobo": {
+            "type": "integer",
+            "minimum": 100,
+            "title": "Amount (kobo)"
+          },
+          "narration": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "title": "What the transfer says"
+          },
+          "needs_ok": {
+            "type": "boolean",
+            "title": "Needs the owner's OK"
+          },
+          "needs": {
+            "type": "string",
+            "maxLength": 40,
+            "title": "Why the owner's OK is asked"
+          }
+        }
+      }
+    },
+    "steps": [
+      {
+        "id": "approve",
+        "type": "approval",
+        "name": "Confirm the payment",
+        "config": {
+          "role": "owner",
+          "count": 1,
+          "timeout": "48h",
+          "on_timeout": "reject",
+          "subject": {
+            "payee": "=trigger.body.payee",
+            "amount_naira": "=double(trigger.body.amount_kobo) / 100.0",
+            "needs_ok": "=trigger.body.needs_ok",
+            "why": "=trigger.body.needs"
+          }
+        }
+      },
+      {
+        "id": "verify",
+        "type": "connector",
+        "name": "Check the payment is the one confirmed",
+        "connector": "payments@1",
+        "action": "check",
+        "input": {
+          "payment_id": "=trigger.body.payment_id",
+          "amount_kobo": "=trigger.body.amount_kobo",
+          "bank_code": "=trigger.body.bank_code",
+          "account_number": "=trigger.body.wallet_id",
+          "needs_ok": "=trigger.body.needs_ok",
+          "route": "wallet",
+          "wallet_id": "=trigger.body.wallet_id"
+        },
+        "needs": [
+          "approve"
+        ],
+        "when": "=steps.approve.output.decision == 'approved'",
+        "on_error": {
+          "steps": [
+            {
+              "id": "record_not_checked",
+              "type": "connector",
+              "name": "Record that the payment was stopped",
+              "connector": "payments@1",
+              "action": "finish",
+              "input": {
+                "payment_id": "=trigger.body.payment_id",
+                "status": "rejected",
+                "reason": "Stopped before paying: it was not approved by whom it must be."
+              }
+            }
+          ]
+        }
+      },
+      {
+        "id": "pay_wallet",
+        "type": "capability",
+        "uses": "pay_wallet",
+        "name": "Pay the group's wallet",
+        "connection": "{{rail_connection}}",
+        "needs": [
+          "verify"
+        ],
+        "input": {
+          "amount_kobo": "=trigger.body.amount_kobo",
+          "wallet_id": "=trigger.body.wallet_id",
+          "narration": "=trigger.body.narration",
+          "source": "{{funding_account}}"
+        },
+        "effect": {
+          "idempotency_seed": "='payment-group:' + trigger.body.payment_id"
+        },
+        "retry": {
+          "max": 3,
+          "backoff": "exponential",
+          "initial": "5s",
+          "max_delay": "1m",
+          "max_duration": "10m"
+        },
+        "on_error": {
+          "steps": [
+            {
+              "id": "record_not_paid",
+              "type": "connector",
+              "name": "Record that the share was not paid",
+              "connector": "payments@1",
+              "action": "finish",
+              "input": {
+                "payment_id": "=trigger.body.payment_id",
+                "status": "failed",
+                "route": "wallet"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "id": "record_paid",
+        "type": "connector",
+        "name": "Record that the share was paid",
+        "connector": "payments@1",
+        "action": "finish",
+        "input": {
+          "payment_id": "=trigger.body.payment_id",
+          "status": "=steps.pay_wallet.output.status == 'failed' ? 'failed' : 'paid'",
+          "payout_id": "=steps.pay_wallet.output.payout_id",
+          "fee_kobo": 0,
+          "route": "wallet"
+        },
+        "needs": [
+          "pay_wallet"
+        ]
+      },
+      {
+        "id": "record_rejected",
+        "type": "connector",
+        "name": "Record that nothing was paid",
+        "connector": "payments@1",
+        "action": "finish",
+        "needs": [
+          "approve"
+        ],
+        "when": "=steps.approve.output.decision != 'approved'",
+        "input": {
+          "payment_id": "=trigger.body.payment_id",
+          "status": "rejected"
+        }
+      }
+    ],
+    "settings": {
+      "timeout": "7d"
+    }
+  }
+}

@@ -650,7 +650,7 @@ export interface OpsRecordsWrong {
 /** Something wrong with money that a person puts right (api/ops_money.go). */
 export interface MoneyAlarm {
   id: string;
-  kind: "charged_twice" | "no_owner" | "closed_wallet" | "records_differ" | "app_untold";
+  kind: "charged_twice" | "no_owner" | "closed_wallet" | "records_differ" | "app_untold" | "group_back";
   ref: string;
   business: string | null;
   business_name: string;

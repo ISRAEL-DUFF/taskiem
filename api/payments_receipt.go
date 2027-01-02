@@ -336,7 +336,11 @@ func renderPayReceipt(rc receiptView) ([]byte, error) {
 		d.Text(left, y, 13, l, true)
 		y += 16
 	}
-	d.Text(left, y, 10, rc.Bank+" · account ending "+strings.TrimPrefix(rc.Account, "••"), false)
+	account := rc.Bank + " " + rc.Account
+	if n, ok := strings.CutPrefix(rc.Account, "••"); ok {
+		account = rc.Bank + " · account ending " + n
+	}
+	d.Text(left, y, 10, account, false)
 	y += 30
 	d.Text(left, y, 9, "Amount", false)
 	d.TextRight(right, y, 18, invoicing.Naira(rc.Amount), true)

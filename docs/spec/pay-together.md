@@ -267,7 +267,7 @@ These are the parts that lose real money if wrong. They are built and tested fir
 | The payee is changed after people paid | It cannot be (§5.3) |
 | A removed member still sees money matters | They see only bills they paid into, and nothing newer |
 | The group is closed by Taskiem's moderators | Collecting stops. What came in goes back |
-| The group is deleted, or its last member leaves | Refused while money is in it: "₦30,000 is still here. Give it back first" |
+| The group is deleted, or its last member leaves | What came in goes back by itself (§15). Phase 2 may warn first: "₦30,000 is still here" |
 | The person whose BVN is on it, if anyone's is, deletes their account | Refused until the wallet is moved (W3) or empty |
 | The wrong light is bought | It cannot be undone. S2 and S5 show the meter's name, and the plan says so to support |
 
@@ -311,7 +311,7 @@ Each is merged by itself behind a switch (`together`, off), and is useful or saf
 | Phase | Builds | Done when |
 | --- | --- | --- |
 | **0. Answers** | Q4 and Q6, Compliance on W1, W2 and W4, a lawyer's word on W2, and the decision written (the next free number in `docs/decisions/`) | The decision is accepted. **Phases 1 to 3 may be built before it, in test mode only** |
-| **1. The group's money** | Kind `group`, the wallet, the ledger, in and back and nothing else | In the sandbox: open, pay in from three wallets, give back. Killed at every step, no kobo is lost or doubled |
+| **1. The group's money** ([built](#15-as-built-phase-1)) | Kind `group`, the wallet, the ledger, in and back and nothing else | In the sandbox: open, pay in from three wallets, give back. Killed at every step, no kobo is lost or doubled |
 | **2. A repair** | Units, S1 to S7, S9 and S10: bank and wallet payees, the quote's photo, two yeses, reminders, phone and web | Seven test people in one group pay one real repair, the asker alone cannot pay themselves, and a second bill left short goes back whole |
 | **3. Light** | The meter's part of S2 and S8. Postpaid first. **Prepaid only when W7 is a yes** | Postpaid: one real bill paid. Prepaid: seven people buy one real token, and it is read on the card |
 | **4. Every month** | Series, the record, the PDF (S11, S12), the chat's words | Two months run by themselves, with a unit left out and back |
@@ -343,3 +343,21 @@ A landlord who wants it as a **business** (rent, invoices, staff, their own `/na
 - **Paying by itself** each month, on repeated payments.
 - **Meters that run low** reminding the group, where a meter can say so.
 - **Order together for a building:** the water tanker, each flat its litres. It works today with a seller who has a shop on Taskiem.
+
+## 15. As built: phase 1
+
+The group's wallet, its ledger, a share paid in from a member's own wallet, and money back. No screens: the routes are there for phase 2's. **Off unless `TASKIEM_TOGETHER=true`, and with test wallets only**: with live ones it stays off whatever the switch says, until Compliance answers W1 and W2 and the code is changed to allow it (`togetherOn`, `api/together_money.go`).
+
+- **Where.** `api/together_money.go` (the wallet), `togethers.go` (a bill, its shares, its end), `together_pay.go` (a share in), `together_back.go` (money back); migration 02640; the managed workflow `pay-group`; the tests `api/together_money_test.go`.
+- **Routes.** `GET`/`POST /money`, `POST /togethers`, `GET /togethers/{t}`, `POST /togethers/{t}/cancel`, and `together: {group_id, id, unit_id}` on `POST /v1/me/payments`. The list, units, reminders, yeses and choices are phase 2.
+- **Units.** Each member is a unit by themselves, made when they are first asked. The tables hold real flats already.
+- **The ledger** is `together_moves`, which is only ever added to. The database itself refuses to take more out of a bill than came into it. Money owed back leaves the bill's ledger in the transaction that decides it, so from then on it is nobody's to spend, and `together_backs` says where each return stands.
+- **Two people paying one share at once:** the second is refused before any money moves, as for an order. If two ever landed all the same, the second goes back.
+- **Too late.** A payment confirmed before a bill was cancelled, and landing after, goes back by itself.
+- **The group is gone, or closed by moderators:** its open bills end by themselves, and everything goes back. This replaces "refused while money is in it" (§8): leaving a group is never blocked, and nobody's money depends on someone staying. Once the group is gone its bills can no longer be opened; each person still has the payment and the return in their own wallet.
+- **A return that cannot go** because of a limit, a hold, or too little there waits, and is tried again by itself, at most an hour apart. After a day a person at Taskiem is told (`group_back`, [money alarms](../runbooks/money-alarms.md#money-a-group-owes-back)). One whose payer's wallet is closed, or that the bank never answered for in three days, is told at once and not sent again.
+- **Why a return waits** is never shown to the group. Its payer sees only that it is on its way, or that support has it.
+- **Limits.** A bill above what the group's wallet can move at once is refused when it is asked (₦50,000 on TIER_1), as it could be neither paid out nor given back. A share is held to the payer's limit for the day as iswallet holds it: against what left by bank that day.
+- **Turning it off** stops opening, asking and paying. Money already in still goes back.
+
+Not in phase 1: telling people (pushes, the card in the chat), the seven days (Q5), and reading the group's wallet against its ledger every day. That last one is to be built before real money is.

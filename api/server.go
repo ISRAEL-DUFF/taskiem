@@ -383,6 +383,11 @@ type Server struct {
 	// DiscoverAppsFrom is how many apps must be in Discover before it shows
 	// them (TASKIEM_DISCOVER_APPS_FROM); 0 is ten.
 	DiscoverAppsFrom int64
+	// TogetherMoney lets people's groups collect money for a bill they pay
+	// together (TASKIEM_TOGETHER, together_money.go). Off unless told, and
+	// with live wallets off whatever it says, until iswallet's Compliance
+	// answers (docs/spec/pay-together.md).
+	TogetherMoney bool
 	// UpdateChatTemplate: the taskiem_update_chat template, which carries
 	// "Reply in the Taskiem app" outside WhatsApp's 24 hours, is approved
 	// (TASKIEM_WA_UPDATE_CHAT_TEMPLATE); until then the link goes only in

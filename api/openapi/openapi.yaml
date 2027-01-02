@@ -42743,6 +42743,241 @@ paths:
                 format: binary
         default:
           $ref: '#/components/responses/Error'
+  /v1/me/groups/{id}/money:
+    get:
+      operationId: groupMoney
+      tags:
+      - People
+      summary: A group's own wallet
+      description: 'For the group''s members (docs/spec/pay-together.md): whether a group can collect money here, and its wallet when it is open. Never what is in it, which each bill says for itself.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The group's wallet
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GroupMoney'
+        default:
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: openGroupMoney
+      tags:
+      - People
+      summary: Open a group's wallet
+      description: 'Any member, once per group; 200 with the wallet when it is open already. `name` is what people''s banks show, confirmed by who opens it; `email` goes to the bank and is not kept. 400 `name`, `email`, `not_opened`; 409 `not_available` (off here); 429 `slow_down`; 502 `provider` (the bank did not answer: asking again is safe).'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [name, email]
+              properties:
+                name:
+                  type: string
+                  minLength: 3
+                  maxLength: 40
+                email:
+                  type: string
+                  maxLength: 254
+      responses:
+        '200':
+          description: It was open already
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GroupMoney'
+        '201':
+          description: Opened
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GroupMoney'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/groups/{id}/togethers:
+    post:
+      operationId: askTogether
+      tags:
+      - People
+      summary: Ask a group to pay a bill together
+      description: 'Any member. `shares` left out, everyone in the group pays the same, in whole naira; given, they come to `total_kobo` exactly. 400 `title`, `amount`, `shares`; 409 `not_available`, `not_open` (the group has no wallet yet), `too_big` (over what its wallet can move at once), `too_many`, `key_reused`; 423 `on_hold`; 429 `slow_down`.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: Idempotency-Key
+        in: header
+        description: 'Up to 200 characters: the same key again is the same bill, never another.'
+        schema:
+          type: string
+          maxLength: 200
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [title, total_kobo]
+              properties:
+                title:
+                  type: string
+                  minLength: 1
+                  maxLength: 60
+                total_kobo:
+                  type: integer
+                  format: int64
+                  minimum: 100
+                shares:
+                  type: array
+                  minItems: 2
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [person_id, amount_kobo]
+                    properties:
+                      person_id:
+                        type: string
+                        format: uuid
+                      amount_kobo:
+                        type: integer
+                        format: int64
+                        minimum: 100
+      responses:
+        '200':
+          description: Asked before with the same key
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [together]
+                properties:
+                  together:
+                    $ref: '#/components/schemas/Together'
+        '201':
+          description: Asked
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [together]
+                properties:
+                  together:
+                    $ref: '#/components/schemas/Together'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/groups/{id}/togethers/{together}:
+    get:
+      operationId: getTogether
+      tags:
+      - People
+      summary: A bill a group pays together
+      description: 'For the group''s members. Someone who paid into it and left the group since still sees it, with their own part only.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: together
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The bill
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [together]
+                properties:
+                  together:
+                    $ref: '#/components/schemas/Together'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/groups/{id}/togethers/{together}/cancel:
+    post:
+      operationId: cancelTogether
+      tags:
+      - People
+      summary: Cancel a bill, giving everyone's money back
+      description: 'Who asked, or an admin of the group (403 `not_yours`). Nobody pays into it any more, and what each paid goes back to the wallet it came from by itself. Cancelled already, it answers as it stands.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: together
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The bill, as it ends
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [together]
+                properties:
+                  together:
+                    $ref: '#/components/schemas/Together'
+        default:
+          $ref: '#/components/responses/Error'
   /v1/me/groups/{id}/joins:
     get:
       operationId: groupJoinRequests
@@ -46144,6 +46379,22 @@ paths:
                     payment_id:
                       type: string
                       format: uuid
+                together:
+                  type: object
+                  additionalProperties: false
+                  required: [group_id, id, unit_id]
+                  description: 'Pay a unit''s share of a bill a group pays together (docs/spec/pay-together.md): from the person''s wallet into the group''s, free and at once. Any member pays for any unit. 404 when they are not in the group; 409 `already_paid`, `being_paid`, `closed` (the bill was cancelled), `not_available`, `not_open`, `short`; 423 `on_hold`. One that comes too late goes back by itself.'
+                  properties:
+                    group_id:
+                      type: string
+                      format: uuid
+                    id:
+                      type: string
+                      format: uuid
+                    unit_id:
+                      type: string
+                      format: uuid
+                      description: Whose share (the bill's shares say).
                 saved_id:
                   type: string
                   format: uuid
@@ -76415,15 +76666,139 @@ components:
           $ref: '#/components/schemas/PaymentBill'
         pays:
           $ref: '#/components/schemas/PaymentPays'
+    GroupMoney:
+      type: object
+      additionalProperties: false
+      required: [available, open]
+      description: A people's group's own wallet (docs/spec/pay-together.md).
+      properties:
+        available:
+          type: boolean
+          description: A group can collect money here.
+        open:
+          type: boolean
+        on_hold:
+          type: boolean
+        name:
+          type: string
+          description: What people's banks show.
+        suggested_name:
+          type: string
+          description: The group's own name, to confirm, before its wallet is open.
+        limits:
+          type: object
+          additionalProperties: false
+          required: [payment_kobo, day_kobo, words]
+          description: What it can move at once and in a day, where known.
+          properties:
+            payment_kobo:
+              type: integer
+              format: int64
+            day_kobo:
+              type: integer
+              format: int64
+            words:
+              type: string
+        test:
+          type: boolean
+          description: No real money moves.
+    Together:
+      type: object
+      additionalProperties: false
+      required: [id, group_id, title, total_kobo, paid_kobo, state, asked_by, mine, created_at, shares, back, can]
+      description: A bill a group pays together, as the person sees it.
+      properties:
+        id:
+          type: string
+          format: uuid
+        group_id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        total_kobo:
+          type: integer
+          format: int64
+        paid_kobo:
+          type: integer
+          format: int64
+          description: What came in and is still here for it.
+        state:
+          type: string
+          enum: [collecting, complete, returning, returned]
+        why:
+          type: string
+          enum: [cancelled, group_gone, group_closed]
+          description: Why it gives the money back.
+        asked_by:
+          type: string
+        mine:
+          type: boolean
+          description: The person asked for it.
+        created_at:
+          type: string
+          format: date-time
+        shares:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [unit_id, name, amount_kobo, state, mine]
+            properties:
+              unit_id:
+                type: string
+                format: uuid
+              name:
+                type: string
+                description: The flat, or the member.
+              amount_kobo:
+                type: integer
+                format: int64
+              state:
+                type: string
+                enum: [asked, paid, returning, returned]
+              paid_by:
+                type: string
+              paid_at:
+                type: string
+                format: date-time
+              mine:
+                type: boolean
+        back:
+          type: array
+          description: The person's own money going back to them.
+          items:
+            type: object
+            additionalProperties: false
+            required: [amount_kobo, state, reason]
+            properties:
+              amount_kobo:
+                type: integer
+                format: int64
+              state:
+                type: string
+                enum: [going, back, stuck]
+                description: 'On its way, in their wallet, or with Taskiem''s support.'
+              reason:
+                type: string
+                enum: [ended, late, twice]
+              sent_at:
+                type: string
+                format: date-time
+        can:
+          type: array
+          items:
+            type: string
+            enum: [pay, cancel]
     PaymentPays:
       type: object
       additionalProperties: false
       required: [kind, title, reference, settled]
-      description: 'On You, what a payment from the person''s wallet pays (docs/spec/personal-money.md, As built: phase 5): a business''s order or invoice, a friend''s share card, or what an app the person added asked for (`app`: reference is its payment''s id).'
+      description: 'On You, what a payment from the person''s wallet pays (docs/spec/personal-money.md, As built: phase 5): a business''s order or invoice, a friend''s share card, what an app the person added asked for (`app`: reference is its payment''s id), or a share of a bill a group pays together (`together`: reference is the bill''s id and the share''s, with a colon between).'
       properties:
         kind:
           type: string
-          enum: [order, invoice, share, app]
+          enum: [order, invoice, share, app, together]
         title:
           type: string
           description: '"Order MA-7KQ2 from Mama''s Kitchen", "Invoice INV-0012 from Mama''s Kitchen", "Your share: The cake" (also its purpose_note, with purpose other)'
@@ -76441,7 +76816,7 @@ components:
         group_id:
           type: string
           format: uuid
-          description: A share card in a group.
+          description: 'A share card in a group, or the group paying together.'
         settled:
           type: boolean
           description: 'Once paid: the order or invoice counted it (wallet to wallet), it was paid into its collection account (the business''s matching counts it as it hears of it), or the share card is marked paid.'

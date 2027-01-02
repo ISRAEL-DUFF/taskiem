@@ -12419,6 +12419,10 @@
       "text": "Ó ju order kan lọ nínú tiyín tó parí pẹ̀lú {reference}: ẹ sọ nọ́ńbà rẹ̀ lódindi, bíi \"pay order {example}\".",
       "reviewed": false
     },
+    "you.pays.together_ended": {
+      "text": "A kò gba owó fún èyí mọ́.",
+      "reviewed": false
+    },
     "you.pays.slow_down": {
       "text": "Ìgbìyànjú ti pọ̀ jù. Ẹ dúró díẹ̀ kí ẹ tún gbìyànjú.",
       "reviewed": false

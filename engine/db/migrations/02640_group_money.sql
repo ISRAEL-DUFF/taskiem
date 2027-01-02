@@ -89,6 +89,7 @@ CREATE TABLE together_shares (
   state       text NOT NULL DEFAULT 'asked' CHECK (state IN ('asked', 'paid', 'returning', 'returned')),
   -- The payment that paid it, in its payer's own money space.
   payment_id  uuid UNIQUE REFERENCES payments(id),
+  paid_from   uuid REFERENCES tenants(id),
   paid_by     uuid REFERENCES users(id) ON DELETE SET NULL,
   paid_at     timestamptz,
   returned_at timestamptz,
@@ -98,6 +99,7 @@ CREATE TABLE together_shares (
   FOREIGN KEY (tenant_id, unit_id) REFERENCES group_units (tenant_id, id),
   CHECK ((state = 'asked') = (payment_id IS NULL)),
   CHECK ((payment_id IS NULL) = (paid_at IS NULL)),
+  CHECK ((payment_id IS NULL) = (paid_from IS NULL)),
   CHECK ((state = 'returned') = (returned_at IS NOT NULL))
 );
 CREATE INDEX together_shares_payer ON together_shares (paid_by) WHERE paid_by IS NOT NULL;
@@ -207,13 +209,15 @@ REVOKE EXECUTE ON FUNCTION taskiem_together_moves_fixed() FROM PUBLIC;
 GRANT UPDATE (label, position, removed_at) ON group_units TO taskiem_app;
 GRANT DELETE ON group_unit_people TO taskiem_app;
 GRANT UPDATE (state, state_since, why, ended_by) ON togethers TO taskiem_app;
-GRANT UPDATE (state, payment_id, paid_by, paid_at, returned_at) ON together_shares TO taskiem_app;
+GRANT UPDATE (state, payment_id, paid_from, paid_by, paid_at, returned_at) ON together_shares TO taskiem_app;
 GRANT UPDATE (state, why, attempt, asked_at, payout_ref, tries, next_at, sent_at) ON together_backs TO taskiem_app;
 GRANT SELECT (tenant_id, group_id) ON group_money_spaces TO taskiem_dispatch;
 GRANT SELECT (id, tenant_id, state, state_since) ON togethers TO taskiem_dispatch;
 GRANT SELECT (tenant_id, together_id, paid_by) ON together_shares TO taskiem_dispatch;
 GRANT SELECT (id, tenant_id, together_id, person_id, state, next_at) ON together_backs TO taskiem_dispatch;
 
+ALTER TABLE money_alarms DROP CONSTRAINT money_alarms_kind_check,
+  ADD CONSTRAINT money_alarms_kind_check CHECK (kind IN ('charged_twice', 'no_owner', 'closed_wallet', 'records_differ', 'app_untold', 'group_back'));
 ALTER TABLE you_pays DROP CONSTRAINT you_pays_kind_check, DROP CONSTRAINT you_pays_outcome_check,
   ADD CONSTRAINT you_pays_kind_check CHECK (kind IN ('order', 'invoice', 'share', 'app', 'together')),
   ADD CONSTRAINT you_pays_outcome_check CHECK (outcome IN ('counted', 'by_bank', 'not_counted', 'marked', 'not_marked', 'credit', 'kept', 'going_back'));
@@ -1610,6 +1614,9 @@ DROP TABLE group_money_spaces;
 DROP FUNCTION taskiem_together_move();
 DROP FUNCTION taskiem_together_moves_fixed();
 DELETE FROM you_pays WHERE kind = 'together';
+DELETE FROM money_alarms WHERE kind = 'group_back';
+ALTER TABLE money_alarms DROP CONSTRAINT money_alarms_kind_check,
+  ADD CONSTRAINT money_alarms_kind_check CHECK (kind IN ('charged_twice', 'no_owner', 'closed_wallet', 'records_differ', 'app_untold'));
 ALTER TABLE you_pays DROP CONSTRAINT you_pays_kind_check, DROP CONSTRAINT you_pays_outcome_check,
   ADD CONSTRAINT you_pays_kind_check CHECK (kind IN ('order', 'invoice', 'share', 'app')),
   ADD CONSTRAINT you_pays_outcome_check CHECK (outcome IN ('counted', 'by_bank', 'not_counted', 'marked', 'not_marked', 'credit'));

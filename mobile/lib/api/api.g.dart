@@ -22722,8 +22722,10 @@ class PaymentBill {
 
 /// On You, what a payment from the person's wallet pays
 /// (docs/spec/personal-money.md, As built: phase 5): a business's order or
-/// invoice, a friend's share card, or what an app the person added asked for
-/// (`app`: reference is its payment's id).
+/// invoice, a friend's share card, what an app the person added asked for
+/// (`app`: reference is its payment's id), or a share of a bill a group pays
+/// together (`together`: reference is the bill's id and the share's, with a
+/// colon between).
 class PaymentPays {
   const PaymentPays({this.businessId, this.chatId, this.groupId, required this.kind, this.ownBank, required this.reference, required this.settled, required this.title});
 
@@ -22732,7 +22734,7 @@ class PaymentPays {
   /// An invoice: the person's chat with the business. A share: the person's own
   /// copy of the people chat.
   final String? chatId;
-  /// A share card in a group.
+  /// A share card in a group, or the group paying together.
   final String? groupId;
   final String kind;
   /// An invoice paid by bank transfer into the business's own bank account (it
@@ -33400,7 +33402,7 @@ class YouListPaymentsResponse {
 }
 
 class YouCreatePaymentRequest {
-  const YouCreatePaymentRequest({this.accountNumber, this.amountKobo, this.app, this.bankName, this.from, this.invoice, this.mine, this.note, this.order, this.orderReference, this.payee, this.payeeWords, this.purpose, this.purposeNote, this.riderId, this.savedId, this.sendReceipt, this.share, this.staffId, this.tellPayee, this.where});
+  const YouCreatePaymentRequest({this.accountNumber, this.amountKobo, this.app, this.bankName, this.from, this.invoice, this.mine, this.note, this.order, this.orderReference, this.payee, this.payeeWords, this.purpose, this.purposeNote, this.riderId, this.savedId, this.sendReceipt, this.share, this.staffId, this.tellPayee, this.together, this.where});
 
   /// An account not saved (pay.account), with bank_name; its name is checked
   /// with the bank as it is prepared. 409 `name_not_checked` when the bank did
@@ -33481,6 +33483,13 @@ class YouCreatePaymentRequest {
   /// staff member; not for wages, an owner's own account or refunds). On by
   /// default.
   final bool? tellPayee;
+  /// Pay a unit's share of a bill a group pays together
+  /// (docs/spec/pay-together.md): from the person's wallet into the group's,
+  /// free and at once. Any member pays for any unit. 404 when they are not in
+  /// the group; 409 `already_paid`, `being_paid`, `closed` (the bill was
+  /// cancelled), `not_available`, `not_open`, `short`; 423 `on_hold`. One that
+  /// comes too late goes back by itself.
+  final YouCreatePaymentRequestTogether? together;
   /// The chat it was paid from, for its diary line: `taskiem` (the person's own
   /// Taskiem chat) or a linked business's link id. 400 `where` for a chat that
   /// is not theirs.
@@ -33507,6 +33516,7 @@ class YouCreatePaymentRequest {
         share: j['share'] == null ? null : YouCreatePaymentRequestShare.fromJson(j['share'] as Map<String, dynamic>),
         staffId: j['staff_id'] == null ? null : j['staff_id'] as String,
         tellPayee: j['tell_payee'] == null ? null : j['tell_payee'] as bool,
+        together: j['together'] == null ? null : YouCreatePaymentRequestTogether.fromJson(j['together'] as Map<String, dynamic>),
         where: j['where'] == null ? null : j['where'] as String,
       );
 
@@ -33531,6 +33541,7 @@ class YouCreatePaymentRequest {
         'share': ?share?.toJson(),
         'staff_id': ?staffId,
         'tell_payee': ?tellPayee,
+        'together': ?together?.toJson(),
         'where': ?where,
       };
 }
@@ -33640,6 +33651,33 @@ class YouCreatePaymentRequestShare {
         'chat_id': ?chatId,
         'group_id': ?groupId,
         'message_id': messageId,
+      };
+}
+
+/// Pay a unit's share of a bill a group pays together
+/// (docs/spec/pay-together.md): from the person's wallet into the group's, free
+/// and at once. Any member pays for any unit. 404 when they are not in the
+/// group; 409 `already_paid`, `being_paid`, `closed` (the bill was cancelled),
+/// `not_available`, `not_open`, `short`; 423 `on_hold`. One that comes too late
+/// goes back by itself.
+class YouCreatePaymentRequestTogether {
+  const YouCreatePaymentRequestTogether({required this.groupId, required this.id, required this.unitId});
+
+  final String groupId;
+  final String id;
+  /// Whose share (the bill's shares say).
+  final String unitId;
+
+  factory YouCreatePaymentRequestTogether.fromJson(Map<String, dynamic> j) => YouCreatePaymentRequestTogether(
+        groupId: j['group_id'] as String,
+        id: j['id'] as String,
+        unitId: j['unit_id'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'group_id': groupId,
+        'id': id,
+        'unit_id': unitId,
       };
 }
 

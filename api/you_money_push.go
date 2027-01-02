@@ -82,6 +82,10 @@ func (s *Server) runMoneyInPushes(ctx context.Context) {
 		if _, err := s.RunAppMoney(ctx); err != nil && ctx.Err() == nil {
 			errs = append(errs, err)
 		}
+		// Groups that pay together: what they owe back goes (together_back.go).
+		if _, err := s.RunTogetherMoney(ctx); err != nil && ctx.Err() == nil {
+			errs = append(errs, err)
+		}
 		// A business's payments that ended (money_out_told.go).
 		if _, err := s.TellMoneyOut(ctx); err != nil && ctx.Err() == nil {
 			s.Logger.Error("payments: telling businesses of money out", "err", err)

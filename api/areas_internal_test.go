@@ -139,6 +139,9 @@ func init() {
 	} {
 		alwaysOn[r] = "a people group's invite link (people_groups.go, people-chatting 5b A4), not a business's links"
 	}
+	for _, r := range []string{"GET /v1/me/groups/{id}/money", "POST /v1/me/groups/{id}/money"} {
+		alwaysOn[r] = "a people's group's own wallet on You (together_money.go, pay-together §5), no business's"
+	}
 	for _, r := range []string{
 		"GET /v1/me/bills/billers", "GET /v1/me/bills/billers/{id}/products", "POST /v1/me/bills/validate", "POST /v1/me/bills/purchases",
 	} {

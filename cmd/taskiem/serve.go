@@ -124,6 +124,9 @@ type config struct {
 	// DiscoverAppsFrom is how many apps must be in Discover before it shows
 	// them (TASKIEM_DISCOVER_APPS_FROM, 10).
 	DiscoverAppsFrom int64
+	// TogetherMoney lets people's groups collect money for a bill they pay
+	// together, with test wallets only (TASKIEM_TOGETHER).
+	TogetherMoney bool
 	// UpdateChatTemplate says Meta approved taskiem_update_chat
 	// (TASKIEM_WA_UPDATE_CHAT_TEMPLATE): updates outside WhatsApp's 24 hours
 	// then carry the business's chat link too.
@@ -526,6 +529,7 @@ func loadConfig() (config, error) {
 		SupportEmail:       strings.TrimSpace(os.Getenv("TASKIEM_SUPPORT_EMAIL")),
 		AppGetURL:          os.Getenv("TASKIEM_APP_GET_URL"),
 		DiscoverAppsFrom:   discoverAppsFrom(),
+		TogetherMoney:      flag("TASKIEM_TOGETHER", false),
 		UpdateChatTemplate: flag("TASKIEM_WA_UPDATE_CHAT_TEMPLATE", false),
 		Queues:             strings.Split(env("TASKIEM_WORKER_QUEUES", "connector,sandbox,ai"), ","),
 		Connectors: builtin.Options{
@@ -2044,6 +2048,7 @@ func (e *engine) chat(srv *api.Server) {
 	}
 	peoplechats.JoinPeople(srv.People)
 	srv.DiscoverAppsFrom = e.cfg.DiscoverAppsFrom
+	srv.TogetherMoney = e.cfg.TogetherMoney
 	srv.AppGetURL, srv.UpdateChatTemplate = e.cfg.AppGetURL, e.cfg.UpdateChatTemplate
 	// A person's own sign-in code by SMS, through the same providers: no
 	// tenant, no outbox (docs/spec/taskiem-for-everyone.md §5.1).

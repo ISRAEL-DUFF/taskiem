@@ -7,7 +7,7 @@ For Finance: something is wrong with money that only a person can put right. (A 
 ## Who is told
 
 - **On a single server**, the server's own check, every 5 minutes, sends an email or a webhook message to the alert address given at setup (`ALERT_EMAIL`, `ALERT_WEBHOOK`; [the single server](../vm.md)), once, when something new comes up. With neither set, nobody is told: run `taskiem-vps setup` and give one.
-- **On Kubernetes**, Prometheus's rules raise `TaskiemBusinessChargedTwice`, `TaskiemMoneyNoOwner`, `TaskiemClosedAccountMoney`, `TaskiemRecordsDiffer`, `TaskiemAppPaymentUntold` (tickets) ([alerts](../reliability.md#alerts)).
+- **On Kubernetes**, Prometheus's rules raise `TaskiemBusinessChargedTwice`, `TaskiemMoneyNoOwner`, `TaskiemClosedAccountMoney`, `TaskiemRecordsDiffer`, `TaskiemAppPaymentUntold`, `TaskiemGroupMoneyBack` (tickets) ([alerts](../reliability.md#alerts)).
 
 The messages say what happened and how many, never who or how much.
 
@@ -70,6 +70,15 @@ A person paid in a company's [app](../contracts/app-v1.md#being-paid), and the c
 2. Reach the company with the payment's number (`pay_…`) and its own (`ref`). It does what was paid for and tells the person, or sends the money back (`POST /v1/app/payments/{payment}/refund`). Taskiem does not tell it again by itself.
 3. It keeps happening, or nobody answers: **stop the app** in **Business apps**, so that nobody else pays it.
 4. Close the alarm with what the company did.
+
+### Money a group owes back
+
+A bill a people's [group was paying together](../spec/pay-together.md) ended, or a payment came too late for it, and the money has not gone back to the person who paid. It is still in the group's own wallet. It goes to the wallet it came from and nowhere else: never to the group, and never to Taskiem. `why` says what stopped it.
+
+1. **A limit, a hold, or too little there**: Taskiem goes on trying by itself, at least once an hour. Look at the hold ([payouts on hold](../operator-console.md#payouts-on-hold)) and lift it when it is over. Too little there: the wallet and the group's own records do not agree, so ask iswallet what left it.
+2. **The wallet it came from is closed**: reach the person, and pay them out as for [a closed account holding money](#a-closed-account-holding-money).
+3. **The bank never said whether it went**: **never send another first.** Ask iswallet about the transfer with the group's wallet, the amount and the day.
+4. Close the alarm with what was done.
 
 ## What is not covered
 

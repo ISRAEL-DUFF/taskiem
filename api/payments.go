@@ -214,6 +214,10 @@ func scanPayment(r pgx.Row) (payment, error) {
 		x.Smart = &paymentSmart{ID: *smartID, Name: smartName, Label: smartLabel}
 	}
 	x.Account = "••" + last4
+	if last4 == "" {
+		// A group's wallet has no account number: "Taskiem wallet".
+		x.Account = "wallet"
+	}
 	if x.Bill != nil {
 		x.Bill.Customer, x.Bill.CustomerName = x.Account, x.AccountName
 	}
@@ -1409,6 +1413,14 @@ func (s *Server) sendPayment(r *http.Request, x payment, needs string, p *Princi
 	if x.Kind == "bill" {
 		// A purchase: the business's buy-bill workflow (bills_buy.go).
 		ref, err := s.sendBillRun(r, x, *rl, needs, p)
+		if err != nil {
+			return uuid.Nil, err
+		}
+		return s.payRunStarted(r, x, ref.ID, needs, p, method)
+	}
+	if x.Pays != nil && x.Pays.Kind == "together" {
+		// A share of a group's bill: into the group's wallet (together_pay.go).
+		ref, err := s.sendGroupPayRun(r, x, *rl, needs, p)
 		if err != nil {
 			return uuid.Nil, err
 		}

@@ -43,6 +43,9 @@ const (
 	// AppUntold: a person paid in a company's app, and the company did not
 	// answer for a day that it has the payment.
 	AppUntold = "app_untold"
+	// GroupBack: money a people's group owes back to one of its members has
+	// not gone for a day, or cannot go (docs/spec/pay-together.md §7.1).
+	GroupBack = "group_back"
 )
 
 // Kinds are the kinds, each with what it is in words, one and many.
@@ -52,6 +55,7 @@ var Kinds = []struct{ Kind, One, Many string }{
 	{ClosedWallet, "a closed account may still hold money", "closed accounts may still hold money"},
 	{RecordsDiffer, "a day of records does not agree with the payment company's", "days of records do not agree with the payment company's"},
 	{AppUntold, "a payment in an app its company never answered about", "payments in apps their companies never answered about"},
+	{GroupBack, "money a group owes back has not gone", "payments groups owe back have not gone"},
 }
 
 // Alarm is one thing for a person to deal with.
