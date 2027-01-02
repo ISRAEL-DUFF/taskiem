@@ -466,6 +466,8 @@ void main() {
 
   test('what a command is drawn with', () {
     expect([for (final w in ['Balance', 'Withdraw', 'Save money', 'Loans', 'Ajo', 'Ask for a ride', 'Where is my parcel', 'Something else']) appIcon(w)], ['b-wallet', 'b-money-out', 'b-money-in', 'b-cash', 'b-group', 'b-bike', 'b-pin', 'b-chat']);
+    // By whole words: feedback is no fee, plantain no plan.
+    expect([for (final w in ['Send feedback', 'Order plantain', 'Savoury snacks', 'Fees']) appIcon(w)], ['b-chat', 'b-chat', 'b-chat', 'b-fees']);
   });
 
   test('a card that cannot be read is not drawn', () {

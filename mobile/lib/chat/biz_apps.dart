@@ -646,9 +646,9 @@ class _AppLiveFieldState extends State<AppLiveField> {
 String appIcon(String words) {
   final w = words.toLowerCase();
   for (final (match, icon) in const [
-    ('balance|wallet|account', 'b-wallet'), ('withdraw|take out|cash out', 'b-money-out'), ('repay|pay|top up', 'b-card'), ('sav|deposit|add money', 'b-money-in'), ('loan|borrow|credit', 'b-cash'),
+    ('balance|wallet|account', 'b-wallet'), ('withdraw|take out|cash out', 'b-money-out'), ('repay|pay|top up', 'b-card'), ('save|saving|deposit|add money', 'b-money-in'), ('loan|borrow|credit', 'b-cash'),
     ('ajo|esusu|cluster|group|team|member', 'b-group'), ('cancel', 'b-x-ring'), ('where|near|branch', 'b-pin'), ('ride|bike|dispatch', 'b-bike'), ('parcel|waybill|track|deliver', 'b-box'),
-    ('book|visit|appointment|class|time', 'b-calendar'), ('statement|receipt|history|bill', 'b-receipt'), ('result|school|lesson', 'b-school'), ('fee', 'b-fees'), ('card|plan', 'b-plan'), ('help|talk|complain', 'b-talk'),
+    ('book|visit|appointment|class|time', 'b-calendar'), ('statement|receipt|history|bill', 'b-receipt'), ('result|school|lesson', 'b-school'), (r'fees?\b', 'b-fees'), (r'cards?\b|plans?\b', 'b-plan'), ('help|talk|complain', 'b-talk'),
   ]) {
     if (RegExp('\\b(?:$match)').hasMatch(w)) return icon;
   }

@@ -5,7 +5,7 @@ const WORDS: [RegExp, string][] = [
   [/\b(balance|wallet|account)/, "bank"],
   [/\b(withdraw|take out|cash out)/, "money-out"],
   [/\b(repay|pay|top up)/, "card"],
-  [/\b(sav|deposit|add money)/, "money-in"],
+  [/\b(save|saving|deposit|add money)/, "money-in"],
   [/\b(loan|borrow|credit)/, "money"],
   [/\b(ajo|esusu|cluster|group|team|member)/, "members"],
   [/\b(cancel)/, "close"],
@@ -14,8 +14,8 @@ const WORDS: [RegExp, string][] = [
   [/\b(parcel|waybill|track|deliver)/, "package"],
   [/\b(book|visit|appointment|class|time)/, "calendar"],
   [/\b(statement|receipt|history|bill)/, "invoices"],
-  [/\b(result|school|lesson|fee)/, "schools"],
-  [/\b(card|plan)/, "card"],
+  [/\b(result|school|lesson|fees?\b)/, "schools"],
+  [/\b(cards?\b|plans?\b)/, "card"],
 ];
 
 export const appIcon = (words: string): string => WORDS.find(([match]) => match.test(words.toLowerCase()))?.[1] ?? "chat";
@@ -26,5 +26,6 @@ export const appIcon = (words: string): string => WORDS.find(([match]) => match.
 export function actsAcross(labels: string[]): number {
   const most = labels.length > 4 ? 3 : labels.length;
   const longest = Math.max(0, ...labels.flatMap((l) => l.split(/\s+/)).map((w) => w.length));
-  return most === 4 && longest > 9 ? 2 : most === 3 && longest > 12 ? 1 : most;
+  if (longest > 20) return 1;
+  return (most === 4 && longest > 9) || (most === 3 && longest > 12) ? 2 : most;
 }

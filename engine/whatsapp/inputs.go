@@ -47,6 +47,18 @@ var ErrInputsUnsupported = errors.New("this workflow's inputs cannot be collecte
 // nairaWords are how an amount says it is in naira.
 var nairaWords = regexp.MustCompile(`(?i)^\s*(?:₦|ngn|n)\s*|\s*(?:naira|ngn)\.?\s*$`)
 
+// saysNaira: a question that names the money itself.
+var saysNaira = regexp.MustCompile(`(?i)₦|\b(?:naira|ngn)\b`)
+
+// InNaira is a field's label where its box cannot show ₦: "How much (₦)",
+// unless the company wrote it there already.
+func (f Field) InNaira(label string) string {
+	if !f.Naira || saysNaira.MatchString(label) {
+		return label
+	}
+	return label + " (₦)"
+}
+
 // errSkipField: an input a chat never asks (a signature, which needs a
 // pad); the start sends it unavailable.
 var errSkipField = errors.New("not asked in a chat")

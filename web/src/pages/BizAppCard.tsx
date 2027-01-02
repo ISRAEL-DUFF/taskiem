@@ -283,7 +283,7 @@ export function AppButtons({ all: given, onButton, busy, first, home = false }: 
     </>
   );
   return (
-    <div className={`tk-slip-acts${icons ? " ba-home" : n > 2 ? " ba-many" : n === 1 ? " ba-one" : ""}`} data-across={icons ? actsAcross([...(first ? ["Open"] : []), ...all.map((b) => b.label)]) : undefined}>
+    <div className={`tk-slip-acts${icons ? " ba-home" : n > 2 ? " ba-many" : n === 1 ? " ba-one" : ""}`} data-across={icons ? actsAcross([...(first ? ["Open"] : []), ...all.map((b) => (b.link ? `${b.label} ${linkHost(b.link)}` : b.label))]) : undefined}>
       {first && (
         <SlipAct quiet={!icons && n > 1} disabled={busy} what={first.what ? `: ${first.what}` : undefined} onClick={first.onClick} testid="app-open">
           {icons && <Icon name="eye" />}

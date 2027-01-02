@@ -240,6 +240,22 @@ void main() {
     });
   });
 
+  testWidgets('an app that is paused is not offered in what can be asked', (t) async {
+    final api = _server([]);
+    final apps = (api.routes['GET /v1/me/apps']!(http.Request('GET', Uri.parse('/v1/me/apps'))) as Map).cast<String, dynamic>();
+    final [first, ...rest] = (apps['apps'] as List).cast<Map<String, dynamic>>();
+    api.routes['GET /v1/me/apps'] = (_) => {...apps, 'apps': [{...first, 'status': 'paused'}, ...rest]};
+    phone(t, 844);
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: YouTaskiemScreen(auth: api.auth(), follow: false, now: () => _at)));
+    await settle(t);
+    await press(t, find.bySemanticsLabel(RegExp('[Tt]ools')).last);
+    await settle(t);
+    expect(find.text('Gorro'), findsWidgets);
+    expect(find.text('Balance'), findsNothing);
+    expect(find.text('Book a class'), findsOneWidget);
+    await drain(t);
+  });
+
   testWidgets('with large text nothing is cut', (t) async {
     final api = _server([_spin, _closing, _track]);
     await expectLargeText(t, TaskiemApp(mode: TkMode.dark, home: YouTaskiemScreen(auth: api.auth(), follow: false, now: () => _at)), drive: settle);

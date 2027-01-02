@@ -1306,9 +1306,9 @@ class _TaskiemScreenState extends State<TaskiemScreen> with Polling {
   );
 
   /// What can be asked of them at once: the first of each, then the second,
-  /// up to four.
+  /// up to four. Not of one that is paused or closed: it does not answer.
   List<TrayItem> _appAsks(TaskiemData d) {
-    final mine = _tags.apps?.mine ?? const <PersonApp>[];
+    final mine = [for (final a in _tags.apps?.mine ?? const <PersonApp>[]) if (appStands(a).isEmpty) a];
     return [
       for (var n = 0; n < 4; n++)
         for (final a in mine)

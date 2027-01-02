@@ -57,7 +57,7 @@ export function ChatRow({
         aria-current={selected ? "true" : undefined}
       >
         {accent ? (
-          // Taskiem's own mark: the spark, lime on pine (the boards).
+          // Taskiem's own mark, lime on pine.
           <span className="chat-avatar accent" aria-hidden="true">
             <TaskiemMark />
           </span>
