@@ -239,7 +239,9 @@ func (s *Server) sendTogetherBack(ctx context.Context, space, id uuid.UUID) erro
 			if place.Closed {
 				return s.togetherBackStuck(ctx, space, x, "the wallet it came from is closed")
 			}
-			return s.togetherBackWaits(ctx, space, x, hold)
+			// Under the same key still: should it only now be on its way to
+			// the bank, asking again later is the same transfer.
+			return s.togetherBackKept(ctx, space, x, hold, false)
 		} else if err != nil {
 			return s.togetherBackUnknown(ctx, space, x, err)
 		}
@@ -297,13 +299,19 @@ func togetherBackRefusedWords(err error) string {
 	return "the bank refused it"
 }
 
-// togetherBackWaits keeps a return that did not go for later, with why, to be
-// asked for under a new key if it was asked for. One that waits a day is told
-// to a person at Taskiem.
+// togetherBackWaits keeps a return that surely did not go for later, with
+// why, to be asked for under a new key if it was asked for.
 func (s *Server) togetherBackWaits(ctx context.Context, space uuid.UUID, x togetherBack, why string) error {
+	return s.togetherBackKept(ctx, space, x, why, true)
+}
+
+// togetherBackKept keeps a return for later, with why; anew: what was asked
+// for is over, and it is next asked for under a new key. One that waits a day
+// is told to a person at Taskiem.
+func (s *Server) togetherBackKept(ctx context.Context, space uuid.UUID, x togetherBack, why string, anew bool) error {
 	if err := s.tenantTx(ctx, space, func(tx pgx.Tx) error {
-		_, err := tx.Exec(ctx, `UPDATE together_backs SET state = 'waiting', why = $2, attempt = attempt + CASE WHEN asked_at IS NULL THEN 0 ELSE 1 END, asked_at = NULL
-			WHERE id = $1 AND state IN ('due', 'waiting')`, x.ID, cutRunes(why, 300))
+		_, err := tx.Exec(ctx, `UPDATE together_backs SET state = 'waiting', why = $2, attempt = attempt + CASE WHEN $3 AND asked_at IS NOT NULL THEN 1 ELSE 0 END,
+			asked_at = CASE WHEN $3 THEN NULL ELSE asked_at END WHERE id = $1 AND state IN ('due', 'waiting')`, x.ID, cutRunes(why, 300), anew)
 		return err
 	}); err != nil {
 		return err

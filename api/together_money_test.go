@@ -657,7 +657,9 @@ func TestTogetherKilledAtEveryStep(t *testing.T) {
 			w.exec(t, `CREATE SEQUENCE zz_deaths; GRANT USAGE ON SEQUENCE zz_deaths TO PUBLIC`)
 			w.exec(t, `CREATE FUNCTION zz_die() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
 				IF nextval('zz_deaths') <= 2 THEN RAISE EXCEPTION 'the server died here'; END IF; RETURN NEW; END $$`)
-			die := func() { w.exec(t, `CREATE TRIGGER zz_die `+x.when+` ON `+x.table+` FOR EACH ROW EXECUTE FUNCTION zz_die()`) }
+			die := func() {
+				w.exec(t, `CREATE TRIGGER zz_die `+x.when+` ON `+x.table+` FOR EACH ROW EXECUTE FUNCTION zz_die()`)
+			}
 			rounds := func() {
 				for range 5 {
 					w.srv.WaitBackground()
@@ -733,6 +735,14 @@ func TestTogetherBackUnderAHold(t *testing.T) {
 	w.agrees(t)
 	if n := w.count(t, `SELECT count(*) FROM together_backs WHERE state = 'waiting' AND why = 'payments are on hold'`); n != 1 {
 		t.Fatal("not waiting under the hold")
+	}
+	// Asked for before the hold, and not known to the bank: kept under the
+	// same key, since it may only now be on its way there.
+	w.exec(t, `UPDATE together_backs SET asked_at = now() - interval '5 minutes'`)
+	w.soon(t)
+	w.round(t)
+	if n := w.count(t, `SELECT count(*) FROM together_backs WHERE state = 'waiting' AND attempt = 1 AND asked_at IS NOT NULL`); n != 1 {
+		t.Fatal("a new key for one that may be on its way")
 	}
 	w.exec(t, `UPDATE payout_holds SET lifted_at = now(), lifted_by = 'x', lifted_why = 'x' WHERE lifted_at IS NULL`)
 	w.soon(t)
