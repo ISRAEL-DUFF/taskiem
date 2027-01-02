@@ -210,7 +210,7 @@ A command need not be over in one go. Instead of `answer` or `sorry`, send one o
   {"value": "sv_2", "label": "Everyday", "sub": "₦10,000 · Any time", "note": "Free"}]}}}
 ```
 
-Up to 20 choices: `value` comes back in `input`, the rest is shown. For something typed, give a `schema` in place of `choices`, written as a field of a form: `{"name": "amount", "schema": {"type": "number", "minimum": 100}}`. Something you always need belongs on the command's form.
+Up to 20 choices: `value` comes back in `input`, the rest is shown. For something typed, give a `schema` in place of `choices`, written as a field of a form: `{"name": "amount", "schema": {"type": "number", "minimum": 100, "x-form": {"unit": "naira"}}}`. Something you always need belongs on the command's form.
 
 ### Choices from your system
 
@@ -544,7 +544,7 @@ No answer, or a `5xx`, is tried again under the same number. Once the person pai
     {"name": "balance", "title": "Balance", "about": "What you have saved", "says": ["how much have I saved"], "answers_at_once": true},
     {"name": "save", "title": "Save money", "about": "Put money in your savings",
      "input": {"type": "object", "required": ["amount"],
-               "properties": {"amount": {"type": "integer", "title": "How much", "minimum": 100}}}}
+               "properties": {"amount": {"type": "integer", "title": "How much", "minimum": 100, "x-form": {"unit": "naira"}}}}}
   ],
   "pin": {"why": "To take money out", "digits": 4, "forgot": {"command": "balance"},
           "key": {"kty": "EC", "crv": "P-256", "x": "9shqzhdB9F86gaVZzV8f86vkm8syNS3YLmSMFTSdq1E", "y": "kV2tSYlz1qX8Tk-my5FrmNbQpgAu16rTfrLR4xcpIGE"}},
@@ -562,7 +562,7 @@ No answer, or a `5xx`, is tried again under the same number. Once the person pai
 | `for` | Who may add it: `people`, `businesses`, or both. Left out: `people` ([businesses as customers](#businesses-as-customers)) |
 | `home` | A command that answers at once and needs nothing filled in |
 | `commands` | 1 to 24. `help`, `remove`, `report` and `settings` are Taskiem's in every app |
-| `commands[].input` | Up to 10 fields: `string`, `number`, `integer` or `boolean`, each with a `title`; `enum`, `format`, limits, or `choices` from [your system](#choices-from-your-system). No PIN, password, code, BVN, NIN or card, and no field called `customer` |
+| `commands[].input` | Up to 10 fields: `string`, `number`, `integer` or `boolean`, each with a `title`; `enum`, `format`, limits, or `choices` from [your system](#choices-from-your-system). A number that is an amount of money says `"x-form": {"unit": "naira"}`: the person sees ₦ and commas as they type, and ₦5,000 where it is said back; you get the plain number, in naira. No PIN, password, code, BVN, NIN or card, and no field called `customer` |
 | `commands[].answers_at_once` | It only reads. Say it only when it is true: nobody is asked first |
 | `commands[].workflow` | The id of a workflow of yours that is a tool for customers, in place of your system. Take `input` and `answers_at_once` out: the workflow says them. Inside it, `trigger.customer` is who is asking, with `trigger.customer.asked_by` when it is a business |
 | `pin` | Only if your system checks a PIN of its own: `why`, `digits` (4 to 8), `key` (public, never the private half), and `forgot`: one of your commands, or an `https` page |

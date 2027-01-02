@@ -91,7 +91,11 @@ func TestRepliesThatGoOn(t *testing.T) {
 			}},
 		{name: "typed", body: `{"ask":{"text":"How much?","field":{"name":"amount","schema":{"type":"number","minimum":100}}}}`,
 			good: func(r bizapps.Reply) bool {
-				return r.Ask != nil && r.Ask.Field.Form() != nil && len(r.Ask.Field.Problems(500.0)) == 0 && len(r.Ask.Field.Problems(5.0)) == 1
+				return r.Ask != nil && r.Ask.Field.Form() != nil && len(r.Ask.Field.Problems(500.0)) == 0 && len(r.Ask.Field.Problems(5.0)) == 1 && r.Ask.Field.Said(1000000.0) == "1000000"
+			}},
+		{name: "money typed", body: `{"ask":{"text":"How much?","field":{"name":"amount","schema":{"type":"number","x-form":{"unit":"naira"}}}}}`,
+			good: func(r bizapps.Reply) bool {
+				return r.Ask != nil && r.Ask.Field.Said(1500000.5) == "₦1,500,000.50"
 			}},
 		{name: "a secret asked", body: `{"ask":{"text":"What is your PIN?","field":{"name":"p","schema":{"type":"string"}}}}`, wrong: "asks the person for a PIN"},
 		{name: "nothing to choose", body: `{"ask":{"text":"Which?","field":{"name":"from"}}}`, wrong: "neither choices nor a schema"},

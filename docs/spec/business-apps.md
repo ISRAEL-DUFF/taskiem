@@ -275,6 +275,26 @@ What Meta's rules say (read on 31 December 2026; [terms](https://www.facebook.co
 43. **Taskiem looks at it before people see it**, and again at each change. Until then people see what was there before. Turning it off takes the app out at once, and it is still found by its word.
 44. **Nobody pays for a place.** The order is what the person has, whom they know, then the others.
 
+### 6.11 The look since 2 January 2027
+
+The founder approved fifteen drawings. Nothing was taken away.
+
+45. **A card is a slip of paper** on the phone and the website: a dashed line with two notches over what can be done, and its state a small stamp. One slip has one such line.
+46. **A home card's three or four things to do** stand in one row, each a small icon over its word; where a word has no room, two and two. Inside Telegram too, in place of four grey buttons.
+47. **Each thing an app does has its own icon**, where it is typed, on the home card, in the Tools tray and in Discover. Taskiem picks it from the words ("Withdraw", "Balance", "Book a class"), and a speech bubble where it knows none. A company does not pick it.
+48. **A step that is over is one thin line**, not a card: "Gorro · You entered your PIN". A question answered, a PIN, a code, an account brought and a wait that ended are all said so.
+49. **Under up to three apps in the Tools tray**, up to four things to ask them in one tap, one of each app first.
+50. **An amount of money** is typed with ₦ and commas where the company says the number is money ([§8.2](#82-commands)).
+51. **Your app** has five words where it had ten tabs, and under the one open its own:
+
+| Word | Under it |
+| --- | --- |
+| **Build** | Commands, Home card, Connection |
+| **About it** | Who and trust |
+| **Share** | Link and QR code, In Discover |
+| **Use** | People, Payments, Repeated payments, Activity |
+| **Versions** | Versions |
+
 ## 7. The examples, step by step
 
 ### 7.1 A question: `/gorro balance`
@@ -395,6 +415,7 @@ A command is answered **by the company's system** at the connection's address, o
 - A name is `^[a-z][a-z0-9-]{1,23}$`, unique **inside the app**. Taskiem's own words (`save`, `pay`) are free after a handle: `/gorro save` cannot be mistaken for ours. Four names stay Taskiem's in every app: `help`, `remove`, `report`, `settings`.
 - Up to 24 commands. `about` is one line; `says` are up to eight examples.
 - `input` is the form: the field kinds tools have today, up to ten fields. A field's **choices can come from the company's system** (`"choices": "parcels"`), even depending on another field, as the clinic's times depend on the day. The form asks for them as it opens.
+- A number that is **an amount of money** says so (`"x-form": {"unit": "naira"}`, in naira). Every box then shows ₦, and what was typed reads back as ₦5,000, on WhatsApp too.
 
 ### 8.3 How careful a command is
 

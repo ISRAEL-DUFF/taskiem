@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -188,6 +189,13 @@ func (f AskField) Said(v any) string {
 		if c.Value == v {
 			return c.Label
 		}
+	}
+	if n, ok := number(v); ok {
+		var p map[string]any
+		if _ = json.Unmarshal(f.Schema, &p); inNaira(p) {
+			return Naira(n)
+		}
+		return strconv.FormatFloat(n, 'f', -1, 64)
 	}
 	return fmt.Sprint(v)
 }

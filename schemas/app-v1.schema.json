@@ -145,6 +145,10 @@
         "minLength": { "type": "integer" },
         "maxLength": { "type": "integer" },
         "x-field": {},
+        "x-form": {
+          "description": "A number or an integer that is an amount of money, in naira.",
+          "type": "object", "additionalProperties": false, "required": ["unit"], "properties": { "unit": { "const": "naira" } }
+        },
         "choices": { "type": "string", "pattern": "^[a-z][a-z0-9_-]{0,39}$" },
         "choices_after": { "type": "array", "minItems": 1, "items": { "type": "string" } },
         "default": {}

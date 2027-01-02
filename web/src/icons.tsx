@@ -1,3 +1,4 @@
+import { brandFile } from "./brand";
 // Line icons for the navigation, empty states and icon buttons (24-unit
 // grid, drawn with currentColor). Decorative only: the link's or button's
 // text, or its aria-label, is its accessible name.
@@ -126,13 +127,8 @@ export function Icon({ name, className }: { name: string; className?: string }) 
   );
 }
 
-/** Taskiem's mark in the chat (the boards): a filled four-point spark with
- * a small one beside it, in the colour around it. */
+/** Taskiem's own mark, where it writes in a chat: as on its app and its
+ * profile photo elsewhere. */
 export function TaskiemMark() {
-  return (
-    <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true">
-      <path d="M12 2l1.8 5.6L19.5 9l-5.7 1.5L12 16l-1.8-5.5L4.5 9l5.7-1.4z" />
-      <path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z" />
-    </svg>
-  );
+  return <img className="taskiem-mark" src={brandFile("mark.svg")} alt="" width={42} height={42} />;
 }

@@ -591,6 +591,7 @@ class _AppChatCardState extends State<AppChatCard> {
     if (c.view == 'foot') return _buttons(c.buttons);
     if (_removed) return TkSlipDone(c.name, 'removed');
     if (c.agree case final g? when c.view == 'agree' || c.repeat != null) return AppAgreeCard(auth: widget.auth, card: c, agreement: g, now: widget.now, onChanged: widget.onChanged);
+    if (_past() case final line?) return TkSlipDone(c.name, line);
     final paper = switch (c.view) {
       'answer' when c.answer != null => _slip([..._head(home: c.answer!.type == 'home'), ..._body(c.answer!), if (c.stale(widget.now())) _from()], _live(c.answer!.buttons), open: c.answer!.open && !c.old(widget.now())),
       'told' when c.answer != null && c.tell != null => _told(),
@@ -625,6 +626,26 @@ class _AppChatCardState extends State<AppChatCard> {
       _ => _slip([..._head(), _says(c.words)], const []),
     };
     return TkSlipFrame(width: 324, label: '${c.name}${c.title.isEmpty ? '' : ', ${c.title}'}', child: TkSlipGrow(child: paper));
+  }
+
+  /// A step that is over (a question answered, a PIN or a code typed) is one
+  /// thin line, not a card.
+  String? _past() {
+    switch (c.view) {
+      case 'ask' when c.ask != null && c.state != 'needs':
+        final said = c.ask!.choices.where((x) => x.value == _picked).firstOrNull?.label;
+        return said == null ? _over('${c.ask!.text} Answered') : '${c.ask!.text} $said';
+      case 'pin' when c.pin != null && c.state != 'needs':
+        return _over(c.pin!.wrong ? 'You tried your PIN again' : 'You entered your PIN');
+      case 'code' when c.code != null && c.state != 'needs':
+        return switch (c.state) { 'cancelled' => 'You did not bring an account', 'expired' => 'That code waited too long', _ => 'You typed the code' };
+      case 'link' when c.state != 'needs' || _chose != null:
+        return c.state == 'expired' ? 'This waited too long. Ask again if you still want it.' : c.state == 'cancelled' || _chose == false ? 'Account not brought' : 'You asked to bring your account';
+      case 'waiting' when c.until != null && c.state != 'waiting' && c.state != 'overdue' && c.state != 'cancelled' && _chose == null:
+        return 'It has answered this';
+      case _:
+        return null;
+    }
   }
 
   Widget _removes() => _slip([
@@ -715,6 +736,7 @@ class _AppChatCardState extends State<AppChatCard> {
   Widget _buttons(List<AppButton> all, {bool open = false}) {
     final n = all.length + (open ? 1 : 0);
     final out = [if (open) slipAnswer(_opening ? 'Opening…' : 'Open', _tap(() => unawaited(_openFull())), quiet: n > 1, said: 'Open ${c.title.isEmpty ? c.name : c.title}'), for (final (i, b) in all.indexed) slipAnswer(_named(b), _tap(() => _press(b)), quiet: n == 2 && !open && i == 0, said: b.call.isNotEmpty ? '${b.label}, call ${b.call}' : null)];
+    if (c.answer?.type == 'home' && n > 2) return TkSlipActs([if (open) (answer: out.first, icon: 'b-eye'), for (final (i, b) in all.indexed) (answer: out[i + (open ? 1 : 0)], icon: b.call.isNotEmpty ? 'b-phone' : appIcon(b.label))], named: c.name);
     return n > 2 ? TkSlipPairs(out, named: c.name) : TkSlipAnswers(out, named: c.name);
   }
 
@@ -1400,10 +1422,9 @@ class AppPairs extends StatelessWidget {
                   if (short && MediaQuery.textScalerOf(context).scale(10) < 13)
                     Text(label, style: tkText(size: 14.8, lineHeight: 1.32, color: t.muted))
                   else
-                    Flexible(flex: 4, child: Text(label, style: tkText(size: big ? 16 : 14.8, lineHeight: 1.32, color: t.muted))),
+                    ConstrainedBox(constraints: const BoxConstraints(maxWidth: 140), child: Text(label, style: tkText(size: big ? 16 : 14.8, lineHeight: 1.32, color: t.muted))),
                   const SizedBox(width: 14),
                   Flexible(
-                    flex: 6,
                     child: Text(value, textAlign: TextAlign.end, style: tkText(size: big ? 18 : 14.8, weight: big ? 680 : 620, lineHeight: 1.32, color: t.text).copyWith(fontFeatures: const [FontFeature.tabularFigures()])),
                   ),
                 ],

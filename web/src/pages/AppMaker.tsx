@@ -5,7 +5,8 @@ import { SchemaForm } from "../forms/SchemaForm";
 import { Icon } from "../icons";
 import {
   APP_TAB_WORDS,
-  APP_TABS,
+  APP_GROUPS,
+  appGroupOf,
   appPaymentWords,
   appRefundWords,
   appTabOf,
@@ -24,6 +25,7 @@ import {
   seesWord,
   tookWords,
   waitsWords,
+  type AppTab,
   type AppDoc,
   type AppDocCommand,
   type AppPayment,
@@ -82,6 +84,15 @@ interface Checked {
   problems: AppProblem[];
   tried: AppTried[];
 }
+
+/** How many things on a tab are to be put right. */
+const ToMend = ({ n }: { n: number }) =>
+  n > 0 ? (
+    <span className="tab-count">
+      {n}
+      <span className="sr-only"> to put right</span>
+    </span>
+  ) : null;
 
 function Maker({ a, doc: d, onNow, drafts }: { a: BizApp; doc: AppDoc; onNow: (a: BizApp) => void; drafts?: string }) {
   const [params, setParams] = useSearchParams();
@@ -189,6 +200,8 @@ function Maker({ a, doc: d, onNow, drafts }: { a: BizApp; doc: AppDoc; onNow: (a
   const wide = tab !== "share" && tab !== "discover" && tab !== "people" && tab !== "payments" && tab !== "versions" && tab !== "activity" && tab !== "plans" && !closed;
   // What people see of it, beside the payments it has not answered for.
   const heldPay = tab === "payments" && !!a.not_confirming;
+  const group = appGroupOf(tab);
+  const problems = (tabs: readonly AppTab[]) => (closed ? 0 : a.problems.filter((p) => tabs.includes(problemTab(p.path))).length);
   return (
     <>
       {step.modal}
@@ -227,28 +240,39 @@ function Maker({ a, doc: d, onNow, drafts }: { a: BizApp; doc: AppDoc; onNow: (a
           </p>
         </div>
       )}
-      <nav className="tabs am-tabs" aria-label="Your app">
-        {APP_TABS.map((t) => {
-          const n = a.problems.filter((p) => problemTab(p.path) === t).length;
-          return (
-            <Link
-              key={t}
-              to={`?tab=${t}`}
-              replace
-              onClick={leave(t)}
-              // On a phone the tabs scroll: the one shown is in sight.
-              ref={t === tab ? seen : undefined}
-              className={t === tab ? "active" : ""} aria-current={t === tab ? "page" : undefined}>
-              {APP_TAB_WORDS[t]}
-              {n > 0 && !closed && (
-                <span className="tab-count">
-                  {n}
-                  <span className="sr-only"> to put right</span>
-                </span>
-              )}
-            </Link>
-          );
-        })}
+      <nav className="am-nav" aria-label="Your app">
+        <div className="tabs am-tabs">
+          {APP_GROUPS.map((g) => {
+            const on = g === group;
+            const first = g.tabs[0] ?? "commands";
+            const n = problems(g.tabs);
+            return (
+              <Link
+                key={g.name}
+                to={`?tab=${first}`}
+                replace
+                onClick={leave(first)}
+                // In large text the words scroll: the one shown is in sight.
+                ref={on ? seen : undefined}
+                className={on ? "active" : ""}
+                aria-current={on ? (g.tabs.length > 1 ? "true" : "page") : undefined}
+              >
+                {g.name}
+                <ToMend n={n} />
+              </Link>
+            );
+          })}
+        </div>
+        {group.tabs.length > 1 && (
+          <div className="am-sub">
+            {group.tabs.map((t) => (
+              <Link key={t} to={`?tab=${t}`} replace onClick={leave(t)} className={t === tab ? "active" : ""} aria-current={t === tab ? "page" : undefined}>
+                {APP_TAB_WORDS[t]}
+                {t !== tab && <ToMend n={problems([t])} />}
+              </Link>
+            ))}
+          </div>
+        )}
       </nav>
       {/* On the sheet of a command while one is open: the page is under it. */}
       {to === undefined && editing === undefined && <ErrorBox error={act.error} />}
@@ -1501,7 +1525,7 @@ function TryIt({ a, d, raw, onTried }: { a: BizApp; d: AppDoc; raw: boolean; onT
               {got.more ? null : got.preview && !got.trouble && !got.sorry ? (
                 <AppButtons all={[{ label: "No" }, { label: "Yes" }]} busy={act.busy} onButton={(b) => (b.label === "Yes" ? void send(got.command, got.input, false) : setGot(undefined))} />
               ) : (
-                <AppButtons all={got.answer?.buttons ?? got.full?.buttons ?? got.sorry?.buttons ?? []} onButton={press} busy={act.busy} />
+                <AppButtons home={got.answer?.type === "home"} all={got.answer?.buttons ?? got.full?.buttons ?? got.sorry?.buttons ?? []} onButton={press} busy={act.busy} />
               )}
               {got.answer?.open && ran?.answers_at_once && (
                 <div className="tk-slip-acts ba-one">

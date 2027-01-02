@@ -42,6 +42,7 @@ import { savedIcon } from "../lib/saved";
 import type { PersonApp } from "../lib/bizapps";
 import { smartoGroups, smartoTyped } from "../lib/smarto";
 import { AppMark, type AppPicks } from "./BizAppCard";
+import { appIcon } from "../lib/appicon";
 
 // Mentions in the composer (business links L4, §5.5): typing "@" offers
 // linked businesses, "#" items with their unit and price. Enter or Tab
@@ -626,11 +627,11 @@ function PickIcon({ s }: { s: Suggestion }) {
         {initialsOf(s.name)}
       </span>
     );
-  if (s.kind === "app" || s.kind === "app-home") return <AppMark name={s.kind === "app" ? s.name : s.id} colour={s.colour ?? ""} />;
+  if (s.kind === "app" || s.kind === "app-home") return <AppMark name={s.kind === "app" ? s.name : s.id} colour={s.colour ?? ""} size={34} />;
   if (s.kind === "app-command")
     return (
       <span className="pick-icon soft" aria-hidden="true">
-        <Icon name="bolt" />
+        <Icon name={appIcon(s.name)} />
       </span>
     );
   if (s.kind === "smarto-list" || s.kind === "smarto-new")
@@ -897,7 +898,8 @@ function PlainList({ m }: { m: Mentions }) {
           data-testid={s.parts?.length ? "pick-smart" : undefined}
           data-name={s.parts?.length ? s.name : undefined}
         >
-          <button type="button" onClick={() => m.pick(s)} onKeyDown={move}>
+          <button type="button" className={s.kind.startsWith("app") ? "mention-app" : undefined} onClick={() => m.pick(s)} onKeyDown={move}>
+            {s.kind.startsWith("app") && <PickIcon s={s} />}
             <span className="name">
               {s.kind === "save-new" ? (
                 `Save "@${s.name}"…`

@@ -123,6 +123,7 @@ func (s *Server) waFormFields(ctx context.Context, who appWho, a *personApp, cm 
 		if x.Label == "" {
 			x.Label = strings.ReplaceAll(f.Name, "_", " ")
 		}
+		x.Label = f.InNaira(x.Label)
 		p, _ := props[f.Name].(map[string]any)
 		format, _ := p["format"].(string)
 		_, listed := live[f.Name]

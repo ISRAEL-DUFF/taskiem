@@ -810,6 +810,10 @@ func appPairs(fields []whatsapp.Field, input map[string]any, labels map[string]s
 			continue
 		}
 		var w string
+		if n, err := strconv.ParseFloat(fmt.Sprint(v), 64); f.Naira && err == nil {
+			out = append(out, bizapps.Pair{Label: cmp.Or(f.Title, f.Name), Value: bizapps.Naira(n)})
+			continue
+		}
 		switch x := v.(type) {
 		case bool:
 			w = map[bool]string{true: "Yes", false: "No"}[x]

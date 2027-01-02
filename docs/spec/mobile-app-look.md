@@ -2628,6 +2628,24 @@ text button's green, or **Open** in grey once added. Its page shows examples of 
 cards on the chat's wallpaper, over "Examples from Gorro", so nobody takes
 them for their own. What a search finds is rows in sections, each with See all.
 
+## An app's cards and its things to do (2 January 2027)
+
+The founder's drawings, built; what each is for is in
+[business apps §6.11](business-apps.md#611-the-look-since-2-january-2027).
+
+- **Three or four things to do at a slip's foot** are one row of line icons
+  over their words (`TkSlipActs`), never pairs of words in two columns. As
+  many stand across as the longest word has room for: four, else two and two.
+- **What a command is drawn with** is `appIcon(words)` (`chat/biz_apps.dart`;
+  the website's twin is `web/src/lib/appicon.ts`): change both together.
+- **A step that is over** is `TkSlipDone`, a thin line in the middle of the
+  chat.
+- **The Tools tray's Apps page** with a single row of tiles holds up to four
+  things to ask under it (`TrayTools(asks:)`): the icon in the page's colour,
+  the words, whose it is; two to a row, one under the other in large text.
+- **What is wrong is said once**: under its box in a form, and over the form
+  only what no box says.
+
 ## Discover and Find a business (11 December 2026)
 
 > How both look now is the open look's ("The open look", above: covers, words

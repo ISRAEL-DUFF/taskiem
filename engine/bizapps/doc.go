@@ -486,7 +486,7 @@ func (c Command) Fields() ([]whatsapp.Field, error) {
 }
 
 // fieldKeys are what a field may say.
-var fieldKeys = []string{"type", "title", "description", "enum", "format", "minimum", "maximum", "minLength", "maxLength", "x-field", "default", "choices", "choices_after"}
+var fieldKeys = []string{"type", "title", "description", "enum", "format", "minimum", "maximum", "minLength", "maxLength", "x-field", "default", "choices", "choices_after", "x-form"}
 
 // OurField is the field of a form that speaks in Taskiem's name; "" when
 // none does.
@@ -560,6 +560,15 @@ func fieldProblem(name string, p map[string]json.RawMessage) error {
 	}
 	if taskiemWord.MatchString(word("title")) || taskiemWord.MatchString(word("description")) {
 		return errOurName(name)
+	}
+	if raw, ok := p["x-form"]; ok {
+		var x map[string]any
+		if json.Unmarshal(raw, &x) != nil || len(x) != 1 || x["unit"] != "naira" {
+			return fmt.Errorf(`%s: x-form says one thing here, that the number is money: {"unit": "naira"}.`, name) //nolint:revive,staticcheck // a sentence for a person
+		}
+		if t := word("type"); t != "number" && t != "integer" || p["enum"] != nil {
+			return fmt.Errorf("%s: only a number the person types can be an amount of money.", name) //nolint:revive,staticcheck // a sentence for a person
+		}
 	}
 	if e, ok := p["enum"]; ok {
 		var xs []any

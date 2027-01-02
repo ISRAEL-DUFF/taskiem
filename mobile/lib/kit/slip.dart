@@ -659,6 +659,83 @@ class TkSlipPairs extends StatelessWidget {
   );
 }
 
+/// Three or more things to do at a slip's foot, side by side: a line icon
+/// over its word, each the same width; more than four go three to a row. In
+/// large text fewer stand across, so that no word is cut.
+class TkSlipActs extends StatelessWidget {
+  const TkSlipActs(this.acts, {super.key, this.named = ''});
+  final List<({TkSlipAnswer answer, String icon})> acts;
+  final String named;
+
+  TextStyle _style(Color ink) => tkText(size: 13.3, weight: 560, lineHeight: 1.25, color: ink);
+
+  /// How many stand across [width]: the longest word of all has room.
+  int _across(BuildContext context, double width) {
+    var n = acts.length > 4 ? 3 : acts.length;
+    final p = TextPainter(textDirection: TextDirection.ltr, textScaler: MediaQuery.textScalerOf(context)), ink = TkTheme.tokens(context).text;
+    var widest = 0.0;
+    for (final w in {for (final a in acts) ...a.answer.label.split(' ')}) {
+      p.text = TextSpan(text: w, style: _style(ink));
+      p.layout();
+      widest = math.max(widest, p.width);
+    }
+    p.dispose();
+    // Four that do not fit are two and two, not three and one.
+    while (n > 1 && widest + 5 > width / n) {
+      n = n == 4 ? 2 : n - 1;
+    }
+    return n;
+  }
+
+  Widget _act(BuildContext context, ({TkSlipAnswer answer, String icon}) x) {
+    final t = TkTheme.tokens(context), a = x.answer;
+    return Semantics(
+      button: true,
+      enabled: a.onTap != null,
+      label: named.isEmpty ? (a.said ?? a.label) : '${a.said ?? a.label}: $named',
+      onTap: a.onTap,
+      excludeSemantics: true,
+      child: TkPress(
+        scale: 0.94,
+        onTap: a.onTap,
+        child: AnimatedOpacity(
+          duration: const Duration(milliseconds: 140),
+          opacity: a.onTap == null ? 0.45 : 1,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 7),
+            child: Column(
+              children: [
+                TkIcon(x.icon, size: 23, stroke: 1.75, tint: true, color: TkLook.of(context).accent),
+                const SizedBox(height: 5),
+                Text(a.label, textAlign: TextAlign.center, style: _style(t.text)),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: 6, bottom: 2),
+    child: LayoutBuilder(
+      builder: (context, box) {
+        final across = _across(context, box.maxWidth);
+        return Column(
+          children: [
+            for (var r = 0; r < acts.length; r += across)
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [for (var i = r; i < r + across; i++) Expanded(child: i < acts.length ? _act(context, acts[i]) : const SizedBox.shrink())],
+              ),
+          ],
+        );
+      },
+    ),
+  );
+}
+
 class TkSlipWord extends StatelessWidget {
   const TkSlipWord(this.answer, {super.key, this.named = '', this.fill = false, this.close = false, this.size = 15});
   final double size;

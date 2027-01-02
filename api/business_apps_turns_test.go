@@ -156,7 +156,7 @@ func TestBusinessAppAskAndPIN(t *testing.T) {
 	tolu.must(409, "POST", "/v1/me/app-requests/"+id+"/confirm", nil)
 	tolu.must(409, "POST", "/v1/me/app-requests/"+id+"/pin", map[string]any{"pin": "1"})
 	yes := onRequest(t, tolu, ask, "answer", map[string]any{"value": "sv_2"}, "confirm")
-	if !strings.Contains(toJSON(yes["pairs"]), "Everyday") || yes["request"] != id {
+	if !strings.Contains(toJSON(yes["pairs"]), "Everyday") || !strings.Contains(toJSON(yes["pairs"]), "₦5,000") || yes["request"] != id {
 		t.Fatalf("what will happen: %v", yes)
 	}
 	tolu.must(409, "POST", "/v1/me/app-requests/"+id+"/answer", map[string]any{"value": "sv_1"})
